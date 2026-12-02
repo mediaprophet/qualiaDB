@@ -7,6 +7,16 @@ const REMOTE_ANATOMY_ROOTS = [
   "https://mediaprophet.github.io/anatomy/",
   "https://raw.githubusercontent.com/mediaprophet/anatomy/release/human-welfare-hmc/",
 ];
+const HMC_URLS = [
+  "anatomy-studio/human-welfare.hmc",
+  "https://mediaprophet.github.io/anatomy/distribution/containers/human-welfare.hmc",
+  "https://raw.githubusercontent.com/mediaprophet/anatomy/release/human-welfare-hmc/distribution/containers/human-welfare.hmc",
+];
+const MEMBER_ROOTS = [
+  "anatomy-studio/export/",
+  "https://mediaprophet.github.io/anatomy/distribution/members/",
+  "https://raw.githubusercontent.com/mediaprophet/anatomy/release/human-welfare-hmc/distribution/members/",
+];
 let studioRoot = LOCAL_STUDIO_ROOT;
 let hmcUrl = "anatomy-studio/human-welfare.hmc";
 let exportRoot = "anatomy-studio/export/";
@@ -21,12 +31,22 @@ const CAD_ROOTS = [
 let cadRoot = CAD_ROOTS[0];
 const WORKING_HEART_10D = "anatomy-studio/working/cad-leaves/heart/heart.10d";
 
+function isMobileDevice() {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  return Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches
+    && window.matchMedia?.("(max-width: 900px)")?.matches,
+  );
+}
+
 async function importPortalShell() {
-  for (const candidate of ["./anatomy-studio/qualia-runtime/js/qualia-shell.js", "../js/qualia-shell.js"]) {
+  for (const candidate of ["../js/qualia-shell.js", "./anatomy-studio/qualia-runtime/js/qualia-shell.js"]) {
     try {
       return await import(candidate);
     } catch (err) {
-      if (candidate === "../js/qualia-shell.js") throw err;
+      if (candidate === "./anatomy-studio/qualia-runtime/js/qualia-shell.js") throw err;
     }
   }
 }
@@ -129,11 +149,11 @@ const SYSTEM_LABEL = {
 };
 
 const CAMERA_PRESETS = {
-  hero: { yaw: 0.72, pitch: 0.32, zoom: 3.5 },
-  anterior: { yaw: 0.0, pitch: 0.12, zoom: 3.6 },
-  lateral: { yaw: Math.PI / 2, pitch: 0.08, zoom: 3.6 },
-  pelvic: { yaw: 0.35, pitch: -0.55, zoom: 2.6 },
-  cranial: { yaw: 0.28, pitch: 1.05, zoom: 2.4 },
+  hero: { yaw: 0.48, pitch: 0.12, zoom: 2.35 },
+  anterior: { yaw: 0.0, pitch: 0.08, zoom: 2.45 },
+  lateral: { yaw: Math.PI / 2, pitch: 0.08, zoom: 2.45 },
+  pelvic: { yaw: 0.35, pitch: -0.45, zoom: 1.85 },
+  cranial: { yaw: 0.28, pitch: 0.85, zoom: 1.75 },
 };
 
 const PERSON_BOUNDARY =
@@ -141,9 +161,22 @@ const PERSON_BOUNDARY =
 const CLINICIAN_BOUNDARY =
   "Decision-support considerations only — not a diagnosis, a test order, or a prescription. Surfaced from the person's own records for the clinician's independent evaluation (OSCE-Prac aid).";
 
+const ANATOMY_PACK_VERSION = "0.0.41";
+const DEFAULT_MUTED_SYSTEMS = new Set(["integumentary"]);
+
 let portal = null;
 let liveCanvas = null;
+let activeRenderer = null;
 let hmcBytes = null;
+let hmcFetchPromise = null;
+const bodyLeafCache = new Map();
+const anatomyPackCache = new Map();
+let activePackKey = null;
+let activePackBytes = null;
+let packParts = [];
+const disabledPackParts = new Set();
+const systemLevels = {};
+let mixerApplyTimer = null;
 let catalog = { members: [], systems: [] };
 let atlasJobs = [];
 let selectedAtlasJob = "CARD-HEART";
@@ -322,19 +355,258 @@ async function loadCadOrgan(id, { heartExterior = false } = {}) {
   renderPartsList();
 }
 
+async function ensureHmcBytes() {
+  if (hmcBytes) return hmcBytes;
+  if (hmcFetchPromise) return hmcFetchPromise;
+  hmcFetchPromise = (async () => {
+    const candidates = Array.from(new Set([hmcUrl, ...HMC_URLS].filter(Boolean)));
+    for (const url of candidates) {
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) continue;
+        hmcBytes = new Uint8Array(await response.arrayBuffer());
+        hmcUrl = url;
+        return hmcBytes;
+      } catch {
+        /* try next HMC mirror */
+      }
+    }
+    return null;
+  })();
+  try {
+    return await hmcFetchPromise;
+  } finally {
+    hmcFetchPromise = null;
+  }
+}
+
+async function fetchBodyMemberBytes(stem) {
+  if (bodyLeafCache.has(stem)) return bodyLeafCache.get(stem);
+  const candidates = Array.from(new Set([exportRoot, ...MEMBER_ROOTS].filter(Boolean)));
+  const errors = [];
+  for (const root of candidates) {
+    const url = `${root}${stem}.10d`;
+    try {
+      const bytes = await fetchBytes(url);
+      exportRoot = root;
+      const entry = { bytes, url };
+      bodyLeafCache.set(stem, entry);
+      return entry;
+    } catch (err) {
+      errors.push(`${url} (${err?.message || err})`);
+    }
+  }
+  throw new Error(errors.join(" · "));
+}
+
+function resetSystemLevels(mode = "all") {
+  const systems = Object.keys(SYSTEM_LABEL);
+  const allowed = LAYER_SYSTEMS[mode] || null;
+  for (const sys of systems) {
+    if (mode === "surface") {
+      systemLevels[sys] = sys === "integumentary" ? 1.0 : 0.0;
+    } else if (allowed) {
+      systemLevels[sys] = allowed.includes(sys) ? 1.0 : 0.0;
+    } else {
+      systemLevels[sys] = DEFAULT_MUTED_SYSTEMS.has(sys) ? 0.0 : 1.0;
+    }
+  }
+}
+
+resetSystemLevels("all");
+
+async function readAnatomyPackOpfs(sex) {
+  try {
+    if (!navigator?.storage?.getDirectory) return null;
+    const root = await navigator.storage.getDirectory();
+    const fh = await root.getFileHandle(`anatomy-v${ANATOMY_PACK_VERSION}-${sex}.hmc`);
+    const file = await fh.getFile();
+    if (file.size < 1024) return null;
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+async function writeAnatomyPackOpfs(sex, bytes) {
+  try {
+    if (!navigator?.storage?.getDirectory || !bytes?.length) return;
+    const root = await navigator.storage.getDirectory();
+    const fh = await root.getFileHandle(`anatomy-v${ANATOMY_PACK_VERSION}-${sex}.hmc`, { create: true });
+    const w = await fh.createWritable();
+    const CHUNK = 8 * 1024 * 1024;
+    for (let off = 0; off < bytes.length; off += CHUNK) {
+      await w.write(bytes.subarray(off, Math.min(off + CHUNK, bytes.length)));
+    }
+    await w.close();
+  } catch {
+    /* OPFS cache is best-effort */
+  }
+}
+
+async function fetchAnatomyPack(sex) {
+  if (anatomyPackCache.has(sex)) return anatomyPackCache.get(sex);
+  const cached = await readAnatomyPackOpfs(sex);
+  if (cached) {
+    anatomyPackCache.set(sex, cached);
+    return cached;
+  }
+  const url = `anatomy-${sex}.hmc?v=${ANATOMY_PACK_VERSION}`;
+  const response = await fetch(url, { cache: "default" });
+  if (!response.ok) return null;
+  const declared = Number(response.headers.get("Content-Length") || 0);
+  if (!response.body?.getReader) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length < 1024) return null;
+    anatomyPackCache.set(sex, bytes);
+    void writeAnatomyPackOpfs(sex, bytes);
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value?.length) continue;
+    chunks.push(value);
+    loaded += value.length;
+    if (declared > 0) {
+      const pct = Math.min(99, Math.round((loaded / declared) * 100));
+      setStatus(`Downloading ${sex === "male" ? "Male (VHM)" : "Female (VHF)"} whole-body ${pct}% (${(loaded / 1e6).toFixed(1)}/${(declared / 1e6).toFixed(0)} MB)`, "");
+    } else {
+      setStatus(`Downloading ${sex === "male" ? "Male (VHM)" : "Female (VHF)"} whole-body (${(loaded / 1e6).toFixed(1)} MB)…`, "");
+    }
+  }
+  const bytes = new Uint8Array(loaded);
+  let off = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, off);
+    off += chunk.length;
+  }
+  if (bytes.length < 1024) return null;
+  anatomyPackCache.set(sex, bytes);
+  void writeAnatomyPackOpfs(sex, bytes);
+  return bytes;
+}
+
+function applyActivePackMixer() {
+  if (!portal || !activePackBytes || typeof portal.load_body_from_qualia_bundle_mixed !== "function") {
+    return false;
+  }
+  const receipt = portal.load_body_from_qualia_bundle_mixed(
+    activePackBytes,
+    systemLevels,
+    Array.from(disabledPackParts),
+  );
+  lightScene();
+  applyCamera();
+  const organs = receipt?.organs_loaded ?? packParts.length;
+  const tris = Number(receiptTriangles(receipt) || 0).toLocaleString();
+  const rendererTag = activeRenderer || "QualiaPortal";
+  const bodyName = activePackKey === "female" ? "Female (VHF · XX)" : "Male (VHM · XY)";
+  setStatus(`${bodyName} whole-body · ${organs} organs · ${tris} triangles · ${rendererTag}`, "ok");
+  const badge = document.getElementById("top-container-badge");
+  if (badge) badge.textContent = `HuBMAP/CCF Whole-Body · ${rendererTag}`;
+  const title = document.getElementById("hud-title");
+  if (title) title.textContent = `${bodyName} · Whole-Body Dyad`;
+  const subtitle = document.getElementById("hud-subtitle");
+  if (subtitle) {
+    subtitle.textContent = `Real HuBMAP/CCF multi-organ whole-body (${organs} organs, ${tris} tris) · peel layers or fade any of 17 systems`;
+  }
+  return true;
+}
+
+function schedulePackMixerApply() {
+  if (mixerApplyTimer) clearTimeout(mixerApplyTimer);
+  mixerApplyTimer = setTimeout(() => {
+    mixerApplyTimer = null;
+    try {
+      applyActivePackMixer();
+    } catch (err) {
+      setStatus(`Mixer update failed: ${err?.message || err}`, "err");
+    }
+  }, isMobileDevice() ? 160 : 50);
+}
+
 async function loadBodyMesh() {
-  if (!portal || !hmcBytes) return;
+  if (!portal) return;
+  const info = PROFILES[profile];
+  const canUseCcfPack =
+    (profile === "male" || profile === "female")
+    && typeof portal.load_body_from_qualia_bundle_mixed === "function";
+
+  if (canUseCcfPack) {
+    setStatus(`Loading ${info.label} HuBMAP/CCF whole-body…`, "");
+    try {
+      const packBytes = await fetchAnatomyPack(profile);
+      if (packBytes) {
+        const changedPack = activePackKey !== profile || activePackBytes !== packBytes;
+        activePackKey = profile;
+        activePackBytes = packBytes;
+        if (changedPack) {
+          disabledPackParts.clear();
+          try {
+            packParts = typeof portal.pack_manifest === "function"
+              ? Array.from(portal.pack_manifest(packBytes) || [])
+              : [];
+          } catch {
+            packParts = [];
+          }
+          resetSystemLevels(layer);
+        }
+        meshMode = "body";
+        selectedOrgan = null;
+        applyActivePackMixer();
+        renderMixer();
+        renderPartsList();
+        return;
+      }
+    } catch (packErr) {
+      console.warn("CCF anatomy pack unavailable, falling back:", packErr);
+    }
+  }
+
+  activePackKey = null;
+  activePackBytes = null;
+  packParts = [];
+
+  const stem = assetStem();
   const key = meshKey();
-  setStatus(`Loading ${key}`, "");
-  const receipt = await portal.load_hmc_mesh(hmcBytes, key);
+  setStatus(`Loading whole-body ${info.label}`, "");
+  let receipt;
+  let sourceLabel = key;
+  if (hmcBytes) {
+    receipt = await portal.load_hmc_mesh(hmcBytes, key);
+  } else {
+    try {
+      const { bytes, url } = await fetchBodyMemberBytes(stem);
+      if (typeof portal.load_10d === "function") {
+        receipt = portal.load_10d(bytes);
+      } else {
+        throw new Error("QualiaPortal.load_10d is unavailable");
+      }
+      sourceLabel = url;
+    } catch (memberErr) {
+      const bytes = await ensureHmcBytes();
+      if (!bytes) throw memberErr;
+      receipt = await portal.load_hmc_mesh(bytes, key);
+    }
+  }
   lightScene();
   applyCamera();
   const tris = receiptTriangles(receipt);
-  setStatus(`${key} · ${tris} triangles · QualiaPortal`, "ok");
+  const rendererTag = activeRenderer || "QualiaPortal";
+  setStatus(`${info.label} (${LAYER_LABEL[layer] || layer}) · ${tris} triangles · ${rendererTag}`, "ok");
   const badge = document.getElementById("top-container-badge");
-  if (badge) badge.textContent = "Synth HMC · QualiaPortal";
+  if (badge) badge.textContent = `Whole-Body Dyad · ${rendererTag}`;
+  const subtitle = document.getElementById("hud-subtitle");
+  if (subtitle) {
+    subtitle.textContent = `Whole-body ${info.label} (${sourceLabel.split("/").pop()}) · switch Male/Female/Preg T1–T3, Sanctuary Dyad, or 61 teaching-cut organs`;
+  }
   selectedOrgan = null;
   meshMode = "body";
+  renderMixer();
   renderPartsList();
 }
 
@@ -427,19 +699,23 @@ async function loadAtlasJob() {
   const receipt = portal.load_10d(bytes);
   let emfNote = "";
   const emfRef = item.files.opticalField || null;
-  const emfUrl = emfRef ? `${studioRoot}${emfRef.path}` : leafUrl.replace(/\.10d$/, ".emf");
-  try {
-    const emfRes = await fetch(emfUrl, { cache: "no-store" });
-    if (emfRes.ok) {
-      const emfBytes = new Uint8Array(await emfRes.arrayBuffer());
-      if (!emfRef?.sha256 || (await sha256Hex(emfBytes)) === emfRef.sha256) {
-        portal.load_emf?.(emfBytes);
-        emfNote = " · EMF optical colour bound";
+  if (emfRef?.path) {
+    const emfUrl = `${studioRoot}${emfRef.path}`;
+    try {
+      const emfRes = await fetch(emfUrl, { cache: "no-store" });
+      if (emfRes.ok) {
+        const emfBytes = new Uint8Array(await emfRes.arrayBuffer());
+        if (!emfRef.sha256 || (await sha256Hex(emfBytes)) === emfRef.sha256) {
+          portal.load_emf?.(emfBytes);
+          emfNote = " · EMF optical colour bound";
+        }
+      } else {
+        portal.clear_emf?.();
       }
-    } else {
+    } catch {
       portal.clear_emf?.();
     }
-  } catch {
+  } else {
     portal.clear_emf?.();
   }
   lightScene();
@@ -484,13 +760,6 @@ async function showMesh() {
   }
   if (meshMode === "organ" && selectedOrgan) {
     await loadCadOrgan(selectedOrgan);
-    return;
-  }
-  const peelOrgan = LAYER_ORGAN[layer];
-  if (peelOrgan && !LAYER_SUFFIX[layer]) {
-    meshMode = "organ";
-    selectedOrgan = peelOrgan;
-    await loadCadOrgan(peelOrgan);
     return;
   }
   await loadBodyMesh();
@@ -541,13 +810,26 @@ function updateOrganCard(member, heartExterior) {
 
 async function showMeasurements() {
   const slug = PROFILES[profile].slug;
-  const url = `${exportRoot}human/${slug}_measurements.json`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    if (meshMode === "body") setStatus(`Measurements missing: ${url}`, "err");
+  const candidates = Array.from(new Set([exportRoot, ...MEMBER_ROOTS].filter(Boolean)));
+  let data = null;
+  let lastUrl = `${exportRoot}human/${slug}_measurements.json`;
+  for (const root of candidates) {
+    const url = `${root}human/${slug}_measurements.json`;
+    lastUrl = url;
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) continue;
+      exportRoot = root;
+      data = await response.json();
+      break;
+    } catch {
+      /* try next root */
+    }
+  }
+  if (!data) {
+    if (meshMode === "body") setStatus(`Measurements missing: ${lastUrl}`, "err");
     return;
   }
-  const data = await response.json();
   const a = data.anthropometrics || {};
   const c = data.maternal_cardiorespiratory || {};
   const o = data.obstetric_fetal_biometrics || {};
@@ -624,11 +906,67 @@ function renderPartsList() {
   const count = document.getElementById("parts-count");
   if (!host) return;
   host.replaceChildren();
+  const q = partQuery.trim().toLowerCase();
+
+  if (meshMode === "body" && activePackBytes && packParts.length) {
+    const filteredPack = packParts.filter((p) => {
+      if (!q) return true;
+      return `${p.label || ""} ${p.key || ""} ${p.system || ""}`.toLowerCase().includes(q);
+    });
+    const enabledN = packParts.filter((p) => !disabledPackParts.has(p.key)).length;
+    if (count) count.textContent = `${enabledN}/${packParts.length} whole-body organs`;
+    const packGroups = new Map();
+    for (const p of filteredPack) {
+      const sys = p.system || "other";
+      if (!packGroups.has(sys)) packGroups.set(sys, []);
+      packGroups.get(sys).push(p);
+    }
+    for (const [sys, rows] of packGroups) {
+      const details = document.createElement("details");
+      details.className = "parts-group";
+      details.open = true;
+      const summary = document.createElement("summary");
+      summary.textContent = `${SYSTEM_LABEL[sys] || sys} (${rows.length})`;
+      details.append(summary);
+      for (const p of rows) {
+        const row = document.createElement("label");
+        row.className = "part-row";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !disabledPackParts.has(p.key);
+        cb.addEventListener("change", () => {
+          if (cb.checked) disabledPackParts.delete(p.key);
+          else disabledPackParts.add(p.key);
+          schedulePackMixerApply();
+          renderPartsList();
+        });
+        const name = document.createElement("span");
+        name.style.flex = "1";
+        name.textContent = p.label || prettyOrgan(p.key);
+        row.append(cb, name);
+        details.append(row);
+      }
+      host.append(details);
+    }
+  }
+
   const members = visibleMembers();
-  if (count) {
+  if (count && !(meshMode === "body" && activePackBytes && packParts.length)) {
     const overlayN = catalog.members.filter((m) => m.overlay_ok === true).length;
     count.textContent = `${members.length}/${catalog.members.length} · overlay_ok ${overlayN}`;
   }
+  const cadHost = meshMode === "body" && activePackBytes && packParts.length
+    ? (() => {
+        const wrap = document.createElement("details");
+        wrap.className = "parts-group";
+        wrap.open = false;
+        const sum = document.createElement("summary");
+        sum.textContent = `Encyclopedia CAD Leaves (${members.length})`;
+        wrap.append(sum);
+        host.append(wrap);
+        return wrap;
+      })()
+    : host;
   const groups = new Map();
   for (const m of members) {
     const sys = m.system?.[0] || "other";
@@ -638,7 +976,7 @@ function renderPartsList() {
   for (const [sys, rows] of groups) {
     const details = document.createElement("details");
     details.className = "parts-group";
-    details.open = true;
+    details.open = cadHost === host;
     const summary = document.createElement("summary");
     summary.textContent = `${SYSTEM_LABEL[sys] || sys} (${rows.length})`;
     details.append(summary);
@@ -664,7 +1002,7 @@ function renderPartsList() {
       row.addEventListener("click", () => window.selectOrgan(m.id));
       details.append(row);
     }
-    host.append(details);
+    cadHost.append(details);
   }
 }
 
@@ -672,8 +1010,12 @@ function renderMixer() {
   const host = document.getElementById("mixer-systems");
   if (!host) return;
   host.replaceChildren();
+  const packSystems = new Set(packParts.map((p) => p.system).filter(Boolean));
   const systems = catalog.systems.length ? catalog.systems : Object.keys(SYSTEM_LABEL);
-  for (const sys of systems) {
+  const ordered = packSystems.size
+    ? [...systems.filter((s) => packSystems.has(s)), ...systems.filter((s) => !packSystems.has(s))]
+    : systems;
+  for (const sys of ordered) {
     const row = document.createElement("div");
     row.className = "mixer-row";
     const dot = document.createElement("span");
@@ -685,11 +1027,37 @@ function renderMixer() {
     label.className = "mixer-label";
     label.style.cssText = "background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:0;";
     label.textContent = SYSTEM_LABEL[sys] || sys;
+    const fader = document.createElement("input");
+    fader.type = "range";
+    fader.className = "mixer-fader";
+    fader.min = "0";
+    fader.max = "100";
+    const level = systemLevels[sys] ?? (DEFAULT_MUTED_SYSTEMS.has(sys) ? 0 : 1);
+    fader.value = String(Math.round(level * 100));
+    const pct = document.createElement("span");
+    pct.className = "mixer-pct";
+    pct.textContent = `${Math.round(level * 100)}%`;
+    fader.addEventListener("input", () => {
+      const v = Number(fader.value) / 100;
+      systemLevels[sys] = v;
+      pct.textContent = `${fader.value}%`;
+      if (meshMode === "body" && activePackBytes) {
+        schedulePackMixerApply();
+      }
+    });
     label.addEventListener("click", () => {
+      if (meshMode === "body" && activePackBytes) {
+        const next = (systemLevels[sys] ?? 1) > 0 ? 0 : 1;
+        systemLevels[sys] = next;
+        fader.value = String(Math.round(next * 100));
+        pct.textContent = `${Math.round(next * 100)}%`;
+        schedulePackMixerApply();
+        return;
+      }
       const member = catalog.members.find((m) => m.system?.includes(sys));
       if (member) window.selectOrgan(member.id);
     });
-    row.append(dot, label);
+    row.append(dot, label, fader, pct);
     host.append(row);
   }
 }
@@ -711,11 +1079,22 @@ window.selectAtlasJob = (jobId) => {
   atlasTier = "primary";
   meshMode = "atlas";
   selectedOrgan = null;
-  markActive(".profile-pills .pill-btn", jobId === "CARD-HEART" ? "pill-working-heart" : "");
+  const pillId = jobId === "CARD-HEART"
+    ? "pill-working-heart"
+    : (jobId === "RT-PERSONAL" ? "pill-dyad" : "");
+  markActive(".profile-pills .pill-btn", pillId);
   const select = document.getElementById("atlas-job-select");
   if (select && [...select.options].some((o) => o.value === jobId)) select.value = jobId;
   updateAtlasTierButtons();
   present();
+};
+
+window.setPersonalDyad = () => {
+  if (atlasJobs.some((j) => j.job === "RT-PERSONAL")) {
+    window.selectAtlasJob("RT-PERSONAL");
+  } else {
+    window.setSex("male");
+  }
 };
 
 window.setAtlasTier = (nextTier) => {
@@ -744,6 +1123,29 @@ window.selectOrgan = (id) => {
   present();
 };
 
+function syncProfileControls(key) {
+  markActive(".profile-pills .pill-btn", {
+    male: "pill-male",
+    female: "pill-female",
+    female_trimester_1: "pill-t1",
+    female_trimester_2: "pill-t2",
+    female_trimester_3: "pill-t3",
+    female_week_34: "pill-t3",
+  }[key] || "");
+  document.getElementById("btn-male")?.classList.toggle("active", key === "male");
+  document.getElementById("btn-female")?.classList.toggle("active", key === "female");
+  document.getElementById("btn-trimester-1")?.classList.toggle("active", key === "female_trimester_1");
+  document.getElementById("btn-trimester-2")?.classList.toggle("active", key === "female_trimester_2");
+  document.getElementById("btn-trimester-3")?.classList.toggle("active", key === "female_trimester_3" || key === "female_week_34");
+  const info = PROFILES[key];
+  const tag = document.getElementById("profile-tag");
+  if (tag && info) tag.textContent = `${info.sex === "male" ? "XY" : "XX"} · W${info.week}`;
+  const slider = document.getElementById("gestation-slider");
+  if (slider && info) slider.value = String(info.week);
+  const weekLabel = document.getElementById("gestation-week-label");
+  if (weekLabel && info) weekLabel.textContent = info.week <= 0 ? "Week 0 (Baseline)" : `Week ${info.week}`;
+}
+
 window.setSex = (key) => {
   if (key === "wallaby" || key === "whitegum") {
     setStatus("That subject is a different VibeScript package. This page presents the human welfare HMC and encyclopedia CAD organs.", "");
@@ -754,15 +1156,7 @@ window.setSex = (key) => {
   selectedOrgan = null;
   profile = key;
   osceCase = 0;
-  markActive(".pill-btn", {
-    male: "pill-male",
-    female: "pill-female",
-    female_trimester_1: "pill-t1",
-    female_trimester_2: "pill-t2",
-    female_trimester_3: "pill-t3",
-  }[key]);
-  document.getElementById("btn-male")?.classList.toggle("active", key === "male");
-  document.getElementById("btn-female")?.classList.toggle("active", key === "female");
+  syncProfileControls(key);
   present();
 };
 
@@ -782,16 +1176,23 @@ window.onGestationalWeekChange = (val) => {
 
 window.setAnatomyLayerMode = (mode) => {
   layer = LAYER_SUFFIX[mode] === undefined ? "all" : mode;
-  if (mode === "maternal_fetal" && PROFILES[profile].sex === "male") profile = "female_trimester_3";
+  if (mode === "maternal_fetal" && PROFILES[profile].sex === "male") {
+    profile = "female_trimester_3";
+    syncProfileControls(profile);
+  }
   markLayerPills(layer);
-  const peel = LAYER_ORGAN[layer];
-  if (peel && !LAYER_SUFFIX[layer]) {
-    meshMode = "organ";
-    selectedOrgan = peel;
-  } else {
+  resetSystemLevels(layer);
+  if ((profile === "male" || profile === "female") && activePackBytes) {
     meshMode = "body";
     selectedOrgan = null;
+    renderMixer();
+    applyActivePackMixer();
+    renderPartsList();
+    return;
   }
+  meshMode = "body";
+  selectedOrgan = null;
+  renderMixer();
   present();
 };
 
@@ -908,6 +1309,15 @@ window.onPartSearch = (value) => {
   renderPartsList();
 };
 window.setAllParts = (all) => {
+  if (meshMode === "body" && activePackBytes && packParts.length) {
+    disabledPackParts.clear();
+    if (!all) {
+      for (const p of packParts) disabledPackParts.add(p.key);
+    }
+    renderPartsList();
+    if (all) applyActivePackMixer();
+    return;
+  }
   if (all) {
     meshMode = "body";
     selectedOrgan = null;
@@ -939,16 +1349,31 @@ window.toggleAutoSpin = () => {
   if (btn) btn.textContent = autoSpin ? "Spin: ON" : "Spin: OFF";
 };
 
+function closeMobilePanels() {
+  document.getElementById("sidebar")?.classList.remove("open");
+  document.getElementById("right-panel")?.classList.remove("mobile-visible");
+  document.getElementById("sheet-scrim")?.classList.remove("open");
+  document.getElementById("btn-controls")?.setAttribute("aria-expanded", "false");
+}
+
 window.toggleMeasurementsPanel = () => {
-  document.getElementById("right-panel")?.classList.toggle("mobile-visible");
-  document.getElementById("sidebar")?.classList.toggle("open");
+  const right = document.getElementById("right-panel");
+  const sidebar = document.getElementById("sidebar");
+  const scrim = document.getElementById("sheet-scrim");
+  const open = !right?.classList.contains("mobile-visible");
+  sidebar?.classList.remove("open");
+  document.getElementById("btn-controls")?.setAttribute("aria-expanded", "false");
+  right?.classList.toggle("mobile-visible", open);
+  scrim?.classList.toggle("open", open);
 };
 
 window.toggleLayersPanel = () => {
   const sidebar = document.getElementById("sidebar");
+  const right = document.getElementById("right-panel");
   const scrim = document.getElementById("sheet-scrim");
   const btn = document.getElementById("btn-controls");
   const open = !sidebar?.classList.contains("open");
+  right?.classList.remove("mobile-visible");
   sidebar?.classList.toggle("open", open);
   scrim?.classList.toggle("open", open);
   btn?.setAttribute("aria-expanded", open ? "true" : "false");
@@ -957,17 +1382,43 @@ window.toggleLayersPanel = () => {
 function bindOrbit(canvas) {
   if (!canvas || canvas.dataset.orbitBound === "1") return;
   canvas.dataset.orbitBound = "1";
+  const pointers = new Map();
   let lastX = 0;
   let lastY = 0;
+  let lastPinchDist = 0;
+  const pinchDistance = () => {
+    const pts = [...pointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  };
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
+    if (pointers.size === 2) {
+      lastPinchDist = pinchDistance();
+    }
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic or touch-cancel edge */
+    }
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2) {
+      const dist = pinchDistance();
+      if (lastPinchDist > 4 && dist > 4) {
+        const scale = lastPinchDist / dist;
+        cam.zoom = Math.min(12, Math.max(0.25, cam.zoom * scale));
+        applyCamera();
+      }
+      lastPinchDist = dist;
+      return;
+    }
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
@@ -976,8 +1427,17 @@ function bindOrbit(canvas) {
     cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch + dy * 0.005));
     applyCamera();
   });
-  const endDrag = () => {
-    dragging = false;
+  const endDrag = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 1) {
+      const [only] = pointers.values();
+      lastX = only.x;
+      lastY = only.y;
+      lastPinchDist = 0;
+    } else if (pointers.size === 0) {
+      dragging = false;
+      lastPinchDist = 0;
+    }
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", endDrag);
@@ -1053,22 +1513,52 @@ async function loadAtlasInventory() {
 async function boot() {
   const container = document.getElementById("canvas-container");
   if (!container) return;
+  const query = new URLSearchParams(location.search);
+  const mobile = isMobileDevice();
+  const forceWebGl2 = query.get("webgl2") === "1" || query.get("backend") === "webgl2";
+  const maxDpr = mobile ? 1.5 : undefined;
+
   const canvas = document.createElement("canvas");
   canvas.id = "anatomy-canvas";
   canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none;";
   container.appendChild(canvas);
   liveCanvas = canvas;
-  setStatus("Opening QualiaPortal", "");
+  setStatus(mobile || forceWebGl2 ? "Opening QualiaPortal (WebGL2)" : "Opening QualiaPortal", "");
+  let ensureBackingStore = null;
   try {
-    const { loadQualiaPortal, startPortalLoop, stopPortalLoop } = await importPortalShell();
-    const loaded = await loadQualiaPortal(canvas, { allowWebGl2: true });
+    const {
+      ensureCanvasBackingStore,
+      loadQualiaPortal,
+      startPortalLoop,
+      stopPortalLoop,
+    } = await importPortalShell();
+    ensureBackingStore = ensureCanvasBackingStore;
+    const portalOptions = { allowWebGl2: true };
+    if (mobile) {
+      portalOptions.anatomyBackend = "webgl2";
+      portalOptions.preferDirectWebGl2 = true;
+      portalOptions.maxDpr = maxDpr;
+    } else if (forceWebGl2) {
+      portalOptions.anatomyBackend = "webgl2";
+    }
+    const loaded = await loadQualiaPortal(canvas, portalOptions);
     portal = loaded.portal;
+    activeRenderer = loaded.renderer || (mobile || forceWebGl2 ? "webgl2" : null);
+    const activeCanvas = loaded.canvas || canvas;
+    liveCanvas = activeCanvas;
     stopPortalLoop();
-    startPortalLoop(canvas, onFrame, (next) => {
+    startPortalLoop(activeCanvas, onFrame, (next) => {
       liveCanvas = next;
       bindOrbit(next);
     });
-    bindOrbit(canvas);
+    bindOrbit(activeCanvas);
+    const onViewportResize = () => {
+      if (liveCanvas && ensureBackingStore) {
+        ensureBackingStore(liveCanvas, 320, 240, maxDpr ? { maxDpr } : {});
+      }
+    };
+    window.addEventListener("resize", onViewportResize, { passive: true });
+    window.addEventListener("orientationchange", onViewportResize, { passive: true });
   } catch (err) {
     setStatus(`Portal failed: ${err?.message || err}`, "err");
     return;
@@ -1077,24 +1567,18 @@ async function boot() {
     setStatus("QualiaPortal did not start. The HMC is still the produced body.", "err");
     return;
   }
-  document.getElementById("sheet-scrim")?.addEventListener("click", () => window.toggleLayersPanel());
-  setStatus("Fetching encyclopedia catalog, Medical Atlas inventory, and welfare HMC", "");
+  document.getElementById("sheet-scrim")?.addEventListener("click", closeMobilePanels);
+  setStatus("Fetching whole-body dyad, Medical Atlas inventory, and encyclopedia catalog", "");
   await Promise.all([loadAtlasInventory(), loadCatalog()]);
   renderMixer();
   renderPartsList();
-  try {
-    const response = await fetch(hmcUrl, { cache: "no-store" });
-    if (!response.ok) throw new Error(`HMC missing (${response.status})`);
-    hmcBytes = new Uint8Array(await response.arrayBuffer());
-  } catch (err) {
-    if (!catalog.members.length && !atlasJobs.length) setStatus(String(err?.message || err), "err");
-  }
-  const query = new URLSearchParams(location.search);
+
+  const requestedBody = query.get("body");
   if (query.get("job") && atlasJobs.some((j) => j.job === query.get("job"))) {
     meshMode = "atlas";
     selectedAtlasJob = query.get("job");
     if (query.get("tier") === "regional") atlasTier = "regional";
-    markActive(".profile-pills .pill-btn", "");
+    markActive(".profile-pills .pill-btn", selectedAtlasJob === "RT-PERSONAL" ? "pill-dyad" : "");
     renderAtlasSelect();
   } else if (query.get("working") === "heart" || query.get("organ") === "heart") {
     meshMode = "organ";
@@ -1103,20 +1587,21 @@ async function boot() {
   } else if (query.get("organ")) {
     meshMode = "organ";
     selectedOrgan = query.get("organ");
-  } else if (query.get("body") === "1" && hmcBytes) {
+    markActive(".profile-pills .pill-btn", "");
+  } else {
     meshMode = "body";
     selectedOrgan = null;
-  } else {
-    meshMode = "organ";
-    selectedOrgan = catalog.members.some((m) => m.id === "heart") ? "heart" : (catalog.members[0]?.id || "heart");
-    markActive(".profile-pills .pill-btn", selectedOrgan === "heart" ? "pill-working-heart" : "");
+    if (requestedBody && PROFILES[requestedBody]) {
+      profile = requestedBody;
+    }
+    syncProfileControls(profile);
   }
   const attr = document.getElementById("attribution-body");
   if (attr) {
     const n = catalog.members.length;
     const overlayN = catalog.members.filter((m) => m.overlay_ok === true).length;
     attr.textContent =
-      `Encyclopedia CAD: ${n} teaching_cut leaves (visual_gate FAIL, not promoted). overlay_ok on ${overlayN} hosts. Heart is gold-v31d. Whole-body pills still read the frozen welfare HMC. Medical Atlas scopes remain available as a separate inventory.`;
+      `Whole-body dyad profiles (Male XY, Female XX, Pregnancy T1–T3, Skeleton, Écorché) + Sanctuary Dyad (RT-PERSONAL) + ${n} teaching_cut Encyclopedia CAD leaves (overlay_ok on ${overlayN} hosts; heart gold-v31d). Renderer: ${activeRenderer || "QualiaPortal"}.`;
   }
   await present();
 }

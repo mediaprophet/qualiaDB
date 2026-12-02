@@ -43,7 +43,7 @@ OPTIONAL=(
 
 # Unique fallbacks only. Duplicate v0.0.33 entries used to 404-spam CI.
 FALLBACK_TAGS=("$PREFERRED_TAG")
-for tag in v0.0.36 v0.0.35 v0.0.33; do
+for tag in v0.0.41 v0.0.40 v0.0.36 v0.0.35 v0.0.33; do
   if [[ "$tag" != "$PREFERRED_TAG" ]]; then
     FALLBACK_TAGS+=("$tag")
   fi

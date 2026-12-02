@@ -183,12 +183,17 @@ export async function loadQualiaPortal(canvas, options = {}) {
             debugLog('init_panic_hook ok');
         }
         portalModule = mod;
-        ensureCanvasBackingStore(canvas);
+        const backingOpts = typeof options.maxDpr === 'number' && options.maxDpr > 0
+            ? { maxDpr: options.maxDpr }
+            : {};
+        ensureCanvasBackingStore(canvas, 640, 360, backingOpts);
+        const directWebGl2 = options.anatomyBackend === 'webgl2' && options.preferDirectWebGl2 === true;
         // Compiled WASM features do not imply that this browser can initialize
         // a compatible GPU device. Probe APIs/adapters on detached resources
-        // before claiming the presentation canvas.
+        // before claiming the presentation canvas (skipped on mobile direct WebGL2
+        // to avoid mobile WebGPU requestAdapter stalls).
         let capabilityReport = null;
-        if (typeof mod.probe_portal_graphics === 'function') {
+        if (!directWebGl2 && typeof mod.probe_portal_graphics === 'function') {
             try {
                 capabilityReport = await mod.probe_portal_graphics();
                 window.__qualiaGraphicsCapabilities = capabilityReport;
@@ -196,12 +201,10 @@ export async function loadQualiaPortal(canvas, options = {}) {
                 debugWarn('portal graphics capability probe failed', e);
             }
         }
-        // Arm the WebGPU 3D path (PortalGpu) BEFORE constructing the portal: QualiaPortal::new()
+        // Arm the WebGPU/WebGL2 3D path BEFORE constructing the portal: QualiaPortal::new()
         // paints one frame, and that initial canvas2d paint grabs a 2d context on the canvas, which
-        // makes the WebGPU surface fail to bind ("canvas already in use"). Init first → new()'s first
-        // paint adopts the stashed GPU instead. (The limits-shim strips the removed
-        // maxInterStageShaderComponents limit so requestDevice succeeds on current Chrome.) Retry a
-        // few frames since the freshly-shown canvas may not be paint-ready immediately.
+        // makes the WebGPU/WebGL2 surface fail to bind ("canvas already in use"). Init first → new()'s
+        // first paint adopts the stashed renderer instead.
         const browserGpuApi = typeof navigator !== 'undefined' && !!navigator.gpu;
         const preferredRenderer = options.anatomyBackend
             || capabilityReport?.recommended_backend
@@ -212,26 +215,75 @@ export async function loadQualiaPortal(canvas, options = {}) {
         let armedRenderer = null;
         let rendererError = null;
         let webgpuAttempted = false;
-        if (preferredRenderer === 'webgpu' && typeof mod.portal_init_webgpu === 'function' && browserGpuApi) {
+        const replaceClaimedCanvas = () => {
+            const replacement = canvas.cloneNode(false);
+            canvas.replaceWith(replacement);
+            canvas = replacement;
+            ensureCanvasBackingStore(canvas, 640, 360, backingOpts);
+        };
+        const tryDirectWebGl2 = () => {
+            if (!allowWebGl2 || typeof mod.portal_init_webgl2 !== 'function') return false;
+            let webgl2CanvasClaimed = false;
+            try {
+                if (mod.portal_init_webgl2(canvas)) {
+                    armedRenderer = 'webgl2';
+                    debugLog('portal_init_webgl2 ok');
+                    return true;
+                }
+                webgl2CanvasClaimed = true;
+            } catch (e) {
+                webgl2CanvasClaimed = true;
+                rendererError = String((e && e.message) || e).slice(0, 400);
+            }
+            if (!armedRenderer && webgl2CanvasClaimed) {
+                replaceClaimedCanvas();
+            }
+            return false;
+        };
+        const tryEtalonGpu = async (preferWebGl2) => {
+            const initFn = typeof mod.portal_init_with_backend === 'function'
+                ? (c) => mod.portal_init_with_backend(c, preferWebGl2)
+                : (!preferWebGl2 && typeof mod.portal_init_webgpu === 'function'
+                    ? (c) => mod.portal_init_webgpu(c)
+                    : null);
+            if (!initFn) return false;
             webgpuAttempted = true;
             const raf2 = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-            for (let attempt = 0; attempt < 10; attempt++) {
+            const attempts = preferWebGl2 ? 1 : 2;
+            for (let attempt = 0; attempt < attempts; attempt++) {
                 let ok = false, err = null;
-                try { ok = await mod.portal_init_webgpu(canvas); }
+                try { ok = await initFn(canvas); }
                 catch (e) { err = String((e && e.message) || e).slice(0, 400); }
-                window.__qualiaGpuInit = { ok, err, attempt, w: canvas.width, h: canvas.height };
+                window.__qualiaGpuInit = { ok, err, attempt, preferWebGl2, w: canvas.width, h: canvas.height };
                 if (ok) {
-                    armedRenderer = (typeof mod.portal_gpu_backend === 'function' && mod.portal_gpu_backend()) || 'webgpu';
-                    debugLog('portal_init_webgpu ok', { attempt });
-                    break;
+                    armedRenderer = (typeof mod.portal_gpu_backend === 'function' && mod.portal_gpu_backend())
+                        || (preferWebGl2 ? 'webgl2' : 'webgpu');
+                    debugLog('portal_init_with_backend ok', { attempt, preferWebGl2, armedRenderer });
+                    return true;
                 }
                 rendererError = err;
-                await raf2();
+                // Do not keep retrying a timed-out/no-adapter probe or an already-claimed canvas;
+                // replace the canvas and fall back to WebGL2 immediately.
+                if (!err || mod.portal_webgpu_canvas_claimed?.()) {
+                    break;
+                }
+                if (attempt + 1 < attempts) await raf2();
             }
+            return false;
+        };
+        if (directWebGl2) {
+            window.__qualiaGpuInit = { skipped: true, directWebGl2: true, recommendation: 'webgl2' };
+            if (!tryDirectWebGl2()) {
+                await tryEtalonGpu(true);
+            }
+        } else if (preferredRenderer === 'webgpu' && browserGpuApi) {
+            await tryEtalonGpu(false);
+        } else if (allowWebGl2 && (preferredRenderer === 'webgl2' || !browserGpuApi)) {
+            await tryEtalonGpu(true);
         } else {
             window.__qualiaGpuInit = {
                 skipped: true,
-                hasFn: typeof mod.portal_init_webgpu,
+                hasFn: typeof mod.portal_init_with_backend === 'function' || typeof mod.portal_init_webgpu === 'function',
                 hasGpu: browserGpuApi,
                 recommendation: preferredRenderer,
             };
@@ -240,30 +292,10 @@ export async function loadQualiaPortal(canvas, options = {}) {
         // canvas. A failed WebGPU surface may already have claimed it, so give
         // the next fallback a fresh element with the same DOM attributes.
         if (!armedRenderer && webgpuAttempted) {
-            const replacement = canvas.cloneNode(false);
-            canvas.replaceWith(replacement);
-            canvas = replacement;
-            ensureCanvasBackingStore(canvas);
+            replaceClaimedCanvas();
         }
-        if (!armedRenderer && allowWebGl2 && typeof mod.portal_init_webgl2 === 'function') {
-            let webgl2CanvasClaimed = false;
-            try {
-                if (mod.portal_init_webgl2(canvas)) {
-                    armedRenderer = 'webgl2';
-                    debugLog('portal_init_webgl2 ok');
-                } else {
-                    webgl2CanvasClaimed = true;
-                }
-            } catch (e) {
-                webgl2CanvasClaimed = true;
-                rendererError = String((e && e.message) || e).slice(0, 400);
-            }
-            if (!armedRenderer && webgl2CanvasClaimed) {
-                const replacement = canvas.cloneNode(false);
-                canvas.replaceWith(replacement);
-                canvas = replacement;
-                ensureCanvasBackingStore(canvas);
-            }
+        if (!armedRenderer && !directWebGl2) {
+            tryDirectWebGl2();
         }
         window.__qualiaAnatomyInit = {
             preferredRenderer,
@@ -273,7 +305,8 @@ export async function loadQualiaPortal(canvas, options = {}) {
         portalRecoveryPolicy = {
             initialRenderer: armedRenderer,
             allowWebGl2,
-            webgl2Available: capabilityReport?.webgl2_context_created === true,
+            webgl2Available: capabilityReport?.webgl2_context_created === true || armedRenderer === 'webgl2',
+            maxDpr: backingOpts.maxDpr,
         };
         if (options.requireBodyRenderer === true && !armedRenderer) {
             throw new Error(rendererError || 'No WebGPU or WebGL2 Anatomy renderer is available');
@@ -327,7 +360,8 @@ export function startPortalLoop(canvas, onFrame, onCanvasReplaced) {
         const nextCanvas = oldCanvas.cloneNode(false);
         oldCanvas.replaceWith(nextCanvas);
         canvas = nextCanvas;
-        ensureCanvasBackingStore(canvas);
+        const maxDpr = portalRecoveryPolicy?.maxDpr;
+        ensureCanvasBackingStore(canvas, 640, 360, maxDpr ? { maxDpr } : {});
         onCanvasReplaced?.(canvas, oldCanvas);
         return canvas;
     };

@@ -25,8 +25,11 @@ assert.doesNotMatch(anatomyHtml, /src=["']anatomy\.js/);
 
 assert.match(host, /loadQualiaPortal/);
 assert.match(host, /allowWebGl2: true/);
+assert.match(host, /loaded\.canvas \|\| canvas/);
+assert.match(host, /preferDirectWebGl2/);
 assert.match(host, /load_hmc_mesh/);
 assert.match(host, /human-welfare\.hmc/);
+assert.match(host, /fetchBodyMemberBytes/);
 assert.match(host, /cache: "no-store"/);
 assert.doesNotMatch(host, /cache: "force-cache"/);
 assert.doesNotMatch(host, /if \(!navigator\.gpu\)/);
@@ -35,6 +38,7 @@ assert.match(readFileSync(new URL('../js/browser-capability.js', import.meta.url
 assert.match(readFileSync(new URL('../js/browser-capability.js', import.meta.url), 'utf8'), /adapter_timeout/);
 
 assert.match(shell, /portal_init_webgl2/);
+assert.match(shell, /preferDirectWebGl2/);
 assert.match(shell, /requireBodyRenderer/);
 assert.match(shell, /renderer: armedRenderer/);
 

@@ -36,6 +36,8 @@
         html, body {
             margin: 0;
             padding: 0;
+            width: 100%;
+            max-width: 100vw;
             height: 100%;
             height: 100dvh;
             overflow: hidden;
@@ -53,6 +55,9 @@
         /* ── Topbar ── */
         .topbar {
             flex: 0 0 auto;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
             min-height: calc(var(--topbar-h) + var(--safe-top));
             padding: var(--safe-top) max(12px, var(--safe-right)) 0 max(12px, var(--safe-left));
             display: flex;
@@ -615,14 +620,80 @@
                 display: flex;
                 position: fixed;
                 right: 0;
-                top: var(--topbar-h);
+                top: 0;
                 bottom: 0;
+                padding-top: calc(12px + var(--safe-top));
                 width: min(390px, 94vw);
                 z-index: 55;
             }
         }
 
         @media (max-width: 860px) {
+            .topbar {
+                gap: 5px;
+                padding: calc(4px + var(--safe-top)) max(8px, var(--safe-right)) 6px max(8px, var(--safe-left));
+            }
+            .topbar-title-wrap { flex: 1 1 auto; }
+            .topbar h1 { font-size: 0.84rem; }
+            .badge-10d { display: none; }
+            .lens-pills { display: none; }
+            .topbar > #btn-measurements-toggle,
+            .topbar > #btn-controls {
+                order: 0;
+                height: 32px;
+                padding: 0 8px;
+                font-size: 0.72rem;
+            }
+            #btn-measurements-toggle span { display: none; }
+            .profile-pills {
+                order: 2;
+                flex: 1 0 100%;
+                flex-wrap: nowrap;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                width: 100%;
+                padding: 2px 0;
+            }
+            .profile-pills::-webkit-scrollbar,
+            .lens-pills::-webkit-scrollbar,
+            .cam-bar::-webkit-scrollbar,
+            .viewport-layer-bar::-webkit-scrollbar { display: none; }
+            .viewport-hud-top {
+                top: 6px;
+                left: 8px;
+                right: 8px;
+                gap: 4px;
+            }
+            .hud-card { display: none; }
+            .cam-bar {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                max-width: 100%;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+            }
+            .cam-btn { white-space: nowrap; flex: 0 0 auto; }
+            .viewport-layer-bar {
+                left: 8px;
+                right: 8px;
+                bottom: calc(40px + var(--safe-bottom));
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                max-width: none;
+            }
+            #status {
+                left: max(8px, var(--safe-left));
+                right: max(8px, var(--safe-right));
+                bottom: max(6px, var(--safe-bottom));
+                max-width: none;
+                font-size: 0.66rem;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #attribution { display: none; }
             .sidebar {
                 position: fixed;
                 left: 0;
@@ -651,8 +722,8 @@
     <header class="topbar">
         <button type="button" class="icon-btn" id="btn-back" title="Back" aria-label="Back to playground" onclick="location.href='index.html'">←</button>
         <div class="topbar-title-wrap">
-            <h1 id="title">Qualia Encyclopedia Anatomy</h1>
-            <span class="badge-10d" id="top-container-badge">61 teaching_cut · QualiaPortal</span>
+            <h1 id="title">Qualia 3D Anatomy &amp; Whole-Body Dyad</h1>
+            <span class="badge-10d" id="top-container-badge">Whole-Body Dyad · QualiaPortal</span>
         </div>
 
         <div class="profile-pills" role="tablist" aria-label="Biological and Ecosystem Profiles">
@@ -661,8 +732,9 @@
             <button type="button" class="pill-btn preg" id="pill-t1" onclick="setSex('female_trimester_1')">♀ Preg T1 (W10)</button>
             <button type="button" class="pill-btn preg" id="pill-t2" onclick="setSex('female_trimester_2')">♀ Preg T2 (W22)</button>
             <button type="button" class="pill-btn preg" id="pill-t3" onclick="setSex('female_trimester_3')">♀ Preg T3 (W38)</button>
+            <button type="button" class="pill-btn" id="pill-dyad" onclick="setPersonalDyad()" title="Open RT-PERSONAL Personal Sanctuary Biological Dyad">🧬 Sanctuary Dyad</button>
             <button type="button" class="pill-btn" id="pill-working-heart" onclick="setWorkingHeart()">♥ Heart gold-v31d</button>
-            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="anatomy-studio/demo.html?lane=medical-atlas&amp;job=CARD-HEART" title="Open the full 105-scope Qualia Medical Atlas Viewer">Medical Atlas Viewer ↗</a>
+            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="https://mediaprophet.github.io/anatomy/demo.html?lane=medical-atlas&amp;job=CARD-HEART" title="Open the full 105-scope Qualia Medical Atlas Viewer">Medical Atlas Viewer ↗</a>
         </div>
 
         <!-- Dual Audience Lens Switcher (wellfare-core::anatomy::Lens::Person vs Lens::Clinician) -->
@@ -790,10 +862,10 @@
             <div class="viewport-hud-top">
                 <div class="hud-card" id="hud-summary">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        <span style="color:var(--accent);font-weight:700;" id="hud-title">Heart gold-v31d · teaching_cut</span>
+                        <span style="color:var(--accent);font-weight:700;" id="hud-title">Adult Male (XY) · Whole-Body Dyad</span>
                         <span id="hud-lens-badge" style="font-size:0.65rem;padding:1px 6px;border-radius:4px;background:rgba(192,132,252,0.2);color:#e9d5ff;border:1px solid rgba(192,132,252,0.4);">OSCE Clinician Lens</span>
                     </div>
-                    <div style="color:var(--text-dim);font-size:0.68rem;margin-top:3px;" id="hud-subtitle">61 teaching-cut encyclopedia CAD · visual_gate FAIL · overlay_ok on heart, brain, liver, both lungs</div>
+                    <div style="color:var(--text-dim);font-size:0.68rem;margin-top:3px;" id="hud-subtitle">Whole-body digital twin (Male XY, Female XX, Pregnancy T1–T3) · Sanctuary Dyad · 61 teaching-cut CAD organs</div>
                 </div>
                 <div class="cam-bar" role="toolbar" aria-label="Camera Presets">
                     <button type="button" class="cam-btn active" onclick="setCameraPreset('hero')">3/4 Hero</button>
@@ -824,7 +896,7 @@
                 <button type="button" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" onclick="nudgeZoom(0.55)">−</button>
                 <button type="button" id="btn-zoom-reset" title="Reset view" aria-label="Reset view" onclick="setCameraPreset('hero')">↻</button>
             </div>
-            <div id="status" class="status ok">Ready · 61 teaching-cut encyclopedia CAD</div>
+            <div id="status" class="status ok">Starting QualiaPortal…</div>
             <details id="attribution" class="attribution">
                 <summary>ⓘ Epistemic Boundary &amp; .10d/.q42 Spec</summary>
                 <div id="attribution-body"></div>
@@ -906,6 +978,6 @@
         </aside>
     </div>
 
-    <script type="module" src="anatomy-host.js?v=0.2.1-teaching-cut"></script>
+    <script type="module" src="anatomy-host.js?v=0.2.3-ccf-dyad-webgl2"></script>
 </body>
 </html>

@@ -208,13 +208,12 @@ jobs:
         run: node docs/tests/phenomenal-verify.mjs --wasm-api docs/pkg/qualia/qualia.d.ts
 
       - name: Anatomy .hmc packs (prefer Release, fall back to building from the HRA)
-        if: false # Disabled pending Synth remodel
-        # The packs (XY + XX, ~100 MB each — every CCF/HRA reference organ) are Release
+        # The packs (XY + XX, ~24-37 MB each — real CCF/HRA reference organs) are Release
         # artefacts, produced once per release by build-anatomy-packs in release-wasm.yml.
         # Prefer pulling them from our own GitHub Release so the deploy doesn't re-hit the HRA
         # CDN every build (the bandwidth fix); if no released packs exist yet, build them once
         # so the demo still works. The online 3D anatomy demo (playground/anatomy.html) fetches
-        # these and renders the real body via the portal WASM.
+        # these and renders the real whole-body dyad via the portal WASM (WebGPU + WebGL2).
         run: |
           if bash scripts/fetch_anatomy_packs_release.sh; then
             echo "anatomy packs fetched from Release"
