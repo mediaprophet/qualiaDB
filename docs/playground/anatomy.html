@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>QualiaDB 3D Welfare, OSCE Clinical &amp; Maternal-Fetal Anatomy Studio</title>
+    <title>QualiaDB Encyclopedia Anatomy · 61 teaching-cut CAD</title>
     <style>
         :root {
             --bg-dark: #070d0c;
@@ -462,6 +462,9 @@
         .part-row:hover { background: rgba(45, 212, 191, 0.08); }
         .part-row.selected { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
         .part-row input { accent-color: var(--accent); cursor: pointer; }
+        .part-meta { display: flex; gap: 5px; font-family: ui-monospace, monospace; font-size: 0.60rem; }
+        .badge-cut { color: var(--accent); }
+        .badge-overlay { color: #fde68a; }
 
         /* ── OSCE, Comorbidity & Measurements Cards (Right Panel) ── */
         .metric-grid {
@@ -648,8 +651,8 @@
     <header class="topbar">
         <button type="button" class="icon-btn" id="btn-back" title="Back" aria-label="Back to playground" onclick="location.href='index.html'">←</button>
         <div class="topbar-title-wrap">
-            <h1 id="title">Qualia 3D Clinical OSCE, Welfare &amp; Anatomy</h1>
-            <span class="badge-10d" id="top-container-badge">Synth HMC · QualiaPortal</span>
+            <h1 id="title">Qualia Encyclopedia Anatomy</h1>
+            <span class="badge-10d" id="top-container-badge">61 teaching_cut · QualiaPortal</span>
         </div>
 
         <div class="profile-pills" role="tablist" aria-label="Biological and Ecosystem Profiles">
@@ -658,9 +661,8 @@
             <button type="button" class="pill-btn preg" id="pill-t1" onclick="setSex('female_trimester_1')">♀ Preg T1 (W10)</button>
             <button type="button" class="pill-btn preg" id="pill-t2" onclick="setSex('female_trimester_2')">♀ Preg T2 (W22)</button>
             <button type="button" class="pill-btn preg" id="pill-t3" onclick="setSex('female_trimester_3')">♀ Preg T3 (W38)</button>
-            <button type="button" class="pill-btn eco" id="pill-wallaby" onclick="setSex('wallaby')">🦘 Wallaby</button>
-            <button type="button" class="pill-btn eco" id="pill-whitegum" onclick="setSex('whitegum')">🌿 Whitegum</button>
-            <button type="button" class="pill-btn" id="pill-working-heart" onclick="setWorkingHeart()">♥ Working heart</button>
+            <button type="button" class="pill-btn" id="pill-working-heart" onclick="setWorkingHeart()">♥ Heart gold-v31d</button>
+            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="anatomy-studio/demo.html?lane=medical-atlas&amp;job=CARD-HEART" title="Open the full 105-scope Qualia Medical Atlas Viewer">Medical Atlas Viewer ↗</a>
         </div>
 
         <!-- Dual Audience Lens Switcher (wellfare-core::anatomy::Lens::Person vs Lens::Clinician) -->
@@ -732,10 +734,11 @@
                     <span>Dissection Cut &amp; Live Physiology</span>
                     <span id="clip-label" style="font-size:0.66rem;color:#34d399;font-family:monospace;">Full 3D</span>
                 </h3>
-                <div class="toggle-container-3">
+                <div class="toggle-container-4">
                     <button type="button" class="toggle-btn active" id="clip-none" onclick="setClipMode('none')">Full 3D</button>
-                    <button type="button" class="toggle-btn" id="clip-sagittal" onclick="setClipMode('sagittal')">Sagittal Cut</button>
-                    <button type="button" class="toggle-btn" id="clip-explode" onclick="setClipMode('explode')">Exploded</button>
+                    <button type="button" class="toggle-btn" id="clip-sagittal" onclick="setClipMode('sagittal')">Sagittal</button>
+                    <button type="button" class="toggle-btn" id="clip-coronal" onclick="setClipMode('coronal')">Coronal</button>
+                    <button type="button" class="toggle-btn" id="clip-transverse" onclick="setClipMode('transverse')">Axial</button>
                 </div>
                 <div id="macro-buttons" class="toggle-container" style="margin-top:6px;"></div>
                 <label class="checkbox-label" style="margin-top:7px;">
@@ -755,10 +758,25 @@
                 <div id="mixer-systems" class="mixer-systems"></div>
             </div>
 
+            <!-- 4b. Medical Atlas (105 Scopes + 64 Regional Preparations) -->
+            <div class="control-group" style="border-color:rgba(45, 212, 191, 0.38);">
+                <h3>
+                    <span>Medical Atlas (105 Scopes)</span>
+                    <span id="atlas-count" style="font-family:monospace;font-size:0.66rem;color:var(--accent);">105</span>
+                </h3>
+                <input id="atlas-search" type="search" placeholder="Filter Medical Atlas (e.g. CARD-HEART, BRAIN, LUMBAR)…" oninput="onAtlasSearch(this.value)" class="parts-search" autocomplete="off" />
+                <div class="toggle-container" style="margin-top:5px;">
+                    <select id="atlas-job-select" class="parts-search" style="grid-column:span 2;" onchange="selectAtlasJob(this.value)"></select>
+                    <button type="button" class="toggle-btn active" id="atlas-tier-primary" onclick="setAtlasTier('primary')">Full-System</button>
+                    <button type="button" class="toggle-btn" id="atlas-tier-regional" onclick="setAtlasTier('regional')">Regional Detail</button>
+                </div>
+                <div id="atlas-scope-note" class="mixer-note">Select any Medical Atlas .10d leaf (with automatic .emf optical colour when bound) and slice with Sagittal/Coronal/Axial cutaways.</div>
+            </div>
+
             <!-- 5. Organ & Structure Picker -->
             <div class="control-group">
-                <h3>Organ &amp; Structure Picker <span id="parts-count"></span></h3>
-                <input id="parts-search" type="search" enterkeyhint="search" placeholder="Search organs, bones, nerves, fetal parts…" oninput="onPartSearch(this.value)" class="parts-search" autocomplete="off" />
+                <h3>Encyclopedia CAD (61 teaching_cut) <span id="parts-count"></span></h3>
+                <input id="parts-search" type="search" enterkeyhint="search" placeholder="Search organs, overlay_ok, named parts…" oninput="onPartSearch(this.value)" class="parts-search" autocomplete="off" />
                 <div class="parts-buttons">
                     <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(true)">Select all</button>
                     <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(false)">Deselect all</button>
@@ -772,10 +790,10 @@
             <div class="viewport-hud-top">
                 <div class="hud-card" id="hud-summary">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        <span style="color:var(--accent);font-weight:700;" id="hud-title">Adult Male (XY) · 17-System Digital Twin</span>
+                        <span style="color:var(--accent);font-weight:700;" id="hud-title">Heart gold-v31d · teaching_cut</span>
                         <span id="hud-lens-badge" style="font-size:0.65rem;padding:1px 6px;border-radius:4px;background:rgba(192,132,252,0.2);color:#e9d5ff;border:1px solid rgba(192,132,252,0.4);">OSCE Clinician Lens</span>
                     </div>
-                    <div style="color:var(--text-dim);font-size:0.68rem;margin-top:3px;" id="hud-subtitle">Click any 3D organ to illustrate clinical findings, comorbidities &amp; .q42 rules</div>
+                    <div style="color:var(--text-dim);font-size:0.68rem;margin-top:3px;" id="hud-subtitle">61 teaching-cut encyclopedia CAD · visual_gate FAIL · overlay_ok on heart, brain, liver, both lungs</div>
                 </div>
                 <div class="cam-bar" role="toolbar" aria-label="Camera Presets">
                     <button type="button" class="cam-btn active" onclick="setCameraPreset('hero')">3/4 Hero</button>
@@ -806,7 +824,7 @@
                 <button type="button" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" onclick="nudgeZoom(0.55)">−</button>
                 <button type="button" id="btn-zoom-reset" title="Reset view" aria-label="Reset view" onclick="setCameraPreset('hero')">↻</button>
             </div>
-            <div id="status" class="status ok">Ready · 17-System .10d + .q42 + OSCE Comorbidity Studio</div>
+            <div id="status" class="status ok">Ready · 61 teaching-cut encyclopedia CAD</div>
             <details id="attribution" class="attribution">
                 <summary>ⓘ Epistemic Boundary &amp; .10d/.q42 Spec</summary>
                 <div id="attribution-body"></div>
@@ -888,6 +906,6 @@
         </aside>
     </div>
 
-    <script type="module" src="anatomy-host.js?v=0.0.42-cad-controls"></script>
+    <script type="module" src="anatomy-host.js?v=0.2.1-teaching-cut"></script>
 </body>
 </html>

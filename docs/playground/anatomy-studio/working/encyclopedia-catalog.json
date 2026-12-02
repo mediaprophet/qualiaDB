@@ -1,0 +1,1695 @@
+﻿{
+    "schema":  "human-anatomy.encyclopedia/v1",
+    "replaces":  "QualiaDB playground anatomy-studio welfare HMC and compile_vertebrate_anatomy_10d ellipsoids",
+    "job":  "Complete human anatomical encyclopedia: male and female bodies, 17 systems, pregnancy series, every named organ as Synth CAD (loft/revolve/extrude/boolean + EMF). Working is in-progress. Distribution stays frozen until a member is visually accepted against working/\u003corgan\u003e/refs.",
+    "policy":  "Every named member is a new Synth CAD organ. Do not use compile_vertebrate_anatomy_10d for a recognisable organ. Do not fetch BodyParts3D/HRA as source meshes.",
+    "bodies":  [
+                   "male",
+                   "female"
+               ],
+    "pregnancy_weeks":  [
+                            10,
+                            22,
+                            34,
+                            38
+                        ],
+    "systems":  [
+                    "circulatory",
+                    "respiratory",
+                    "digestive",
+                    "nervous",
+                    "muscular",
+                    "skeletal",
+                    "endocrine",
+                    "immune_lymphatic",
+                    "integumentary",
+                    "urinary",
+                    "reproductive",
+                    "sensory",
+                    "vestibular",
+                    "exocrine",
+                    "ecs",
+                    "ens",
+                    "glymphatic"
+                ],
+    "members":  [
+                    {
+                        "id":  "heart",
+                        "system":  [
+                                       "circulatory",
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/medical-atlas/card-heart/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  true,
+                        "named_parts":  [
+                                            "four chambers on cut (gold-v31d)",
+                                            "LV free wall thicker than RV",
+                                            "overlay papillary cones LV AL/PM, RV ant/sep",
+                                            "arch + 3 branches, PA, PV, cavae",
+                                            "AV-groove / AIV fat spheres"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/medical-atlas/card-heart/gold-v31/",
+                                             "stamp":  "20261201-203318-953231-11284-df0a7778",
+                                             "hmc_sha256":  "54746e9df233eefd5913a1da6621c72f209d4d2a28c17d1b7df92ade0352a89f"
+                                         },
+                        "next_delta":  "Seat the three coronary sleeves flush to the cut-face of anterior IVS, RV free wall, and LV lateral so they read as wall territories rather than floating bars. Do not start gold-v34. Teaching cut stays gold-v31d.",
+                        "working_10d_bytes":  1036512
+                    },
+                    {
+                        "id":  "aorta",
+                        "system":  [
+                                       "circulatory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/aorta/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "ascending aorta",
+                                            "aortic arch",
+                                            "descending aorta",
+                                            "brachiocephalic trunk",
+                                            "left common carotid",
+                                            "left subclavian"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/aorta/",
+                                             "stamp":  "20261202-133628-368145-18560-4c8319f0",
+                                             "hmc_sha256":  "d3f31024c5cf0abe6aeebb8f6d66ebe7c2616b300ff3bcb79ac80fcd0cf83491"
+                                         },
+                        "next_delta":  "Seat the three branches flush on the arch; keep the candy-cane and six named colours; replace the floating orange ascending island with a continuous anterior trough.",
+                        "working_10d_bytes":  1965248
+                    },
+                    {
+                        "id":  "vena_cava",
+                        "system":  [
+                                       "circulatory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/vena_cava/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "superior vena cava",
+                                            "inferior vena cava"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/vena_cava/",
+                                             "stamp":  "20261202-133638-020602-18560-02d4f5e1",
+                                             "hmc_sha256":  "666006b5a39af30467a32159e1a991434a876c7ad6e435487bc20525a845b42b"
+                                         },
+                        "next_delta":  "Open a clear SVC lumen trough (not a taper); smooth IVC distal spikes; keep the two-colour right-atrial gap.",
+                        "working_10d_bytes":  3676672
+                    },
+                    {
+                        "id":  "pulmonary_trunk",
+                        "system":  [
+                                       "circulatory",
+                                       "respiratory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/pulmonary_trunk/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "pulmonary trunk",
+                                            "left pulmonary artery",
+                                            "right pulmonary artery"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/pulmonary_trunk/",
+                                             "stamp":  "20261202-133643-478275-18560-e4bd5b61",
+                                             "hmc_sha256":  "4d9e8e2468da4d150392fba9b1ba15c9abcb780c80dc2179950d0b9cb9d1988d"
+                                         },
+                        "next_delta":  "Close the bifurcation gap so the trunk meets both PAs; open the trunk as a trough on the cut (not two floating islands); keep the three-colour T.",
+                        "working_10d_bytes":  1428288
+                    },
+                    {
+                        "id":  "lung_left",
+                        "system":  [
+                                       "respiratory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/lung_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  true,
+                        "named_parts":  [
+                                            "superior lobe",
+                                            "inferior lobe",
+                                            "oblique fissure",
+                                            "main bronchus",
+                                            "pulmonary artery",
+                                            "pulmonary vein",
+                                            "inferior-lobe consolidation"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/lung_left/r10b-retry/",
+                                             "stamp":  "20261202-181724-893018-19696-c6a118c4",
+                                             "hmc_sha256":  "6740f4c4648c55617f3de4fc78f469d9554dc14f53568a887c999eb9aa6f62d4"
+                                         },
+                        "next_delta":  "Seat the orange LLL consolidation flush to the posterior-basal inferior surface. Keep the oblique fissure.",
+                        "working_10d_bytes":  640000
+                    },
+                    {
+                        "id":  "lung_right",
+                        "system":  [
+                                       "respiratory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/lung_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  true,
+                        "named_parts":  [
+                                            "superior lobe",
+                                            "middle lobe",
+                                            "inferior lobe",
+                                            "bronchus",
+                                            "pulmonary artery",
+                                            "pulmonary vein",
+                                            "middle-lobe consolidation"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/lung_right/r10b-retry/",
+                                             "stamp":  "20261202-181723-743381-53616-a6031fbc",
+                                             "hmc_sha256":  "72fc9003840c676936a5b9293cb109d5d45cfa767e7d952c806ea550e9919291"
+                                         },
+                        "next_delta":  "Seat the orange middle-lobe consolidation flush to the anterior middle surface. Close remaining air between the three path-masses.",
+                        "working_10d_bytes":  54400
+                    },
+                    {
+                        "id":  "trachea",
+                        "system":  [
+                                       "respiratory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/trachea/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "tracheal rings",
+                                            "carina",
+                                            "left main bronchus",
+                                            "right main bronchus"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-131320-559399-45420-8acfb2a8",
+                                             "sha256":  "dbdd00b014b789d86ae11a47a779c337dd144a37e0e9f14ac8a7b7ab40401e75"
+                                         },
+                        "next_delta":  "Seat rings as posterior-open C-cartilage flush on the wall; clean proximal and bronchial-mouth spikes.",
+                        "working_10d_bytes":  4311424
+                    },
+                    {
+                        "id":  "diaphragm",
+                        "system":  [
+                                       "respiratory",
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/diaphragm/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "dome",
+                                            "central tendon",
+                                            "caval hiatus",
+                                            "oesophageal hiatus",
+                                            "aortic hiatus"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-131326-218371-45420-c04cbd7c",
+                                             "sha256":  "7fbca9fd6c6352e5f72d9193ec7bb024cbb2ea12c979b9dc80490aa27864e5ac"
+                                         },
+                        "next_delta":  "Raise the dome; make three hiatus rings readable on the live superior surface.",
+                        "working_10d_bytes":  4021888
+                    },
+                    {
+                        "id":  "eye_left",
+                        "system":  [
+                                       "sensory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/eye_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "sclera",
+                                            "cornea",
+                                            "iris",
+                                            "lens",
+                                            "anterior chamber",
+                                            "vitreous",
+                                            "retina",
+                                            "optic nerve"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-123106-142259-51688-32e892de",
+                                             "sha256":  "71ccb2d4bf97aead5be63c54a2b6eb9cdd59aac03b3a19a1791724a06af00d42"
+                                         },
+                        "next_delta":  "Continuous retina lining; smoother cornea; iris pupil cleaner on the sagittal cut.",
+                        "working_10d_bytes":  863040
+                    },
+                    {
+                        "id":  "eye_right",
+                        "system":  [
+                                       "sensory"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/eye_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "sclera",
+                                            "cornea",
+                                            "iris",
+                                            "lens",
+                                            "anterior chamber",
+                                            "vitreous",
+                                            "retina",
+                                            "optic nerve"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-123447-575737-20640-56acef0f",
+                                             "sha256":  "36d6bf038cde60faba5f8d29465da9b4e5f7f4ed1ceebfe72898c72efd45ebdb"
+                                         },
+                        "next_delta":  "Full-length nasal optic-nerve tube on the camera-facing cut; smoother cornea; continuous retina.",
+                        "working_10d_bytes":  864832
+                    },
+                    {
+                        "id":  "ear_left",
+                        "system":  [
+                                       "sensory",
+                                       "vestibular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/ear_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "pinna",
+                                            "canal",
+                                            "TM",
+                                            "middle-ear cavity",
+                                            "cochlea",
+                                            "SCCs"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ear_left/",
+                                             "stamp":  "20261202-151349-921057-36256-9ed69a2e",
+                                             "hmc_sha256":  "0ad8aa429a20e0fa4dcd7926f327fa9fa7e96c9e454756f7e8d07c72e0f9bf36"
+                                         },
+                        "next_delta":  "Helix/antihelix/concha/lobule and a lateral meatus opening; canal lumen through TM into the cavity; keep the six named territories.",
+                        "working_10d_bytes":  708032
+                    },
+                    {
+                        "id":  "ear_right",
+                        "system":  [
+                                       "sensory",
+                                       "vestibular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/ear_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "pinna",
+                                            "external canal",
+                                            "tympanic membrane",
+                                            "middle-ear cavity",
+                                            "cochlea schematic",
+                                            "semicircular canals"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ear_right/r9e-retry/",
+                                             "stamp":  "20261202-180732-541446-8532-7fddf3f9",
+                                             "hmc_sha256":  "1e8d5700f76de39a5780931b458ce87e099502ceeb1f9dd526596c1fa7639578"
+                                         },
+                        "next_delta":  "Helix/antihelix/concha/lobule and a lateral meatus opening; canal lumen through TM into the cavity; keep the six named territories.",
+                        "working_10d_bytes":  778816
+                    },
+                    {
+                        "id":  "brain",
+                        "system":  [
+                                       "nervous",
+                                       "sensory",
+                                       "glymphatic",
+                                       "ecs"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/brain/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  true,
+                        "named_parts":  [
+                                            "frontal lobe",
+                                            "parietal lobe",
+                                            "temporal left",
+                                            "temporal right",
+                                            "occipital lobe",
+                                            "cerebellum",
+                                            "brainstem",
+                                            "lateral ventricles (cut)",
+                                            "left MCA territory"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/brain/r10-retry/",
+                                             "stamp":  "20261202-181308-118313-48448-c4240638",
+                                             "hmc_sha256":  "59e9b1fa12a0bd374d598c9846e73b179a10e002441371c58a8333df2da883e0"
+                                         },
+                        "next_delta":  "Seat the lime MCA flush along the sylvian. Close remaining air between parietal and occipital.",
+                        "working_10d_bytes":  93888
+                    },
+                    {
+                        "id":  "spinal_cord",
+                        "system":  [
+                                       "nervous"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/spinal_cord/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cervical cord",
+                                            "thoracic cord",
+                                            "lumbar cord",
+                                            "cauda equina",
+                                            "spinal-nerve roots"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132503-486429-44788-d5717692",
+                                             "sha256":  "8e14e3be9f146af6e59107e2afb51ba1b6685907abced96647231c373eb0a81f"
+                                         },
+                        "next_delta":  "Deepen cervical and lumbar enlargements. Seat colour bands so they still read as one cord.",
+                        "working_10d_bytes":  122944
+                    },
+                    {
+                        "id":  "tongue",
+                        "system":  [
+                                       "sensory",
+                                       "digestive"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/tongue/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "dorsum",
+                                            "root"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132411-458206-2164-9f68d090",
+                                             "sha256":  "0bde8454b42bd6e4466f27d92d766e589e84bd5eebf3335a4a25e6b0215f636c"
+                                         },
+                        "next_delta":  "Deepen the median sulcus. Close the cut hole at the dorsum/root join.",
+                        "working_10d_bytes":  82368
+                    },
+                    {
+                        "id":  "liver",
+                        "system":  [
+                                       "digestive",
+                                       "exocrine"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/liver/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  true,
+                        "named_parts":  [
+                                            "right lobe",
+                                            "left lobe",
+                                            "caudate",
+                                            "quadrate",
+                                            "gallbladder fossa",
+                                            "porta hepatis (cutaway)",
+                                            "cirrhotic nodular overlay (DOID:5082)"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/liver/",
+                                             "stamp":  "20261202-143842-873788-35780-46baec65",
+                                             "hmc_sha256":  "1ca0c5e6ac3be520c474e41b0d604d47e1b2352e605e0c6df83ea03743c1f212"
+                                         },
+                        "next_delta":  "Seat the ochre cobblestone plaque flush on the anterior-superior right capsule so it does not float on the cutaway side. Keep caudate/quadrate nameable.",
+                        "working_10d_bytes":  672384
+                    },
+                    {
+                        "id":  "stomach",
+                        "system":  [
+                                       "digestive"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/stomach/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "fundus",
+                                            "body",
+                                            "antrum",
+                                            "pylorus",
+                                            "pyloric lumen"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/stomach/",
+                                             "stamp":  "20261202-125915-064943-3860-d37f9b37",
+                                             "hmc_sha256":  "04db62276ee4bf6003b13caba7f5d42a93c6bddf0fca744f7515db9dbf76dc8c"
+                                         },
+                        "next_delta":  "Seat the four region overlays flush on the J (kiss, no remesh patches).",
+                        "working_10d_bytes":  167360
+                    },
+                    {
+                        "id":  "esophagus",
+                        "system":  [
+                                       "digestive"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/esophagus/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cervical third",
+                                            "thoracic third",
+                                            "abdominal third",
+                                            "lumen"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132352-075700-2164-9ffb4b96",
+                                             "sha256":  "dbbe853ab6064329a4a71cc930981895aa5f3de45858b5c0de168d18ad9b3874"
+                                         },
+                        "next_delta":  "Open the thoracic lumen as a trough on the cut. Smooth cervical rim spikes.",
+                        "working_10d_bytes":  254208
+                    },
+                    {
+                        "id":  "pancreas",
+                        "system":  [
+                                       "digestive",
+                                       "endocrine",
+                                       "exocrine"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/pancreas/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "body",
+                                            "tail",
+                                            "pancreatic duct"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132400-564336-2164-82522baa",
+                                             "sha256":  "332450c2c35f151af03805e28db7b3c05ee1b5fbeb8260dd015191abfe0a7eba"
+                                         },
+                        "next_delta":  "Seat the duct in a subtracted tunnel. Add an uncinate hook.",
+                        "working_10d_bytes":  169664
+                    },
+                    {
+                        "id":  "gallbladder",
+                        "system":  [
+                                       "digestive",
+                                       "exocrine"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/gallbladder/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "fundus",
+                                            "body",
+                                            "neck",
+                                            "cystic duct"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132403-998139-2164-4b3edc3f",
+                                             "sha256":  "66aa40047f3f589422a2175be640bfda552d760519b560472cb3e63993b7e210"
+                                         },
+                        "next_delta":  "Kiss fundus/body/neck with no gaps. Attach the cystic duct to the neck.",
+                        "working_10d_bytes":  79808
+                    },
+                    {
+                        "id":  "small_intestine",
+                        "system":  [
+                                       "digestive",
+                                       "ens"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/small_intestine/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "duodenum C",
+                                            "jejunum",
+                                            "ileum",
+                                            "ileocecal junction"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/small_intestine/",
+                                             "stamp":  "20261202-130015-369946-38376-8b43e012",
+                                             "hmc_sha256":  "75e062df4d744d0ccdcd649a0c094dba6c419ad346079f25f2b5d2f1615e587a"
+                                         },
+                        "next_delta":  "Pull the jejunal coil out of the duodenal C. Open a duodenal lumen on the cut.",
+                        "working_10d_bytes":  909824
+                    },
+                    {
+                        "id":  "large_intestine",
+                        "system":  [
+                                       "digestive",
+                                       "ens"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/large_intestine/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cecum",
+                                            "ascending colon",
+                                            "transverse colon",
+                                            "descending colon",
+                                            "sigmoid colon",
+                                            "rectum",
+                                            "appendix",
+                                            "haustra"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/large_intestine/",
+                                             "stamp":  "20261202-125921-384456-3860-28c74332",
+                                             "hmc_sha256":  "08c932b7caaf8d5b3c6c8abe991bccafab1fa7b0770280e9595eeea202900277"
+                                         },
+                        "next_delta":  "Grow haustra as wall sacculations (not floating beads). Keep the six-segment split and the named appendix.",
+                        "working_10d_bytes":  2766976
+                    },
+                    {
+                        "id":  "spleen",
+                        "system":  [
+                                       "immune_lymphatic",
+                                       "ecs"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/spleen/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "hilum",
+                                            "notches"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-132407-723548-2164-c103876c",
+                                             "sha256":  "af6aac156bfa965647d6dd72feb19d44d59667d5ccf344479b8dafbc822d7405"
+                                         },
+                        "next_delta":  "Grow notches as superior-border incisures, not proud beads. Cup the hilum.",
+                        "working_10d_bytes":  1431680
+                    },
+                    {
+                        "id":  "kidney_left",
+                        "system":  [
+                                       "urinary"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/kidney_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cortex",
+                                            "medullary pyramids",
+                                            "renal pelvis",
+                                            "ureter"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/kidney_left/",
+                                             "stamp":  "20261202-133640-847826-40696-6eca0c6b",
+                                             "hmc_sha256":  "053a08f08ddd29cf1a9f36f59bd255cc85d4e08185a02b0c45933e4363cb9173"
+                                         },
+                        "next_delta":  "Bury pyramid bases into cortical columns of Bertin; add minor calyces at the papillae so pelvis is not a bare block. Keep the bean hilum cup.",
+                        "working_10d_bytes":  1766912
+                    },
+                    {
+                        "id":  "kidney_right",
+                        "system":  [
+                                       "urinary"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/kidney_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cortex",
+                                            "medullary pyramids",
+                                            "renal pelvis",
+                                            "ureter"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/kidney_right/",
+                                             "stamp":  "20261202-133645-460575-40696-462cf80b",
+                                             "hmc_sha256":  "9f43c35fd3382d4ff8002fc1df74864267260017da9acc627b4e80efd46db9cd"
+                                         },
+                        "next_delta":  "Same as left: bury pyramid bases in cortical columns; add minor calyces at papillae; keep the medial hilum cup.",
+                        "working_10d_bytes":  1777664
+                    },
+                    {
+                        "id":  "bladder",
+                        "system":  [
+                                       "urinary"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/bladder/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "dome",
+                                            "trigone",
+                                            "left ureteric orifice",
+                                            "right ureteric orifice"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-131301-242178-29032-17dbffce",
+                                             "sha256":  "024c1d4651731511b9bc8b953fd27026725059b5b535d3cb035202d7c8351976"
+                                         },
+                        "next_delta":  "Separate the dome overlay hue from the wall. Close the polar cap. Seat the trigone flush.",
+                        "working_10d_bytes":  1947008
+                    },
+                    {
+                        "id":  "thyroid",
+                        "system":  [
+                                       "endocrine"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/thyroid/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "left lobe",
+                                            "right lobe",
+                                            "isthmus"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-131254-890387-29032-4435a135",
+                                             "sha256":  "ec2b089742559aad3ff9cc33e172ebe33fb259d1de43f14e0fcce725fb8efddf"
+                                         },
+                        "next_delta":  "Kiss the isthmus to both lobes. Anterior cleft on the live wrap so the closed gland reads as a butterfly.",
+                        "working_10d_bytes":  101824
+                    },
+                    {
+                        "id":  "cranium",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/cranium/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "frontal",
+                                            "parietals",
+                                            "occipital",
+                                            "temporal",
+                                            "mandible body",
+                                            "ramus left",
+                                            "ramus right",
+                                            "cranial cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/cranium/r9c-retry/",
+                                             "stamp":  "20261202-155528-481295-27940-56e6222f",
+                                             "hmc_sha256":  "81ac509fbc696316880a6228d0a4e6b04ababd40b7cca250e7309e296e66d938"
+                                         },
+                        "next_delta":  "Close the remaining condyle gap so each ramus meets the temporal. Keep the cyan cavity.",
+                        "working_10d_bytes":  564416
+                    },
+                    {
+                        "id":  "spine",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/spine/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cervical",
+                                            "thoracic",
+                                            "lumbar",
+                                            "sacrum",
+                                            "L4-L5 disc",
+                                            "vertebral canal"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/spine/",
+                                             "stamp":  "20261202-135916-829770-35236-e825f8b7",
+                                             "hmc_sha256":  "76a4016706420d1a9e570a8d81c0d346965090983bb5012bbee91e3fd949f15c"
+                                         },
+                        "next_delta":  "Fuse C/T/L/sacrum into one continuous wall with colour territories. Clean thoracic remesh mottling and the ragged teal canal. Keep the mint L4-L5 disc.",
+                        "working_10d_bytes":  124544
+                    },
+                    {
+                        "id":  "ribcage",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/ribcage/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "sternum",
+                                            "representative ribs",
+                                            "costal margin",
+                                            "thoracic cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ribcage/",
+                                             "stamp":  "20261202-140142-104358-28784-95adea1f",
+                                             "hmc_sha256":  "d16e9f18a4e1a9eb97e596a5b14fa5ce77056e70a82bdcfe8bc32eff9b852528"
+                                         },
+                        "next_delta":  "Seat ribs as curved costal arcs flush on the wall. Grow one continuous sternal plate with readable manubrium/body/xiphoid. Kill inlet remesh spikes. Keep gold costal margin and teal cavity.",
+                        "working_10d_bytes":  1322432
+                    },
+                    {
+                        "id":  "pelvis",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/pelvis/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "ilium",
+                                            "ischium",
+                                            "pubis",
+                                            "sacral interface",
+                                            "pelvic inlet"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/pelvis/",
+                                             "stamp":  "20261202-153603-034319-14440-4966e407",
+                                             "hmc_sha256":  "63dad6b221b7bd94f12cfd87243d415543f524f21426b9b7900ea72b36e76b69"
+                                         },
+                        "next_delta":  "Wall-grown basin / obstetric diameters later. Keep the teal true-pelvis lumen on the sagittal cut.",
+                        "working_10d_bytes":  108864
+                    },
+                    {
+                        "id":  "clavicle_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/clavicle_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "shaft",
+                                            "sternal end",
+                                            "acromial end"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/clavicle_left/",
+                                             "stamp":  "20261202-141818-823204-37560-3b8e7324",
+                                             "hmc_sha256":  "a01f997c1eafef6b181d964fa9cbbfc81908274f8adcd95ca2410e98f1a5311a"
+                                         },
+                        "next_delta":  "Clean shaft overlay banding. Deepen the S-curve. Keep peach sternal and plum acromial ends.",
+                        "working_10d_bytes":  68288
+                    },
+                    {
+                        "id":  "clavicle_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/clavicle_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "shaft",
+                                            "sternal end",
+                                            "acromial end"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/clavicle_right/",
+                                             "stamp":  "20261202-141821-789816-37560-ebd69189",
+                                             "hmc_sha256":  "1c5bf16b8476e1e43ae9bdb0e2316c0a597d2fc426a289fdb182a0f6e0a427b0"
+                                         },
+                        "next_delta":  "Same as clavicle_left: clean shaft overlay banding; deepen the S-curve; keep peach sternal and plum acromial ends.",
+                        "working_10d_bytes":  68544
+                    },
+                    {
+                        "id":  "scapula_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/scapula_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "body",
+                                            "spine",
+                                            "glenoid",
+                                            "acromion"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/scapula_left/r9b-retry/",
+                                             "stamp":  "20261202-154910-301233-33492-8e372063",
+                                             "hmc_sha256":  "dc4b8abd11b033c971cd2b2a9fc871036c3851ec8c7118c99466d792c7cc3314"
+                                         },
+                        "next_delta":  "Seat the plum spine onto the posterior face as a ridge. Host rotator-cuff overlays later.",
+                        "working_10d_bytes":  64064
+                    },
+                    {
+                        "id":  "scapula_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/scapula_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "body",
+                                            "spine",
+                                            "glenoid",
+                                            "acromion"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/scapula_right/r9b-retry/",
+                                             "stamp":  "20261202-154913-331901-33492-d78326cf",
+                                             "hmc_sha256":  "a1471dea04a14d8367af2e238c0d4ddd1578d0b9521bea2e243d2919a388c2e6"
+                                         },
+                        "next_delta":  "Seat the plum spine onto the posterior face as a ridge. Stay a mirror of scapula_left.",
+                        "working_10d_bytes":  63872
+                    },
+                    {
+                        "id":  "humerus_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/humerus_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "head",
+                                            "trochlea",
+                                            "capitulum",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/humerus_left/",
+                                             "stamp":  "20261202-141704-935008-40992-065cbc32",
+                                             "hmc_sha256":  "216c35190727c8c9ab3900c50552488ca9ef9a1bb75552276f591c45f067a857"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall. Round the head; spool the trochlea versus a spherical capitulum. Keep the teal medulla on the sagittal cut.",
+                        "working_10d_bytes":  106176
+                    },
+                    {
+                        "id":  "humerus_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/humerus_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "head",
+                                            "trochlea",
+                                            "capitulum",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/humerus_right/",
+                                             "stamp":  "20261202-145854-807856-36064-2dddf7ca",
+                                             "hmc_sha256":  "410045ea001207e94a9661073750ad2bd8d8d12677cc4d67b41a94dcac2d83b9"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall; round the head; spool trochlea versus a spherical capitulum; keep cut_n unflipped so teal stays on the side/three-quarter cut.",
+                        "working_10d_bytes":  106176
+                    },
+                    {
+                        "id":  "radius_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/radius_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "radial head",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/radius_left/",
+                                             "stamp":  "20261202-141718-877338-40992-95e59ede",
+                                             "hmc_sha256":  "2a65fd39adc3c505429530b02805d0592e7cd9f10844cc97bf6ad433856a8550"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall. Give the head a fovea disc and the distal end a styloid plus carpal face. Keep the teal medulla on the sagittal cut.",
+                        "working_10d_bytes":  79616
+                    },
+                    {
+                        "id":  "radius_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/radius_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "radial head",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/radius_right/",
+                                             "stamp":  "20261202-145859-761041-36064-8b09845b",
+                                             "hmc_sha256":  "5e31fd789ab8b40d51f7251423953b618a2aed8f664a2012ed98433a68dc9f9b"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall; cut a fovea in the radial head and a styloid plus carpal face distally; keep cut_n unflipped so teal stays on the side/three-quarter cut.",
+                        "working_10d_bytes":  79616
+                    },
+                    {
+                        "id":  "ulna_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/ulna_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "olecranon",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ulna_left/",
+                                             "stamp":  "20261202-141729-660220-40992-f44a95fd",
+                                             "hmc_sha256":  "5a4c2fe2ea773d7e7b8dfe096156a6565ffe739f176a2a4e28ca6ba09d09fe8c"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall. Cut a trochlear notch under the olecranon. Keep the teal medulla on the sagittal cut.",
+                        "working_10d_bytes":  84224
+                    },
+                    {
+                        "id":  "ulna_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/ulna_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "diaphysis",
+                                            "proximal metaphysis",
+                                            "distal metaphysis",
+                                            "olecranon",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ulna_right/",
+                                             "stamp":  "20261202-145904-570262-36064-add1a02f",
+                                             "hmc_sha256":  "330e81fdd5537cd6fc53a79a4ac9e86c497575b91d19e497ae7c28305b7f50e2"
+                                         },
+                        "next_delta":  "Seat diaphysis and metaphyses as one continuous wall; cut a trochlear notch under the olecranon; keep cut_n unflipped so teal stays on the side/three-quarter cut.",
+                        "working_10d_bytes":  84224
+                    },
+                    {
+                        "id":  "femur_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/femur_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "neck",
+                                            "greater trochanter",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "condyles",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/femur_left/",
+                                             "stamp":  "20261202-141736-729021-27436-26cc0bbf",
+                                             "hmc_sha256":  "2c92fd819704c394e35471880126e72cae48ed1c4e79c0f8373e813c0b93a9b2"
+                                         },
+                        "next_delta":  "Seat head/neck/GT/shaft as one continuous wall. Keep the distinct red neck overlay. Split the mint distal blob into medial/lateral condyles. Keep the teal canal on the coronal cut.",
+                        "working_10d_bytes":  135552
+                    },
+                    {
+                        "id":  "femur_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/femur_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "neck",
+                                            "greater trochanter",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "condyles",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/femur_right/",
+                                             "stamp":  "20261202-141742-380725-27436-be3c5d5f",
+                                             "hmc_sha256":  "0de17af92cdaaad5811f0b200c4657c7d5962e61d7dc9f4dd92ad4653c687975"
+                                         },
+                        "next_delta":  "Same as femur_left: seat territories on one continuous wall, keep the distinct neck overlay, split condyles, keep the teal canal on the coronal cut.",
+                        "working_10d_bytes":  135552
+                    },
+                    {
+                        "id":  "tibia_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/tibia_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "plateau",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "medial malleolus",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/tibia_left/",
+                                             "stamp":  "20261202-141749-198617-27436-3473ced2",
+                                             "hmc_sha256":  "ad3f8149eed3412d8b16b9c74dc042038c66a9ee7383b5b6c1bdc25540a25ea8"
+                                         },
+                        "next_delta":  "Seat plateau/shaft/malleolus as one continuous wall. Give the plateau a bicondylar seat. Keep the teal canal on the coronal cut.",
+                        "working_10d_bytes":  94016
+                    },
+                    {
+                        "id":  "tibia_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/tibia_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "plateau",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "medial malleolus",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/tibia_right/",
+                                             "stamp":  "20261202-141755-774111-27436-5ac1de5b",
+                                             "hmc_sha256":  "4d1a70bc1ab353dba0ce692eb80ddef6f545d32bedd821a703cd20cce3685c5f"
+                                         },
+                        "next_delta":  "Same as tibia_left: seat territories on one continuous wall, bicondylar plateau, keep the teal canal on the coronal cut.",
+                        "working_10d_bytes":  94016
+                    },
+                    {
+                        "id":  "fibula_left",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/fibula_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "lateral malleolus",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/fibula_left/",
+                                             "stamp":  "20261202-141802-552392-27436-65423ee3",
+                                             "hmc_sha256":  "708334172cc201aa9d16721faa5a99022ac831103ae9c9f5bd53c9bc4b79fd31"
+                                         },
+                        "next_delta":  "Seat head/shaft/lateral malleolus as one continuous wall. Expand the head and flare the lateral malleolus. Keep the teal canal on the coronal cut without punching the thin cortex.",
+                        "working_10d_bytes":  94016
+                    },
+                    {
+                        "id":  "fibula_right",
+                        "system":  [
+                                       "skeletal"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/fibula_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "proximal metaphysis",
+                                            "shaft",
+                                            "distal metaphysis",
+                                            "lateral malleolus",
+                                            "medullary cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/fibula_right/",
+                                             "stamp":  "20261202-141807-941386-27436-bf319157",
+                                             "hmc_sha256":  "d2c52138fbd93b661d0234c46342c15045a27ba63a14eb1741847dfbc1fdb1aa"
+                                         },
+                        "next_delta":  "Same as fibula_left: seat territories on one continuous wall, expand the head, flare the lateral malleolus, keep the teal canal.",
+                        "working_10d_bytes":  94016
+                    },
+                    {
+                        "id":  "pectoralis",
+                        "system":  [
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/pectoralis/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "clavicular fibre fan",
+                                            "sternocostal fibre fan"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/pectoralis/r9b-retry/",
+                                             "stamp":  "20261202-154905-209922-39680-54fbc2ab",
+                                             "hmc_sha256":  "77b03bbe711e93f0e2f4f206836298a0b4827c209008545361a1a827b97c07d3"
+                                         },
+                        "next_delta":  "Host a named tear or wasting overlay on one fibre colour.",
+                        "working_10d_bytes":  103488
+                    },
+                    {
+                        "id":  "deltoid_left",
+                        "system":  [
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/deltoid_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "anterior head",
+                                            "middle head",
+                                            "posterior head"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/deltoid_left/",
+                                             "stamp":  "20261202-142619-772440-38384-a3f9cba8",
+                                             "hmc_sha256":  "d2c415c63ba60d97fb81118ff2d83ae6738af8265d950cd8cb89d402fadf0887"
+                                         },
+                        "next_delta":  "Seat anterior/middle/posterior as one continuous shoulder cap wrapping clavicle-acromion-spine, not three vertical cones. Keep all three colours pointable on a native still and on the sagittal cut.",
+                        "working_10d_bytes":  111616
+                    },
+                    {
+                        "id":  "deltoid_right",
+                        "system":  [
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/deltoid_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "anterior head",
+                                            "middle head",
+                                            "posterior head"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/deltoid_right/",
+                                             "stamp":  "20261202-142840-042827-32480-e7a40008",
+                                             "hmc_sha256":  "61e7218c01314fd9677c1e92e188f9fdfd55d625d99ba1c63dabc71c795b7274"
+                                         },
+                        "next_delta":  "Same continuous clavicle-acromion-spine cap as left, keeping the three colours readable on still and cut. Retry CC1 on this true-mirror winding without coarsening.",
+                        "working_10d_bytes":  111616
+                    },
+                    {
+                        "id":  "quadriceps_left",
+                        "system":  [
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/quadriceps_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "rectus femoris",
+                                            "vastus lateralis",
+                                            "vastus medialis",
+                                            "vastus intermedius"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/quadriceps_left/",
+                                             "stamp":  "20261202-142931-076973-33768-2620a4e5",
+                                             "hmc_sha256":  "46190a86b672d3b50373e6753eb9d820b55d0efa21fcac2712dee4b5587895b2"
+                                         },
+                        "next_delta":  "Seat rectus and the three vastus heads as one continuous belly with colour territories. Keep intermedius readable deep to rectus on the coronal cut. Clean live-wrap remesh mottling.",
+                        "working_10d_bytes":  154496
+                    },
+                    {
+                        "id":  "quadriceps_right",
+                        "system":  [
+                                       "muscular"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/quadriceps_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "rectus femoris",
+                                            "vastus lateralis",
+                                            "vastus medialis",
+                                            "vastus intermedius"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/quadriceps_right/",
+                                             "stamp":  "20261202-142935-272967-33768-bafa16f7",
+                                             "hmc_sha256":  "ac394044ff73a18049777b92939ef367fe54049595acbc83de9ac6813004cb90"
+                                         },
+                        "next_delta":  "Same as left after the mirror: one continuous belly with colour territories, intermedius on the coronal cut deep to rectus, clean remesh mottling.",
+                        "working_10d_bytes":  154496
+                    },
+                    {
+                        "id":  "skin_torso",
+                        "system":  [
+                                       "integumentary"
+                                   ],
+                        "sex":  "common",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  false,
+                        "status_log":  "working/skin_torso/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "epidermis",
+                                            "papillary dermis",
+                                            "reticular dermis",
+                                            "subcutis"
+                                        ],
+                        "teaching_cut":  {
+                                             "stamp":  "20261202-123150-707502-44228-622246c6",
+                                             "sha256":  "53edf7acd2314c6edcab95129e4c8b40cd0c54bf194f995814ad06624f70d6f8"
+                                         },
+                        "next_delta":  "Native stills of skin_torso_cutaway.10d showing burn-depth and pressure-ulcer overlays. Do not mint a dermis catalog id.",
+                        "working_10d_bytes":  20380864
+                    },
+                    {
+                        "id":  "prostate",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "male",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/prostate/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "gland",
+                                            "prostatic urethra",
+                                            "peripheral zone"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/prostate/",
+                                             "stamp":  "20261202-134727-426114-47072-6ff89bda",
+                                             "hmc_sha256":  "3bf8c2bfbec5a002ce484d447e2693c9fbd5c17e5fa09deec179e9efc9aaf1b5"
+                                         },
+                        "next_delta":  "Seat the peripheral-zone plate flush on the posterior gland wall. Smooth frayed urethral stubs. Keep gland + urethra through it; PZ overlay is readable.",
+                        "working_10d_bytes":  359296
+                    },
+                    {
+                        "id":  "testis_left",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "male",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/testis_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "tunica albuginea",
+                                            "parenchyma",
+                                            "epididymis"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/testis_left/",
+                                             "stamp":  "20261202-134730-920582-47072-df72d978",
+                                             "hmc_sha256":  "a6c978262da98f0c5b222125a88d5ad705eac4bb4966b741d929c659d5e1de1a"
+                                         },
+                        "next_delta":  "Kiss the epididymis comma to the posterolateral tunica (no gap). Smooth the equatorial crease. Keep tunica + epididymis overlays.",
+                        "working_10d_bytes":  420096
+                    },
+                    {
+                        "id":  "testis_right",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "male",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/testis_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "tunica albuginea",
+                                            "parenchyma",
+                                            "epididymis"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/testis_right/",
+                                             "stamp":  "20261202-134734-168755-47072-86062196",
+                                             "hmc_sha256":  "3a42376f07d0fd552bc441a72055e203d793ec956bf3be313378feaa874a0a44"
+                                         },
+                        "next_delta":  "Kiss the epididymis to the posterolateral tunica with no gap. Smooth the equatorial crease. Keep tunica + epididymis overlays.",
+                        "working_10d_bytes":  414720
+                    },
+                    {
+                        "id":  "uterus",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "female",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/uterus/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "fundus",
+                                            "body",
+                                            "cervix",
+                                            "cavity"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/uterus/",
+                                             "stamp":  "20261202-134755-037044-10128-0795a5e2",
+                                             "hmc_sha256":  "4f93aa2058c989514287bbc9715191cffab958e71d08946fcef0da5cf4035562"
+                                         },
+                        "next_delta":  "Seat fundus/body/cervix as one continuous wall with colour territories, not stacked hats. Keep the ivory cavity on the anterior cut and make a readable cervical canal.",
+                        "working_10d_bytes":  1499328
+                    },
+                    {
+                        "id":  "ovary_left",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "female",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/ovary_left/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cortex",
+                                            "medulla",
+                                            "uterine_tube"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ovary_left/",
+                                             "stamp":  "20261202-134759-598576-10128-17648d5a",
+                                             "hmc_sha256":  "c49c2a216426dfe88e15ef2406df217ce814c4c9f1ad417562e1a9176e091c1b"
+                                         },
+                        "next_delta":  "Split cortex hue from the wall on the closed still so the overlay is pointable without the cut. Add a fimbrial flare. Keep the medial course toward the uterus.",
+                        "working_10d_bytes":  402560
+                    },
+                    {
+                        "id":  "ovary_right",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "female",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/ovary_right/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "cortex",
+                                            "medulla",
+                                            "uterine_tube"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/ovary_right/",
+                                             "stamp":  "20261202-134803-036371-10128-fc3366cd",
+                                             "hmc_sha256":  "b21687eca10103e7ea783a8e37c38dc1ace30b6edb215b570ecd74fec03f8cf8"
+                                         },
+                        "next_delta":  "Split cortex hue from the wall on the closed still so the overlay is pointable without the cut. Add a fimbrial flare. Keep the medial course toward the uterus.",
+                        "working_10d_bytes":  406656
+                    },
+                    {
+                        "id":  "fetus",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "female",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/fetus/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "head",
+                                            "trunk",
+                                            "upper limbs",
+                                            "lower limbs"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/fetus/",
+                                             "stamp":  "20261202-134900-967696-27040-577890be",
+                                             "hmc_sha256":  "1c67cd88cbfda5895e84e48b7ba10ab1eb6e906a87e1c140c325ef535da84d35"
+                                         },
+                        "next_delta":  "Seat both arms and both legs flush on the trunk (kiss, no shoulder/hip air). Keep the four-colour head/trunk/arm/leg split. Do not mint a gravid assembler or Carnegie series.",
+                        "working_10d_bytes":  1331328
+                    },
+                    {
+                        "id":  "placenta",
+                        "system":  [
+                                       "reproductive"
+                                   ],
+                        "sex":  "female",
+                        "status":  "working_cad",
+                        "replaces_qualiadb":  true,
+                        "status_log":  "working/placenta/STATUS.md",
+                        "alleged":  "teaching_cut",
+                        "visual_gate":  "FAIL",
+                        "overlay_ok":  false,
+                        "named_parts":  [
+                                            "fetal surface",
+                                            "maternal surface",
+                                            "cord insertion"
+                                        ],
+                        "teaching_cut":  {
+                                             "path":  "working/placenta/",
+                                             "stamp":  "20261202-134905-234961-27040-eebcb3ff",
+                                             "hmc_sha256":  "e901c68ceecc8ae79ed805c21e55a1da7a4c051fa1656053f7eec5ff225201b7"
+                                         },
+                        "next_delta":  "Keep the cord and insertion cuff seated on the remaining fetal plate through the sagittal cut. Keep pink fetal plate / maroon maternal lobes / violet cord. Do not mint a gravid assembler or Carnegie series.",
+                        "working_10d_bytes":  2360128
+                    }
+                ],
+    "bodies_to_author":  [
+                             "male",
+                             "female",
+                             "female_trimester_1",
+                             "female_trimester_2",
+                             "female_trimester_3",
+                             "male_skeleton",
+                             "female_skeleton",
+                             "male_ecorche",
+                             "female_ecorche"
+                         ],
+    "status_schema":  "human-anatomy.asset-status/v1",
+    "status_index":  "working/encyclopedia/ASSET-STATUS.md",
+    "status_snapshot":  "working/encyclopedia/asset-status.json",
+    "playground":  {
+                       "published":  "2026-12-02",
+                       "note":  "Viewer copies of teaching_cut .10d for QualiaDB Pages. Not a promotion. visual_gate remains FAIL.",
+                       "leaf_count":  61,
+                       "bytes":  71208320
+                   }
+}

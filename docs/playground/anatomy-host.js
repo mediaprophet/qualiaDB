@@ -1,14 +1,35 @@
 // QualiaPortal host for the anatomy playground.
-// Whole-body pills still read the frozen welfare HMC.
-// Organ picker / layer peels load working encyclopedia CAD .10d files.
+// Supports the 105-scope Medical Atlas (with optical .emf companions and native SDFB cutaways),
+// whole-body welfare HMC profiles, and working encyclopedia CAD .10d files.
 
-import { loadQualiaPortal, startPortalLoop, stopPortalLoop } from "../js/qualia-shell.js";
-
-const HMC_URL = "anatomy-studio/human-welfare.hmc";
-const EXPORT_ROOT = "anatomy-studio/export/";
+const LOCAL_STUDIO_ROOT = "anatomy-studio/";
+const REMOTE_ANATOMY_ROOTS = [
+  "https://mediaprophet.github.io/anatomy/",
+  "https://raw.githubusercontent.com/mediaprophet/anatomy/release/human-welfare-hmc/",
+];
+let studioRoot = LOCAL_STUDIO_ROOT;
+let hmcUrl = "anatomy-studio/human-welfare.hmc";
+let exportRoot = "anatomy-studio/export/";
 const CATALOG_URL = "anatomy-studio/working/encyclopedia-catalog.json";
-const CAD_ROOT = "anatomy-studio/working/cad";
-const WORKING_HEART_10D = "anatomy-studio/working/heart-exterior.10d";
+const CATALOG_URLS = [
+  "anatomy-studio/working/encyclopedia-catalog.json",
+];
+const CAD_ROOTS = [
+  "anatomy-studio/working/cad-leaves",
+  "anatomy-studio/working/cad",
+];
+let cadRoot = CAD_ROOTS[0];
+const WORKING_HEART_10D = "anatomy-studio/working/cad-leaves/heart/heart.10d";
+
+async function importPortalShell() {
+  for (const candidate of ["./anatomy-studio/qualia-runtime/js/qualia-shell.js", "../js/qualia-shell.js"]) {
+    try {
+      return await import(candidate);
+    } catch (err) {
+      if (candidate === "../js/qualia-shell.js") throw err;
+    }
+  }
+}
 
 const PROFILES = {
   male: { slug: "male", week: 0, sex: "male", label: "Adult Male (XY)" },
@@ -124,6 +145,12 @@ let portal = null;
 let liveCanvas = null;
 let hmcBytes = null;
 let catalog = { members: [], systems: [] };
+let atlasJobs = [];
+let selectedAtlasJob = "CARD-HEART";
+let atlasTier = "primary";
+let atlasQuery = "";
+let activeLeafBytes = null;
+let clipMode = "none";
 let profile = "male";
 let layer = "all";
 let lens = "clinician";
@@ -154,8 +181,8 @@ function meshKey() {
   return `outputs/${assetStem()}.10d`;
 }
 
-function organCadUrl(id) {
-  return `${CAD_ROOT}/${id}/${id}.10d`;
+function organCadUrl(id, root) {
+  return `${root || cadRoot}/${id}/${id}.10d`;
 }
 
 function organColor(member) {
@@ -243,28 +270,55 @@ function findMember(id) {
   return catalog.members.find((m) => m.id === id) || { id, system: [] };
 }
 
+async function fetchCadBytes(id) {
+  const errors = [];
+  for (const root of CAD_ROOTS) {
+    const url = organCadUrl(id, root);
+    try {
+      const bytes = await fetchBytes(url);
+      cadRoot = root;
+      return { bytes, url };
+    } catch (err) {
+      errors.push(`${url} (${err?.message || err})`);
+    }
+  }
+  throw new Error(errors.join(" · "));
+}
+
+function overlayLabel(member) {
+  if (member?.overlay_ok === true) return "overlay_ok";
+  if (member?.overlay_ok === false) return "overlay pending";
+  return "";
+}
+
 async function loadCadOrgan(id, { heartExterior = false } = {}) {
   if (!portal) return;
-  const url = heartExterior ? WORKING_HEART_10D : organCadUrl(id);
-  setStatus(`Loading ${url}`, "");
-  const bytes = await fetchBytes(url);
   const member = findMember(id);
-  const [r, g, b, a] = organColor(member);
+  setStatus(`Loading ${id} teaching CAD`, "");
+  const { bytes, url } = heartExterior
+    ? { bytes: await fetchBytes(WORKING_HEART_10D), url: WORKING_HEART_10D }
+    : await fetchCadBytes(id);
   let receipt;
-  if (typeof portal.load_10d_colored === "function") {
+  if (typeof portal.load_10d === "function") {
+    receipt = portal.load_10d(bytes);
+  } else if (typeof portal.load_10d_colored === "function") {
+    const [r, g, b, a] = organColor(member);
     receipt = portal.load_10d_colored(bytes, r, g, b, a);
   } else {
-    receipt = portal.load_10d(bytes);
+    throw new Error("QualiaPortal.load_10d is unavailable");
   }
   lightScene();
   applyCamera();
   const tris = receiptTriangles(receipt);
+  const alleged = member.alleged || "teaching_cut";
+  const overlay = overlayLabel(member);
   const badge = document.getElementById("top-container-badge");
-  if (badge) badge.textContent = heartExterior ? "Working heart · QualiaPortal" : "Encyclopedia CAD · QualiaPortal";
-  setStatus(`${url} · ${tris} triangles · QualiaPortal.load_10d`, "ok");
+  if (badge) badge.textContent = `${alleged} · QualiaPortal`;
+  const overlayNote = overlay ? ` · ${overlay}` : "";
+  setStatus(`${url} · ${alleged}${overlayNote} · ${tris} triangles · QualiaPortal.load_10d`, "ok");
   selectedOrgan = id;
-  meshMode = heartExterior ? "heart" : "organ";
-  updateOrganCard(member, heartExterior);
+  meshMode = "organ";
+  updateOrganCard(member, id === "heart");
   renderPartsList();
 }
 
@@ -284,10 +338,148 @@ async function loadBodyMesh() {
   renderPartsList();
 }
 
+async function sha256Hex(bytes) {
+  if (!crypto?.subtle) return null;
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function activeAtlasItem() {
+  const row = atlasJobs.find((j) => j.job === selectedAtlasJob);
+  if (!row) return null;
+  const regional = row.verifiedRegionalComponents?.[0];
+  if (atlasTier === "regional" && regional) return { row, item: regional, tier: "regional" };
+  return { row, item: row, tier: "primary" };
+}
+
+function renderAtlasSelect() {
+  const select = document.getElementById("atlas-job-select");
+  const count = document.getElementById("atlas-count");
+  if (!select) return;
+  const q = atlasQuery.trim().toLowerCase();
+  const matches = atlasJobs.filter((row) =>
+    `${row.job} ${row.assetId || ""} ${row.scope || ""}`.toLowerCase().includes(q),
+  );
+  select.replaceChildren(
+    ...matches.map((row) => new Option(row.job, row.job)),
+  );
+  if (matches.some((r) => r.job === selectedAtlasJob)) {
+    select.value = selectedAtlasJob;
+  } else if (matches.length) {
+    selectedAtlasJob = matches[0].job;
+    select.value = selectedAtlasJob;
+  }
+  if (count) count.textContent = `${matches.length}/${atlasJobs.length}`;
+  updateAtlasTierButtons();
+}
+
+function updateAtlasTierButtons() {
+  const row = atlasJobs.find((j) => j.job === selectedAtlasJob);
+  const hasRegional = Boolean(row?.verifiedRegionalComponents?.length);
+  const regBtn = document.getElementById("atlas-tier-regional");
+  const priBtn = document.getElementById("atlas-tier-primary");
+  if (regBtn) {
+    regBtn.disabled = !hasRegional;
+    regBtn.classList.toggle("active", hasRegional && atlasTier === "regional");
+  }
+  if (!hasRegional) atlasTier = "primary";
+  priBtn?.classList.toggle("active", atlasTier === "primary");
+}
+
+async function applyActiveClipPlane() {
+  if (!portal || !activeLeafBytes || meshMode !== "atlas") return false;
+  if (clipMode === "none") return false;
+  const planes = {
+    sagittal: [1, 0, 0, 0],
+    coronal: [0, 0, 1, 0],
+    transverse: [0, 1, 0, 0],
+  };
+  const plane = planes[clipMode];
+  if (!plane || typeof portal.set_section_plane !== "function") return false;
+  const receipt = portal.set_section_plane(activeLeafBytes, new Float64Array(plane), 0.0);
+  lightScene();
+  applyCamera();
+  setStatus(
+    `${selectedAtlasJob} · ${clipMode} cutaway · ${receipt?.cut_wall_triangles ?? 0} wall / ${receipt?.lumen_triangles ?? 0} lumen tris`,
+    "ok",
+  );
+  return true;
+}
+
+async function loadAtlasJob() {
+  if (!portal) return;
+  const resolved = activeAtlasItem();
+  if (!resolved) {
+    setStatus("Medical Atlas inventory is not loaded.", "err");
+    return;
+  }
+  const { row, item, tier } = resolved;
+  const leafUrl = `${studioRoot}${item.files.leaf.path}`;
+  setStatus(`Loading ${row.job} (${tier})`, "");
+  const bytes = await fetchBytes(leafUrl);
+  if (item.files.leaf.sha256) {
+    const actual = await sha256Hex(bytes);
+    if (actual && actual !== item.files.leaf.sha256) {
+      throw new Error(`Leaf SHA-256 mismatch for ${row.job}`);
+    }
+  }
+  activeLeafBytes = bytes;
+  const receipt = portal.load_10d(bytes);
+  let emfNote = "";
+  const emfRef = item.files.opticalField || null;
+  const emfUrl = emfRef ? `${studioRoot}${emfRef.path}` : leafUrl.replace(/\.10d$/, ".emf");
+  try {
+    const emfRes = await fetch(emfUrl, { cache: "no-store" });
+    if (emfRes.ok) {
+      const emfBytes = new Uint8Array(await emfRes.arrayBuffer());
+      if (!emfRef?.sha256 || (await sha256Hex(emfBytes)) === emfRef.sha256) {
+        portal.load_emf?.(emfBytes);
+        emfNote = " · EMF optical colour bound";
+      }
+    } else {
+      portal.clear_emf?.();
+    }
+  } catch {
+    portal.clear_emf?.();
+  }
+  lightScene();
+  applyCamera();
+  if (clipMode !== "none") {
+    try {
+      await applyActiveClipPlane();
+    } catch (err) {
+      setStatus(`${row.job} loaded · cutaway unavailable: ${err?.message || err}`, "");
+    }
+  }
+  const tris = receiptTriangles(receipt);
+  const badge = document.getElementById("top-container-badge");
+  if (badge) badge.textContent = `Medical Atlas · ${row.job}`;
+  if (clipMode === "none") {
+    setStatus(`${row.job} (${tier}) · ${tris} triangles · QualiaPortal.load_10d${emfNote}`, "ok");
+  }
+  const title = document.getElementById("hud-title");
+  if (title) title.textContent = `${row.job} · Medical Atlas (${tier})`;
+  const name = document.getElementById("selected-organ-name");
+  if (name) name.textContent = row.job;
+  const sys = document.getElementById("selected-organ-sys");
+  if (sys) sys.textContent = tier === "regional" ? "Retained regional detail" : "Full-system primary";
+  const desc = document.getElementById("selected-organ-desc");
+  if (desc) desc.textContent = item.scope || "";
+  const rel = document.getElementById("selected-organ-relations");
+  if (rel) rel.textContent = item.assetId || "";
+  const note = document.getElementById("atlas-scope-note");
+  if (note) note.textContent = item.scope || "";
+  updateAtlasTierButtons();
+}
+
 async function showMesh() {
   if (!portal) return;
+  if (meshMode === "atlas") {
+    await loadAtlasJob();
+    return;
+  }
   if (meshMode === "heart") {
-    await loadCadOrgan("heart", { heartExterior: true });
+    await loadCadOrgan("heart");
     return;
   }
   if (meshMode === "organ" && selectedOrgan) {
@@ -325,21 +517,31 @@ function updateOrganCard(member, heartExterior) {
   const name = document.getElementById("selected-organ-name");
   const desc = document.getElementById("selected-organ-desc");
   const sys = document.getElementById("selected-organ-sys");
+  const rel = document.getElementById("selected-organ-relations");
   const label = prettyOrgan(member.id);
   const systems = (member.system || []).map((s) => SYSTEM_LABEL[s] || s).join(" · ");
-  if (title) title.textContent = heartExterior ? "Working heart (CAD)" : `${label} · encyclopedia CAD`;
-  if (name) name.textContent = label;
-  if (sys) sys.textContent = systems || "Encyclopedia";
-  if (desc) {
-    desc.textContent = heartExterior
-      ? "Working CAD heart from anatomy/working/heart. QualiaPortal greys SurfaceReading; colour here is the circulatory system paint."
-      : `Working CAD member ${member.id}. Status ${member.status || "working_cad"}. This is a Synth loft/revolve/extrude envelope, not the frozen welfare ellipsoid.`;
+  const alleged = member.alleged || "teaching_cut";
+  const overlay = overlayLabel(member);
+  const parts = Array.isArray(member.named_parts) ? member.named_parts.join(", ") : "";
+  if (title) {
+    title.textContent = heartExterior || member.id === "heart"
+      ? `Heart gold-v31d · ${alleged}`
+      : `${label} · ${alleged}`;
   }
+  if (name) name.textContent = label;
+  if (sys) sys.textContent = [systems || "Encyclopedia", alleged, overlay].filter(Boolean).join(" · ");
+  if (desc) {
+    const next = member.next_delta ? ` Next: ${member.next_delta}` : "";
+    desc.textContent = heartExterior || member.id === "heart"
+      ? `Teaching-cut heart gold-v31d. visual_gate ${member.visual_gate || "FAIL"}. Not promoted.${next}`
+      : `Encyclopedia CAD ${member.id}. visual_gate ${member.visual_gate || "FAIL"}. Not promoted.${next}`;
+  }
+  if (rel) rel.textContent = parts ? `named_parts: ${parts}` : "";
 }
 
 async function showMeasurements() {
   const slug = PROFILES[profile].slug;
-  const url = `${EXPORT_ROOT}human/${slug}_measurements.json`;
+  const url = `${exportRoot}human/${slug}_measurements.json`;
   const response = await fetch(url);
   if (!response.ok) {
     if (meshMode === "body") setStatus(`Measurements missing: ${url}`, "err");
@@ -412,7 +614,7 @@ function visibleMembers() {
     if (m.sex === "male" && sex === "female") return false;
     if (m.sex === "female" && sex === "male") return false;
     if (systems && !m.system.some((s) => systems.includes(s))) return false;
-    if (q && !(`${m.id} ${(m.system || []).join(" ")}`).toLowerCase().includes(q)) return false;
+    if (q && !(`${m.id} ${(m.system || []).join(" ")} ${m.alleged || ""} ${overlayLabel(m)} ${(m.named_parts || []).join(" ")}`).toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -423,7 +625,10 @@ function renderPartsList() {
   if (!host) return;
   host.replaceChildren();
   const members = visibleMembers();
-  if (count) count.textContent = `${members.length}`;
+  if (count) {
+    const overlayN = catalog.members.filter((m) => m.overlay_ok === true).length;
+    count.textContent = `${members.length}/${catalog.members.length} · overlay_ok ${overlayN}`;
+  }
   const groups = new Map();
   for (const m of members) {
     const sys = m.system?.[0] || "other";
@@ -441,7 +646,21 @@ function renderPartsList() {
       const row = document.createElement("div");
       row.className = "part-row" + (selectedOrgan === m.id ? " selected" : "");
       row.dataset.organ = m.id;
-      row.textContent = prettyOrgan(m.id);
+      const name = document.createElement("span");
+      name.textContent = prettyOrgan(m.id);
+      const meta = document.createElement("span");
+      meta.className = "part-meta";
+      const cut = document.createElement("span");
+      cut.className = "badge-cut";
+      cut.textContent = m.alleged || "teaching_cut";
+      meta.append(cut);
+      if (m.overlay_ok) {
+        const ov = document.createElement("span");
+        ov.className = "badge-overlay";
+        ov.textContent = "overlay_ok";
+        meta.append(" ", ov);
+      }
+      row.append(name, meta);
       row.addEventListener("click", () => window.selectOrgan(m.id));
       details.append(row);
     }
@@ -486,8 +705,33 @@ async function present() {
   renderPartsList();
 }
 
+window.selectAtlasJob = (jobId) => {
+  if (!jobId) return;
+  selectedAtlasJob = jobId;
+  atlasTier = "primary";
+  meshMode = "atlas";
+  selectedOrgan = null;
+  markActive(".profile-pills .pill-btn", jobId === "CARD-HEART" ? "pill-working-heart" : "");
+  const select = document.getElementById("atlas-job-select");
+  if (select && [...select.options].some((o) => o.value === jobId)) select.value = jobId;
+  updateAtlasTierButtons();
+  present();
+};
+
+window.setAtlasTier = (nextTier) => {
+  atlasTier = nextTier === "regional" ? "regional" : "primary";
+  meshMode = "atlas";
+  updateAtlasTierButtons();
+  present();
+};
+
+window.onAtlasSearch = (value) => {
+  atlasQuery = value || "";
+  renderAtlasSelect();
+};
+
 window.setWorkingHeart = () => {
-  meshMode = "heart";
+  meshMode = "organ";
   selectedOrgan = "heart";
   markActive(".profile-pills .pill-btn", "pill-working-heart");
   present();
@@ -593,34 +837,60 @@ window.selectOsceCase = (index) => {
 
 window.exportCurrent10dContainer = () => {
   const a = document.createElement("a");
-  if (meshMode === "heart") {
-    a.href = WORKING_HEART_10D;
-    a.download = "heart-exterior.10d";
+  if (meshMode === "atlas") {
+    const resolved = activeAtlasItem();
+    if (!resolved) return;
+    a.href = `${studioRoot}${resolved.item.files.leaf.path}`;
+    a.download = resolved.item.files.leaf.path.split("/").pop();
+  } else if (meshMode === "heart") {
+    a.href = organCadUrl("heart");
+    a.download = "heart.10d";
   } else if (meshMode === "organ" && selectedOrgan) {
     a.href = organCadUrl(selectedOrgan);
     a.download = `${selectedOrgan}.10d`;
   } else {
-    a.href = `${EXPORT_ROOT}${assetStem()}.10d`;
+    a.href = `${exportRoot}${assetStem()}.10d`;
     a.download = `${PROFILES[profile].slug}.10d`;
   }
   a.click();
 };
 
 window.exportCurrentQ42Container = () => {
-  const slug = PROFILES[profile].slug;
   const a = document.createElement("a");
-  a.href = `${EXPORT_ROOT}human/${slug}_logic.q42`;
-  a.download = `${slug}_logic.q42`;
+  if (meshMode === "atlas") {
+    const resolved = activeAtlasItem();
+    if (!resolved) return;
+    a.href = `${studioRoot}${resolved.item.files.structureVault.path}`;
+    a.download = resolved.item.files.structureVault.path.split("/").pop();
+  } else {
+    const slug = PROFILES[profile].slug;
+    a.href = `${exportRoot}human/${slug}_logic.q42`;
+    a.download = `${slug}_logic.q42`;
+  }
   a.click();
 };
 
-window.setClipMode = (mode) => {
-  document.getElementById("clip-none")?.classList.toggle("active", mode === "none");
-  document.getElementById("clip-sagittal")?.classList.toggle("active", mode === "sagittal");
-  document.getElementById("clip-explode")?.classList.toggle("active", mode === "explode");
+window.setClipMode = async (mode) => {
+  clipMode = ["sagittal", "coronal", "transverse"].includes(mode) ? mode : "none";
+  for (const id of ["none", "sagittal", "coronal", "transverse"]) {
+    document.getElementById(`clip-${id}`)?.classList.toggle("active", clipMode === id);
+  }
+  const labels = { none: "Full 3D", sagittal: "Sagittal", coronal: "Coronal", transverse: "Axial" };
   const label = document.getElementById("clip-label");
-  if (label) label.textContent = mode === "sagittal" ? "Sagittal" : mode === "explode" ? "Exploded" : "Full 3D";
-  setStatus("Clip and explode are visibility compiles inside a packed body HMC. Encyclopedia CAD is one organ at a time.", "");
+  if (label) label.textContent = labels[clipMode];
+  if (meshMode === "atlas" && activeLeafBytes) {
+    if (clipMode === "none") {
+      await loadAtlasJob();
+    } else {
+      try {
+        await applyActiveClipPlane();
+      } catch (err) {
+        setStatus(`Cutaway failed: ${err?.message || err}`, "err");
+      }
+    }
+    return;
+  }
+  setStatus("Select any Medical Atlas scope to slice live SDFB cross-sections.", "");
 };
 
 window.onCalipersToggle = () => {};
@@ -731,16 +1001,53 @@ function onFrame(_tier, dt) {
 }
 
 async function loadCatalog() {
-  try {
-    const response = await fetch(CATALOG_URL, { cache: "no-store" });
-    if (!response.ok) throw new Error(String(response.status));
-    catalog = await response.json();
-    if (!Array.isArray(catalog.members)) catalog.members = [];
-    if (!Array.isArray(catalog.systems)) catalog.systems = [];
-  } catch (err) {
-    console.warn("encyclopedia catalog", err);
-    catalog = { members: [], systems: Object.keys(SYSTEM_LABEL) };
+  const errors = [];
+  for (const url of CATALOG_URLS) {
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(String(response.status));
+      catalog = await response.json();
+      if (!Array.isArray(catalog.members)) catalog.members = [];
+      if (!Array.isArray(catalog.systems)) catalog.systems = [];
+      return;
+    } catch (err) {
+      errors.push(`${url}: ${err?.message || err}`);
+    }
   }
+  console.warn("encyclopedia catalog", errors.join(" · "));
+  catalog = { members: [], systems: Object.keys(SYSTEM_LABEL) };
+}
+
+async function loadAtlasInventory() {
+  const candidates = [LOCAL_STUDIO_ROOT, ...REMOTE_ANATOMY_ROOTS];
+  for (const root of candidates) {
+    try {
+      const response = await fetch(
+        `${root}distribution/medical-atlas/distribution-active-release.json`,
+        { cache: "no-store" },
+      );
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (Array.isArray(data.jobs) && data.jobs.length > 0) {
+        studioRoot = root;
+        atlasJobs = data.jobs;
+        if (root !== LOCAL_STUDIO_ROOT) {
+          hmcUrl = `${root}distribution/containers/human-welfare.hmc`;
+          exportRoot = `${root}distribution/members/`;
+          const viewerLink = document.getElementById("link-atlas-viewer");
+          if (viewerLink && root.includes("github.io")) {
+            viewerLink.href = `${root}demo.html?lane=medical-atlas&job=CARD-HEART`;
+          }
+        }
+        renderAtlasSelect();
+        return;
+      }
+    } catch (err) {
+      console.warn("medical atlas inventory probe failed:", root, err);
+    }
+  }
+  atlasJobs = [];
+  renderAtlasSelect();
 }
 
 async function boot() {
@@ -753,6 +1060,7 @@ async function boot() {
   liveCanvas = canvas;
   setStatus("Opening QualiaPortal", "");
   try {
+    const { loadQualiaPortal, startPortalLoop, stopPortalLoop } = await importPortalShell();
     const loaded = await loadQualiaPortal(canvas, { allowWebGl2: true });
     portal = loaded.portal;
     stopPortalLoop();
@@ -770,30 +1078,45 @@ async function boot() {
     return;
   }
   document.getElementById("sheet-scrim")?.addEventListener("click", () => window.toggleLayersPanel());
-  setStatus("Fetching encyclopedia catalog and welfare HMC", "");
-  await loadCatalog();
+  setStatus("Fetching encyclopedia catalog, Medical Atlas inventory, and welfare HMC", "");
+  await Promise.all([loadAtlasInventory(), loadCatalog()]);
   renderMixer();
   renderPartsList();
   try {
-    const response = await fetch(HMC_URL, { cache: "no-store" });
+    const response = await fetch(hmcUrl, { cache: "no-store" });
     if (!response.ok) throw new Error(`HMC missing (${response.status})`);
     hmcBytes = new Uint8Array(await response.arrayBuffer());
   } catch (err) {
-    setStatus(String(err?.message || err), "err");
+    if (!catalog.members.length && !atlasJobs.length) setStatus(String(err?.message || err), "err");
   }
   const query = new URLSearchParams(location.search);
-  if (query.get("working") === "heart" || query.get("organ") === "heart") {
-    meshMode = "heart";
+  if (query.get("job") && atlasJobs.some((j) => j.job === query.get("job"))) {
+    meshMode = "atlas";
+    selectedAtlasJob = query.get("job");
+    if (query.get("tier") === "regional") atlasTier = "regional";
+    markActive(".profile-pills .pill-btn", "");
+    renderAtlasSelect();
+  } else if (query.get("working") === "heart" || query.get("organ") === "heart") {
+    meshMode = "organ";
     selectedOrgan = "heart";
     markActive(".profile-pills .pill-btn", "pill-working-heart");
   } else if (query.get("organ")) {
     meshMode = "organ";
     selectedOrgan = query.get("organ");
+  } else if (query.get("body") === "1" && hmcBytes) {
+    meshMode = "body";
+    selectedOrgan = null;
+  } else {
+    meshMode = "organ";
+    selectedOrgan = catalog.members.some((m) => m.id === "heart") ? "heart" : (catalog.members[0]?.id || "heart");
+    markActive(".profile-pills .pill-btn", selectedOrgan === "heart" ? "pill-working-heart" : "");
   }
   const attr = document.getElementById("attribution-body");
   if (attr) {
+    const n = catalog.members.length;
+    const overlayN = catalog.members.filter((m) => m.overlay_ok === true).length;
     attr.textContent =
-      "Whole-body pills load the frozen welfare HMC. Organ picker and viscera/cardio/neuro peels load working encyclopedia CAD from anatomy/working. Distribution stays frozen until a member is visually accepted.";
+      `Encyclopedia CAD: ${n} teaching_cut leaves (visual_gate FAIL, not promoted). overlay_ok on ${overlayN} hosts. Heart is gold-v31d. Whole-body pills still read the frozen welfare HMC. Medical Atlas scopes remain available as a separate inventory.`;
   }
   await present();
 }
