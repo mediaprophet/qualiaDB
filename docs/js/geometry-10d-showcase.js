@@ -184,7 +184,7 @@ const ETALON_SUBSYSTEMS = [
         summary: 'GPU semantic picking readback, plane-separated sensing custody, computational geometry kernels, and deterministic hardware receipts.',
         highlights: [
             'PickingReadback::poll_with_metadata preserves semantic pick IDs across exterior surfaces, cut tissue walls, and internal cavity lumens.',
-            '31-crate lockfile verification via scripts/device-harness-identity.mjs pinned to git rev d4a6af1ad689c82696a07d68fb9999e8f301170d (v0.0.41.4).',
+            '31-crate lockfile verification via scripts/device-harness-identity.mjs pinned to git rev fbc48a3f9d6d183dbff5b727f866136ae37ed507 (v0.0.41.4).',
             'Zero-allocation Bowyer-Watson Delaunay, Monotone Chain Hull, Longest-Axis BVH, and QEM mesh decimation.'
         ]
     }
