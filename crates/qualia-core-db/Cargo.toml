@@ -202,7 +202,7 @@ x25519-dalek = { version = "3", default-features = false, features = ["static_se
 hkdf = { version = "0.13", default-features = false }
 hmac = { workspace = true, default-features = false }
 blake3 = { workspace = true, default-features = false }
-fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "default-rng"] }
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "ml-dsa-87", "default-rng"] }
 fips203 = { version = "0.4", default-features = false, features = [
     "ml-kem-512",
     "ml-kem-768",
@@ -386,13 +386,13 @@ libp2p = { version = "0.56.0", optional = true, features = [
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider", "blocking"] }
 boringtun = "0.7.1"
 rcgen = "0.14.8"
-rustls = { version = "0.23.38", default-features = false, features = ["std", "tls12", "ring"] }
+rustls = { version = "0.23.38", default-features = false, features = ["std", "tls12", "aws-lc-rs", "prefer-post-quantum"] }
 rustls-pki-types = "1.15.1"
 # CSCP-09 local HTTP/2 Extended CONNECT + RFC 9297 capsules (loopback only; not MASQUE Internet).
 h2 = "0.4.15"
 http = "1.5.0"
 bytes = "1.12.1"
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["logging", "tls12", "ring"] }
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["logging", "tls12", "aws-lc-rs"] }
 # Native zero-heap DNS & SDN stack resides in crate::net::dns (zero 3rd-party dependencies)
 base64 = "0.23.1"
 getrandom = { version = "0.4.3", features = ["wasm_js"] }

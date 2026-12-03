@@ -224,7 +224,13 @@ impl KeyStorage {
     fn select_best_zone(&self, key: &Key) -> Result<String, CryptographicError> {
         // Simple selection logic - in real implementation would be more sophisticated
         match key.key_algorithm {
-            KeyAlgorithm::MLDSA => Ok("mldsa".to_string()),
+            KeyAlgorithm::MLDSA
+            | KeyAlgorithm::MLDSA87
+            | KeyAlgorithm::QECP
+            | KeyAlgorithm::SPHINCS => Ok("mldsa".to_string()),
+            KeyAlgorithm::Kyber | KeyAlgorithm::MLKEM1024 | KeyAlgorithm::X25519 => {
+                Ok("keyexchange".to_string())
+            }
             KeyAlgorithm::AES | KeyAlgorithm::ChaCha20 => Ok("symmetric".to_string()),
             _ => Ok("traditional".to_string()),
         }

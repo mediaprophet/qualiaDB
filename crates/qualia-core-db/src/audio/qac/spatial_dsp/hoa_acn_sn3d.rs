@@ -10,7 +10,7 @@ pub use etalon_signal::hoa::{
     MAX_HOA_ORDER,
 };
 
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use etalon_wgsl_forge::numerical::audio::hoa_binaural::{
     hoa_decode_cpu, hoa_decode_gpu_capacity, hoa_decode_with_context, HOA_DECODE_ENTRY,
     HOA_DECODE_WGSL,

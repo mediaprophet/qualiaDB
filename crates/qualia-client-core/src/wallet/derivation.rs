@@ -94,6 +94,80 @@ impl HdWallet {
 
         format!("0x{}", hex::encode(addr_bytes))
     }
+
+    /// Derive a fresh single-use receive (`change = 0`) or change (`change = 1`) address at `index`
+    /// under BIP44 (`BTC` coin `0`, `ETH` coin `60`, `XEC` coin `899`), keeping raw `secp256k1`
+    /// public keys hidden behind `HASH160` / `Keccak256` until first outbound spend.
+    pub fn derive_non_reused_address(
+        &self,
+        network: &str,
+        account: u32,
+        is_change: bool,
+        index: u32,
+    ) -> Result<AddressPayload, String> {
+        let coin_type = match network {
+            "BTC" => 0,
+            "ETH" => 60,
+            "XEC" => 899,
+            _ => return Err(format!("Unsupported network for BIP44 rotation: {network}")),
+        };
+        let chain = if is_change { 1 } else { 0 };
+        let path = format!("m/44'/{coin_type}'/{account}'/{chain}/{index}");
+        self.derive_address(network, &path)
+    }
+}
+
+/// Quantum-defensive HD address allocator enforcing strict zero address reuse on `BTC`/`XEC`/`ETH`
+/// so a `secp256k1` public key is never exposed on-chain prior to spending from that UTXO/account.
+pub struct NonReusingHdSession {
+    wallet: HdWallet,
+    next_receive_idx: std::collections::HashMap<String, u32>,
+    next_change_idx: std::collections::HashMap<String, u32>,
+    retired_addresses: std::collections::HashSet<String>,
+}
+
+impl NonReusingHdSession {
+    pub fn new(wallet: HdWallet) -> Self {
+        Self {
+            wallet,
+            next_receive_idx: std::collections::HashMap::new(),
+            next_change_idx: std::collections::HashMap::new(),
+            retired_addresses: std::collections::HashSet::new(),
+        }
+    }
+
+    /// Allocate the next fresh, never-reused receive address for `network` and `account`.
+    pub fn next_receive_address(
+        &mut self,
+        network: &str,
+        account: u32,
+    ) -> Result<AddressPayload, String> {
+        let key = format!("{network}:{account}");
+        let idx = self.next_receive_idx.entry(key).or_insert(0);
+        let payload = self.wallet.derive_non_reused_address(network, account, false, *idx)?;
+        *idx = idx.checked_add(1).ok_or("HD receive index exhausted")?;
+        if !self.retired_addresses.insert(payload.address.clone()) {
+            return Err("address reuse detected and blocked".to_string());
+        }
+        Ok(payload)
+    }
+
+    /// Allocate the next fresh change sweep address so spending an input sweeps residual value
+    /// to a brand-new `HASH160` / `Keccak256` commitment.
+    pub fn next_change_address(
+        &mut self,
+        network: &str,
+        account: u32,
+    ) -> Result<AddressPayload, String> {
+        let key = format!("{network}:{account}");
+        let idx = self.next_change_idx.entry(key).or_insert(0);
+        let payload = self.wallet.derive_non_reused_address(network, account, true, *idx)?;
+        *idx = idx.checked_add(1).ok_or("HD change index exhausted")?;
+        if !self.retired_addresses.insert(payload.address.clone()) {
+            return Err("change address reuse detected and blocked".to_string());
+        }
+        Ok(payload)
+    }
 }
 
 #[cfg(test)]

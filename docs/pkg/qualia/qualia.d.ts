@@ -115,6 +115,51 @@ export class QualiaPortal {
      */
     artefact_refused(): boolean;
     /**
+     * Bind an admitted branch to its Etalon aeroelastic wind oscillator.
+     */
+    bind_hmc_aeroelastic_wind(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string): void;
+    /**
+     * Bind a Q42/M64 serial hinge chain rooted at `actor_group_iri` on the
+     * resident skin's first frame, whose chain pose must agree with bind.
+     * Joint IRIs are JSON strings in Q42 slot order.
+     * The solver waits for a base-frame metre target before its first step.
+     */
+    bind_hmc_dca_chain(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string, joint_iris_json: string): number;
+    /**
+     * Run one Q42 `MuscleRecruitment` track targeting the admitted FEMC cage.
+     * An optional verified N3 source derives the track's keyframes at setup.
+     */
+    bind_hmc_femc_macro(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string, rule_source?: string | null): void;
+    /**
+     * Bind a standalone quantized mesh's FEMC surface to an EONT-authorized
+     * Q42 cage and its verified M64 rest vertices.
+     */
+    bind_hmc_femc_motion(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string): void;
+    /**
+     * Bind fitted hydraulic nodes to resident skin joints or assembly leaves.
+     * The node and edge arguments are JSON string arrays in Q42 slot order.
+     */
+    bind_hmc_hydraulic_motion(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string, node_iris_json: string, edge_iris_json: string): number;
+    /**
+     * Bind an admitted six-DOF hull to a single unit-scale IOVR leaf whose
+     * authored rest pose agrees with the Q42 world pose in metres.
+     */
+    bind_hmc_marine_vehicle(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string): void;
+    /**
+     * Start one Q42 and M64 torsional controller on the mounted actor.
+     */
+    bind_hmc_semantic_feedback(hmc: Uint8Array, asset_key: string, material_key: string, action_iri: string, context_iri: string, actor_group_iri: string): void;
+    /**
+     * Start an EONT-authorized public kinematic macro on the mounted actor.
+     * Returns the number of bound rotation, morph-weight and blend-axis tracks.
+     */
+    bind_hmc_semantic_macro(hmc: Uint8Array, asset_key: string, action_iri: string, context_iri: string, actor_group_iri: string): number;
+    /**
+     * Execute one strict N3 keyframe rule already present in the mounted Q42
+     * semantic model's rule sources for `context_iri`.
+     */
+    bind_hmc_semantic_rule_macro(hmc: Uint8Array, asset_key: string, action_iri: string, context_iri: string, actor_group_iri: string, rule_source: string): number;
+    /**
      * Cold-path Scene / Anatomy lifecycle receipt. Success requires a retained upload
      * and at least one presented renderer frame.
      */
@@ -149,6 +194,12 @@ export class QualiaPortal {
      * Camera zoom (eye distance in world units).
      */
     camera_zoom(): number;
+    /**
+     * Clear the retained `.emf` companion field and restore the uncoloured appearance
+     * of any currently mounted anatomy surface or cutaway.
+     */
+    clear_emf(): void;
+    clear_hmc_semantic_motion(): void;
     clear_qac(): void;
     /**
      * Clears scene activities idle since `idle`.
@@ -263,6 +314,36 @@ export class QualiaPortal {
      */
     hdr_scene_available(): boolean;
     /**
+     * Metre residuals from the last solved frame for the current pair,
+     * ordered as primary IK, primary tracking, secondary IK, secondary tracking.
+     * Returns an empty array until a paired frame is solved.
+     */
+    hmc_dca_pair_residuals(): Float64Array;
+    /**
+     * Packed `[angle radians, angular velocity rad/s]` pairs in joint slot order.
+     */
+    hmc_dca_state(): Float64Array;
+    /**
+     * Last solved `[minimum determinant, maximum determinant, enthesis drift in m]`.
+     * Returns an empty array before the first solved frame.
+     */
+    hmc_femc_frame(): Float64Array;
+    /**
+     * Packed `[flow m³/s, wall shear Pa, conductance fraction]` triples in
+     * Q42 edge slot order. Returns an empty array until the first solved frame.
+     */
+    hmc_hydraulic_edges(): Float64Array;
+    /**
+     * Pressure readings in Pa, in the supplied Q42 node slot order.
+     */
+    hmc_hydraulic_pressures(): Float64Array;
+    /**
+     * Last solved sample in order: time, wxyz rotor, xyz metres, xyz m/s,
+     * body-local xyz rad/s, submerged m³, buoyancy N, propulsive W.
+     * Returns an empty array until the first solved frame.
+     */
+    hmc_marine_state(): Float64Array;
+    /**
      * Screen-space name chips for in-field labels. Ingest/JS receipt may allocate.
      */
     holograph_label_overlays(canvas_w: number, canvas_h: number): any;
@@ -293,8 +374,10 @@ export class QualiaPortal {
      * governance-refused — not citable as provenance until attested.
      *
      * Returns a JS object `{ vertex_count, triangle_count, provenance_mu, tier }`.
+     * Pass `true` for a registered authored exterior. Section planes always
+     * evaluate the signed-distance field from the same bytes.
      */
-    load_10d(bytes: Uint8Array): any;
+    load_10d(bytes: Uint8Array, prefer_authored_exterior?: boolean | null): any;
     /**
      * S5.1 colour-by-load — like [`load_10d`] but paints the whole organ mesh a single uniform linear
      * RGBA. The host resolves each organ's body-system percept
@@ -365,11 +448,16 @@ export class QualiaPortal {
      */
     load_emf_selected(bytes: Uint8Array, descriptor_id: number, frame_id: number, clock_id: number, stream_id: number): any;
     /**
-     * Load one verified `.10d` mesh from an HMC bundle and retain its digest-backed
-     * residency identity. Replaying the same asset returns the existing receipt without
-     * rebuilding the GPU mesh; a different digest replaces the resident mesh.
+     * Load a verified `.10d` asset or native leaf assembly from an HMC bundle.
+     * Replaying the resident digest returns its receipt without another upload.
      */
     load_hmc_mesh(hmc_bytes: Uint8Array, asset_key: string): any;
+    /**
+     * Slice a verified HMC assembly in its authored metre frame. An empty
+     * mask selects all SDFB leaves. Slots use terminal occurrence order and
+     * the response includes their authored paths through the assembly.
+     */
+    load_hmc_section_cutaway(hmc: Uint8Array, assembly_key: string, plane_abcd: Float64Array, slab_thickness_m: number, leaf_slots: Uint32Array): any;
     /**
      * Parse a JSON scene payload, stash it as `last_parsed`, and
      * return the parsed record.
@@ -496,14 +584,18 @@ export class QualiaPortal {
      */
     qac_window(start_record_decimal: string, records: number, channel: number): any;
     /**
-     * Draw EMF slice z=0, t=0 on a WebGPU
-     * canvas no larger than 1024². The existing phase/sigma shader is a
-     * diagnostic derivative, not a calibrated RGB conversion. The receipt
-     * reports submission only; browser canvas readback is a separate check.
-     * The amplitude gain is a finite diagnostic display multiplier in (0, 1e6].
-     * It updates a shader uniform, never the retained physical cells.
+     * Draw the current EMF slice on a portal GPU canvas no larger than 1024²,
+     * preserving the uploaded field's projection mode (`0` volumetric spectral +
+     * Stokes when optical carrier/sigma data is present, `1` electric-magnitude
+     * grayscale diagnostic when static). The receipt reports submission, the
+     * actual active backend, applied projection mode, and selected field/frame/time.
      */
     render_emf_preview(amplitude_gain: number): any;
+    /**
+     * Draw the current EMF slice with an explicit projection mode (`0` volumetric
+     * spectral + Stokes, `1` electric-magnitude grayscale diagnostic).
+     */
+    render_emf_preview_with_mode(amplitude_gain: number, projection_mode: number): any;
     /**
      * Resize the canvas backing store (and the GPU surface when
      * active), then repaint.
@@ -543,6 +635,15 @@ export class QualiaPortal {
      */
     screen_space_ao_width(): number;
     /**
+     * Resolve a canonical RDF IRI for the exact currently resident section tuple.
+     * Returns an empty string if the tuple is outside the resident section.
+     */
+    section_iri_for_pick(instance_slot: number, semantic_id_hex: string, surface_region: number): string;
+    /**
+     * Invert an admitted IRI to one or more stable section pick tuples.
+     */
+    section_picks_for_iri(iri: string): any;
+    /**
      * Seeks scene animation to `time`.
      */
     seek_scene_animation(time: number): void;
@@ -559,13 +660,28 @@ export class QualiaPortal {
      */
     select_scene_animation_clip(joint_id: bigint, clip_id: bigint, fade_seconds: number): number;
     /**
+     * Queue the nearest visible pixel within a radius of 0 to 3 canvas pixels.
+     * Region codes are 0 for uncut surface, 1 for cut tissue, and 2 for lumen.
+     * Selection completes on a later tick and uses the existing pick accessors.
+     */
+    select_section_at(x: number, y: number, radius_px: number, surface_region: number): void;
+    /**
      * Selected tensor-node index, or `-1` while none/pick pending.
      */
     selected_node_index(): number;
     /**
+     * Canonical RDF IRI of the latest admitted section pick.
+     */
+    selected_section_pick_iri(): string;
+    /**
      * Selected mesh semantic identity as hexadecimal, or an empty string while absent/pending.
      */
     selected_semantic_id(): string;
+    /**
+     * The latest mesh pick, including its source slot and two-bit surface region.
+     * The semantic ID remains hexadecimal so JavaScript never truncates a u64.
+     */
+    selected_semantic_pick(): any;
     /**
      * Enable or mute U3 AcousticPlane (automatically off in Reserve mode).
      */
@@ -632,6 +748,29 @@ export class QualiaPortal {
      */
     set_hdr_exposure_compensation(ev: number): boolean;
     /**
+     * Select a single base-frame target in metres on the next playback frame.
+     */
+    set_hmc_dca_target(x_m: number, y_m: number, z_m: number): void;
+    /**
+     * Select two base-frame target points in metres, with the three primary
+     * coordinates followed by the three secondary coordinates. The second
+     * point must match the Q42-authored marker separation.
+     */
+    set_hmc_dca_target_pair(targets_m: Float64Array): void;
+    /**
+     * Set the persistent muscle activation fraction for the resident cage.
+     */
+    set_hmc_femc_activation(fraction: number): void;
+    /**
+     * Set persistent signed source flows in m³/s, one per admitted node.
+     */
+    set_hmc_hydraulic_sources(sources: Float64Array): void;
+    /**
+     * Set signed throttle and rudder fractions, each in `[-1,1]`.
+     */
+    set_hmc_marine_control(throttle: number, rudder: number): void;
+    set_hmc_semantic_feedback_goal(radians: number): void;
+    /**
      * Configure directional sun lighting (direction vector, sun intensity, and ambient intensity).
      */
     set_lighting(sun_x: number, sun_y: number, sun_z: number, sun_intensity: number, ambient_intensity: number): void;
@@ -670,6 +809,12 @@ export class QualiaPortal {
      * Set the SSAO per-pixel sample count.
      */
     set_screen_space_ao_sample_count(samples: number): void;
+    /**
+     * Cut a sealed SDFB .10d in authored metres. The first three values form
+     * the normal; the fourth is the offset. A zero slab retains the negative
+     * half-space, and a positive slab retains its centered finite thickness.
+     */
+    set_section_plane(sdfb_10d: Uint8Array, plane_abcd: Float64Array, slab_thickness_m: number): any;
     /**
      * Toggle the shadow pass on the GPU renderer when present.
      */
@@ -2570,6 +2715,15 @@ export interface InitOutput {
     readonly qualiaportal_animate_artefact: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly qualiaportal_animation_snapshot_json: (a: number) => [number, number, number, number];
     readonly qualiaportal_artefact_refused: (a: number) => number;
+    readonly qualiaportal_bind_hmc_aeroelastic_wind: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
+    readonly qualiaportal_bind_hmc_dca_chain: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number, number];
+    readonly qualiaportal_bind_hmc_femc_macro: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
+    readonly qualiaportal_bind_hmc_femc_motion: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
+    readonly qualiaportal_bind_hmc_hydraulic_motion: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => [number, number, number];
+    readonly qualiaportal_bind_hmc_marine_vehicle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
+    readonly qualiaportal_bind_hmc_semantic_feedback: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
+    readonly qualiaportal_bind_hmc_semantic_macro: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+    readonly qualiaportal_bind_hmc_semantic_rule_macro: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
     readonly qualiaportal_body_render_receipt: (a: number) => [number, number, number];
     readonly qualiaportal_budget_collapses_3d: (a: number, b: number) => number;
     readonly qualiaportal_camera_pitch: (a: number) => number;
@@ -2578,6 +2732,8 @@ export interface InitOutput {
     readonly qualiaportal_camera_target_z: (a: number) => number;
     readonly qualiaportal_camera_yaw: (a: number) => number;
     readonly qualiaportal_camera_zoom: (a: number) => number;
+    readonly qualiaportal_clear_emf: (a: number) => [number, number];
+    readonly qualiaportal_clear_hmc_semantic_motion: (a: number) => [number, number];
     readonly qualiaportal_clear_qac: (a: number) => void;
     readonly qualiaportal_clear_scene_activities: (a: number, b: bigint) => [number, number];
     readonly qualiaportal_collapse_node_q: (a: number, b: number) => [number, number];
@@ -2604,12 +2760,18 @@ export interface InitOutput {
     readonly qualiaportal_hdr_exposure_available: (a: number) => number;
     readonly qualiaportal_hdr_exposure_compensation: (a: number) => number;
     readonly qualiaportal_hdr_scene_available: (a: number) => number;
+    readonly qualiaportal_hmc_dca_pair_residuals: (a: number) => [number, number, number, number];
+    readonly qualiaportal_hmc_dca_state: (a: number) => [number, number, number, number];
+    readonly qualiaportal_hmc_femc_frame: (a: number) => [number, number, number, number];
+    readonly qualiaportal_hmc_hydraulic_edges: (a: number) => [number, number, number, number];
+    readonly qualiaportal_hmc_hydraulic_pressures: (a: number) => [number, number, number, number];
+    readonly qualiaportal_hmc_marine_state: (a: number) => [number, number, number, number];
     readonly qualiaportal_holograph_label_overlays: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_inspect_emf: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_inspect_qac: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_invalidate_temporal_history: (a: number) => void;
     readonly qualiaportal_last_parsed: (a: number) => any;
-    readonly qualiaportal_load_10d: (a: number, b: number, c: number) => [number, number, number];
+    readonly qualiaportal_load_10d: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly qualiaportal_load_10d_colored: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly qualiaportal_load_assets_colored: (a: number, b: any) => [number, number, number];
     readonly qualiaportal_load_body_from_qualia_bundle: (a: number, b: number, c: number) => [number, number, number];
@@ -2618,6 +2780,7 @@ export interface InitOutput {
     readonly qualiaportal_load_emf: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_load_emf_selected: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly qualiaportal_load_hmc_mesh: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly qualiaportal_load_hmc_section_cutaway: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly qualiaportal_load_json_scene: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_load_q42: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_load_qac: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -2645,6 +2808,7 @@ export interface InitOutput {
     readonly qualiaportal_push_sonic_token_raw: (a: number, b: bigint) => number;
     readonly qualiaportal_qac_window: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly qualiaportal_render_emf_preview: (a: number, b: number) => [number, number, number];
+    readonly qualiaportal_render_emf_preview_with_mode: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_resize: (a: number, b: any, c: number, d: number) => [number, number];
     readonly qualiaportal_restore_animation_snapshot_json: (a: number, b: number, c: number) => [number, number];
     readonly qualiaportal_sample_telemetry: (a: number) => [number, number, number];
@@ -2654,12 +2818,17 @@ export interface InitOutput {
     readonly qualiaportal_screen_space_ao_enabled: (a: number) => number;
     readonly qualiaportal_screen_space_ao_height: (a: number) => number;
     readonly qualiaportal_screen_space_ao_width: (a: number) => number;
+    readonly qualiaportal_section_iri_for_pick: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly qualiaportal_section_picks_for_iri: (a: number, b: number, c: number) => [number, number, number];
     readonly qualiaportal_seek_scene_animation: (a: number, b: number) => [number, number];
     readonly qualiaportal_select_holograph_index: (a: number, b: number) => void;
     readonly qualiaportal_select_node_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly qualiaportal_select_scene_animation_clip: (a: number, b: bigint, c: bigint, d: number) => [number, number, number];
+    readonly qualiaportal_select_section_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly qualiaportal_selected_node_index: (a: number) => number;
+    readonly qualiaportal_selected_section_pick_iri: (a: number) => [number, number];
     readonly qualiaportal_selected_semantic_id: (a: number) => [number, number];
+    readonly qualiaportal_selected_semantic_pick: (a: number) => [number, number, number];
     readonly qualiaportal_set_acoustic_enabled: (a: number, b: number) => void;
     readonly qualiaportal_set_ambient_enabled: (a: number, b: number) => void;
     readonly qualiaportal_set_animation_reduced_motion: (a: number, b: number) => void;
@@ -2675,6 +2844,12 @@ export interface InitOutput {
     readonly qualiaportal_set_exposure_compensation: (a: number, b: number) => number;
     readonly qualiaportal_set_gpu_pass_timing_enabled: (a: number, b: number) => void;
     readonly qualiaportal_set_hdr_exposure_compensation: (a: number, b: number) => number;
+    readonly qualiaportal_set_hmc_dca_target: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly qualiaportal_set_hmc_dca_target_pair: (a: number, b: number, c: number) => [number, number];
+    readonly qualiaportal_set_hmc_femc_activation: (a: number, b: number) => [number, number];
+    readonly qualiaportal_set_hmc_hydraulic_sources: (a: number, b: number, c: number) => [number, number];
+    readonly qualiaportal_set_hmc_marine_control: (a: number, b: number, c: number) => [number, number];
+    readonly qualiaportal_set_hmc_semantic_feedback_goal: (a: number, b: number) => [number, number];
     readonly qualiaportal_set_lighting: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly qualiaportal_set_mesh_instance_groups: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly qualiaportal_set_mesh_instances: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -2682,6 +2857,7 @@ export interface InitOutput {
     readonly qualiaportal_set_screen_space_ao: (a: number, b: number, c: number, d: number) => void;
     readonly qualiaportal_set_screen_space_ao_enabled: (a: number, b: number) => void;
     readonly qualiaportal_set_screen_space_ao_sample_count: (a: number, b: number) => void;
+    readonly qualiaportal_set_section_plane: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly qualiaportal_set_shadows_enabled: (a: number, b: number) => void;
     readonly qualiaportal_set_sky_preset: (a: number, b: number) => void;
     readonly qualiaportal_set_standpoint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -2824,10 +3000,10 @@ export interface InitOutput {
     readonly xform_z_unit_step: (a: any) => [number, number, number];
     readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___js_sys_39ec4474943eca9c___Function_fn_wasm_bindgen_169716e839161e07___JsValue_____wasm_bindgen_169716e839161e07___sys__Undefined___js_sys_39ec4474943eca9c___Function_fn_wasm_bindgen_169716e839161e07___JsValue_____wasm_bindgen_169716e839161e07___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_78b4bfed847703d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_78b4bfed847703d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true__423: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_78b4bfed847703d___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true__424: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___etalon_78b4bfed847703d___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_b47c1b6aa74a37d3___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_b47c1b6aa74a37d3___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true__454: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___wasm_bindgen_169716e839161e07___sys__JsNullable_etalon_b47c1b6aa74a37d3___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_169716e839161e07___JsError___true__455: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke___etalon_b47c1b6aa74a37d3___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_169716e839161e07___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

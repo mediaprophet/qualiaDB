@@ -1,6 +1,7 @@
 //! Nine-Stage Contribution, Valuation, Obligation, and Licence-Transition Lifecycle (`CONTRIBUTION-LIFECYCLE.md`).
 
 use serde::{Deserialize, Serialize};
+use crate::bootstrapping_and_scopes::ContractedAgentSupplyRecord;
 use crate::finance::div_round_bankers;
 use crate::record::{q_hash_str, InstantBridge, NQuin, SensitivityClass};
 
@@ -55,12 +56,20 @@ pub struct ActivityAndResources {
     pub occurred_at_unix: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurred_at_instant: Option<InstantBridge>,
+    /// `"My Agents"` contracted AI/compute supply inputs (including exploratory `.qar` R&D attempts).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contracted_agent_supplies: Vec<ContractedAgentSupplyRecord>,
 }
 
 impl ActivityAndResources {
-    /// Zero-heap compilation into 48-byte `NQuin`s.
+    /// Zero-heap compilation into 48-byte `NQuin`s (including attached `"My Agents"` supply provenance).
     pub fn compile_to_quins(&self, out: &mut [NQuin]) -> usize {
-        emit_stage_quins(&self.id, &self.project_id, "hro:ActivityAndResources", self.effort_minutes as u64, self.occurred_at_unix, out)
+        let mut n = emit_stage_quins(&self.id, &self.project_id, "hro:ActivityAndResources", self.effort_minutes as u64, self.occurred_at_unix, out);
+        for s in &self.contracted_agent_supplies {
+            if n >= out.len() { break; }
+            n += s.compile_to_quins(&mut out[n..]);
+        }
+        n
     }
 }
 

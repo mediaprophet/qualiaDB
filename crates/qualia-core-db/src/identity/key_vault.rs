@@ -877,6 +877,55 @@ impl KeyVault {
         h.update(b"qualia:x25519:static");
         h.finalize().into()
     }
+
+    /// Derive this node's hybrid post-quantum `ML-KEM-768 + X25519` (`PqAuditKeypair`) deterministically
+    /// from the vault master key so subgraph keys can be sealed against Harvest-Now-Decrypt-Later.
+    #[cfg(feature = "sanctuary-crypto")]
+    pub fn derive_pq_kem_keypair(&self) -> crate::crypto::sanctuary_audit::PqAuditKeypair {
+        let master_key = self.master_key.as_ref().expect("Vault is locked");
+        let kem_seed: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(master_key.to_bytes());
+            h.update(b"qualia:pq-kem768:seed:v1");
+            h.finalize().into()
+        };
+        let x25519_seed = self.derive_x25519_secret();
+        let mut xwing = [0u8; 64];
+        xwing[..32].copy_from_slice(&kem_seed);
+        xwing[32..].copy_from_slice(&x25519_seed);
+        crate::crypto::sanctuary_audit::PqAuditKeypair::from_xwing_seed(&xwing)
+    }
+
+    /// Wrap a 32-byte `SubgraphKey` for `recipient` using hybrid `ML-KEM-768 + X25519` + `XChaCha20-Poly1305`.
+    #[cfg(feature = "sanctuary-crypto")]
+    pub fn encapsulate_for_recipient_pq(
+        &self,
+        layer_key: &SubgraphKey,
+        recipient: &crate::crypto::sanctuary_audit::PqAuditPublicKey,
+    ) -> Result<Vec<u8>, String> {
+        let aad = format!("qualia:subgraph-key:pq:v1:{}", layer_key.layer().label());
+        crate::crypto::sanctuary_audit::seal_to_pq(recipient, layer_key.raw(), aad.as_bytes())
+            .map_err(|e| format!("PQ subgraph key encapsulation failed: {e:?}"))
+    }
+
+    /// Unwrap a hybrid `ML-KEM-768 + X25519` encapsulated `SubgraphKey` using this node's derived PQ KEM keypair.
+    #[cfg(feature = "sanctuary-crypto")]
+    pub fn decapsulate_pq(
+        &self,
+        layer: SubgraphLayer,
+        sealed_pq: &[u8],
+    ) -> Result<SubgraphKey, String> {
+        let kp = self.derive_pq_kem_keypair();
+        let aad = format!("qualia:subgraph-key:pq:v1:{}", layer.label());
+        let plaintext =
+            crate::crypto::sanctuary_audit::open_sealed_pq(&kp, sealed_pq, aad.as_bytes())
+                .map_err(|e| format!("PQ subgraph key decapsulation failed: {e:?}"))?;
+        let key_bytes: [u8; 32] = plaintext
+            .as_slice()
+            .try_into()
+            .map_err(|_| format!("unexpected PQ subgraph key plaintext length {}", plaintext.len()))?;
+        Ok(SubgraphKey { layer, key_bytes })
+    }
 }
 
 #[cfg(test)]

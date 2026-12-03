@@ -12,8 +12,10 @@ use web_sys::{
 };
 
 use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass};
+use crate::container_10d::{MaterialRecord, OpacityMode, SubmeshRange};
 use crate::render::atmosphere::AtmospherePreset;
 use crate::render::camera::orbit_view_projection_with_near;
+use crate::render::mesh_surface_frames::vertex_normals_from_indices_into;
 
 use super::webgl2_output::WebGl2Output;
 use super::webgl2_sky::WebGl2Sky;
@@ -26,13 +28,19 @@ const VERTEX_SHADER: &str = r#"#version 300 es
 precision highp float;
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec4 a_color;
+layout(location = 2) in vec3 a_normal;
 uniform mat4 u_view_projection;
+uniform vec2 u_native_material;
 out vec3 v_world;
 out vec4 v_color;
+out vec3 v_normal;
 void main() {
     v_world = a_position;
     v_color = a_color;
+    v_normal = a_normal;
     gl_Position = u_view_projection * vec4(a_position, 1.0);
+    // The native lens supplies zero-to-one clip depth. WebGL clips at -w and +w.
+    if (u_native_material.x >= 0.0) gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
 }
 "#;
 
@@ -43,6 +51,10 @@ const FRAGMENT_SHADER: &str = r#"#version 300 es
 precision highp float;
 in vec3 v_world;
 in vec4 v_color;
+in vec3 v_normal;
+// Native submesh roughness and dielectric specular. A negative roughness selects scene shading.
+uniform vec2 u_native_material;
+uniform vec4 u_blend_base;
 uniform vec3 u_sun_dir;
 uniform float u_sun_int;
 uniform float u_amb;
@@ -58,6 +70,10 @@ out vec4 out_color;
 void main() {
     // 1. Geometric base normal from surface derivatives
     vec3 n = normalize(cross(dFdx(v_world), dFdy(v_world)));
+    bool native = u_native_material.x >= 0.0;
+    if (native && dot(v_normal, v_normal) > 0.0) {
+        n = normalize(v_normal) * (gl_FrontFacing ? 1.0 : -1.0);
+    }
 
     vec3 sun = u_sun_dir;
     if (dot(sun, sun) < 0.01) {
@@ -70,11 +86,11 @@ void main() {
     vec3 h = normalize(key + view_dir);
 
     // 2. Semantic material classification
-    bool is_water = (v_color.b > 0.30 && v_color.b > v_color.r * 1.12 && v_world.y < 0.25);
-    bool is_rock = (v_color.r > 0.42 && v_color.r < 0.62 && abs(v_color.r - v_color.g) < 0.06 && abs(v_color.g - v_color.b) < 0.06 && !is_water);
-    bool is_foliage = (v_color.g > 0.25 && v_color.g > v_color.r * 1.05 && v_color.g > v_color.b * 1.02 && !is_rock && !is_water && v_world.y > 0.30);
-    bool is_timber = (v_color.r > 0.22 && v_color.r > v_color.b * 1.08 && !is_foliage && !is_rock && !is_water);
-    bool is_ground = (!is_foliage && !is_timber && !is_rock && !is_water && n.y > 0.35);
+    bool is_water = !native && (v_color.b > 0.30 && v_color.b > v_color.r * 1.12 && v_world.y < 0.25);
+    bool is_rock = !native && (v_color.r > 0.42 && v_color.r < 0.62 && abs(v_color.r - v_color.g) < 0.06 && abs(v_color.g - v_color.b) < 0.06 && !is_water);
+    bool is_foliage = !native && (v_color.g > 0.25 && v_color.g > v_color.r * 1.05 && v_color.g > v_color.b * 1.02 && !is_rock && !is_water && v_world.y > 0.30);
+    bool is_timber = !native && (v_color.r > 0.22 && v_color.r > v_color.b * 1.08 && !is_foliage && !is_rock && !is_water);
+    bool is_ground = !native && (!is_foliage && !is_timber && !is_rock && !is_water && n.y > 0.35);
 
     // 3. Procedural micro-surface normal perturbation (continuous resolution-independent curvature)
     if (is_foliage) {
@@ -115,7 +131,8 @@ void main() {
     float facing = clamp(abs(dot(n, view_dir)), 0.0, 1.0);
     float rim = pow(1.0 - facing, 3.5);
 
-    vec3 base_rgb = v_color.rgb;
+    vec4 surface = native && u_blend_base.a >= 0.0 ? u_blend_base : v_color;
+    vec3 base_rgb = surface.rgb;
     if (is_ground) {
         float g_tex = sin(v_world.x * 2.4) * cos(v_world.z * 2.4) * 0.02 + sin(v_world.x * 6.0) * 0.01;
         base_rgb += vec3(g_tex * 0.6, g_tex * 1.1, g_tex * 0.4);
@@ -136,10 +153,11 @@ void main() {
     float ndh = max(dot(n, h), 0.0);
     float ndv = max(dot(n, view_dir), 0.001);
     float rough = is_water ? 0.04 : (is_rock ? 0.46 : (is_timber ? 0.62 : (is_foliage ? 0.42 : 0.72)));
+    if (native) rough = clamp(u_native_material.x, 0.045, 1.0);
     float alpha2 = rough * rough;
     float denom = (ndh * ndh * (alpha2 - 1.0) + 1.0);
     float D = alpha2 / (3.14159265 * denom * denom);
-    float F0 = is_water ? 0.02 : (is_rock ? 0.06 : 0.04);
+    float F0 = native ? 0.04 * u_native_material.y : (is_water ? 0.02 : (is_rock ? 0.06 : 0.04));
     float F = F0 + (1.0 - F0) * pow(1.0 - max(dot(h, view_dir), 0.0), 5.0);
     float spec = clamp((D * F) / (4.0 * ndv * ndl + 0.05), 0.0, 2.5);
     col += vec3(spec * ndl * sun_int * (is_water ? 0.95 : (is_rock ? 0.32 : 0.18)));
@@ -152,7 +170,7 @@ void main() {
 
     // 7. Multi-scale contact ambient occlusion
     float contact_ao = clamp((v_world.y + 0.22) * 2.4, 0.42, 1.0);
-    col *= contact_ao;
+    if (!native) col *= contact_ao;
 
     // 8. Height-stratified valley inversion fog (ZERO foreground milk)
     if (u_fog_enabled > 0.5 && u_fog_density > 0.0) {
@@ -170,9 +188,33 @@ void main() {
     vec3 x = col * 0.95;
     col = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 
-    out_color = vec4(col, v_color.a);
+    out_color = vec4(col, surface.a);
 }
 "#;
+
+struct MeshDraw {
+    count: i32,
+    byte_offset: i32,
+    roughness: f32,
+    specular: f32,
+    blend: bool,
+    blend_base: [f32; 4],
+}
+
+impl MeshDraw {
+    fn new(byte_offset: i32, count: i32, material: &MaterialRecord) -> Self {
+        let blend = material.opacity_mode == OpacityMode::Blend;
+        // The SDFB lumen aperture is a pickable translucent material. Its EMF
+        // vertex stream intentionally contains a neutral placeholder.
+        let blend_base = if blend && !material.multiply_vertex_color {
+            material.base_color
+        } else {
+            [0.0, 0.0, 0.0, -1.0]
+        };
+        Self { byte_offset, count, roughness: material.roughness, specular: material.specular,
+            blend, blend_base }
+    }
+}
 
 pub struct AnatomyWebGl2 {
     gl: WebGl2RenderingContext,
@@ -182,6 +224,9 @@ pub struct AnatomyWebGl2 {
     color_buffer: WebGlBuffer,
     index_buffer: WebGlBuffer,
     view_projection: WebGlUniformLocation,
+    native_material: WebGlUniformLocation,
+    blend_base: WebGlUniformLocation,
+    mesh_draws: Vec<MeshDraw>,
     sun_dir: WebGlUniformLocation,
     sun_int: WebGlUniformLocation,
     amb: WebGlUniformLocation,
@@ -285,6 +330,10 @@ impl AnatomyWebGl2 {
         let time = gl
             .get_uniform_location(&program, "u_time")
             .ok_or_else(|| JsValue::from_str("webgl2_time_uniform_missing"))?;
+        let native_material = gl.get_uniform_location(&program, "u_native_material")
+            .ok_or_else(|| JsValue::from_str("webgl2_material_uniform_missing"))?;
+        let blend_base = gl.get_uniform_location(&program, "u_blend_base")
+            .ok_or_else(|| JsValue::from_str("webgl2_blend_base_uniform_missing"))?;
 
         gl.enable(WebGl2RenderingContext::DEPTH_TEST);
         gl.depth_func(WebGl2RenderingContext::LEQUAL);
@@ -302,6 +351,9 @@ impl AnatomyWebGl2 {
             color_buffer,
             index_buffer,
             view_projection,
+            native_material,
+            blend_base,
+            mesh_draws: Vec::new(),
             sun_dir,
             sun_int,
             amb,
@@ -361,14 +413,70 @@ impl AnatomyWebGl2 {
         colors: &[[f32; 4]],
         indices: &[u32],
     ) -> Result<(), JsValue> {
+        self.upload_mesh_buffers(positions, colors, indices, None, Vec::new())
+    }
+
+    /// Install the authored frames and material ranges of an admitted native mesh.
+    pub(crate) fn upload_native_mesh(
+        &mut self,
+        positions: &[[f32; 3]],
+        colors: &[[f32; 4]],
+        indices: &[u32],
+        normals: Option<&[[f32; 3]]>,
+        materials: &[MaterialRecord],
+        ranges: &[SubmeshRange],
+    ) -> Result<(), JsValue> {
+        let generated;
+        let normals = match normals {
+            Some(stream) if stream.len() == positions.len() => stream,
+            Some(_) => return Err(JsValue::from_str("webgl2_native_normal_count")),
+            None => {
+                generated = {
+                    let mut stream = vec![[0.0; 3]; positions.len()];
+                    vertex_normals_from_indices_into(positions, indices, &mut stream)
+                        .map_err(|_| JsValue::from_str("webgl2_native_normal_generation"))?;
+                    stream
+                };
+                &generated
+            }
+        };
+        let mut draws = Vec::with_capacity(ranges.len().max(1));
+        if ranges.is_empty() {
+            let fallback = MaterialRecord::legacy_default();
+            let material = materials.first().unwrap_or(&fallback);
+            let count = i32::try_from(indices.len()).map_err(|_| JsValue::from_str("webgl2_index_count"))?;
+            draws.push(MeshDraw::new(0, count, material));
+        }
+        for range in ranges {
+            let material = materials.iter().find(|m| m.id == range.material_id)
+                .ok_or_else(|| JsValue::from_str("webgl2_native_material_missing"))?;
+            let offset = i32::try_from(u64::from(range.first_index) * 4)
+                .map_err(|_| JsValue::from_str("webgl2_index_offset"))?;
+            let count = i32::try_from(range.index_count).map_err(|_| JsValue::from_str("webgl2_index_count"))?;
+            draws.push(MeshDraw::new(offset, count, material));
+        }
+        self.upload_mesh_buffers(positions, colors, indices, Some(normals), draws)
+    }
+
+    fn upload_mesh_buffers(
+        &mut self,
+        positions: &[[f32; 3]],
+        colors: &[[f32; 4]],
+        indices: &[u32],
+        normals: Option<&[[f32; 3]]>,
+        draws: Vec<MeshDraw>,
+    ) -> Result<(), JsValue> {
         if positions.is_empty() || indices.is_empty() || positions.len() != colors.len() {
             return Err(JsValue::from_str("webgl2_body_mesh_empty_or_mismatched"));
         }
         let index_count = i32::try_from(indices.len())
             .map_err(|_| JsValue::from_str("webgl2_body_index_count_exceeds_i32"))?;
-        let bytes = positions
-            .len()
-            .checked_mul(std::mem::size_of::<[f32; 3]>() + std::mem::size_of::<[f32; 4]>())
+        let position_bytes = i32::try_from(std::mem::size_of_val(positions))
+            .map_err(|_| JsValue::from_str("webgl2_position_buffer_exceeds_i32"))?;
+        let frame_bytes = position_bytes.checked_mul(if normals.is_some() { 2 } else { 1 })
+            .ok_or_else(|| JsValue::from_str("webgl2_frame_buffer_exceeds_i32"))?;
+        let bytes = (frame_bytes as usize)
+            .checked_add(std::mem::size_of_val(colors))
             .and_then(|n| n.checked_add(indices.len().checked_mul(std::mem::size_of::<u32>())?))
             .ok_or_else(|| JsValue::from_str("webgl2_body_mesh_size_overflow"))?;
         let bytes = u64::try_from(bytes)
@@ -409,12 +517,21 @@ impl AnatomyWebGl2 {
         self.gl
             .bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&position_buffer));
         unsafe {
-            let values = Float32Array::view(bytemuck::cast_slice(positions));
-            self.gl.buffer_data_with_array_buffer_view(
+            self.gl.buffer_data_with_i32(
                 WebGl2RenderingContext::ARRAY_BUFFER,
-                &values,
+                frame_bytes,
                 WebGl2RenderingContext::STATIC_DRAW,
             );
+            self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
+                WebGl2RenderingContext::ARRAY_BUFFER, 0, &Float32Array::view(bytemuck::cast_slice(positions)),
+            );
+            if let Some(normals) = normals {
+                self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
+                    WebGl2RenderingContext::ARRAY_BUFFER, position_bytes, &Float32Array::view(bytemuck::cast_slice(normals)),
+                );
+                self.gl.enable_vertex_attrib_array(2);
+                self.gl.vertex_attrib_pointer_with_i32(2, 3, WebGl2RenderingContext::FLOAT, false, 0, position_bytes);
+            }
         }
         self.gl.enable_vertex_attrib_array(0);
         self.gl
@@ -467,8 +584,38 @@ impl AnatomyWebGl2 {
         self.index_count = index_count;
         self.vertex_count = positions.len();
         self.mesh_reservation = Some(reservation);
+        self.mesh_draws = draws;
         self.frame_count = 0;
         Ok(())
+    }
+
+    /// Clear any uploaded mesh buffers (e.g., when a cutaway plane clips all geometry).
+    pub fn clear_mesh(&mut self) {
+        if self.mesh_reservation.is_some() {
+            self.gl.bind_vertex_array(Some(&self.vao));
+            for (target, buffer) in [
+                (WebGl2RenderingContext::ARRAY_BUFFER, &self.position_buffer),
+                (WebGl2RenderingContext::ARRAY_BUFFER, &self.color_buffer),
+                (WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, &self.index_buffer),
+            ] {
+                self.gl.bind_buffer(target, Some(buffer));
+                self.gl.buffer_data_with_i32(target, 0, WebGl2RenderingContext::STATIC_DRAW);
+            }
+            self.gl.bind_vertex_array(None);
+            self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, None);
+        }
+        self.index_count = 0;
+        self.vertex_count = 0;
+        self.mesh_reservation = None;
+        self.mesh_draws.clear();
+        self.frame_count = 0;
+    }
+
+    fn draw_native_range(&self, draw: &MeshDraw) {
+        self.gl.uniform2f(Some(&self.native_material), draw.roughness, draw.specular);
+        self.gl.uniform4fv_with_f32_array(Some(&self.blend_base), &draw.blend_base);
+        self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
+            draw.count, WebGl2RenderingContext::UNSIGNED_INT, draw.byte_offset);
     }
 
     /// Renders one frame: camera, lighting, mesh draw, tone-mapping.
@@ -583,12 +730,28 @@ impl AnatomyWebGl2 {
             );
             self.gl
                 .uniform1f(Some(&self.time), self.frame_count as f32 * 0.04);
-            self.gl.draw_elements_with_i32(
-                WebGl2RenderingContext::TRIANGLES,
-                self.index_count,
-                WebGl2RenderingContext::UNSIGNED_INT,
-                0,
-            );
+            if self.mesh_draws.is_empty() {
+                self.gl.uniform2f(Some(&self.native_material), -1.0, 0.0);
+                self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
+                    self.index_count, WebGl2RenderingContext::UNSIGNED_INT, 0);
+            } else {
+                for draw in self.mesh_draws.iter().filter(|draw| !draw.blend) {
+                    self.draw_native_range(draw);
+                }
+                if self.mesh_draws.iter().any(|draw| draw.blend) {
+                    self.gl.enable(WebGl2RenderingContext::BLEND);
+                    self.gl.blend_equation(WebGl2RenderingContext::FUNC_ADD);
+                    self.gl.blend_func_separate(WebGl2RenderingContext::SRC_ALPHA,
+                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA, WebGl2RenderingContext::ONE,
+                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA);
+                    self.gl.depth_mask(false);
+                    for draw in self.mesh_draws.iter().filter(|draw| draw.blend) {
+                        self.draw_native_range(draw);
+                    }
+                    self.gl.depth_mask(true);
+                    self.gl.disable(WebGl2RenderingContext::BLEND);
+                }
+            }
             self.gl.bind_vertex_array(None);
         }
         #[cfg(feature = "gpu-runtime")]

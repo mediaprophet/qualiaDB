@@ -116,7 +116,10 @@ impl KeyGenerator {
     pub fn initialize(&mut self) -> Result<(), CryptographicError> {
         for alg in [
             KeyAlgorithm::MLDSA,
+            KeyAlgorithm::MLDSA87,
+            KeyAlgorithm::QECP,
             KeyAlgorithm::Kyber,
+            KeyAlgorithm::MLKEM1024,
             KeyAlgorithm::NTRU,
             KeyAlgorithm::SPHINCS,
             KeyAlgorithm::RSA,
@@ -288,10 +291,33 @@ impl KeyGenerator {
                 })?;
                 Ok(priv_k.sk_bytes)
             }
+            KeyAlgorithm::MLDSA87 => {
+                let (sk, _pk) = crate::crypto::network::mldsa87::generate_keypair().map_err(|e| {
+                    CryptographicError::SignatureError(format!("ML-DSA-87 keygen failed: {e:?}"))
+                })?;
+                Ok(sk.to_vec())
+            }
+            KeyAlgorithm::QECP => {
+                let (sk, _pk) =
+                    crate::crypto::network::qecp::QecpSecretKey87::generate().map_err(|e| {
+                        CryptographicError::SignatureError(format!("QECP keygen failed: {e:?}"))
+                    })?;
+                let mut out = Vec::with_capacity(sk.mldsa87_sk.len() + 32);
+                out.extend_from_slice(&sk.mldsa87_sk);
+                out.extend_from_slice(&sk.ed25519_seed);
+                Ok(out)
+            }
             KeyAlgorithm::Kyber => {
                 use fips203::ml_kem_768;
                 use fips203::traits::{KeyGen, SerDes};
                 let (_ek, dk) = ml_kem_768::KG::try_keygen()
+                    .map_err(|e| CryptographicError::SignatureError(e.to_string()))?;
+                Ok(dk.into_bytes().to_vec())
+            }
+            KeyAlgorithm::MLKEM1024 => {
+                use fips203::ml_kem_1024;
+                use fips203::traits::{KeyGen, SerDes};
+                let (_ek, dk) = ml_kem_1024::KG::try_keygen()
                     .map_err(|e| CryptographicError::SignatureError(e.to_string()))?;
                 Ok(dk.into_bytes().to_vec())
             }
@@ -372,6 +398,38 @@ impl KeyGenerator {
                     .map_err(|e| CryptographicError::InvalidKey(e.to_string()))?;
                 Ok(sk.get_public_key().into_bytes().to_vec())
             }
+            KeyAlgorithm::MLDSA87 => {
+                use crate::crypto::network::types::ML_DSA_87_SK_LEN;
+                let sk_arr: [u8; ML_DSA_87_SK_LEN] =
+                    private_key.key_data.as_slice().try_into().map_err(|_| {
+                        CryptographicError::InvalidKey(format!(
+                            "ML-DSA-87 secret key must be {ML_DSA_87_SK_LEN} bytes"
+                        ))
+                    })?;
+                let pk = crate::crypto::network::mldsa87::public_from_secret(&sk_arr)
+                    .map_err(|e| CryptographicError::InvalidKey(format!("{e:?}")))?;
+                Ok(pk.to_vec())
+            }
+            KeyAlgorithm::QECP => {
+                use crate::crypto::network::types::ML_DSA_87_SK_LEN;
+                if private_key.key_data.len() != ML_DSA_87_SK_LEN + 32 {
+                    return Err(CryptographicError::InvalidKey(format!(
+                        "QECP secret key must be {} bytes",
+                        ML_DSA_87_SK_LEN + 32
+                    )));
+                }
+                let mut mldsa_sk = [0u8; ML_DSA_87_SK_LEN];
+                mldsa_sk.copy_from_slice(&private_key.key_data[..ML_DSA_87_SK_LEN]);
+                let mut ed_seed = [0u8; 32];
+                ed_seed.copy_from_slice(&private_key.key_data[ML_DSA_87_SK_LEN..]);
+                let mldsa_pk = crate::crypto::network::mldsa87::public_from_secret(&mldsa_sk)
+                    .map_err(|e| CryptographicError::InvalidKey(format!("{e:?}")))?;
+                let ed_pk = crate::crypto::network::ed25519::public_from_seed(&ed_seed);
+                let mut out = Vec::with_capacity(mldsa_pk.len() + 32);
+                out.extend_from_slice(&mldsa_pk);
+                out.extend_from_slice(&ed_pk);
+                Ok(out)
+            }
             KeyAlgorithm::Kyber => {
                 use fips203::ml_kem_768;
                 const K: usize = 3;
@@ -384,6 +442,19 @@ impl KeyGenerator {
                         ))
                     })?;
                 Ok(dk_arr[len_dk_pke..len_dk_pke + ml_kem_768::EK_LEN].to_vec())
+            }
+            KeyAlgorithm::MLKEM1024 => {
+                use fips203::ml_kem_1024;
+                const K: usize = 4;
+                let len_dk_pke = 384 * K;
+                let dk_arr: [u8; ml_kem_1024::DK_LEN] =
+                    private_key.key_data.as_slice().try_into().map_err(|_| {
+                        CryptographicError::InvalidKey(format!(
+                            "ML-KEM-1024 decaps key must be {} bytes",
+                            ml_kem_1024::DK_LEN
+                        ))
+                    })?;
+                Ok(dk_arr[len_dk_pke..len_dk_pke + ml_kem_1024::EK_LEN].to_vec())
             }
             KeyAlgorithm::NTRU => {
                 use fips203::ml_kem_512;

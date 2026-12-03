@@ -251,8 +251,8 @@
 
 <script type="module">
   const STORAGE_KEY = 'qualia_wasm_bench_history';
-  const WLLAMA_ESM = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.4.1/+esm';
-  const WLLAMA_WASM = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.4.1/esm/wasm/wllama.wasm';
+  const WLLAMA_ESM = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js';
+  const WLLAMA_WASM = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/wasm/wllama.wasm';
 
   const $ = (id) => document.getElementById(id);
   const logLines = [];
@@ -379,11 +379,11 @@
   async function loadQualiaModules() {
     if (!qualiaState.mod) {
       log('Loading Qualia WASM module…');
-      const mod = await import('../playground/qualia_core_db.js');
+      const mod = await import('./playground/qualia_core_db.js');
       await mod.default();
       mod.init_panic_hook?.();
       qualiaState.mod = mod;
-      qualiaState.cache = await import('../js/opfs-model-cache.js');
+      qualiaState.cache = await import('./js/opfs-model-cache.js');
       log('Qualia WASM module loaded', 'ok');
     }
     return qualiaState.mod;

@@ -135,12 +135,23 @@ export function mountIcpHost(opts) {
     });
     cleanups.push(unsub);
 
-    relay.startPolling(350);
-    cleanups.push(() => relay.stopPolling());
+    const isMixedRemote = typeof window !== 'undefined'
+        && window.location.protocol === 'https:'
+        && session.relay.startsWith('http://')
+        && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(session.relay);
+    const isPublicHttpsHost = typeof window !== 'undefined'
+        && window.location.protocol === 'https:'
+        && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
 
     showLinkPanel();
-    setStatus('Waiting for phone…');
-    pushHello().catch(() => {});
+    if (isMixedRemote || isPublicHttpsHost) {
+        setStatus('Local daemon optional (static host)');
+    } else {
+        relay.startPolling(350);
+        cleanups.push(() => relay.stopPolling());
+        setStatus('Waiting for phone…');
+        pushHello().catch(() => {});
+    }
 
     const contextInterval = setInterval(() => {
         if (linked) {

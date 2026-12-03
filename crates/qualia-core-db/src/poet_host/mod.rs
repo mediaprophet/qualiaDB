@@ -7,6 +7,7 @@
 pub mod bridge;
 pub mod catalog;
 pub mod catalog_ttl;
+mod crypto_ops;
 pub mod invoke;
 mod scan;
 mod values;
@@ -1367,27 +1368,17 @@ impl Host for PoetSnapshot {
         ))
     }
 
-    /// `crypto.sign` — signs `data` with key identified by `key_id`.
+    /// `crypto.sign` — signs `data` with key identified by `key_id` (`QECP`, `ML-DSA-87`, `ML-DSA-65`, or `Ed25519`).
     fn crypto_sign(
         &mut self,
         key_id: &str,
         data: &str,
         span: vibe::Span,
     ) -> Result<Value, Diagnostic> {
-        let seed = self.key_vault.get(key_id).ok_or_else(|| {
-            Diagnostic::new(
-                vibe::DiagCode::E702,
-                span,
-                format!("crypto.sign: key '{key_id}' not found in key vault"),
-            )
-        })?;
-        use ed25519_dalek::Signer;
-        let signing_key = ed25519_dalek::SigningKey::from_bytes(seed);
-        let signature = signing_key.sign(data.as_bytes());
-        Ok(Value::String(vibe::crypto::to_hex(&signature.to_bytes())))
+        self.crypto_sign_impl(key_id, data, span)
     }
 
-    /// `crypto.verify` — verifies `data` against `signature_hex` using key_id or raw public key hex.
+    /// `crypto.verify` — verifies `data` against `signature_hex` across `QECP`, `ML-DSA-87`, `ML-DSA-65`, and `Ed25519`.
     fn crypto_verify(
         &mut self,
         key_id: &str,
@@ -1395,87 +1386,16 @@ impl Host for PoetSnapshot {
         signature_hex: &str,
         span: vibe::Span,
     ) -> Result<Value, Diagnostic> {
-        let vk = if let Some(seed) = self.key_vault.get(key_id) {
-            let signing_key = ed25519_dalek::SigningKey::from_bytes(seed);
-            signing_key.verifying_key()
-        } else {
-            let vk_bytes = vibe::crypto::from_hex(key_id).ok_or_else(|| {
-                Diagnostic::new(
-                    vibe::DiagCode::E702,
-                    span,
-                    format!("crypto.verify: unknown key id or invalid hex '{key_id}'"),
-                )
-            })?;
-            let vk_arr: [u8; 32] = vk_bytes.try_into().map_err(|_| {
-                Diagnostic::new(
-                    vibe::DiagCode::E100,
-                    span,
-                    "crypto.verify: verifying key must be 32 bytes",
-                )
-            })?;
-            ed25519_dalek::VerifyingKey::from_bytes(&vk_arr).map_err(|e| {
-                Diagnostic::new(
-                    vibe::DiagCode::E100,
-                    span,
-                    format!("crypto.verify: invalid verifying key: {e}"),
-                )
-            })?
-        };
-
-        let sig_bytes = vibe::crypto::from_hex(signature_hex).ok_or_else(|| {
-            Diagnostic::new(
-                vibe::DiagCode::E100,
-                span,
-                "crypto.verify: invalid signature hex",
-            )
-        })?;
-        let sig_arr: [u8; 64] = sig_bytes.try_into().map_err(|_| {
-            Diagnostic::new(
-                vibe::DiagCode::E100,
-                span,
-                "crypto.verify: signature must be 64 bytes",
-            )
-        })?;
-        let sig = ed25519_dalek::Signature::from_bytes(&sig_arr);
-        use ed25519_dalek::Verifier;
-        let valid = vk.verify(data.as_bytes(), &sig).is_ok();
-        Ok(Value::Bool(valid))
+        self.crypto_verify_impl(key_id, data, signature_hex, span)
     }
 
-    /// `crypto.generate_key` — generates an Ed25519 keypair and registers it in the key vault.
+    /// `crypto.generate_key` — generates a `QECP`, `ML-DSA-87`, `ML-DSA-65`, or `Ed25519` keypair.
     fn crypto_generate_key(
         &mut self,
         algorithm: &str,
         span: vibe::Span,
     ) -> Result<Value, Diagnostic> {
-        let algo_upper = algorithm.to_ascii_uppercase();
-        if algo_upper != "ED25519" && algo_upper != "EDDSA" {
-            return Err(Diagnostic::new(
-                vibe::DiagCode::E100,
-                span,
-                format!("crypto.generate_key: unsupported algorithm '{algorithm}', expected 'Ed25519'"),
-            ));
-        }
-
-        let mut seed = [0u8; 32];
-        if let Err(e) = getrandom::fill(&mut seed) {
-            return Err(Diagnostic::new(
-                vibe::DiagCode::E100,
-                span,
-                format!("crypto.generate_key: OS entropy failed: {e}"),
-            ));
-        }
-
-        let signing_key = ed25519_dalek::SigningKey::from_bytes(&seed);
-        let verifying_key = signing_key.verifying_key();
-        let key_id = format!("key:ed25519:{}", self.key_vault.len());
-        self.key_vault.insert(key_id.clone(), seed);
-
-        let mut record = std::collections::BTreeMap::new();
-        record.insert("key_id".to_string(), Value::String(key_id));
-        record.insert("public_key".to_string(), Value::String(vibe::crypto::to_hex(verifying_key.as_bytes())));
-        record.insert("algorithm".to_string(), Value::String("Ed25519".to_string()));
-        Ok(Value::Record(record))
+        self.crypto_generate_key_impl(algorithm, span)
     }
 
     // ── ZK proof operations — delegate to crypto::zk_predicates / zk_proofs ─

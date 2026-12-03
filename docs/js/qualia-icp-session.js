@@ -7,10 +7,26 @@ export const PAIRING_VERSION = 1;
 export const DEFAULT_PAIR_TTL_SEC = 3600;
 export const DEFAULT_RELAY_PORT = 4242;
 
-/** LAN-reachable relay base (uses page hostname so phones can reach the daemon). */
+function isLocalOrLanHost(host) {
+    if (!host) return true;
+    const h = host.toLowerCase();
+    if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h.endsWith('.local')) {
+        return true;
+    }
+    if (/^10\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h)) return true;
+    const m172 = h.match(/^172\.(\d+)\.\d+\.\d+$/);
+    if (m172) {
+        const oct = Number(m172[1]);
+        if (oct >= 16 && oct <= 31) return true;
+    }
+    return false;
+}
+
+/** LAN-reachable relay base (uses page hostname on localhost/LAN; falls back to 127.0.0.1 on public static hosts). */
 export function defaultRelayBase(port = DEFAULT_RELAY_PORT) {
     if (typeof window === 'undefined') return `http://127.0.0.1:${port}`;
     const host = window.location.hostname || '127.0.0.1';
+    if (!isLocalOrLanHost(host)) return `http://127.0.0.1:${port}`;
     return `http://${host}:${port}`;
 }
 

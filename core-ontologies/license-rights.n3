@@ -7,6 +7,8 @@
 @prefix prov:   <http://www.w3.org/ns/prov#> .
 @prefix odrl:   <http://www.w3.org/ns/odrl/2/> .
 @prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix values: <https://ns.webcivics.net/values/> .
+@prefix qtop:   <https://ns.webcivics.net/top/> .
 @prefix hro:    <https://vocab.Burst.net.au/hro#> .
 
 # =============================================================================
@@ -69,28 +71,29 @@ hro:CRPD_Art12
 # -----------------------------------------------------------------------------
 
 hro:DigitalArtifact
-    a owl:Class ;
-    rdfs:subClassOf prov:Entity ;
+    a rdfs:Class , sh:NodeShape ;
+    rdfs:subClassOf prov:Entity , qtop:ExpressiveOrKnowledgeWork ;
     rdfs:label "Digital Artifact" .
 
 hro:StewardEntity
-    a owl:Class ;
-    rdfs:subClassOf prov:Organization ;
+    a rdfs:Class , sh:NodeShape ;
+    rdfs:subClassOf prov:Organization , qtop:CooperativeEntity , values:LegalPerson ;
     rdfs:label "Steward Entity" .
 
 hro:CommercialEntity
-    a owl:Class ;
-    rdfs:subClassOf prov:Organization ;
+    a rdfs:Class , sh:NodeShape ;
+    rdfs:subClassOf prov:Organization , values:CorporatePerson , values:LegalPerson ;
     rdfs:label "Commercial Entity" .
 
 hro:AutonomousSystem
-    a owl:Class ;
-    rdfs:subClassOf prov:SoftwareAgent ;
+    a rdfs:Class , sh:NodeShape ;
+    rdfs:subClassOf prov:SoftwareAgent , values:ArtificialAgent ;
+    skos:closeMatch values:ArtificialAgent ;
     rdfs:label "Autonomous Software or AI System" .
 
 hro:CompensationLedger
-    a owl:Class ;
-    rdfs:subClassOf prov:Entity ;
+    a rdfs:Class , sh:NodeShape ;
+    rdfs:subClassOf prov:Entity , qtop:ExpressiveOrKnowledgeWork ;
     rdfs:label "Finite Project Compensation Ledger" .
 
 # -----------------------------------------------------------------------------

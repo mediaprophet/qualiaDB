@@ -466,6 +466,17 @@ pub fn verify_entity_bundle(bytes: &[u8]) -> EntityBundleVerification {
                     violations.push("permissive commons gate failure: biosphere entities ('world of god') require an explicit Permissive Commons / SPC declaration".into());
                 }
 
+                // Verify QECP (`Ed25519 + ML-DSA-87`) cryptographic proof when declared
+                if manifest.proof.proof_type == "QecpSignature2026"
+                    || manifest.proof.proof_value.starts_with("5145435001")
+                {
+                    if let Err(e) = manifest.verify_qecp_proof(None) {
+                        violations.push(format!(
+                            "CBOR-LD manifest QECP signature verification failure: {e:?}"
+                        ));
+                    }
+                }
+
                 // Verify geometry digests against the bundle
                 match manifest.verify_geometry_digests(bytes) {
                     Ok(matches) => {

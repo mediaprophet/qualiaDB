@@ -18,6 +18,7 @@ mod cutaway;
 pub use cutaway::{
     decode_sdfb_cutaway, decode_sdfb_cutaway_with_emf, SdfCutawaySurface, SectionPlane,
 };
+pub(crate) use cutaway::decode_registered_cutaway;
 
 // 257³ samples × 8 bytes plus bounded indexed-surface scratch fit the 192 MiB
 // cold geometry budget. This is independent of the sealed .10d ring budget.
@@ -46,7 +47,7 @@ fn grid_point(index: usize, [nx, ny, _]: [usize; 3]) -> [usize; 3] {
     [index % nx, (index / nx) % ny, index / (nx * ny)]
 }
 
-fn extract(view: SdfBrickView<'_>) -> Result<SdfBrickSurface, String> {
+pub(super) fn extract(view: SdfBrickView<'_>) -> Result<SdfBrickSurface, String> {
     let lattice = sample_lattice(view)?;
     extract_lattice(view, &lattice)
 }

@@ -422,7 +422,7 @@ cargo check --locked -p qualia-core-db -p qualia-client-core -p qualia-cli -p qu
             </table>
 
             <pre><code>// Browser JavaScript: Hardware WebGPU Volumetric Rendering with Automatic Canvas2D Fallback
-import init, { QualiaPortal } from './pkg/qualia/qualia_wasm.js';
+import init, { QualiaPortal } from './pkg/qualia/qualia.js';
 
 await init();
 const canvas = document.getElementById('qualia-viewport');
@@ -622,7 +622,6 @@ try {
     </main>
 
     <footer></footer>
-    <script src="js/nav.js"></script>
     <script>
         function revealReleaseRecord() {
             if (location.hash === '#migration-closeout') document.getElementById('migration-closeout').open = true;

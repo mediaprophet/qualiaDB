@@ -71,10 +71,10 @@ mod replay_tests;
 mod journey_tests;
 
 #[cfg(test)]
-mod phase3_tests;
+mod wellbeing_sanctuary_projection_tests;
 
 #[cfg(test)]
-mod phase4_tests;
+mod live_share_consent_fail_closed_tests;
 
 pub use host_state::{demo_host_snapshot, fixture_host_snapshot, WellfairHostSnapshot};
 pub use import_samsung::{

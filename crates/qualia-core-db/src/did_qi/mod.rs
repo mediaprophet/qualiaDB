@@ -15,6 +15,7 @@ mod git_object;
 mod id;
 mod mailbox_bind;
 mod method;
+pub mod qecp;
 mod service;
 mod utxo;
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub use git_object::{
 pub use id::{format_did, parse_did, DidQi, MAX_DID_TEXT};
 pub use mailbox_bind::publish_qi_document;
 pub use method::{create, deactivate, read, read_generation, update};
+pub use qecp::{create_qecp, deactivate_qecp, read_qecp, update_qecp, MAX_QECP_RECORD};
 pub use service::{
     check_relay_only, CscpMailbox, Disclosure, LocatorClass, RelayHint, MAX_HINTS, SERVICE_TYPE,
 };

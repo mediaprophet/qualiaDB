@@ -21,8 +21,8 @@ use super::wss;
 #[cfg(test)]
 use super::wss::send_datagram;
 
-fn install_ring() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+fn install_pq_tls_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 pub struct LocalCa {
@@ -64,12 +64,12 @@ pub fn mint_server(ca: &LocalCa) -> Result<(Certificate, KeyPair), String> {
     Ok((cert, key))
 }
 
-/// Builds a rustls `ServerConfig` from cert+key.
+/// Builds a rustls `ServerConfig` from cert+key with PQ-hybrid TLS 1.3 (`X25519MLKEM768`).
 pub fn server_config(cert: &Certificate, key: &KeyPair) -> Result<Arc<ServerConfig>, String> {
-    install_ring();
+    install_pq_tls_provider();
     let der = CertificateDer::from(cert.der().to_vec());
     let pk = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     let cfg = ServerConfig::builder_with_provider(provider.into())
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
@@ -79,14 +79,14 @@ pub fn server_config(cert: &Certificate, key: &KeyPair) -> Result<Arc<ServerConf
     Ok(Arc::new(cfg))
 }
 
-/// Builds a `ClientConfig` trusting `ca`.
+/// Builds a `ClientConfig` trusting `ca` with PQ-hybrid TLS 1.3 (`X25519MLKEM768`).
 pub fn client_config(ca: &LocalCa) -> Result<Arc<ClientConfig>, String> {
-    install_ring();
+    install_pq_tls_provider();
     let mut roots = RootCertStore::empty();
     roots
         .add(CertificateDer::from(ca.cert.der().to_vec()))
         .map_err(|e| e.to_string())?;
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     Ok(Arc::new(
         ClientConfig::builder_with_provider(provider.into())
             .with_safe_default_protocol_versions()

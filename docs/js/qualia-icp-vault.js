@@ -39,9 +39,9 @@ async function writeOpfsText(name, text) {
 }
 
 async function readOpfsText(name) {
-    const dir = await getIcpDir(false);
-    if (!dir) return null;
     try {
+        const dir = await getIcpDir(false);
+        if (!dir) return null;
         const fh = await dir.getFileHandle(name);
         const file = await fh.getFile();
         return await file.text();
@@ -51,9 +51,9 @@ async function readOpfsText(name) {
 }
 
 async function deleteOpfsFile(name) {
-    const dir = await getIcpDir(false);
-    if (!dir) return;
     try {
+        const dir = await getIcpDir(false);
+        if (!dir) return;
         await dir.removeEntry(name);
     } catch {
         // already gone

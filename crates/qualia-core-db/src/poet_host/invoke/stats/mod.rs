@@ -8,35 +8,31 @@ mod cohort_estimation;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod correlation;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod correlation_more;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod descriptive;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod descriptive_more;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod distributions;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod extended;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod extra;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod hypothesis;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod information_and_nonparametric;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod manifold;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod more;
+mod probability_distributions;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod regression;
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use correlation::pearson_r;
+#[allow(unused_imports)]
+pub use cohort_estimation::{estimate_cohort, stats_estimate_cohort};
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use correlation_more::{kendall, spearman};
+pub use correlation::{kendall, pearson_r, spearman};
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use descriptive::arithmetic_mean;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use descriptive_more::{
-    covariance, kurtosis, max, median, min, quantile, skewness, std_dev, sum, variance,
+pub use descriptive::{
+    arithmetic_mean, covariance, kurtosis, max, median, min, quantile, skewness, std_dev, sum,
+    variance,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use distributions::*;
@@ -46,9 +42,9 @@ pub use extended::{
     moving_average, trimmed_mean, z_score_outliers,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use extra::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use hypothesis::{chi_square_gof, one_sample_t, one_way_anova, paired_t, two_sample_t};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use information_and_nonparametric::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use manifold::{
     bregman_pythagorean_test, fisher_distance, fisher_inner_product, kl_bregman_form, neg_entropy,
@@ -56,10 +52,7 @@ pub use manifold::{
     validate_probability,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use more::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-#[allow(unused_imports)]
-pub use cohort_estimation::{estimate_cohort, stats_estimate_cohort};
+pub use probability_distributions::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use regression::linear_regression;
 

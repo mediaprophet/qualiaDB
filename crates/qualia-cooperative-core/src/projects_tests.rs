@@ -189,3 +189,23 @@ fn summaries_include_primary_fields_and_round_trip_losslessly() {
     let round_tripped = parse_contribution_summary(&c.id, &cs, 0).unwrap();
     assert_eq!(round_tripped, c);
 }
+
+#[test]
+fn project_into_scoped_attaches_work_scope_and_licensing_regime_backward_compatibly() {
+    let p = Project::new(
+        "Homelessness Service Pattern Inquiry",
+        "Community civics evidence and spatial scenario evaluation",
+        vec![],
+        1_700_000_000,
+    );
+    let scoped = p.into_scoped(
+        crate::bootstrapping_and_scopes::WorkScopeKind::TopicOrServicePatternInquiry {
+            target_statute_or_service_uri: Some("urn:civics:au:homelessness-pattern".into()),
+            contested_institutional_claims: vec!["Waitlist claim".into()],
+            poet_wellfair_evidence_refs: vec!["urn:wellfair:ref:1".into()],
+        },
+        crate::bootstrapping_and_scopes::LicensingRegimeProfile::default(),
+    );
+    assert!(scoped.work_scope.is_civics_inquiry());
+    assert_eq!(scoped.project.licensing_ontologies.len(), 2);
+}

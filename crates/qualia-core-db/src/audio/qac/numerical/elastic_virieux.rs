@@ -13,7 +13,7 @@ pub use etalon_sim::acoustics_continuum::elastic_virieux::{
     ELASTIC_STRESS_VELOCITY_RECORD_STRIDE, ESV_DEFINED_VALIDITY_MASK, ESV_VALID_DISPLACEMENT,
     ESV_VALID_STRESS, ESV_VALID_VELOCITY, MODE_ELASTIC_STRESS_VELOCITY_CONTINUUM,
 };
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use etalon_wgsl_forge::numerical::physics::acoustic_fdtd::{
     elastic_virieux_fdtd_step_cpu, elastic_virieux_fdtd_step_gpu,
     elastic_virieux_fdtd_step_with_context, ElasticVirieuxFdtdGpuParams, ElasticVirieuxGpuBoundary,
@@ -55,7 +55,7 @@ pub fn decode_elastic_stress_velocity_records(
 }
 
 /// Convert an [`ElasticVirieuxConfig`] into [`ElasticVirieuxFdtdGpuParams`] for WGSL compute execution.
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn elastic_config_to_gpu_params(
     cfg: &ElasticVirieuxConfig,
 ) -> Result<ElasticVirieuxFdtdGpuParams, NumericalError> {
@@ -81,7 +81,7 @@ pub fn elastic_config_to_gpu_params(
 
 /// Pack an [`ElasticVirieuxState`] into the flat `f32` storage buffer layout
 /// (`[vx, vy, vz, sxx, syy, szz, sxy, syz, sxz]` per cell) consumed by [`ELASTIC_VIRIEUX_FDTD_WGSL`].
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn pack_elastic_virieux_state_f32(state: &ElasticVirieuxState) -> Vec<f32> {
     let n = state.vx.len();
     let mut out = Vec::with_capacity(n * ELASTIC_VIRIEUX_CELL_STRIDE);
@@ -101,7 +101,7 @@ pub fn pack_elastic_virieux_state_f32(state: &ElasticVirieuxState) -> Vec<f32> {
 
 /// Unpack a flat `f32` storage buffer (`[vx, vy, vz, sxx, syy, szz, sxy, syz, sxz]` per cell)
 /// back into an [`ElasticVirieuxState`].
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn unpack_elastic_virieux_state_f32(
     flat: &[f32],
     state: &mut ElasticVirieuxState,

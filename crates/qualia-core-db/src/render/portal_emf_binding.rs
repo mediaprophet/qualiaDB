@@ -716,19 +716,17 @@ pub fn sample_optical_surface_colors(
         .map(|w_nm| {
             let hz = (VACUUM_SPEED_OF_LIGHT_M_PER_S * 1.0e9) / w_nm;
             carrier_hz_to_spectral_sigma(hz)
-        })
-        .unwrap_or(0.0);
+        });
 
     let mut out = Vec::with_capacity(positions_m.len());
     for &p_leaf in positions_m {
         let p_field = transform_leaf_point_m(&bound.registration.field_from_leaf, p_leaf);
-        let sampled = sample_trilinear_cell(field, cells, opt_cells, p_field);
+        let sampled = sample_trilinear_cell(field, cells, opt_cells, p_field, fallback_sigma);
         let rgba = evaluate_tissue_optical_response(
             sampled,
             base_tissue_rgb,
             peak_mag,
             min_valid_mag,
-            fallback_sigma,
         );
         out.push(rgba);
     }
@@ -742,10 +740,41 @@ struct SampledOpticalPoint {
     stokes_q: f64,
     stokes_u: f64,
     stokes_v: f64,
-    spectral_sigma: f64,
-    has_sigma: bool,
+    spectral_rgb: [f64; 3],
     coherence: f64,
     weight: f64,
+}
+
+/// A cell's display hue in linear RGB. A mixed field with no admitted carrier
+/// uses the registered wavelength when available, or an achromatic response.
+fn cell_spectral_rgb(cell: DisplayOpticalCell, fallback_sigma: Option<f64>) -> [f32; 3] {
+    let sigma = if cell.spectral_sigma > 0.0 {
+        Some(cell.spectral_sigma)
+    } else if cell.carrier_hz > 0.0 {
+        Some(carrier_hz_to_spectral_sigma(cell.carrier_hz))
+    } else {
+        fallback_sigma
+    };
+    let Some(sigma) = sigma else {
+        return [1.0; 3];
+    };
+    let rgb = if sigma < 1.0 {
+        // Use the tabulated CIE observer for physical visible carriers. A
+        // symmetric Gaussian fit understates the blue response near 465 nm.
+        use etalon_render::spectral::kernel::{
+            CIE_1931_CMF_X, CIE_1931_CMF_Y, CIE_1931_CMF_Z, LAMBDA_MIN, LAMBDA_STEP,
+        };
+        let index = (400.0 + 300.0 * sigma as f32 - LAMBDA_MIN) / LAMBDA_STEP;
+        let lo = index.floor() as usize;
+        let t = index.fract();
+        let xyz = [&CIE_1931_CMF_X, &CIE_1931_CMF_Y, &CIE_1931_CMF_Z]
+            .map(|table| table[lo] + t * (table[lo + 1] - table[lo]));
+        crate::render::spectral::xyz_to_linear_srgb(xyz)
+    } else {
+        etalon_render::emf::sigma_to_linear_rgb_cpu(sigma as f32)
+    };
+    let peak = rgb[0].max(rgb[1]).max(rgb[2]).max(1.0e-5);
+    rgb.map(|channel| channel / peak)
 }
 
 fn sample_trilinear_cell(
@@ -753,6 +782,7 @@ fn sample_trilinear_cell(
     cells: &[DisplayEmfCell],
     opt_cells: &[DisplayOpticalCell],
     p_field_m: [f64; 3],
+    fallback_sigma: Option<f64>,
 ) -> SampledOpticalPoint {
     let [nx, ny, nz, _] = field.dimensions();
     if nx == 0 || ny == 0 || nz == 0 {
@@ -778,9 +808,10 @@ fn sample_trilinear_cell(
         let lo = f64::from(lo);
         let hi = f64::from(hi);
         let span = (hi - lo).max(1.0e-12);
-        // Continuous index in [0, dim - 1]
-        let u = ((coord - lo) / span).clamp(0.0, 1.0);
-        u * f64::from(dim - 1)
+        // Bounds describe voxel footprints. Cell i is centred at
+        // lo + (i + 0.5) * span / dim. Clamp the edge half-cells.
+        let cells = (coord - lo) / span * f64::from(dim);
+        (cells - 0.5).clamp(0.0, f64::from(dim - 1))
     };
 
     let fx = map_axis(local[0], bounds[0], bounds[1], nx);
@@ -799,7 +830,7 @@ fn sample_trilinear_cell(
     let tz = (fz - iz0 as f64).clamp(0.0, 1.0);
 
     let mut acc = SampledOpticalPoint::default();
-    let mut sigma_weight = 0.0_f64;
+    let mut spectral_weight = 0.0_f64;
 
     for (dz, wz) in [(iz0, 1.0 - tz), (iz1, tz)] {
         for (dy, wy) in [(iy0, 1.0 - ty), (iy1, ty)] {
@@ -821,17 +852,15 @@ fn sample_trilinear_cell(
                 acc.stokes_u += w * o.stokes_u;
                 acc.stokes_v += w * o.stokes_v;
                 acc.coherence += w * o.coherence;
-                if o.spectral_sigma > 0.0 || o.carrier_hz > 0.0 {
-                    let s = if o.spectral_sigma > 0.0 {
-                        o.spectral_sigma
-                    } else {
-                        carrier_hz_to_spectral_sigma(o.carrier_hz)
-                    };
-                    let sw = w * c.magnitude_v_per_m.max(1.0e-9);
-                    acc.spectral_sigma += sw * s;
-                    sigma_weight += sw;
-                    acc.has_sigma = true;
+                // Add spectral contributions in linear colour space. Averaging
+                // wavelength coordinates would invent a green carrier between
+                // adjacent red and violet materials.
+                let sw = w * c.magnitude_v_per_m.max(1.0e-9);
+                let rgb = cell_spectral_rgb(o, fallback_sigma);
+                for (sum, channel) in acc.spectral_rgb.iter_mut().zip(rgb) {
+                    *sum += sw * f64::from(channel);
                 }
+                spectral_weight += sw;
             }
         }
     }
@@ -844,8 +873,8 @@ fn sample_trilinear_cell(
         acc.stokes_u *= inv;
         acc.stokes_v *= inv;
         acc.coherence *= inv;
-        if sigma_weight > 0.0 {
-            acc.spectral_sigma /= sigma_weight;
+        if spectral_weight > 0.0 {
+            acc.spectral_rgb = acc.spectral_rgb.map(|channel| channel / spectral_weight);
         }
     }
     acc
@@ -856,7 +885,6 @@ fn evaluate_tissue_optical_response(
     base_tissue_rgb: [f32; 3],
     peak_mag: f64,
     min_valid_mag: f64,
-    fallback_sigma: f64,
 ) -> [f32; 4] {
     if sampled.weight <= 0.0 || peak_mag <= 0.0 {
         return [base_tissue_rgb[0], base_tissue_rgb[1], base_tissue_rgb[2], 1.0];
@@ -874,23 +902,7 @@ fn evaluate_tissue_optical_response(
     };
     let excitation = (0.35 * abs_norm + 0.65 * rel_norm).clamp(0.0, 1.0) as f32;
 
-    let sigma = if sampled.has_sigma {
-        sampled.spectral_sigma
-    } else {
-        fallback_sigma
-    };
-
-    let spectral_rgb = if sigma > 0.0 {
-        let raw = if sigma < 1.0 {
-            crate::render::spectral::sigma_to_linear_rgb(sigma as f32)
-        } else {
-            etalon_render::emf::sigma_to_linear_rgb_cpu(sigma as f32)
-        };
-        let max_ch = raw[0].max(raw[1]).max(raw[2]).max(1.0e-5);
-        [raw[0] / max_ch, raw[1] / max_ch, raw[2] / max_ch]
-    } else {
-        [1.0, 1.0, 1.0]
-    };
+    let spectral_rgb = sampled.spectral_rgb.map(|v| v as f32);
 
     let pol_mag = sampled
         .stokes_q
@@ -1124,6 +1136,10 @@ mod tests {
 
     /// Build a sealed `.10d` SDFB hollow tube with an open internal cavity lumen.
     fn build_sdfb_hollow_organ_10d(root_iri: &str, wall_iri: &str, lumen_iri: &str) -> Vec<u8> {
+        build_sdfb_hollow_organ_with_surface(root_iri, wall_iri, lumen_iri, None)
+    }
+
+    fn build_sdfb_hollow_organ_with_surface(root_iri: &str, wall_iri: &str, lumen_iri: &str, surface: Option<&Mesh>) -> Vec<u8> {
         let proxy_mesh = Mesh {
             positions: vec![
                 [-3.5, -3.5, -3.5],
@@ -1152,7 +1168,12 @@ mod tests {
             min: [-3.5; 3],
             max: [3.5; 3],
         };
-        let raw_10d = compile_mesh_to_10d(&proxy_mesh).unwrap();
+        let raw_10d = match surface {
+            Some(mesh) => crate::render::compile_10d::compile_mesh_to_10d_with_normals(
+                mesh, &vec![[0.,1.,0.]; mesh.vertex_count()]
+            ).unwrap(),
+            None => compile_mesh_to_10d(&proxy_mesh).unwrap(),
+        };
         let holo_10d = upgrade_legacy_10d_to_holographic_v2(
             &raw_10d,
             root_iri,
@@ -1201,12 +1222,65 @@ mod tests {
         seal_10d_with_sdfb(&base_10d, &sdfb_bytes, wall_iri, lumen_iri).unwrap()
     }
 
+    #[test]
+    fn standalone_authored_exterior_requires_an_explicit_mount_choice() {
+        use crate::render::portal_load_10d::{decode_load_10d, decode_load_10d_exterior};
+        let bytes = build_sdfb_hollow_organ_10d("urn:test:organ", "urn:test:wall", "urn:test:lumen");
+        let field = decode_load_10d(&bytes).unwrap();
+        let authored = decode_load_10d_exterior(&bytes, true, None, true).unwrap();
+        assert_eq!(field.field_representation, "SignedDistanceBrickSurface");
+        assert!(field.triangle_count > 12);
+        assert_eq!(authored.field_representation, "QuantizedMesh");
+        assert_eq!((authored.vertex_count, authored.triangle_count), (8, 12));
+    }
+
+    #[test]
+    fn registered_section_clips_native_normals_and_preserves_signed_cap_geometry_and_ids() {
+        use crate::render::portal_load_10d::{decode_registered_cutaway, decode_sdfb_mesh, PickSurfaceRegion::UncutSurface};
+        let iri = ("urn:test:organ", "urn:test:wall", "urn:test:lumen");
+        let fixture = build_sdfb_hollow_organ_10d(iri.0, iri.1, iri.2);
+        let mut matched_mesh = decode_sdfb_mesh(&fixture).unwrap().unwrap().mesh;
+        let leaf = build_sdfb_hollow_organ_with_surface(iri.0, iri.1, iri.2, Some(&matched_mesh));
+        let plane = SectionPlane::new([0.,0.,1.,-0.1],0.).unwrap();
+        let caps = |surface: &crate::render::portal_load_10d::SdfCutawaySurface| {
+            surface.ranges.iter().zip(&surface.regions).filter(|(_, region)| **region != UncutSurface).map(|(range, region)| {
+                let first = range.first_index as usize / 3;
+                let end = first + range.index_count as usize / 3;
+                let faces: Vec<_> = surface.mesh.triangles[first..end].iter().map(|t| t.map(|i| surface.mesh.positions[i as usize])).collect();
+                (*region, range.semantic_id, faces)
+            }).collect::<Vec<_>>()
+        };
+        let reference = decode_registered_cutaway(&leaf,plane,None,false).unwrap();
+        let hybrid = decode_registered_cutaway(&leaf,plane,None,true).unwrap();
+        let normals = hybrid.normals.as_ref().unwrap();
+        assert_eq!(normals.len(),hybrid.mesh.vertex_count());
+        assert_eq!(caps(&reference),caps(&hybrid));
+        assert_eq!(reference.semantic_iris,hybrid.semantic_iris);
+        assert!(hybrid.mesh.positions.iter().all(|p| p[2] <= 0.10001));
+        assert!(normals.iter().any(|n| n[1] > 0.999));
+        assert!(normals.iter().any(|n| n[2] > 0.999));
+        for p in &mut matched_mesh.positions { p[0] += 10.; }
+        matched_mesh.min[0] += 10.;
+        matched_mesh.max[0] += 10.;
+        let mismatch = build_sdfb_hollow_organ_with_surface(iri.0,iri.1,iri.2,Some(&matched_mesh));
+        assert!(decode_registered_cutaway(&mismatch,plane,None,true).is_err());
+        assert!(decode_registered_cutaway(&mismatch,plane,None,false).is_ok());
+    }
+
     /// Build a mode-0 EMF v4 companion over `[-3.5..+3.5]^3` in metres with an equal peak
     /// electric field magnitude (`1.0 V/m`) concentrated around `emitter_pos_m` at `wavelength_nm`.
     fn build_equal_magnitude_emf_v4(
         origin_m: [f64; 3],
         emitter_pos_m: [f64; 3],
         wavelength_nm: f64,
+    ) -> Vec<u8> {
+        build_emf_v4_with_wavelength(origin_m, emitter_pos_m, |_| wavelength_nm)
+    }
+
+    fn build_emf_v4_with_wavelength(
+        origin_m: [f64; 3],
+        emitter_pos_m: [f64; 3],
+        wavelength_at: impl Fn([f64; 3]) -> f64,
     ) -> Vec<u8> {
         let dims = [8u32, 8, 8];
         let spacing = [1.0, 1.0, 1.0];
@@ -1218,7 +1292,6 @@ mod tests {
         };
         let layout = spec.validate().unwrap();
         let brick = layout.brick(0).unwrap();
-        let carrier_hz = (VACUUM_SPEED_OF_LIGHT_M_PER_S * 1.0e9) / wavelength_nm;
 
         let mut samples = Vec::with_capacity(brick.cell_count() as usize);
         for local in 0..brick.cell_count() {
@@ -1228,6 +1301,7 @@ mod tests {
                 origin_m[1] + local_pos[1],
                 origin_m[2] + local_pos[2],
             ];
+            let carrier_hz = (VACUUM_SPEED_OF_LIGHT_M_PER_S * 1.0e9) / wavelength_at(world_pos);
             let dx = world_pos[0] - emitter_pos_m[0];
             let dy = world_pos[1] - emitter_pos_m[1];
             let dz = world_pos[2] - emitter_pos_m[2];
@@ -1296,6 +1370,43 @@ mod tests {
             )
             .unwrap();
         out
+    }
+
+    #[test]
+    fn exact_voxel_centres_reproduce_their_admitted_optical_cell() {
+        let bytes = build_emf_v4_with_wavelength([-3.5; 3], [0.0; 3], |p| {
+            if p[0] < -3.0 { 655.0 } else { 465.0 }
+        });
+        let field = crate::render::portal_load_emf::decode_emf_scientific(&bytes).unwrap();
+        for (i, x) in [(0, -3.5), (1, -2.5)] {
+            let expected = cell_spectral_rgb(field.optical_cells()[i], None);
+            let actual = sample_trilinear_cell(
+                &field, field.display_cells(), field.optical_cells(), [x, -3.5, -3.5], None,
+            );
+            for (channel, reference) in actual.spectral_rgb.iter().zip(expected) {
+                assert!((channel - f64::from(reference)).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn red_violet_boundary_combines_linear_colours_without_a_green_carrier() {
+        let bytes = build_emf_v4_with_wavelength([-3.5; 3], [0.0; 3], |p| {
+            if p[0] < 0.0 { 655.0 } else { 465.0 }
+        });
+        let field = crate::render::portal_load_emf::decode_emf_scientific(&bytes).unwrap();
+        let sample = |x| {
+            sample_trilinear_cell(&field, field.display_cells(), field.optical_cells(),
+                                  [x, 0.0, 0.0], None).spectral_rgb
+        };
+        let red = sample(-1.0);
+        let violet = sample(1.0);
+        let middle = sample(0.0);
+        assert!(red[0] > 0.95 && violet[2] > 0.95 && violet[0] < 0.1);
+        for axis in 0..3 {
+            assert!((middle[axis] - (red[axis] + violet[axis]) / 2.0).abs() < 1e-6);
+        }
+        assert!(middle[0] > middle[1] && middle[2] > middle[1]);
     }
 
     fn build_two_leaf_assembly_10d(

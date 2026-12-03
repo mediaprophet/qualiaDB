@@ -1,0 +1,336 @@
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix dc:     <http://purl.org/dc/terms/> .
+@prefix foaf:   <http://xmlns.com/foaf/0.1/> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix self:   <https://ns.webcivics.net/self/> .
+@prefix values: <https://ns.webcivics.net/values/> .
+@prefix jur:    <https://ns.webcivics.net/jurisdiction/> .
+@prefix spc:    <https://ns.webcivics.net/social-permissive-commons/> .
+@prefix sense:  <https://ns.webcivics.net/sense/> .
+@prefix agent:  <https://ns.webcivics.net/agent/> .
+@prefix qtop:   <https://ns.webcivics.net/top/> .
+@prefix grd:    <https://ns.webcivics.net/guardianship/> .
+
+# ===========================================================================
+# top-level-entity-agent-guardianship.n3
+# Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+#
+# Top-level RDFS + SHACL + N3Logic triad unifying:
+#   1. qtop:Entity               (identifiable subjects + compositional context frames)
+#   2. values:Agent              (NaturalPerson | LegalPerson | ArtificialAgent)
+#   3. grd:GuardianshipRelation  (four disjoint SHACL-guarded care/stewardship regimes)
+#
+# Non-owl:Thing rule: qtop:Entity, self:HumanBeing, self:Living, values:Agent,
+# and grd:GuardianshipRelation use rdfs:Class + W3C SHACL + N3Logic and NEVER
+# subclass owl:Thing. External FOAF / PROV-O alignments use skos:closeMatch
+# (never identity-collapse).
+# ===========================================================================
+
+qtop: dc:title "QualiaDB Top-Level Entity, Agent & Guardianship Ontology" ;
+    dc:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0" ;
+    rdfs:comment "Co-primary RDFS + SHACL triad uniting living subjects, institutional contexts, operational agents, and guardianship relations without owl:Thing reduction." .
+
+# ===========================================================================
+# 1. qtop:Entity — Identifiable World Subjects & Compositional Context Frames
+# ===========================================================================
+
+qtop:Entity a rdfs:Class ;
+    rdfs:label "Entity" ;
+    rdfs:comment "Top-level identifiable subject or compositional context frame (RDFS root, not an OWL Thing)." .
+
+# Living beings (situated under qtop:Entity while retaining self:MoralFrame / self:Dignity grounding)
+self:Living rdfs:subClassOf qtop:Entity .
+self:HumanBeing rdfs:subClassOf qtop:Entity .
+
+# Places, watersheds, land, abiotic and ecological entities
+qtop:PlaceOrEcosystemEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:Entity ;
+    rdfs:label "Place or ecosystem entity" ;
+    rdfs:comment "Identifiable geographic place, watershed, habitat, Country, or abiotic/ecological system." .
+
+# Collectives, institutions, and jurisdictional context frames
+qtop:InstitutionalEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:Entity ;
+    rdfs:label "Institutional entity" ;
+    rdfs:comment "Collective, organisation, service, or polity that can be an identifiable subject or an active Entity context frame on an Agent session." .
+
+qtop:SchoolEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:InstitutionalEntity ;
+    rdfs:label "School entity" ;
+    rdfs:comment "Educational context attaching child-safety protections, educational scope, zero commercial profiling, and humanitarian Permissive Commons exemptions." .
+
+qtop:BusinessEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:InstitutionalEntity ;
+    rdfs:label "Business entity" ;
+    rdfs:comment "Commercial enterprise context attaching corporate Permissive Commons obligations, tax/regulatory rules, and workplace norms." .
+
+qtop:ClinicalOrWelfareEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:InstitutionalEntity ;
+    rdfs:label "Clinical or welfare entity" ;
+    rdfs:comment "Health, clinical, disability, housing, or welfare service context attaching fiduciary care duties and DutyOfInquiry obligations." .
+
+qtop:CooperativeEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:InstitutionalEntity , values:LegalPerson ;
+    rdfs:label "Cooperative entity" ;
+    rdfs:comment "Member-governed cooperative, community pool, or civics inquiry collective directed by accountable natural-person stewards." .
+
+jur:Jurisdiction rdfs:subClassOf qtop:InstitutionalEntity .
+
+# Made-world artefacts, devices, and physical apparatus
+qtop:ArtefactOrApparatusEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:Entity ;
+    rdfs:label "Artefact or apparatus entity" ;
+    rdfs:comment "Manufactured physical object, hardware device, paired IoT apparatus, vehicle, or constructed infrastructure." .
+
+# Creative, scientific, ontological, and legal works
+qtop:ExpressiveOrKnowledgeWork a rdfs:Class ;
+    rdfs:subClassOf qtop:Entity ;
+    rdfs:label "Expressive or knowledge work" ;
+    rdfs:comment "Creative, scientific, cultural, legal, or hypermedia work (.hmc, .10d, .q42, SemanticInstrument, statutory or policy corpus)." .
+
+# Intensional / derived Thoughtware Galaxy constructs
+qtop:VirtualEntity a rdfs:Class ;
+    rdfs:subClassOf qtop:Entity ;
+    rdfs:label "Virtual entity" ;
+    rdfs:comment "Intensional, query-defined, observer-relative, or counterfactual concept projected on demand over .q42 without duplicating base triples." .
+
+qtop:VirtualProperty a rdfs:Class ;
+    rdfs:subClassOf rdf:Property ;
+    rdfs:label "Virtual property" ;
+    rdfs:comment "Relationship or value derived dynamically at evaluation time via N3Logic rules, VibeScript lenses, Hohfeldian correlatives, QUDT conversions, or 10D similarity." .
+
+# ===========================================================================
+# 2. values:Agent Alignment & Multi-Principal / Entity Context Bindings
+# ===========================================================================
+
+values:Agent rdfs:subClassOf qtop:Entity ;
+    skos:closeMatch foaf:Agent , prov:Agent .
+
+values:ArtificialAgent skos:closeMatch prov:SoftwareAgent .
+
+agent:software a rdfs:Class ;
+    rdfs:subClassOf values:ArtificialAgent ;
+    skos:closeMatch prov:SoftwareAgent ;
+    rdfs:label "Software agent (agent:software)" ;
+    rdfs:comment "Software or AI agent subtype preserving the useful operational insight of FOAF/PROV agent typing while keeping legacy FOAF 0.1 predicates quarantined to the Solid boundary; never holds self:Dignity and always binds >=1 directing principal + optional Entity contexts." .
+
+qtop:hasPrincipal a rdf:Property ;
+    rdfs:domain values:Agent ;
+    rdfs:range values:Agent ;
+    rdfs:label "has principal" ;
+    rdfs:comment "Binds 1..N plural and co-situated principals directing an agent or session (e.g., student + guardian + teacher, or cooperative co-stewards)." .
+
+qtop:inEntityContext a rdf:Property ;
+    rdfs:domain values:Agent ;
+    rdfs:range qtop:Entity ;
+    rdfs:label "in entity context" ;
+    rdfs:comment "Attaches 0..N institutional or jurisdictional Entity context frames (School, Business, Clinic, Cooperative, plural Jurisdictions) to an Agent session." .
+
+# ===========================================================================
+# 3. grd:GuardianshipRelation — Four Disjoint SHACL-Guarded Regimes
+# ===========================================================================
+
+grd:GuardianshipRelation a rdfs:Class ;
+    rdfs:label "Guardianship relation" ;
+    rdfs:seeAlso spc:GuardianshipArrangement ;
+    rdfs:comment "Time-, scope-, trigger-, and duty-bounded relation of care, supported agency, custodianship, fiduciary stewardship, or apparatus accountability. Never conflates care with ownership." .
+
+grd:guardian a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:range values:Agent ;
+    rdfs:label "guardian" ;
+    rdfs:comment "The guardian, custodian, fiduciary steward, or accountable principal bearing duty in this relation." .
+
+grd:subject a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:range qtop:Entity ;
+    rdfs:label "subject" ;
+    rdfs:comment "The Entity (human principal, living species, place/commons, collective, or artificial apparatus) covered by the relation." .
+
+grd:authorityBasis a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:label "authority basis" ;
+    rdfs:comment "Normative, statutory, community, or contractual basis grounding the guardianship relation." .
+
+grd:effectivity a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:range sense:EffectivityInterval ;
+    rdfs:label "effectivity" ;
+    rdfs:comment "Temporal effectivity interval during which this guardianship relation is active." .
+
+grd:quorumThreshold a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:range xsd:integer ;
+    rdfs:label "quorum threshold" ;
+    rdfs:comment "Required M-of-N distinct guardian approvals for co-signed or fiduciary actions." .
+
+grd:ControlStage a rdfs:Class ;
+    rdfs:label "Control stage" .
+grd:GuardianSole a grd:ControlStage ;
+    rdfs:label "Guardian sole (supported proxy stage)" .
+grd:CoSigned a grd:ControlStage ;
+    rdfs:label "Co-signed (shared agency transition)" .
+grd:PrincipalSole a grd:ControlStage ;
+    rdfs:label "Principal sole (full independent exercise)" .
+
+grd:controlStage a rdf:Property ;
+    rdfs:domain grd:GuardianshipRelation ;
+    rdfs:range grd:ControlStage ;
+    rdfs:label "control stage" .
+
+# --- Four disjoint subclasses -----------------------------------------------
+
+grd:HumanSupportedAgencyGuardianship a rdfs:Class ;
+    rdfs:subClassOf grd:GuardianshipRelation ;
+    rdfs:label "Human supported-agency guardianship" ;
+    rdfs:comment "Supported agency for a values:NaturalPerson (UN CRC, UN CRPD, WellFair) — never ownership or warden control. Subject remains the rights-bearing Principal." .
+
+grd:EcologicalAndCulturalCustodianship a rdfs:Class ;
+    rdfs:subClassOf grd:GuardianshipRelation ;
+    rdfs:label "Ecological and cultural custodianship" ;
+    rdfs:comment "Custodial duty and protective standing for a living species, river/watershed, place, or TK/BC cultural commons — never commodification." .
+
+grd:CollectiveFiduciaryStewardship a rdfs:Class ;
+    rdfs:subClassOf grd:GuardianshipRelation ;
+    rdfs:label "Collective fiduciary stewardship" ;
+    rdfs:comment "M-of-N NaturalPerson stewards directing a LegalPerson, CooperativeEntity, project, topic inquiry, or Permissive Commons pool with downward human accountability." .
+
+grd:InstrumentalApparatusGuardianship a rdfs:Class ;
+    rdfs:subClassOf grd:GuardianshipRelation ;
+    rdfs:label "Instrumental apparatus guardianship" ;
+    rdfs:comment "Accountability binding from an active guardian/principal chain to a values:ArtificialAgent or paired hardware device, enforcing zero accountability vacuum." .
+
+# ===========================================================================
+# 4. SHACL Shapes (Named Shapes — Zero Blank Nodes for N3Parser Compatibility)
+# ===========================================================================
+
+qtop:LivingEntityNotThingShape a sh:NodeShape ;
+    sh:targetClass qtop:Entity ;
+    sh:not qtop:NotOwlThingShape ;
+    sh:message "qtop:Entity and its living/human subjects must never be typed as owl:Thing." .
+
+qtop:NotOwlThingShape a sh:NodeShape ;
+    sh:class owl:Thing .
+
+grd:GuardianshipRelationShape a sh:NodeShape ;
+    sh:targetClass grd:GuardianshipRelation ;
+    sh:property grd:Guardianship-guardianProp ;
+    sh:property grd:Guardianship-subjectProp ;
+    sh:property grd:Guardianship-authorityBasisProp ;
+    sh:property grd:Guardianship-effectivityProp ;
+    sh:not qtop:NotOwlThingShape ;
+    sh:message "Every GuardianshipRelation must identify guardian, subject, authorityBasis, and effectivity." .
+
+grd:Guardianship-guardianProp a sh:PropertyShape ;
+    sh:path grd:guardian ;
+    sh:minCount 1 ;
+    sh:class values:Agent ;
+    sh:message "A GuardianshipRelation requires at least one values:Agent guardian." .
+
+grd:Guardianship-subjectProp a sh:PropertyShape ;
+    sh:path grd:subject ;
+    sh:minCount 1 ;
+    sh:class qtop:Entity ;
+    sh:message "A GuardianshipRelation requires a qtop:Entity subject." .
+
+grd:Guardianship-authorityBasisProp a sh:PropertyShape ;
+    sh:path grd:authorityBasis ;
+    sh:minCount 1 ;
+    sh:message "A GuardianshipRelation requires a declared authorityBasis." .
+
+grd:Guardianship-effectivityProp a sh:PropertyShape ;
+    sh:path grd:effectivity ;
+    sh:minCount 1 ;
+    sh:class sense:EffectivityInterval ;
+    sh:message "A GuardianshipRelation requires an effectivity interval." .
+
+# --- Disjointness helper shapes (without sh:targetClass) ---
+grd:NotHumanSupportedAgencyShape a sh:NodeShape ;
+    sh:class grd:HumanSupportedAgencyGuardianship .
+grd:NotEcologicalCustodianshipShape a sh:NodeShape ;
+    sh:class grd:EcologicalAndCulturalCustodianship .
+grd:NotCollectiveStewardshipShape a sh:NodeShape ;
+    sh:class grd:CollectiveFiduciaryStewardship .
+grd:NotInstrumentalApparatusShape a sh:NodeShape ;
+    sh:class grd:InstrumentalApparatusGuardianship .
+
+# --- Regime 1: HumanSupportedAgencyGuardianship ---
+grd:HumanSupportedAgencyShape a sh:NodeShape ;
+    sh:targetClass grd:HumanSupportedAgencyGuardianship ;
+    sh:property grd:HumanSupportedAgency-subjectProp ;
+    sh:property grd:Guardianship-guardianProp ;
+    sh:not grd:NotEcologicalCustodianshipShape ;
+    sh:not grd:NotCollectiveStewardshipShape ;
+    sh:not grd:NotInstrumentalApparatusShape ;
+    sh:not qtop:NotOwlThingShape ;
+    sh:message "HumanSupportedAgencyGuardianship subject must be a values:NaturalPerson and is disjoint from the other three guardianship regimes." .
+
+grd:HumanSupportedAgency-subjectProp a sh:PropertyShape ;
+    sh:path grd:subject ;
+    sh:minCount 1 ;
+    sh:class values:NaturalPerson ;
+    sh:message "HumanSupportedAgencyGuardianship subject MUST be a values:NaturalPerson (supported agency, never ownership)." .
+
+# --- Regime 2: EcologicalAndCulturalCustodianship ---
+grd:EcologicalAndCulturalCustodianshipShape a sh:NodeShape ;
+    sh:targetClass grd:EcologicalAndCulturalCustodianship ;
+    sh:property grd:Guardianship-guardianProp ;
+    sh:property grd:Guardianship-subjectProp ;
+    sh:not grd:NotHumanSupportedAgencyShape ;
+    sh:not grd:NotCollectiveStewardshipShape ;
+    sh:not grd:NotInstrumentalApparatusShape ;
+    sh:message "EcologicalAndCulturalCustodianship is disjoint from the other three guardianship regimes." .
+
+# --- Regime 3: CollectiveFiduciaryStewardship ---
+grd:CollectiveFiduciaryStewardshipShape a sh:NodeShape ;
+    sh:targetClass grd:CollectiveFiduciaryStewardship ;
+    sh:property grd:CollectiveFiduciary-guardianProp ;
+    sh:property grd:Guardianship-subjectProp ;
+    sh:not grd:NotHumanSupportedAgencyShape ;
+    sh:not grd:NotEcologicalCustodianshipShape ;
+    sh:not grd:NotInstrumentalApparatusShape ;
+    sh:message "CollectiveFiduciaryStewardship requires NaturalPerson stewards and is disjoint from the other three guardianship regimes." .
+
+grd:CollectiveFiduciary-guardianProp a sh:PropertyShape ;
+    sh:path grd:guardian ;
+    sh:minCount 1 ;
+    sh:class values:NaturalPerson ;
+    sh:message "CollectiveFiduciaryStewardship requires accountable values:NaturalPerson stewards." .
+
+# --- Regime 4: InstrumentalApparatusGuardianship ---
+grd:InstrumentalApparatusGuardianshipShape a sh:NodeShape ;
+    sh:targetClass grd:InstrumentalApparatusGuardianship ;
+    sh:property grd:Guardianship-guardianProp ;
+    sh:property grd:Guardianship-subjectProp ;
+    sh:not grd:NotHumanSupportedAgencyShape ;
+    sh:not grd:NotEcologicalCustodianshipShape ;
+    sh:not grd:NotCollectiveStewardshipShape ;
+    sh:message "InstrumentalApparatusGuardianship requires an active guardian/principal chain and is disjoint from the other three guardianship regimes." .
+
+grd:ArtificialAgentGuardianShape a sh:NodeShape ;
+    sh:targetClass values:ArtificialAgent ;
+    sh:property grd:ArtificialAgent-principalProp ;
+    sh:message "Every values:ArtificialAgent requires at least one directing principal (qtop:hasPrincipal) to prevent an accountability vacuum." .
+
+grd:ArtificialAgent-principalProp a sh:PropertyShape ;
+    sh:path qtop:hasPrincipal ;
+    sh:minCount 1 ;
+    sh:class values:Agent ;
+    sh:message "An ArtificialAgent must bind at least one directing principal via qtop:hasPrincipal." .
+
+# ===========================================================================
+# 5. Grounded N3Logic Rules (Single-Conclusion, Zero-Heap Friendly)
+# ===========================================================================
+
+{ ?r a grd:HumanSupportedAgencyGuardianship ; grd:subject ?p } => { ?p values:inherentDignity true } .
+
+{ ?r a grd:CollectiveFiduciaryStewardship ; grd:guardian ?np ; grd:subject ?lp . ?np a values:NaturalPerson } => { ?lp values:controllingMind ?np } .
+
+{ ?r a grd:InstrumentalApparatusGuardianship ; grd:guardian ?g ; grd:subject ?a . ?a a values:ArtificialAgent } => { ?a values:actsFor ?g } .
+
+{ ?a a values:ArtificialAgent ; qtop:hasPrincipal ?p } => { ?a values:actsFor ?p } .

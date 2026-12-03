@@ -1,22 +1,24 @@
 //! Future seam: `qualia-engineering` (`specialized_libs/engineering_analysis`).
 
 #[cfg(not(target_arch = "wasm32"))]
-mod extra;
-#[cfg(not(target_arch = "wasm32"))]
 mod kinematics;
 #[cfg(not(target_arch = "wasm32"))]
 mod survival;
 #[cfg(not(target_arch = "wasm32"))]
-mod wave16_host;
-
+mod thermal_and_static_fem;
 #[cfg(not(target_arch = "wasm32"))]
-pub use extra::{analyze_conduction, fem_static, natural_frequency_sdof};
+mod vibration_buckling_reliability;
+
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinematics::run as kinematics;
 #[cfg(not(target_arch = "wasm32"))]
 pub use survival::{cauchy_stress, drag_force, fatigue_cycles, miner_damage, reynolds_number};
 #[cfg(not(target_arch = "wasm32"))]
-pub use wave16_host::{analyze_euler, analyze_harmonic_sdof, compute_reliability_index};
+pub use thermal_and_static_fem::{analyze_conduction, fem_static, natural_frequency_sdof};
+#[cfg(not(target_arch = "wasm32"))]
+pub use vibration_buckling_reliability::{
+    analyze_euler, analyze_harmonic_sdof, compute_reliability_index,
+};
 
 #[cfg(target_arch = "wasm32")]
 /// WASM gate — engineering analysis requires the scientific profile; native builds call `kinematics::run` (D1).

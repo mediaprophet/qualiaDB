@@ -320,16 +320,6 @@ fn verify_content_manifest(
         })?;
         let sig_bytes =
             hex::decode(sig_hex).map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
-        if sig_bytes.len() != 64 {
-            return Err(QappInstallError::SignatureInvalid(
-                "expected 64-byte ed25519 signature".into(),
-            ));
-        }
-        let mut sig_arr = [0u8; 64];
-        sig_arr.copy_from_slice(&sig_bytes);
-        let signature = Signature::from_bytes(&sig_arr);
-        let verifying_key = VerifyingKey::from_bytes(pk)
-            .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
         let mut sign_payload = serde_json::to_vec(manifest)
             .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
         if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&sign_payload) {
@@ -340,9 +330,36 @@ fn verify_content_manifest(
                     .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
             }
         }
-        verifying_key
-            .verify(&sign_payload, &signature)
-            .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
+        if sig_bytes.len() == qualia_core_db::crypto::network::qecp::QECP_BUNDLE87_WIRE_LEN {
+            // CNSA 2.0 QECP (`Ed25519 + ML-DSA-87`) self-describing bundle pinned to `trust_pubkey`
+            // (32-byte `QecpPublicKey87::fingerprint32()`). Both signatures must verify.
+            qualia_core_db::crypto::network::qecp::verify_signed_bundle87(
+                &sig_bytes,
+                &sign_payload,
+                b"qualia.qapp.manifest.v1",
+                Some(pk),
+            )
+            .map_err(|e| {
+                QappInstallError::SignatureInvalid(format!(
+                    "QECP (Ed25519+ML-DSA-87) manifest verification failed: {e:?}"
+                ))
+            })?;
+        } else if sig_bytes.len() == 64 {
+            let mut sig_arr = [0u8; 64];
+            sig_arr.copy_from_slice(&sig_bytes);
+            let signature = Signature::from_bytes(&sig_arr);
+            let verifying_key = VerifyingKey::from_bytes(pk)
+                .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
+            verifying_key
+                .verify(&sign_payload, &signature)
+                .map_err(|e| QappInstallError::SignatureInvalid(e.to_string()))?;
+        } else {
+            return Err(QappInstallError::SignatureInvalid(format!(
+                "expected {}-byte QECP bundle or 64-byte Ed25519 signature, got {} bytes",
+                qualia_core_db::crypto::network::qecp::QECP_BUNDLE87_WIRE_LEN,
+                sig_bytes.len()
+            )));
+        }
     }
 
     Ok(())

@@ -63,9 +63,12 @@ pub enum KeyType {
 /// Key algorithms
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum KeyAlgorithm {
-    /// Post-quantum algorithms
+    /// Post-quantum & hybrid algorithms
     MLDSA,
+    MLDSA87,
+    QECP,
     Kyber,
+    MLKEM1024,
     NTRU,
     SPHINCS,
     /// Traditional algorithms

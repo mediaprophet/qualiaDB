@@ -167,11 +167,14 @@ pub(crate) enum MountedEmfTarget {
     Standalone10d {
         leaf_bytes: std::sync::Arc<[u8]>,
         leaf_digest: [u8; 32],
+        prefer_authored_exterior: bool,
         registration: Option<EmfCompanionRegistration>,
     },
     StandaloneCutaway {
         leaf_bytes: std::sync::Arc<[u8]>,
         leaf_digest: [u8; 32],
+        prefer_authored_exterior: bool,
+        authored_tissue: bool,
         plane: crate::render::portal_load_10d::SectionPlane,
         registration: Option<EmfCompanionRegistration>,
     },
@@ -253,6 +256,13 @@ pub struct QualiaPortal {
     etalon_steward: WorkerSteward,
     rdf_holograph_w_angle: f32,
     rdf_scene: Box<crate::render::rdf_holograph::RdfHolographScene>,
+}
+
+impl QualiaPortal {
+    /// Mount a standalone leaf with the default field-first exterior.
+    pub fn load_10d(&mut self, bytes: &[u8]) -> Result<JsValue, JsValue> {
+        self.load_10d_for_display(bytes, None)
+    }
 }
 
 #[wasm_bindgen]
@@ -1389,7 +1399,15 @@ impl QualiaPortal {
     /// governance-refused — not citable as provenance until attested.
     ///
     /// Returns a JS object `{ vertex_count, triangle_count, provenance_mu, tier }`.
-    pub fn load_10d(&mut self, bytes: &[u8]) -> Result<JsValue, JsValue> {
+    /// Pass `true` for a registered authored exterior. Section planes always
+    /// evaluate the signed-distance field from the same bytes.
+    #[wasm_bindgen(js_name = load_10d)]
+    pub fn load_10d_for_display(
+        &mut self,
+        bytes: &[u8],
+        prefer_authored_exterior: Option<bool>,
+    ) -> Result<JsValue, JsValue> {
+        self.adopt_pending_gpu();
         self.hmc_mesh_residency.clear();
         self.selected_node = None;
         self.selected_semantic_pick = None;
@@ -1405,12 +1423,14 @@ impl QualiaPortal {
             reg.field_sha256 = Some(field.source_sha256());
             BoundLeafEmfCompanion::bind(reg, leaf_digest, field, 0).ok()
         });
-        let decoded =
-            crate::render::portal_load_10d::decode_load_10d_with_emf(bytes, true, companion.as_ref())
-                .map_err(|e| JsValue::from_str(&e))?;
+        let prefer_authored_exterior = prefer_authored_exterior.unwrap_or(false);
+        let decoded = crate::render::portal_load_10d::decode_load_10d_exterior(
+            bytes, true, companion.as_ref(), prefer_authored_exterior,
+        ).map_err(|e| JsValue::from_str(&e))?;
         self.mounted_emf_target = MountedEmfTarget::Standalone10d {
             leaf_bytes: std::sync::Arc::from(bytes.to_vec().into_boxed_slice()),
             leaf_digest,
+            prefer_authored_exterior,
             registration: None,
         };
 
@@ -1424,6 +1444,10 @@ impl QualiaPortal {
             crate::render::portal_load_10d::upload_load_10d_to_gpu(gpu, &decoded)
                 .map_err(|e| JsValue::from_str(&format!("10d GPU upload: {e}")))?;
             self.tier = 2;
+        } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+            sdf_section::upload_decoded_10d_to_webgl2(webgl2, &decoded)
+                .map_err(|e| JsValue::from_str(&e))?;
+            self.tier = 1;
         }
 
         if governance_refused {
@@ -1573,6 +1597,7 @@ impl QualiaPortal {
         bytes: &[u8],
         selection: Option<crate::render::portal_emf_state::DisplaySelection>,
     ) -> Result<JsValue, JsValue> {
+        self.adopt_pending_gpu();
         let loaded = crate::render::portal_load_emf::decode_emf_with_selection(
             bytes,
             selection,
@@ -1888,6 +1913,7 @@ impl QualiaPortal {
         use crate::render::portal_load_10d::{
             assembly_residency_digest, decode_hmc_leaf_assembly_with_emf, decode_load_10d_with_emf,
         };
+        self.adopt_pending_gpu();
 
         let bundle = crate::bundle::BundleReader::parse(hmc_bytes)
             .map_err(|error| JsValue::from_str(&format!("HMC bundle: {error}")))?;
@@ -1977,18 +2003,26 @@ impl QualiaPortal {
             let assembly =
                 decode_hmc_leaf_assembly_with_emf(&bundle, asset_key, self.last_emf.accepted())
                     .map_err(|error| JsValue::from_str(&error))?;
-            let gpu = self.gpu.as_mut().ok_or_else(|| {
-                JsValue::from_str("Native HMC leaf assembly requires active WebGPU")
-            })?;
+            let tier = if let Some(gpu) = self.gpu.as_mut() {
+                assembly.upload(gpu).map_err(|error| JsValue::from_str(&error))?;
+                2u8
+            } else if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+                sdf_section::upload_assembly_to_webgl2(webgl2, &assembly)
+                    .map_err(|error| JsValue::from_str(&error))?;
+                1u8
+            } else {
+                return Err(JsValue::from_str(
+                    "Native HMC leaf assembly requires active WebGPU or WebGL2",
+                ));
+            };
             self.hmc_mesh_residency.clear();
             self.selected_node = None;
             self.selected_semantic_pick = None;
             self.pending_gpu_pick = false;
-            assembly.upload(gpu).map_err(|error| JsValue::from_str(&error))?;
-            self.tier = 2;
+            self.tier = tier;
             self.description = format!(
-                "{} verified leaves · {} triangles · T2",
-                assembly.instances.len(), assembly.triangle_count,
+                "{} verified leaves · {} triangles · T{}",
+                assembly.instances.len(), assembly.triangle_count, tier,
             );
             self.mounted_emf_target = MountedEmfTarget::HmcAssembly {
                 hmc_bytes: std::sync::Arc::from(hmc_bytes.to_vec().into_boxed_slice()),
@@ -2022,6 +2056,10 @@ impl QualiaPortal {
                 crate::render::portal_load_10d::upload_load_10d_to_gpu(gpu, &decoded)
                     .map_err(|e| JsValue::from_str(&format!("10d GPU upload: {e}")))?;
                 self.tier = 2;
+            } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                sdf_section::upload_decoded_10d_to_webgl2(webgl2, &decoded)
+                    .map_err(|e| JsValue::from_str(&e))?;
+                self.tier = 1;
             }
             let tri_count = decoded.triangle_count;
             let vert_count = decoded.vertex_count;
@@ -2129,6 +2167,7 @@ impl QualiaPortal {
         b: f32,
         a: f32,
     ) -> Result<JsValue, JsValue> {
+        self.adopt_pending_gpu();
         self.hmc_mesh_residency.clear();
         let decoded = crate::render::portal_load_10d::decode_load_10d(bytes)
             .map_err(|e| JsValue::from_str(&e))?;
@@ -2139,11 +2178,18 @@ impl QualiaPortal {
         let governance_refused = decoded.governance_refused;
 
         let mut uploaded = false;
+        let colors = vec![[r, g, b, a]; decoded.positions.len()];
         if let Some(ref mut gpu) = self.gpu {
-            let colors = vec![[r, g, b, a]; decoded.positions.len()];
             uploaded = gpu.upload_mesh_colored(&decoded.positions, &colors, &decoded.indices) > 0;
             if uploaded {
                 self.tier = 2;
+            }
+        } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+            uploaded = webgl2
+                .upload_mesh(&decoded.positions, &colors, &decoded.indices)
+                .is_ok();
+            if uploaded {
+                self.tier = 1;
             }
         }
 
@@ -3027,7 +3073,8 @@ impl QualiaPortal {
                 }
             }
             if self.anatomy_webgl2.is_none() {
-                if let Some(gl) = PENDING_WEBGL2.with(|p| p.borrow_mut().take()) {
+                if let Some(mut gl) = PENDING_WEBGL2.with(|p| p.borrow_mut().take()) {
+                    gl.set_near_plane(self.camera.near_plane);
                     self.anatomy_webgl2 = Some(gl);
                     if self.gpu.is_none() {
                         self.last_emf.invalidate(false);
@@ -3168,6 +3215,7 @@ impl QualiaPortal {
             if self.anatomy_webgl2.is_none() {
                 if let Some(webgl2) = PENDING_WEBGL2.with(|p| p.borrow_mut().take()) {
                     let mut webgl2 = webgl2;
+                    webgl2.set_near_plane(self.camera.near_plane);
                     if self.graphics_recovery_pending {
                         let mut replayed = false;
                         if let Some(ref body) = self.cpu_body {

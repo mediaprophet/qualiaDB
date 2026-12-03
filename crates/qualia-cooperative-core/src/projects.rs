@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::bootstrapping_and_scopes::{LicensingRegimeProfile, ScopedProject, WorkScopeKind};
 use crate::record::{
     EpistemicStatus, EvidenceType, InstantBridge, RecordEnvelope, SensitivityClass,
 };
@@ -73,6 +74,39 @@ impl Project {
     pub fn created_at(&self) -> InstantBridge {
         self.created_at_instant
             .unwrap_or_else(|| InstantBridge::from_coarse(self.created_at_unix))
+    }
+
+    /// Attach canonical `WorkScopeKind` ontology URI to `licensing_ontologies` (preserving legacy layout).
+    pub fn with_work_scope(mut self, scope: &WorkScopeKind) -> Self {
+        let uri = scope.rdf_class_iri().to_string();
+        if !self.licensing_ontologies.contains(&uri) {
+            self.licensing_ontologies.push(uri);
+        }
+        self
+    }
+
+    /// Attach canonical `LicensingRegimeProfile` IRI to `licensing_ontologies`.
+    pub fn with_licensing_regime(mut self, regime: &LicensingRegimeProfile) -> Self {
+        let uri = regime.profile_iri().to_string();
+        if !self.licensing_ontologies.contains(&uri) {
+            self.licensing_ontologies.push(uri);
+        }
+        self
+    }
+
+    /// Wrap this project into a [`ScopedProject`] carrying work scope, licensing regime, and tranche links.
+    pub fn into_scoped(
+        self,
+        work_scope: WorkScopeKind,
+        licensing_regime: LicensingRegimeProfile,
+    ) -> ScopedProject {
+        ScopedProject {
+            project: self.with_work_scope(&work_scope).with_licensing_regime(&licensing_regime),
+            work_scope,
+            licensing_regime,
+            foundational_tranche_ids: Vec::new(),
+            contracted_agent_supplies: Vec::new(),
+        }
     }
 }
 

@@ -1,0 +1,278 @@
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix dc:     <http://purl.org/dc/terms/> .
+@prefix prov:   <http://www.w3.org/ns/prov#> .
+@prefix values: <https://ns.webcivics.net/values/> .
+@prefix pc:     <https://ns.webcivics.net/permissive-commons/> .
+@prefix oc:     <https://ns.webcivics.net/ontological-currency/> .
+
+# ===========================================================================
+# ontological-currencies.n3
+# Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+#
+# Ontological Currencies & Semantic Tokens — six mutually disjoint,
+# unit-firewalled instrument classes carried on the wire and in .q42 storage
+# as signed W3C CBOR-LD (tag 0xD9 0x05 0x01) + COSE_Sign1 (Ed25519 + ML-DSA)
+# + 48-byte NQuin48 records.
+#
+# Unit safety invariant: no class may be summed or converted into another
+# without an explicit, ratified valuation/conversion agreement.
+# ===========================================================================
+
+oc: dc:title "QualiaDB Ontological Currencies & Semantic Tokens Ontology" ;
+    dc:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0" ;
+    rdfs:comment "Six mutually disjoint SHACL-guarded Ontological Currency instrument classes enforcing unit-conflation firewalls and integer-scaled accounting." .
+
+# ===========================================================================
+# 1. Root Instrument Class & Common Carrier Properties
+# ===========================================================================
+
+oc:OntologicalCurrencyInstrument a rdfs:Class ;
+    rdfs:label "Ontological currency instrument" ;
+    rdfs:comment "Cryptographically signed W3C CBOR-LD (0xD9 0x05 0x01) + COSE_Sign1 + NQuin48 semantic token bound by digest to its governing .q42 ontology, SHACL shapes, and N3 deontic rules. NOT an owl:Thing." .
+
+oc:quantityCoefficient a rdf:Property ;
+    rdfs:domain oc:OntologicalCurrencyInstrument ;
+    rdfs:range xsd:integer ;
+    rdfs:label "quantity coefficient" ;
+    rdfs:comment "Exact integer mantissa / minor-unit coefficient (never f64): value = quantityCoefficient * 10^(-decimalScale)." .
+
+oc:decimalScale a rdf:Property ;
+    rdfs:domain oc:OntologicalCurrencyInstrument ;
+    rdfs:range xsd:integer ;
+    rdfs:label "decimal scale" ;
+    rdfs:comment "Non-negative integer power-of-10 divisor exponent." .
+
+oc:unitIri a rdf:Property ;
+    rdfs:domain oc:OntologicalCurrencyInstrument ;
+    rdfs:range rdfs:Resource ;
+    rdfs:label "unit IRI" ;
+    rdfs:comment "Canonical QUDT, meter-kind, share, credit, or settlement currency IRI." .
+
+oc:agreementDigest a rdf:Property ;
+    rdfs:domain oc:OntologicalCurrencyInstrument ;
+    rdfs:range xsd:string ;
+    rdfs:label "agreement digest" ;
+    rdfs:comment "Cryptographic digest binding this instrument to its ratified governing .q42 ontology, SHACL shapes, and N3 agreement." .
+
+oc:FinalityState a rdfs:Class ;
+    rdfs:label "Finality state" .
+oc:Observed          a oc:FinalityState ; rdfs:label "Observed" .
+oc:Recorded          a oc:FinalityState ; rdfs:label "Recorded" .
+oc:PendingSettlement a oc:FinalityState ; rdfs:label "Pending settlement" .
+oc:Settled           a oc:FinalityState ; rdfs:label "Settled" .
+oc:Retired           a oc:FinalityState ; rdfs:label "Retired" .
+oc:Discharged        a oc:FinalityState ; rdfs:label "Discharged" .
+oc:Voided            a oc:FinalityState ; rdfs:label "Voided" .
+
+oc:finalityState a rdf:Property ;
+    rdfs:domain oc:OntologicalCurrencyInstrument ;
+    rdfs:range oc:FinalityState ;
+    rdfs:label "finality state" .
+
+# ===========================================================================
+# 2. Six Mutually Disjoint Ontological Currency Subclasses
+# ===========================================================================
+
+oc:ResourceObservationUnit a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "1. Resource observation unit" ;
+    rdfs:comment "Non-monetary physical/compute observation receipt (EnergyJoules, TimeSeconds, TypedCompute, ByteTime, NetBytes) with ObservationQuality; Unknown is never encoded as zero and never automatically creates personal debt." .
+
+oc:ContributionProvenanceUnit a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "2. Contribution provenance unit" ;
+    rdfs:comment "Non-tradable moral-rights and contribution lineage record binding contributor did:qi, WorkScope, effort/resource/R&D lineage, and .qar evidence refs; feeds Valuation only under agreed terms." .
+
+oc:FiniteRecoveryShare a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "3. Finite recovery share" ;
+    rdfs:comment "Self-extinguishing Permissive Commons recovery share (S + W + H <= T) for a project or FoundationalBootstrappingTranche pool; non-speculative, Pool Funded != Contributor Paid, retires on payout." .
+
+oc:ProviderAllocationCredit a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "4. Provider allocation credit" ;
+    rdfs:comment "Pre-funded spending/compute/commons allowance bounded to authorized_backing with zero automatic overdraft; unused residuals follow ReturnToProvider, CarryForward, or DelegateToCommonsPool." .
+
+oc:ScopedEntitlementVoucher a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "5. Scoped entitlement voucher" ;
+    rdfs:comment "Purpose-scoped ODRL/SHACL humanitarian/welfare voucher (never creating personal debt) or Directory-scoped bilateral mutual-credit instrument." .
+
+oc:FiduciarySettlementUnit a rdfs:Class ;
+    rdfs:subClassOf oc:OntologicalCurrencyInstrument ;
+    rdfs:label "6. Fiduciary settlement unit" ;
+    rdfs:comment "Real settled monetary/asset unit keyed to a TreasuryAccountPurpose and settlement rail finality state (native .q42j / QualiaPQ-Ledger primary; optional external rail adapters)." .
+
+# --- Subclass-specific properties -------------------------------------------
+
+oc:meterKind a rdf:Property ; rdfs:domain oc:ResourceObservationUnit .
+oc:observationQuality a rdf:Property ; rdfs:domain oc:ResourceObservationUnit .
+
+oc:contributor a rdf:Property ; rdfs:domain oc:ContributionProvenanceUnit ; rdfs:range values:NaturalPerson .
+oc:workScope a rdf:Property ; rdfs:domain oc:ContributionProvenanceUnit .
+oc:evidenceRef a rdf:Property ; rdfs:domain oc:ContributionProvenanceUnit .
+
+oc:poolId a rdf:Property ; rdfs:domain oc:FiniteRecoveryShare .
+oc:beneficiary a rdf:Property ; rdfs:domain oc:FiniteRecoveryShare ; rdfs:range values:Agent .
+oc:targetRecoveryCap a rdf:Property ; rdfs:domain oc:FiniteRecoveryShare ; rdfs:range xsd:integer .
+
+oc:provider a rdf:Property ; rdfs:domain oc:ProviderAllocationCredit ; rdfs:range values:Agent .
+oc:periodId a rdf:Property ; rdfs:domain oc:ProviderAllocationCredit .
+oc:authorizedBacking a rdf:Property ; rdfs:domain oc:ProviderAllocationCredit ; rdfs:range xsd:integer .
+oc:UnusedCreditInstruction a rdfs:Class .
+oc:ReturnToProvider      a oc:UnusedCreditInstruction .
+oc:CarryForward          a oc:UnusedCreditInstruction .
+oc:DelegateToCommonsPool a oc:UnusedCreditInstruction .
+oc:unusedCreditInstruction a rdf:Property ; rdfs:domain oc:ProviderAllocationCredit ; rdfs:range oc:UnusedCreditInstruction .
+
+oc:entitlementScope a rdf:Property ; rdfs:domain oc:ScopedEntitlementVoucher .
+oc:clearingLimit a rdf:Property ; rdfs:domain oc:ScopedEntitlementVoucher ; rdfs:range xsd:integer .
+
+oc:TreasuryAccountPurpose a rdfs:Class .
+oc:OperationalTreasury        a oc:TreasuryAccountPurpose .
+oc:ProjectFundingEscrow       a oc:TreasuryAccountPurpose .
+oc:RoyaltyAndCompensationPool a oc:TreasuryAccountPurpose .
+oc:TaxAndSuperEscrow          a oc:TreasuryAccountPurpose .
+oc:BountyEscrow               a oc:TreasuryAccountPurpose .
+oc:PersonalSanctuaryVault     a oc:TreasuryAccountPurpose .
+oc:treasuryPurpose a rdf:Property ; rdfs:domain oc:FiduciarySettlementUnit ; rdfs:range oc:TreasuryAccountPurpose .
+oc:settlementRail a rdf:Property ; rdfs:domain oc:FiduciarySettlementUnit .
+
+# ===========================================================================
+# 3. SHACL Unit-Conflation Firewalls & Mandatory Field Shapes (Named Shapes)
+# ===========================================================================
+
+oc:NotOwlThingShape a sh:NodeShape ;
+    sh:class owl:Thing .
+
+oc:QuantityCoefficientPropShape a sh:PropertyShape ;
+    sh:path oc:quantityCoefficient ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:datatype xsd:integer ;
+    sh:message "Every OntologicalCurrencyInstrument requires a single integer oc:quantityCoefficient." .
+
+oc:DecimalScalePropShape a sh:PropertyShape ;
+    sh:path oc:decimalScale ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:datatype xsd:integer ;
+    sh:message "Every OntologicalCurrencyInstrument requires a single integer oc:decimalScale." .
+
+oc:UnitIriPropShape a sh:PropertyShape ;
+    sh:path oc:unitIri ;
+    sh:minCount 1 ;
+    sh:message "Unit-conflation firewall: oc:unitIri is mandatory on every OntologicalCurrencyInstrument." .
+
+oc:AgreementDigestPropShape a sh:PropertyShape ;
+    sh:path oc:agreementDigest ;
+    sh:minCount 1 ;
+    sh:message "Unit-conflation firewall: oc:agreementDigest is mandatory on every OntologicalCurrencyInstrument." .
+
+oc:FinalityStatePropShape a sh:PropertyShape ;
+    sh:path oc:finalityState ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:class oc:FinalityState ;
+    sh:message "Every OntologicalCurrencyInstrument requires a single oc:finalityState." .
+
+oc:OntologicalCurrencyInstrumentShape a sh:NodeShape ;
+    sh:targetClass oc:OntologicalCurrencyInstrument ;
+    sh:property oc:QuantityCoefficientPropShape ;
+    sh:property oc:DecimalScalePropShape ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:property oc:FinalityStatePropShape ;
+    sh:not oc:NotOwlThingShape ;
+    sh:message "OntologicalCurrencyInstrument must carry integer scale/coefficient, unitIri, agreementDigest, and finalityState." .
+
+# --- Disjointness helper shapes (no sh:targetClass) ---
+oc:NotResourceObservationUnitShape a sh:NodeShape ;
+    sh:class oc:ResourceObservationUnit .
+oc:NotContributionProvenanceUnitShape a sh:NodeShape ;
+    sh:class oc:ContributionProvenanceUnit .
+oc:NotFiniteRecoveryShareShape a sh:NodeShape ;
+    sh:class oc:FiniteRecoveryShare .
+oc:NotProviderAllocationCreditShape a sh:NodeShape ;
+    sh:class oc:ProviderAllocationCredit .
+oc:NotScopedEntitlementVoucherShape a sh:NodeShape ;
+    sh:class oc:ScopedEntitlementVoucher .
+oc:NotFiduciarySettlementUnitShape a sh:NodeShape ;
+    sh:class oc:FiduciarySettlementUnit .
+
+# --- Firewall 1: ResourceObservationUnit ---
+oc:ResourceObservationUnitShape a sh:NodeShape ;
+    sh:targetClass oc:ResourceObservationUnit ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotContributionProvenanceUnitShape ;
+    sh:not oc:NotFiniteRecoveryShareShape ;
+    sh:not oc:NotProviderAllocationCreditShape ;
+    sh:not oc:NotScopedEntitlementVoucherShape ;
+    sh:not oc:NotFiduciarySettlementUnitShape ;
+    sh:message "ResourceObservationUnit cannot be conflated with any other OntologicalCurrencyInstrument class." .
+
+# --- Firewall 2: ContributionProvenanceUnit ---
+oc:ContributionProvenanceUnitShape a sh:NodeShape ;
+    sh:targetClass oc:ContributionProvenanceUnit ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotResourceObservationUnitShape ;
+    sh:not oc:NotFiniteRecoveryShareShape ;
+    sh:not oc:NotProviderAllocationCreditShape ;
+    sh:not oc:NotScopedEntitlementVoucherShape ;
+    sh:not oc:NotFiduciarySettlementUnitShape ;
+    sh:message "ContributionProvenanceUnit cannot be conflated with any other OntologicalCurrencyInstrument class." .
+
+# --- Firewall 3: FiniteRecoveryShare ---
+oc:FiniteRecoveryShareShape a sh:NodeShape ;
+    sh:targetClass oc:FiniteRecoveryShare ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotResourceObservationUnitShape ;
+    sh:not oc:NotContributionProvenanceUnitShape ;
+    sh:not oc:NotProviderAllocationCreditShape ;
+    sh:not oc:NotScopedEntitlementVoucherShape ;
+    sh:not oc:NotFiduciarySettlementUnitShape ;
+    sh:message "FiniteRecoveryShare cannot be conflated with any other OntologicalCurrencyInstrument class." .
+
+# --- Firewall 4: ProviderAllocationCredit ---
+oc:ProviderAllocationCreditShape a sh:NodeShape ;
+    sh:targetClass oc:ProviderAllocationCredit ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotResourceObservationUnitShape ;
+    sh:not oc:NotContributionProvenanceUnitShape ;
+    sh:not oc:NotFiniteRecoveryShareShape ;
+    sh:not oc:NotScopedEntitlementVoucherShape ;
+    sh:not oc:NotFiduciarySettlementUnitShape ;
+    sh:message "ProviderAllocationCredit cannot be conflated with any other OntologicalCurrencyInstrument class." .
+
+# --- Firewall 5: ScopedEntitlementVoucher ---
+oc:ScopedEntitlementVoucherShape a sh:NodeShape ;
+    sh:targetClass oc:ScopedEntitlementVoucher ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotResourceObservationUnitShape ;
+    sh:not oc:NotContributionProvenanceUnitShape ;
+    sh:not oc:NotFiniteRecoveryShareShape ;
+    sh:not oc:NotProviderAllocationCreditShape ;
+    sh:not oc:NotFiduciarySettlementUnitShape ;
+    sh:message "ScopedEntitlementVoucher cannot be conflated with any other OntologicalCurrencyInstrument class." .
+
+# --- Firewall 6: FiduciarySettlementUnit ---
+oc:FiduciarySettlementUnitShape a sh:NodeShape ;
+    sh:targetClass oc:FiduciarySettlementUnit ;
+    sh:property oc:UnitIriPropShape ;
+    sh:property oc:AgreementDigestPropShape ;
+    sh:not oc:NotResourceObservationUnitShape ;
+    sh:not oc:NotContributionProvenanceUnitShape ;
+    sh:not oc:NotFiniteRecoveryShareShape ;
+    sh:not oc:NotProviderAllocationCreditShape ;
+    sh:not oc:NotScopedEntitlementVoucherShape ;
+    sh:message "FiduciarySettlementUnit cannot be conflated with any other OntologicalCurrencyInstrument class." .

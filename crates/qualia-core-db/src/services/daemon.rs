@@ -41,6 +41,10 @@ pub fn execution_environment_json() -> serde_json::Value {
         "engine_version": crate::ENGINE_VERSION,
         "memory_ceiling_mb": CELL_MEMORY_FLOOR_MB,
         "measurement_path": "daemon_http_query",
+        "qdnf_active": true,
+        "meters_active": true,
+        "permissive_commons_sentinel_active": true,
+        "wasm_bypassed": true,
         "topology": {
             "mode": mode,
             "worker_cells_configured": topo.worker_cells_configured,
@@ -140,6 +144,11 @@ pub async fn start_local_daemon_with_options(
 
     let (control_tx, mut control_rx) = mpsc::channel::<String>(16);
 
+    let qdnf_runtime = crate::services::daemon_qdnf_meters::boot_native_qdnf_runtime(
+        &storage_path,
+        &security.vault,
+        security.dev,
+    );
     let state = crate::webizen_server::spawn_loopback_server(
         port,
         security.dev,
@@ -181,19 +190,7 @@ pub async fn start_local_daemon_with_options(
         }
     });
 
-    tokio::spawn(async {
-        println!("[Qualia Daemon] Nym Mixnet: Sphinx Packet routing initialized.");
-        loop {
-            tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
-        }
-    });
-
-    tokio::spawn(async {
-        println!("[Qualia Daemon] Gun.eco: WebSocket Graph bridge initialized.");
-        loop {
-            tokio::time::sleep(tokio::time::Duration::from_secs(45)).await;
-        }
-    });
+    crate::services::daemon_qdnf_meters::spawn_meter_checkpoint_loop(qdnf_runtime);
 
     pub struct PeerLedger {
         pub unbilled_bytes: usize,

@@ -12,7 +12,7 @@ pub use etalon_sim::acoustics_continuum::fdtd_fluid::{
     PRESSURE_VELOCITY_RECORD_STRIDE, PV_DEFINED_VALIDITY_MASK, PV_VALID_ENERGY_DENSITY,
     PV_VALID_INTENSITY, PV_VALID_POSITION, PV_VALID_PRESSURE, PV_VALID_VELOCITY,
 };
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use etalon_wgsl_forge::numerical::physics::acoustic_fdtd::{
     acoustic_fluid_fdtd_step_cpu, acoustic_fluid_fdtd_step_gpu,
     acoustic_fluid_fdtd_step_with_context, AcousticFluidFdtdGpuParams, AcousticFluidGpuBoundary,
@@ -52,7 +52,7 @@ pub fn decode_pressure_velocity_records(
 }
 
 /// Convert a [`FluidFdtdConfig`] into [`AcousticFluidFdtdGpuParams`] for WGSL compute execution.
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn fluid_config_to_gpu_params(
     cfg: &FluidFdtdConfig,
 ) -> Result<AcousticFluidFdtdGpuParams, NumericalError> {
@@ -81,7 +81,7 @@ pub fn fluid_config_to_gpu_params(
 
 /// Pack a [`FluidFdtdState`] into the flat `f32` storage buffer layout (`[p, vx, vy, vz]` per cell)
 /// consumed by [`ACOUSTIC_FLUID_FDTD_WGSL`].
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn pack_fluid_fdtd_state_f32(state: &FluidFdtdState) -> Vec<f32> {
     let n = state.p.len();
     let mut out = Vec::with_capacity(n * ACOUSTIC_FLUID_CELL_STRIDE);
@@ -95,7 +95,7 @@ pub fn pack_fluid_fdtd_state_f32(state: &FluidFdtdState) -> Vec<f32> {
 }
 
 /// Unpack a flat `f32` storage buffer (`[p, vx, vy, vz]` per cell) back into a [`FluidFdtdState`].
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub fn unpack_fluid_fdtd_state_f32(
     flat: &[f32],
     state: &mut FluidFdtdState,

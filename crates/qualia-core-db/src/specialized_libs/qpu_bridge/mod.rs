@@ -6,5 +6,5 @@ pub mod circuit;
 pub use circuit::*;
 pub mod metrics;
 pub use metrics::*;
-pub mod misc;
-pub use misc::*;
+pub mod manager;
+pub use manager::*;

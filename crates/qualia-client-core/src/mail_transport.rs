@@ -153,16 +153,43 @@ pub fn send(cfg: &SmtpConfig, mail: &OutgoingMail) -> Result<(), String> {
 /// no envelope or no size is skipped rather than failing the whole fetch — and all underlying errors
 /// are flattened to `String`.
 #[cfg(not(target_arch = "wasm32"))]
+fn connect_pq_tls_stream(
+    host: &str,
+    port: u16,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>, String> {
+    use std::net::TcpStream;
+    use std::sync::Arc;
+
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    let cfg = rustls::ClientConfig::builder_with_provider(provider.into())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("TLS protocol setup failed: {e}"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
+        .map_err(|e| format!("invalid TLS server name {host:?}: {e}"))?;
+    let conn = rustls::ClientConnection::new(Arc::new(cfg), server_name)
+        .map_err(|e| format!("TLS client init failed: {e}"))?;
+    let tcp = TcpStream::connect((host, port))
+        .map_err(|e| format!("TCP connect to {host}:{port} failed: {e}"))?;
+    Ok(rustls::StreamOwned::new(conn, tcp))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_unseen(
     cfg: &ImapConfig,
     mailbox: &str,
 ) -> Result<Vec<crate::mail_rules::InboundMessage>, String> {
-    let tls = native_tls::TlsConnector::builder()
-        .build()
-        .map_err(|e| format!("failed to build TLS connector: {}", e))?;
+    let tls_stream = connect_pq_tls_stream(&cfg.host, cfg.port)
+        .map_err(|e| format!("IMAP PQ-TLS connect to {:?}:{} failed: {}", cfg.host, cfg.port, e))?;
 
-    let client = imap::connect((cfg.host.as_str(), cfg.port), &cfg.host, &tls)
-        .map_err(|e| format!("IMAP connect to {:?}:{} failed: {}", cfg.host, cfg.port, e))?;
+    let mut client = imap::Client::new(tls_stream);
+    client
+        .read_greeting()
+        .map_err(|e| format!("IMAP greeting from {:?}:{} failed: {}", cfg.host, cfg.port, e))?;
 
     let mut session = client
         .login(&cfg.username, &cfg.password)
@@ -273,7 +300,6 @@ pub fn fetch_unseen(
 #[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_pop3(cfg: &Pop3Config, mailbox: &str) -> Result<Vec<Pop3FetchedMessage>, String> {
     use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpStream;
 
     fn response_line<S: std::io::Read>(reader: &mut BufReader<S>) -> Result<String, String> {
         let mut line = String::new();
@@ -346,14 +372,8 @@ pub fn fetch_pop3(cfg: &Pop3Config, mailbox: &str) -> Result<Vec<Pop3FetchedMess
         (from, to, subject, lines[body_at..].join("\n"))
     }
 
-    let tcp = TcpStream::connect((cfg.host.as_str(), cfg.port))
-        .map_err(|e| format!("POP3S connect to {}:{} failed: {e}", cfg.host, cfg.port))?;
-    let tls = native_tls::TlsConnector::builder()
-        .build()
-        .map_err(|e| format!("POP3S TLS setup failed: {e}"))?;
-    let stream = tls
-        .connect(&cfg.host, tcp)
-        .map_err(|e| format!("POP3S TLS connect failed: {e}"))?;
+    let stream = connect_pq_tls_stream(&cfg.host, cfg.port)
+        .map_err(|e| format!("POP3S PQ-TLS connect failed: {e}"))?;
     let mut reader = BufReader::new(stream);
     response_line(&mut reader)?;
     command(&mut reader, &format!("USER {}\r\n", cfg.username))?;

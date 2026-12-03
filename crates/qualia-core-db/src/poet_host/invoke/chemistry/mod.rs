@@ -4,28 +4,25 @@
 //! invoke IDs in the `Chemistry.*` namespace.
 
 #[cfg(not(target_arch = "wasm32"))]
-mod extra;
+mod basis_set_exchange;
+#[cfg(not(target_arch = "wasm32"))]
+mod gto_angular_eri;
 #[cfg(not(target_arch = "wasm32"))]
 mod integrals_host;
 #[cfg(not(target_arch = "wasm32"))]
-mod wave13_host;
-#[cfg(not(target_arch = "wasm32"))]
-mod wave16_host;
-#[cfg(not(target_arch = "wasm32"))]
-mod wave17_host;
+mod scf_linalg;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use extra::parse_bse_json;
+pub use basis_set_exchange::parse_bse_json;
 #[cfg(not(target_arch = "wasm32"))]
-pub use integrals_host::{boys_function, dipole_s, kinetic_s, nuclear_s, overlap_s};
-#[cfg(not(target_arch = "wasm32"))]
-pub use wave13_host::{
+pub use gto_angular_eri::{
     evaluate_eri, from_letter, letter, n_cartesian, n_spherical, total_angular_momentum,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use wave16_host::gaussian_elimination_host as gaussian_elimination;
+pub use integrals_host::{boys_function, dipole_s, kinetic_s, nuclear_s, overlap_s};
 #[cfg(not(target_arch = "wasm32"))]
-pub use wave17_host::{
+pub use scf_linalg::{
+    gaussian_elimination_host as gaussian_elimination,
     jacobi_diagonalization_host as jacobi_diagonalization,
     orthogonalization_matrix_host as orthogonalization_matrix, transpose_host as transpose,
 };

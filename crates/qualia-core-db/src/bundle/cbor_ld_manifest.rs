@@ -378,6 +378,54 @@ impl CborLdManifest {
         serde_json::from_str(json).map_err(|e| BundleError::Cbor(e.to_string()))
     }
 
+    /// Canonical SHA-256 signing digest over the manifest with `proof.proof_value` cleared.
+    pub fn canonical_signing_digest(&self) -> Result<[u8; 32], BundleError> {
+        let mut unsigned = self.clone();
+        unsigned.proof.proof_value.clear();
+        let canonical =
+            serde_json::to_vec(&unsigned).map_err(|e| BundleError::Cbor(e.to_string()))?;
+        Ok(Sha256::digest(&canonical).into())
+    }
+
+    /// Seal `self.proof` using a CNSA 2.0 hybrid `Ed25519 + ML-DSA-87` (`QecpSecretKey87`).
+    pub fn sign_qecp(
+        &mut self,
+        signer: &crate::crypto::network::qecp::QecpSecretKey87,
+    ) -> Result<(), BundleError> {
+        use crate::crypto::network::qecp::{
+            encode_signed_bundle87, sign_qecp87_deterministic, QecpProof87, QECP_BUNDLE87_WIRE_LEN,
+        };
+        self.proof.proof_type = "QecpSignature2026".to_string();
+        let pk = signer
+            .public_key()
+            .map_err(|e| BundleError::Cbor(format!("QECP public key error: {e:?}")))?;
+        let digest = self.canonical_signing_digest()?;
+        let mut proof = QecpProof87::zeroed();
+        sign_qecp87_deterministic(signer, &digest, b"qualia.hmc.cbor-ld.v1", &mut proof)
+            .map_err(|e| BundleError::Cbor(format!("QECP sign error: {e:?}")))?;
+        let mut bundle = [0u8; QECP_BUNDLE87_WIRE_LEN];
+        encode_signed_bundle87(&pk, &proof, &mut bundle);
+        self.proof.proof_value = hex::encode(bundle);
+        Ok(())
+    }
+
+    /// Cryptographically verify a `QecpSignature2026` (`Ed25519 + ML-DSA-87`) proof on this manifest.
+    pub fn verify_qecp_proof(
+        &self,
+        pinned_fingerprint: Option<&[u8; 32]>,
+    ) -> Result<crate::crypto::network::qecp::QecpPublicKey87, BundleError> {
+        let bundle = hex::decode(self.proof.proof_value.trim())
+            .map_err(|e| BundleError::Cbor(format!("invalid QECP proof hex: {e}")))?;
+        let digest = self.canonical_signing_digest()?;
+        crate::crypto::network::qecp::verify_signed_bundle87(
+            &bundle,
+            &digest,
+            b"qualia.hmc.cbor-ld.v1",
+            pinned_fingerprint,
+        )
+        .map_err(|e| BundleError::Cbor(format!("QECP manifest signature invalid: {e:?}")))
+    }
+
     /// Compute SHA-256 digest string in the format "sha256-<hex>".
     pub fn compute_sha256_digest(bytes: &[u8]) -> String {
         let mut hasher = Sha256::new();

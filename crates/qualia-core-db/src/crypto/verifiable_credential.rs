@@ -61,6 +61,10 @@ impl std::error::Error for VcError {}
 
 /// Canonical SHA-256 digest over the binding fields + claim quins (claim count is
 /// length-prefixed to prevent extension ambiguity). Streams — no allocation.
+pub fn credential_digest(c: &Credential) -> [u8; 32] {
+    digest(c)
+}
+
 fn digest(c: &Credential) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(b"q42-vc-v1");

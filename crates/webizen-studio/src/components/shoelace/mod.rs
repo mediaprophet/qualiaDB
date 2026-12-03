@@ -6,14 +6,14 @@ mod basic;
 mod input;
 mod layout;
 mod media;
-mod misc;
 mod overlay;
 mod progress;
+mod tags_trees_and_overlays;
 
 pub use basic::*;
 pub use input::*;
 pub use layout::*;
 pub use media::*;
-pub use misc::*;
 pub use overlay::*;
 pub use progress::*;
+pub use tags_trees_and_overlays::*;

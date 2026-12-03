@@ -6,7 +6,7 @@ use crate::render::{
     portal_emf_binding::BoundLeafEmfCompanion,
     portal_emf_state::LoadedEmf,
     portal_load_10d::{
-        decode_hmc_leaf_cutaway_with_emf, decode_sdfb_cutaway_with_emf, resolve_hmc_section_iris,
+        decode_hmc_leaf_cutaway_with_emf, decode_registered_cutaway, resolve_hmc_section_iris,
         PickSurfaceRegion, SectionLeafOccurrence, SectionPlane,
     },
 };
@@ -86,7 +86,17 @@ impl PortalGpu {
         plane: SectionPlane,
         companion: Option<&BoundLeafEmfCompanion<'_>>,
     ) -> Result<[u32; 4], String> {
-        let cut = decode_sdfb_cutaway_with_emf(sdfb_10d, plane, companion)?;
+        self.set_registered_section_plane(sdfb_10d, plane, companion, false)
+    }
+
+    pub(crate) fn set_registered_section_plane(
+        &mut self,
+        sdfb_10d: &[u8],
+        plane: SectionPlane,
+        companion: Option<&BoundLeafEmfCompanion<'_>>,
+        authored_tissue: bool,
+    ) -> Result<[u32; 4], String> {
+        let cut = decode_registered_cutaway(sdfb_10d, plane, companion, authored_tissue)?;
         if cut.mesh.triangles.is_empty() {
             self.upload_mesh_colored_with_frames_and_materials(&[], &[], None, None, &[], &[], &[])?;
             return Ok([0; 4]);
@@ -124,7 +134,7 @@ impl PortalGpu {
         self.upload_mesh_colored_with_frames_and_materials_and_uv0(
             &positions,
             &cut.colors,
-            None,
+            cut.normals.as_deref(),
             None,
             None,
             &indices,

@@ -1405,3 +1405,56 @@ fn test_unknown_policy() {
         "validate_encryption_at_rest with unknown policy should return UnknownPolicy error"
     );
 }
+
+#[test]
+fn test_rotated_mldsa_and_qecp_keys_are_genuinely_signable_and_aes_cannot_sign() {
+    let mut library = CryptographicLibrary::new();
+    library.initialize().unwrap();
+
+    // 1. Rotate ML-DSA key -> rotated private key must sign & derive valid public key (not zero-padded!)
+    let _ = library
+        .generate_mldsa_key_pair("rot_mldsa".to_string(), SecurityLevel::High)
+        .unwrap();
+    let rotated = library.rotate_key("rot_mldsa_private").unwrap().result;
+    assert_eq!(rotated.key_data.len(), 4032);
+    assert!(
+        rotated.key_data[32..].iter().any(|&b| b != 0),
+        "rotated ML-DSA key must not be zero-padded after byte 32"
+    );
+    let derived_pub = library
+        .key_manager
+        .key_generator
+        .derive_public_key(&rotated, format!("{}_pub", rotated.key_id))
+        .unwrap();
+    library.key_manager.store_key(rotated.clone()).unwrap();
+    library.key_manager.store_key(derived_pub.clone()).unwrap();
+    let sig = library.sign_data(&rotated.key_id, b"post-rotation-payload").unwrap();
+    let ok = library
+        .verify_signature(&derived_pub.key_id, &sig.result, b"post-rotation-payload")
+        .unwrap();
+    assert!(ok.result);
+
+    // 2. QECP (Ed25519 + ML-DSA-87) keygen, sign, and verify
+    let (qecp_priv, qecp_pub) = library
+        .key_manager
+        .generate_key_pair(
+            "qecp_cnsa2".to_string(),
+            KeyType::Private,
+            KeyAlgorithm::QECP,
+            SecurityLevel::TopSecret,
+        )
+        .unwrap();
+    library.key_manager.store_key(qecp_priv).unwrap();
+    library.key_manager.store_key(qecp_pub).unwrap();
+    let qsig = library.sign_data("qecp_cnsa2_private", b"qecp-msg").unwrap();
+    assert!(
+        library
+            .verify_signature("qecp_cnsa2_public", &qsig.result, b"qecp-msg")
+            .unwrap()
+            .result
+    );
+
+    // 3. AES symmetric key must be rejected by signing dispatch (no wildcard Ed25519 fallback)
+    store_symmetric_key(&mut library, "sym_only");
+    assert!(library.sign_data("sym_only", b"illegal-sign").is_err());
+}

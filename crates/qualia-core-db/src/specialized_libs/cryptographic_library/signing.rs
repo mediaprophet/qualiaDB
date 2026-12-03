@@ -231,6 +231,48 @@ impl SignatureEngine {
                     })?;
                 sig.sig_bytes
             }
+            KeyAlgorithm::MLDSA87 => {
+                use crate::crypto::network::types::{ML_DSA_87_SIG_LEN, ML_DSA_87_SK_LEN};
+                let sk_arr: [u8; ML_DSA_87_SK_LEN] =
+                    private_key.key_data.as_slice().try_into().map_err(|_| {
+                        CryptographicError::InvalidKey(format!(
+                            "ML-DSA-87 secret key must be {ML_DSA_87_SK_LEN} bytes"
+                        ))
+                    })?;
+                let mut sig = [0u8; ML_DSA_87_SIG_LEN];
+                crate::crypto::network::mldsa87::sign(&sk_arr, data, b"qualia.fiduciary.v1", &mut sig)
+                    .map_err(|e| {
+                        CryptographicError::SignatureError(format!("ML-DSA-87 sign failed: {e:?}"))
+                    })?;
+                sig.to_vec()
+            }
+            KeyAlgorithm::QECP => {
+                use crate::crypto::network::qecp::{
+                    sign_qecp87, QecpProof87, QecpSecretKey87, QECP_PROOF87_WIRE_LEN,
+                };
+                use crate::crypto::network::types::ML_DSA_87_SK_LEN;
+                if private_key.key_data.len() != ML_DSA_87_SK_LEN + 32 {
+                    return Err(CryptographicError::InvalidKey(format!(
+                        "QECP secret key must be {} bytes",
+                        ML_DSA_87_SK_LEN + 32
+                    )));
+                }
+                let mut mldsa87_sk = [0u8; ML_DSA_87_SK_LEN];
+                mldsa87_sk.copy_from_slice(&private_key.key_data[..ML_DSA_87_SK_LEN]);
+                let mut ed25519_seed = [0u8; 32];
+                ed25519_seed.copy_from_slice(&private_key.key_data[ML_DSA_87_SK_LEN..]);
+                let sk = QecpSecretKey87 {
+                    mldsa87_sk,
+                    ed25519_seed,
+                };
+                let mut proof = QecpProof87::zeroed();
+                sign_qecp87(&sk, data, b"qualia.qecp.v1", &mut proof).map_err(|e| {
+                    CryptographicError::SignatureError(format!("QECP sign failed: {e:?}"))
+                })?;
+                let mut wire = [0u8; QECP_PROOF87_WIRE_LEN];
+                proof.encode_into(&mut wire);
+                wire.to_vec()
+            }
             KeyAlgorithm::SPHINCS => {
                 use fips205::slh_dsa_sha2_256s;
                 use fips205::traits::{SerDes, Signer};
@@ -285,15 +327,28 @@ impl SignatureEngine {
                     ));
                 }
             }
-            KeyAlgorithm::X25519 | KeyAlgorithm::Kyber | KeyAlgorithm::NTRU => {
+            KeyAlgorithm::EdDSA => {
+                // Ed25519 over a SHA-256 digest of the data.
+                let hash = self.compute_data_hash(data)?;
+                self.sign_hash(&private_key, &hash)?
+            }
+            KeyAlgorithm::X25519
+            | KeyAlgorithm::Kyber
+            | KeyAlgorithm::MLKEM1024
+            | KeyAlgorithm::NTRU => {
                 return Err(CryptographicError::UnsupportedAlgorithm(
                     "key agreement keys cannot sign or verify".into(),
                 ));
             }
-            _ => {
-                // Ed25519 over a SHA-256 digest of the data.
-                let hash = self.compute_data_hash(data)?;
-                self.sign_hash(&private_key, &hash)?
+            KeyAlgorithm::AES
+            | KeyAlgorithm::ChaCha20
+            | KeyAlgorithm::SHA256
+            | KeyAlgorithm::SHA512
+            | KeyAlgorithm::BLAKE3 => {
+                return Err(CryptographicError::UnsupportedAlgorithm(format!(
+                    "{:?} is a symmetric or hash algorithm and cannot sign digital signatures",
+                    private_key.key_algorithm
+                )));
             }
         };
 
@@ -348,6 +403,51 @@ impl SignatureEngine {
                 MlDsaSigner::verify_with_public(&public_key.key_data, data, &sig, &ctx).map_err(
                     |e| CryptographicError::SignatureError(format!("ML-DSA verify failed: {e}")),
                 )?
+            }
+            KeyAlgorithm::MLDSA87 => {
+                use crate::crypto::network::types::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN};
+                let pk_arr: [u8; ML_DSA_87_PK_LEN] =
+                    public_key.key_data.as_slice().try_into().map_err(|_| {
+                        CryptographicError::InvalidKey(format!(
+                            "ML-DSA-87 public key must be {ML_DSA_87_PK_LEN} bytes"
+                        ))
+                    })?;
+                if signature.signature.len() != ML_DSA_87_SIG_LEN {
+                    return Ok(false);
+                }
+                let mut sig_arr = [0u8; ML_DSA_87_SIG_LEN];
+                sig_arr.copy_from_slice(&signature.signature);
+                crate::crypto::network::mldsa87::verify(
+                    &pk_arr,
+                    data,
+                    b"qualia.fiduciary.v1",
+                    &sig_arr,
+                )
+                .is_ok()
+            }
+            KeyAlgorithm::QECP => {
+                use crate::crypto::network::qecp::{
+                    verify_qecp87, QecpProof87, QecpPublicKey87,
+                };
+                use crate::crypto::network::types::ML_DSA_87_PK_LEN;
+                if public_key.key_data.len() != ML_DSA_87_PK_LEN + 32 {
+                    return Err(CryptographicError::InvalidKey(format!(
+                        "QECP public key must be {} bytes",
+                        ML_DSA_87_PK_LEN + 32
+                    )));
+                }
+                let mut mldsa87_pk = [0u8; ML_DSA_87_PK_LEN];
+                mldsa87_pk.copy_from_slice(&public_key.key_data[..ML_DSA_87_PK_LEN]);
+                let mut ed25519_pk = [0u8; 32];
+                ed25519_pk.copy_from_slice(&public_key.key_data[ML_DSA_87_PK_LEN..]);
+                let pk = QecpPublicKey87 {
+                    mldsa87_pk,
+                    ed25519_pk,
+                };
+                match QecpProof87::decode_slice(&signature.signature) {
+                    Ok(proof) => verify_qecp87(&pk, data, b"qualia.qecp.v1", &proof).is_ok(),
+                    Err(_) => false,
+                }
             }
             KeyAlgorithm::SPHINCS => {
                 use fips205::slh_dsa_sha2_256s;
@@ -409,14 +509,27 @@ impl SignatureEngine {
                     ));
                 }
             }
-            KeyAlgorithm::X25519 | KeyAlgorithm::Kyber | KeyAlgorithm::NTRU => {
+            KeyAlgorithm::EdDSA => {
+                let hash = self.compute_data_hash(data)?;
+                self.verify_hash_signature(&public_key, &signature.signature, &hash)?
+            }
+            KeyAlgorithm::X25519
+            | KeyAlgorithm::Kyber
+            | KeyAlgorithm::MLKEM1024
+            | KeyAlgorithm::NTRU => {
                 return Err(CryptographicError::UnsupportedAlgorithm(
                     "key agreement keys cannot sign or verify".into(),
                 ));
             }
-            _ => {
-                let hash = self.compute_data_hash(data)?;
-                self.verify_hash_signature(&public_key, &signature.signature, &hash)?
+            KeyAlgorithm::AES
+            | KeyAlgorithm::ChaCha20
+            | KeyAlgorithm::SHA256
+            | KeyAlgorithm::SHA512
+            | KeyAlgorithm::BLAKE3 => {
+                return Err(CryptographicError::UnsupportedAlgorithm(format!(
+                    "{:?} is a symmetric or hash algorithm and cannot verify digital signatures",
+                    public_key.key_algorithm
+                )));
             }
         };
 

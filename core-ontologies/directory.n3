@@ -7,86 +7,130 @@
 @prefix values: <https://ns.webcivics.net/values/> .
 @prefix self:  <https://ns.webcivics.net/self/> .
 @prefix spc:   <https://ns.webcivics.net/social-permissive-commons/> .
+@prefix qtop:  <https://ns.webcivics.net/top/> .
+@prefix grd:   <https://ns.webcivics.net/guardianship/> .
+@prefix si:    <https://ns.webizen.org/semantic-instrument/> .
 @prefix dir:   <https://ns.webcivics.net/directory/> .
 
 # ===========================================================================
-# directory.n3 — the personal directory ("Active Directory"-like addressbook),
-# defined ONTOLOGICALLY by REUSE, not reinvention. Almost everything it needs
-# already exists:
-#   Party            = values:Agent            (values.n3 — NaturalPerson / LegalPerson /
-#                                                CorporatePerson / PublicAuthority / ArtificialAgent;
-#                                                a person is grounded in self:MoralFrame, NOT foaf/owl:Thing)
+# directory.n3 — the user-organised personal & relational directory,
+# defined ONTOLOGICALLY by REUSE, not reinvention.
+# Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+#
+#   Subject / Party  = qtop:Entity             (top-level-entity-agent-guardianship.n3 —
+#                                                includes values:Agent: NaturalPerson / LegalPerson /
+#                                                ArtificialAgent, as well as places, projects,
+#                                                species twins, works, and paired devices;
+#                                                a person is grounded in self:MoralFrame, NOT owl:Thing)
 #   Relationship     = spc:SocialRelation      (social-permissive-commons.n3 — a PEER agent<->agent
 #                                                consent envelope; NO platform provider at the base)
+#   Guardianship     = grd:GuardianshipRelation (top-level-entity-agent-guardianship.n3 — 4 disjoint
+#                                                regimes: human supported agency, ecological/cultural
+#                                                custodianship, collective fiduciary stewardship,
+#                                                instrumental apparatus accountability)
 #   Category         = skos:Concept            (aligned to spc:relationType — OPEN, extensible;
-#                                                skos:broader/narrower give a concept HIERARCHY, which is
-#                                                the basis for true concept-aware / semantic search)
+#                                                curated via the user's Personal Ontology and
+#                                                activated si:SemanticInstrument packages)
 #   Terms/agreement  = spc:attachedRule + values:Undertaking + the contract route (agency.n3 / contract.rs)
 #   Exit behaviour   = spc:persistenceClass    (differentiated persistence of shared holdings on exit)
 #   Provenance/time  = prov: / sense:EffectivityInterval
 #
-# The thin `dir:` layer below is MACHINE-PROPOSED, HUMAN-ATTESTED (the values-credential
-# discipline): it only NAMES the directory + its default category scheme and ALIGNS categories to
-# existing concepts. New terms are marked `dir:curationStatus dir:Proposed` — Timothy ratifies the
-# vocabulary. Grounded RDFS + SHACL + N3 (NOT OWL — a person is not an owl:Thing; see values.n3/selfhood.n3).
+# Three-layer user organisation:
+#   - Layer 0: Non-derogable Sanctuary & anti-conflation floor (zero locked folders).
+#   - Layer 1: Optional starter suggestions (dir:curationStatus dir:Proposed) — users may
+#     attest (dir:Attested), rename in any Unicode script, merge, or delete completely.
+#   - Layer 2: User's own Personal Ontology and activated si:SemanticInstrument packs
+#     (collect != activate; never locked vendor/builtin folders).
 # ===========================================================================
 
-dir:Proposed a rdfs:Resource ; rdfs:comment "Machine-proposed, awaiting human attestation (curation)." .
-dir:curationStatus a rdf:Property ; rdfs:comment "Proposed | Attested (mirrors cml:curationStatus)." .
+dir:Proposed a rdfs:Resource ; rdfs:comment "Machine-proposed optional starter suggestion, awaiting user curation (accept/attest, rename, merge, or delete)." .
+dir:Attested a rdfs:Resource ; rdfs:comment "User-attested directory concept or personal ontology term." .
+dir:curationStatus a rdf:Property ; rdfs:comment "dir:Proposed | dir:Attested (mirrors cml:curationStatus)." .
 
 # --- The directory (one per principal) ------------------------------------
 dir:Directory a rdfs:Class ; dir:curationStatus dir:Proposed ;
     rdfs:label "Personal directory" ;
-    rdfs:comment "A principal's addressbook of the agents they know, with the relationships + agreements that govern each. No platform holds it (spc: foundation): the principal is their own controller." .
+    rdfs:comment "A principal's user-organised relational directory of qtop:Entity subjects (agents, places, projects, species twins, works, devices), with the relationships, guardianship ties, and agreements governing each. No platform holds it (spc: foundation): the principal is their own controller." .
 dir:heldBy a rdf:Property ; rdfs:domain dir:Directory ; rdfs:range values:Agent ;
     rdfs:comment "The principal whose directory this is." .
+dir:mountedInstrument a rdf:Property ; rdfs:domain dir:Directory ; rdfs:range si:SemanticInstrument ;
+    rdfs:comment "An activated si:SemanticInstrument whose concepts, SHACL shapes, and N3 norms extend this directory (collect != activate)." .
 
-# --- An entry = a known party + the relation(s) that govern the tie --------
-# An entry is NOT a new identity; it is the principal's view onto a values:Agent they know, plus the
-# spc:SocialRelation(s) between them. (Identifiers-not-identity; the party's DID is a pairwise identifier.)
+# --- An entry = a known Entity/Agent + the relation(s) & guardianship ties --
+# An entry is NOT a new identity; it is the principal's view onto a qtop:Entity
+# (including values:Agent) they know, plus spc:SocialRelation(s) and
+# grd:GuardianshipRelation(s). (Identifiers-not-identity; pairwise did:qi.)
 dir:Entry a rdfs:Class ; dir:curationStatus dir:Proposed ;
     rdfs:label "Directory entry" ;
-    rdfs:comment "A party in the directory: a values:Agent, its contact detail (vcard), the SocialRelation(s) it stands in, and the categories it is filed under." .
+    rdfs:comment "An entry in the directory: a qtop:Entity subject (values:Agent, place, project, species twin, work, or device), optional vCard contact detail, SocialRelation(s), GuardianshipRelation(s), and user-curated categories." .
 dir:inDirectory a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range dir:Directory .
-dir:party       a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range values:Agent ;
-    rdfs:comment "The agent this entry is about (a NaturalPerson / LegalPerson / ArtificialAgent)." .
+dir:party       a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range qtop:Entity ;
+    rdfs:comment "The Entity/Agent this entry is about (spans qtop:Entity: values:Agent as well as places, projects, species twins, works, and devices)." .
+dir:subject     a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range qtop:Entity ;
+    skos:relatedMatch dir:party ;
+    rdfs:comment "Primary qtop:Entity subject of this directory entry (spans values:Agent, places, projects, species twins, works, and devices)." .
 dir:relation    a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range spc:SocialRelation ;
     rdfs:comment "The peer relationship(s) with this party — the consent envelope carrying the agreed terms (spc:attachedRule) and the exit behaviour (spc:persistenceClass)." .
+dir:guardianship a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range grd:GuardianshipRelation ;
+    rdfs:comment "Guardianship, custodianship, fiduciary stewardship, or instrumental apparatus accountability relation governing this entry." .
 dir:categorisedAs a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range skos:Concept ;
-    rdfs:comment "The categories (facets) this entry is filed under — SKOS concepts, so search can follow skos:broader/narrower (meaning-aware, not string-only)." .
+    rdfs:comment "The categories (facets) this entry is filed under — SKOS concepts from the user's Personal Ontology, activated Semantic Instruments, or optional starter suggestions." .
 dir:card a rdf:Property ; rdfs:domain dir:Entry ; rdfs:range vcard:Kind ;
     rdfs:comment "Optional contact detail — reuse vCard (NOT for identity; a person's dignity is selfhood, see selfhood.n3)." .
 
-# --- The default category scheme (aligned to spc:relationType) -------------
-# Categories are skos:Concepts in this scheme; each aligns to the existing, open spc: relation-type
-# vocabulary (or types the party) rather than coining a parallel taxonomy. Extend freely (open vocab).
+# --- Optional starter category scheme (NEVER locked builtin folders) ------
+# All concepts below carry dir:curationStatus dir:Proposed as gentle starter
+# suggestions only. Users may freely attest, rename in any Unicode script,
+# reorganise, merge, or delete them in favour of their Personal Ontology and
+# activated si:SemanticInstruments.
 dir:CategoryScheme a skos:ConceptScheme ; dir:curationStatus dir:Proposed ;
-    skos:prefLabel "Personal directory categories" .
+    skos:prefLabel "Optional starter directory suggestions (user-curatable)" ;
+    rdfs:comment "Mutable starter suggestions (dir:Proposed), NOT locked builtin folders; curated or replaced by the user's Personal Ontology and activated si:SemanticInstruments." .
 
-dir:People a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "People" ;
-    skos:definition "Catch-all: every entry. A directory:People party is a values:NaturalPerson unless typed otherwise." .
-dir:HealthPractitioners a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "Health practitioners" ;
-    skos:definition "A care relationship (patient <-> clinician) — consented, scoped, revocable (see human-centric-care-relationships)." ;
+dir:People a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "People" ;
+    skos:definition "Optional starter suggestion: values:NaturalPerson entries (rename, attest, or delete freely)." .
+dir:HealthPractitioners a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Health practitioners" ;
+    skos:definition "Optional starter suggestion: a care relationship (patient <-> clinician) — consented, scoped, revocable." ;
     skos:relatedMatch spc:GuardianshipArrangement .
-dir:Cooperative a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "Cooperative" ;
+dir:Cooperative a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Cooperative" ;
     skos:closeMatch spc:CommunityMembership ; skos:relatedMatch spc:Collaboration .
-dir:Organizations a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "Organizations" ;
-    skos:definition "The party is a values:LegalPerson (a party typing, not a relation type) — NEVER a values:Person (dignity); anti-conflation per values.n3." .
-dir:Agents a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "Agents" ;
-    skos:definition "The party is a values:ArtificialAgent (software/AI); duties transpose to its operator (agency.n3)." .
-dir:FamilyFriends a skos:Concept ; skos:inScheme dir:CategoryScheme ; skos:prefLabel "Family & friends" ;
+dir:Organizations a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Organizations" ;
+    skos:definition "Optional starter suggestion: values:LegalPerson / qtop:InstitutionalEntity (never a dignity-bearing values:Person; anti-conflation per values.n3)." .
+dir:Agents a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Agents" ;
+    skos:definition "Optional starter suggestion: values:ArtificialAgent (software/AI); duties transpose to its guardian/principal chain (agency.n3 & top-level-entity-agent-guardianship.n3)." .
+dir:FamilyFriends a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Family & friends" ;
     skos:relatedMatch spc:Household , spc:Partnership .
+dir:PlacesAndEcosystems a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Places & ecosystems" ;
+    skos:definition "Optional starter suggestion: qtop:PlaceOrEcosystemEntity subjects (Country, watersheds, habitats, community places)." .
+dir:DevicesAndApparatus a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Devices & apparatus" ;
+    skos:definition "Optional starter suggestion: qtop:ArtefactOrApparatusEntity subjects (paired mobile Pocket Co-Signers, home hosts, IoT nodes)." .
+dir:ProjectsAndTopics a skos:Concept ; skos:inScheme dir:CategoryScheme ; dir:curationStatus dir:Proposed ; skos:prefLabel "Projects & civics topics" ;
+    skos:definition "Optional starter suggestion: cooperative projects, group works, and civics law/service-pattern inquiries." .
 
 # ===========================================================================
-# SHACL — a usable entry names its party and files it under >=1 category
+# SHACL — named shapes (zero blank nodes for N3Parser compatibility)
 # ===========================================================================
 dir:EntryShape a sh:NodeShape ;
     sh:targetClass dir:Entry ;
-    sh:property [ sh:path dir:party ; sh:minCount 1 ; sh:class values:Agent ;
-        sh:message "A directory entry must be about a values:Agent (natural/legal/artificial), never a bare string." ] ;
-    sh:property [ sh:path dir:categorisedAs ; sh:minCount 1 ; sh:class skos:Concept ;
-        sh:message "An entry must be filed under at least one category (a SKOS concept, e.g. dir:People)." ] .
+    sh:property dir:Entry-partyProp ;
+    sh:property dir:Entry-categorisedAsProp ;
+    sh:message "A directory entry must bind a qtop:Entity (via dir:party or dir:subject) and >=1 SKOS category." .
+
+dir:Entry-partyProp a sh:PropertyShape ;
+    sh:path dir:party ;
+    sh:minCount 1 ;
+    sh:class qtop:Entity ;
+    sh:message "A directory entry must be about a qtop:Entity (values:Agent, place, project, species twin, work, or device), never a bare string." .
+
+dir:Entry-categorisedAsProp a sh:PropertyShape ;
+    sh:path dir:categorisedAs ;
+    sh:minCount 1 ;
+    sh:class skos:Concept ;
+    sh:message "An entry must be filed under at least one category (a SKOS concept from Personal Ontology, activated Semantic Instrument, or starter suggestion)." .
+
+# Normalize dir:subject onto dir:party so EntryShape validates either predicate cleanly.
+{ ?e dir:subject ?s } => { ?e dir:party ?s } .
 
 # A person-party carries inherent dignity (values.n3) and is grounded in the moral frame (selfhood.n3);
-# an Organizations/Agents party never is. This is the anti-conflation guard applied to the addressbook.
+# an Organizations/Agents party never is. This is the anti-conflation guard applied to the directory.
 { ?e a dir:Entry ; dir:party ?p . ?p a values:NaturalPerson } => { ?p values:inherentDignity true } .

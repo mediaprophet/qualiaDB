@@ -61,23 +61,102 @@ pc:rate a rdf:Property ; rdfs:domain pc:LicenseTerm ; rdfs:range xsd:decimal .
 pc:attributedTo a rdf:Property ; rdfs:domain pc:Work ; rdfs:range prov:Agent ;
     rdfs:comment "Authorship/provenance — NEVER extinguishes. 'Obligation-free' is ECONOMIC only; discharge frees the USE, not the CREDIT (anti-theft, PLAN §10.2b)." .
 
-# --- Discharge model: OPEN DECISION (Timothy) ---
+# --- Discharge model (pc:CollectivePool ratified as default for Regime A) ---
 pc:DischargeModel a rdfs:Class .
-pc:CollectivePool a pc:DischargeModel ; rdfs:comment "Total compensation from ALL sources meets obligationCost → obligation-free for EVERYONE; category rates feed one pool. (Timothy's phrasing implies this — to confirm.)" .
-pc:PerAgentDebt   a pc:DischargeModel ; rdfs:comment "Each agent owes until it personally pays." .
+pc:CollectivePool a pc:DischargeModel ;
+    rdfs:comment "Ratified default for pc:SelfExtinguishingCommonsProfile: total compensation from all LegalPerson / sponsor sources meets obligationCost -> obligation-free for everyone; permanent pc:attributedTo remains." .
+pc:PerAgentDebt   a pc:DischargeModel ;
+    rdfs:comment "Optional per-agent accounting model where each commercial party tracks its own proportional share." .
 pc:dischargeModel a rdf:Property ; rdfs:domain pc:Work ; rdfs:range pc:DischargeModel ;
-    rdfs:comment "DECISION PENDING — collective-pool vs per-agent-debt. Changes the obligation accounting." .
+    rdfs:comment "Defaults to pc:CollectivePool for Regime A (pc:SelfExtinguishingCommonsProfile)." .
+
+# --- Dual Commercial Licensing Regimes (WellfairFairnessRightsReview-gated) ---
+pc:LicensingRegimeProfile a rdfs:Class ;
+    rdfs:label "Permissive Commons licensing regime profile" .
+pc:licensingRegime a rdf:Property ; rdfs:domain pc:Work ; rdfs:range pc:LicensingRegimeProfile .
+
+pc:SelfExtinguishingCommonsProfile a rdfs:Class ;
+    rdfs:subClassOf pc:LicensingRegimeProfile ;
+    rdfs:label "Regime A: Self-Extinguishing Commons Profile" ;
+    rdfs:comment "Humanitarian ICT, civics inquiries, and foundational works: $0 creation-recovery for values:NaturalPerson personal/humanitarian use; paid down by values:LegalPerson up to [1.0, 10.0] roiMultiplier under pc:CollectivePool until pc:Discharged, with permanent pc:attributedTo." .
+
+pc:personalHumanitarianRateZero a rdf:Property ;
+    rdfs:domain pc:SelfExtinguishingCommonsProfile ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "True when values:NaturalPerson personal and humanitarian use is $0 creation-recovery." .
+
+pc:WellfairFairnessRightsReview a rdfs:Class ;
+    rdfs:label "WellFair Fairness & Rights Review" ;
+    rdfs:comment "Verifies whether ongoing commercial royalties for a discretionary commercial work have zero negative human-rights or basic-welfare impact." .
+
+pc:fairnessRightsReview a rdf:Property ;
+    rdfs:domain pc:OngoingCommercialRoyaltyProfile ;
+    rdfs:range pc:WellfairFairnessRightsReview .
+
+pc:noNegativeHumanRightsImpact a rdf:Property ;
+    rdfs:domain pc:WellfairFairnessRightsReview ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Must be true before Regime B (pc:OngoingCommercialRoyaltyProfile) is permitted." .
+
+pc:OngoingCommercialRoyaltyProfile a rdfs:Class ;
+    rdfs:subClassOf pc:LicensingRegimeProfile ;
+    rdfs:label "Regime B: Ongoing Commercial Royalty Profile" ;
+    rdfs:comment "Permitted for discretionary commercial works passing a WellfairFairnessRightsReview with no negative human-rights impact." .
+
+# Ratify pc:CollectivePool as default discharge model for Regime A works.
+{ ?w a pc:SelfExtinguishingCommonsProfile } => { ?w pc:dischargeModel pc:CollectivePool } .
 
 # ===========================================================================
-# SHACL — the hard anti-rent-extraction cap (deterministic firewall)
+# SHACL — hard anti-rent-extraction & Regime B rights-review guards
 # ===========================================================================
-pc:MAX_ROI a xsd:decimal ; rdfs:comment "Hard ceiling for roiMultiplier (≈10×, NEVER 100×). The structural cap; the exact value within it is governance-set." .
+pc:MAX_ROI a xsd:decimal ; rdfs:comment "Hard ceiling for roiMultiplier (<=10.0, NEVER 100x). The structural cap; the exact value within it is governance-set." .
 
 pc:RoiMultiplierCapShape a sh:NodeShape ;
     sh:targetClass pc:Work ;
-    sh:property [
-        sh:path pc:roiMultiplier ;
-        sh:minInclusive 1.0 ;
-        sh:maxInclusive 10.0 ;
-        sh:message "roiMultiplier must be in [1, 10] — Permissive Commons forbids rent-extraction (never 100×)."
-    ] .
+    sh:property pc:RoiMultiplierPropShape ;
+    sh:message "roiMultiplier must be in [1, 10] — Permissive Commons forbids rent-extraction (never 100x)." .
+
+pc:RoiMultiplierPropShape a sh:PropertyShape ;
+    sh:path pc:roiMultiplier ;
+    sh:minInclusive 1.0 ;
+    sh:maxInclusive 10.0 ;
+    sh:message "roiMultiplier must be in [1.0, 10.0] — Permissive Commons forbids rent-extraction (never 100x)." .
+
+pc:SelfExtinguishingCommonsShape a sh:NodeShape ;
+    sh:targetClass pc:SelfExtinguishingCommonsProfile ;
+    sh:property pc:SelfExtinguishing-dischargeModelProp ;
+    sh:property pc:SelfExtinguishing-attributedToProp ;
+    sh:message "Regime A works must default to pc:CollectivePool and retain permanent pc:attributedTo." .
+
+pc:SelfExtinguishing-dischargeModelProp a sh:PropertyShape ;
+    sh:path pc:dischargeModel ;
+    sh:minCount 1 ;
+    sh:hasValue pc:CollectivePool ;
+    sh:message "Regime A defaults to pc:CollectivePool." .
+
+pc:SelfExtinguishing-attributedToProp a sh:PropertyShape ;
+    sh:path pc:attributedTo ;
+    sh:minCount 1 ;
+    sh:message "Permanent attribution (pc:attributedTo) is mandatory and never extinguishes." .
+
+pc:OngoingCommercialRoyaltyShape a sh:NodeShape ;
+    sh:targetClass pc:OngoingCommercialRoyaltyProfile ;
+    sh:property pc:OngoingRoyalty-reviewProp ;
+    sh:message "Regime B (OngoingCommercialRoyaltyProfile) requires a WellfairFairnessRightsReview with no negative human-rights impact." .
+
+pc:OngoingRoyalty-reviewProp a sh:PropertyShape ;
+    sh:path pc:fairnessRightsReview ;
+    sh:minCount 1 ;
+    sh:class pc:WellfairFairnessRightsReview ;
+    sh:message "Regime B requires a WellfairFairnessRightsReview." .
+
+pc:WellfairFairnessRightsReviewShape a sh:NodeShape ;
+    sh:targetClass pc:WellfairFairnessRightsReview ;
+    sh:property pc:WellfairReview-noNegativeImpactProp ;
+    sh:message "WellfairFairnessRightsReview must explicitly certify pc:noNegativeHumanRightsImpact true." .
+
+pc:WellfairReview-noNegativeImpactProp a sh:PropertyShape ;
+    sh:path pc:noNegativeHumanRightsImpact ;
+    sh:minCount 1 ;
+    sh:hasValue true ;
+    sh:message "OngoingCommercialRoyaltyProfile is only permitted when noNegativeHumanRightsImpact is true." .

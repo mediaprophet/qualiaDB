@@ -6,40 +6,40 @@
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod active;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod clustering_and_preprocessing;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod evaluation_and_resampling;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod extended;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod extra;
+mod knowledge_graph_embeddings;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod fitters;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod fitters2;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod fitters3;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod fitters4;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod more;
+mod linear_and_kernel_models;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod ols;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod probabilistic_and_bayesian;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod tree_and_ensemble_models;
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use active::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use clustering_and_preprocessing::*;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use evaluation_and_resampling::*;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use extended::{accuracy, kmeans, mae, mse, r2_score, rmse, roc_auc, train_test_split};
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use extra::*;
+pub use knowledge_graph_embeddings::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use fitters::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use fitters2::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use fitters3::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use fitters4::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use more::*;
+pub use linear_and_kernel_models::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use ols::fit_ols;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use probabilistic_and_bayesian::*;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use tree_and_ensemble_models::*;
 
 #[cfg(not(any(not(target_arch = "wasm32"), feature = "wasm-scientific")))]
 /// `?::fit_ols`.

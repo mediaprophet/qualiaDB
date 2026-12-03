@@ -64,31 +64,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             mesh::run(action)?;
         }
         Commands::Capabilities { list } => {
-            handlers::misc::handle_capabilities(*list);
+            handlers::handle_capabilities(*list);
         }
         Commands::Shacl { action } => {
-            handlers::misc::handle_shacl(action);
+            handlers::handle_shacl(action);
         }
         Commands::Vault { init } => {
-            handlers::misc::handle_vault(*init);
+            handlers::handle_vault(*init);
         }
         Commands::Migrate { action } => {
-            handlers::misc::handle_migrate(action)?;
+            handlers::handle_migrate(action)?;
         }
         Commands::Mem { inspect } => {
-            handlers::misc::handle_mem(*inspect);
+            handlers::handle_mem(*inspect);
         }
         Commands::Inspect { file_path } => {
-            handlers::misc::handle_inspect(file_path)?;
+            handlers::handle_inspect(file_path)?;
         }
         Commands::Q42 { action } => {
-            handlers::misc::handle_q42(action)?;
+            handlers::handle_q42(action)?;
         }
         Commands::Hmc { action } => {
-            handlers::misc::handle_hmc(action)?;
+            handlers::handle_hmc(action)?;
         }
         Commands::Dump { out_path } => {
-            handlers::misc::handle_dump(out_path)?;
+            handlers::handle_dump(out_path)?;
         }
         Commands::Daemon { action, opts } => {
             let resolved = action.clone().unwrap_or(daemon::DaemonAction::Serve {
@@ -103,16 +103,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             service::handle(action, cli.enable_qpu).await;
         }
         Commands::ExportSolid { input, output } => {
-            handlers::misc::handle_export_solid(input, output);
+            handlers::handle_export_solid(input, output);
         }
         Commands::Solid { action } => {
             handlers::solid::handle(action.clone()).await;
         }
         Commands::Ingest { format } => {
-            handlers::misc::handle_ingest(format);
+            handlers::handle_ingest(format);
         }
         Commands::VerifyIntegrity { input, dataset } => {
-            handlers::misc::handle_verify_integrity(input, dataset);
+            handlers::handle_verify_integrity(input, dataset);
         }
         Commands::VerifyGraph {
             input,
@@ -124,7 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             omit_preset,
             require_isomorphism,
         } => {
-            handlers::misc::handle_verify_graph(
+            handlers::handle_verify_graph(
                 input,
                 dataset,
                 *memory_mib,
@@ -147,7 +147,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             omit_predicates,
             omit_preset,
         } => {
-            handlers::misc::handle_import(
+            handlers::handle_import(
                 input.as_ref(),
                 output.as_ref(),
                 *strip_literals,
@@ -162,19 +162,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Commands::IngestJob { action } => {
-            handlers::misc::handle_ingest_job(action)?;
+            handlers::handle_ingest_job(action)?;
         }
         Commands::Query { dialect } => {
-            handlers::misc::handle_query(dialect);
+            handlers::handle_query(dialect);
         }
         Commands::Compress { input, output } => {
-            handlers::misc::handle_compress(input, output);
+            handlers::handle_compress(input, output);
         }
         Commands::Resources { subcommand, arg } => {
             resources::handle(subcommand, arg.as_deref()).await;
         }
         Commands::Profile { action } => {
-            handlers::misc::handle_profile(action);
+            handlers::handle_profile(action);
         }
         Commands::Benchmark { action } => {
             handlers::bench::handle_benchmark(action).await;
@@ -189,7 +189,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             handlers::qpu::handle(action, cli.enable_qpu);
         }
         Commands::Extension { action } => {
-            handlers::misc::handle_extension(action);
+            handlers::handle_extension(action);
         }
         Commands::Evaluate { modality } => {
             handlers::evaluate::handle(modality);
@@ -201,10 +201,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             handlers::science::handle(action);
         }
         Commands::Governance { action } => {
-            handlers::misc::handle_governance(action);
+            handlers::handle_governance(action);
         }
         Commands::Compile { action } => {
-            handlers::misc::handle_compile(action);
+            handlers::handle_compile(action);
         }
         Commands::EntityCompile(args) => {
             handlers::entity_compile::handle(args)?;

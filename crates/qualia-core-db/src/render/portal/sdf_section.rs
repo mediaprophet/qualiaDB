@@ -1,10 +1,13 @@
 //! Browser entry points for immutable SDFB section sources.
 
 use super::{MountedEmfTarget, QualiaPortal};
-use crate::render::gpu::PortalGpu;
+use crate::container_10d::{MaterialRecord, SubmeshRange};
+use crate::render::anatomy::webgl2::AnatomyWebGl2;
 use crate::render::portal_emf_binding::{BoundLeafEmfCompanion, EmfCompanionRegistration};
+use crate::render::portal_emf_state::LoadedEmf;
 use crate::render::portal_load_10d::{
-    PickSurfaceRegion, SectionLeafOccurrence, SectionPlane, SemanticSurfacePick,
+    decode_hmc_leaf_cutaway_with_emf, decode_registered_cutaway, PickSurfaceRegion,
+    SectionLeafOccurrence, SectionPlane, SemanticSurfacePick,
 };
 use js_sys::{Array, Object, Reflect};
 use sha2::{Digest, Sha256};
@@ -116,40 +119,60 @@ impl QualiaPortal {
         slab_thickness_m: f64,
         leaf_slots: &[u32],
     ) -> Result<JsValue, JsValue> {
+        self.adopt_pending_gpu();
         let plane = parse_plane(plane_abcd, slab_thickness_m)?;
         let bundle = crate::bundle::BundleReader::parse(hmc)
             .map_err(|error| JsValue::from_str(&format!("HMC section: {error}")))?;
         let admitted_emf = self.last_emf.accepted();
-        let gpu = self
-            .gpu
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("SDFB section requires active WebGPU"))?;
-        let prior_generation = gpu.mesh_generation();
-        let result = gpu.set_hmc_section_plane_with_emf(
-            &bundle,
-            assembly_key,
-            plane,
-            leaf_slots,
-            admitted_emf,
-        );
-        if result.is_ok() || gpu.mesh_generation() != prior_generation {
+        let (counts, occurrences, tier) = if let Some(gpu) = self.gpu.as_mut() {
+            let prior_generation = gpu.mesh_generation();
+            let result = gpu.set_hmc_section_plane_with_emf(
+                &bundle,
+                assembly_key,
+                plane,
+                leaf_slots,
+                admitted_emf,
+            );
+            if result.is_ok() || gpu.mesh_generation() != prior_generation {
+                self.hmc_mesh_residency.clear();
+                self.semantic_motion = Default::default();
+                self.selected_node = None;
+                self.selected_semantic_pick = None;
+                self.pending_gpu_pick = false;
+            }
+            let (counts, occurrences) = result.map_err(|error| JsValue::from_str(&error))?;
+            (counts, occurrences, 2u8)
+        } else if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            let (counts, occurrences) = upload_hmc_cutaway_to_webgl2(
+                webgl2,
+                &bundle,
+                assembly_key,
+                plane,
+                leaf_slots,
+                admitted_emf,
+            )
+            .map_err(|error| JsValue::from_str(&error))?;
             self.hmc_mesh_residency.clear();
             self.semantic_motion = Default::default();
             self.selected_node = None;
             self.selected_semantic_pick = None;
             self.pending_gpu_pick = false;
-        }
-        let (counts, occurrences) = result.map_err(|error| JsValue::from_str(&error))?;
+            (counts, occurrences, 1u8)
+        } else {
+            return Err(JsValue::from_str(
+                "SDFB section requires active WebGPU or WebGL2",
+            ));
+        };
         self.mounted_emf_target = MountedEmfTarget::HmcCutaway {
             hmc_bytes: std::sync::Arc::from(hmc.to_vec().into_boxed_slice()),
             assembly_key: assembly_key.to_owned(),
             plane,
             leaf_slots: leaf_slots.to_vec(),
         };
-        self.tier = 2;
+        self.tier = tier;
         self.description = format!(
-            "{} tissue cut triangles · {} lumen aperture triangles · T2",
-            counts[2], counts[3]
+            "{} tissue cut triangles · {} lumen aperture triangles · T{}",
+            counts[2], counts[3], tier
         );
         section_result(counts, &occurrences)
     }
@@ -157,14 +180,27 @@ impl QualiaPortal {
     /// Cut a sealed SDFB .10d in authored metres. The first three values form
     /// the normal; the fourth is the offset. A zero slab retains the negative
     /// half-space, and a positive slab retains its centered finite thickness.
-    pub fn set_section_plane(
+    #[wasm_bindgen(js_name = set_section_plane)]
+    pub fn set_section_plane_for_display(
         &mut self,
         sdfb_10d: &[u8],
         plane_abcd: &[f64],
         slab_thickness_m: f64,
+        authored_tissue: Option<bool>,
     ) -> Result<JsValue, JsValue> {
+        self.adopt_pending_gpu();
         let plane = parse_plane(plane_abcd, slab_thickness_m)?;
         let leaf_digest: [u8; 32] = Sha256::digest(sdfb_10d).into();
+        let prefer_authored_exterior = matches!(
+            &self.mounted_emf_target,
+            MountedEmfTarget::Standalone10d { leaf_digest: d, prefer_authored_exterior: true, .. }
+            | MountedEmfTarget::StandaloneCutaway { leaf_digest: d, prefer_authored_exterior: true, .. }
+            if *d == leaf_digest
+        );
+        let authored_tissue = authored_tissue.unwrap_or(false);
+        if authored_tissue && !prefer_authored_exterior {
+            return Err(JsValue::from_str("Registered tissue clipping requires the same mounted authored leaf"));
+        }
         let registration = match &self.mounted_emf_target {
             MountedEmfTarget::HmcLeaf {
                 leaf_digest: d,
@@ -195,40 +231,58 @@ impl QualiaPortal {
             }
             BoundLeafEmfCompanion::bind(reg, leaf_digest, field, 0).ok()
         });
-        let gpu = self
-            .gpu
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("SDFB section requires active WebGPU"))?;
-        let prior_generation = gpu.mesh_generation();
-        let result = gpu.set_section_plane_with_emf(sdfb_10d, plane, companion.as_ref());
-        if result.is_ok() || gpu.mesh_generation() != prior_generation {
+        let (counts, tier) = if let Some(gpu) = self.gpu.as_mut() {
+            let prior_generation = gpu.mesh_generation();
+            let result = gpu.set_registered_section_plane(sdfb_10d, plane, companion.as_ref(), authored_tissue);
+            if result.is_ok() || gpu.mesh_generation() != prior_generation {
+                self.hmc_mesh_residency.clear();
+                self.semantic_motion = Default::default();
+                self.selected_node = None;
+                self.selected_semantic_pick = None;
+                self.pending_gpu_pick = false;
+            }
+            (result.map_err(|error| JsValue::from_str(&error))?, 2u8)
+        } else if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            let counts = upload_sdf_cutaway_to_webgl2(webgl2, sdfb_10d, plane, companion.as_ref(), authored_tissue)
+                .map_err(|error| JsValue::from_str(&error))?;
             self.hmc_mesh_residency.clear();
             self.semantic_motion = Default::default();
             self.selected_node = None;
             self.selected_semantic_pick = None;
             self.pending_gpu_pick = false;
-        }
-        let counts = result.map_err(|error| JsValue::from_str(&error))?;
+            (counts, 1u8)
+        } else {
+            return Err(JsValue::from_str(
+                "SDFB section requires active WebGPU or WebGL2",
+            ));
+        };
         self.mounted_emf_target = MountedEmfTarget::StandaloneCutaway {
             leaf_bytes: std::sync::Arc::from(sdfb_10d.to_vec().into_boxed_slice()),
             leaf_digest,
+            prefer_authored_exterior,
+            authored_tissue,
             plane,
             registration,
         };
-        self.tier = 2;
+        self.tier = tier;
         self.description = format!(
-            "{} tissue cut triangles · {} lumen aperture triangles · T2",
-            counts[2], counts[3]
+            "{} tissue cut triangles · {} lumen aperture triangles · T{}",
+            counts[2], counts[3], tier
         );
         section_result(counts, &[])
     }
 }
 
 impl QualiaPortal {
+    pub fn set_section_plane(&mut self, bytes: &[u8], plane: &[f64], thickness: f64) -> Result<JsValue, JsValue> {
+        self.set_section_plane_for_display(bytes, plane, thickness, None)
+    }
+
     pub(crate) fn refresh_mounted_target_with_emf(&mut self) -> Result<(), String> {
         use crate::render::portal_load_10d::{
             assembly_residency_digest, decode_hmc_leaf_assembly_with_emf, decode_load_10d_with_emf,
         };
+        self.adopt_pending_gpu();
         let target = self.mounted_emf_target.clone();
         match target {
             MountedEmfTarget::None => Ok(()),
@@ -272,6 +326,9 @@ impl QualiaPortal {
                 if let Some(ref mut gpu) = self.gpu {
                     crate::render::portal_load_10d::upload_load_10d_to_gpu(gpu, &decoded)?;
                     self.tier = 2;
+                } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    upload_decoded_10d_to_webgl2(webgl2, &decoded)?;
+                    self.tier = 1;
                 }
                 self.hmc_mesh_residency.record_upload(
                     digest,
@@ -310,6 +367,9 @@ impl QualiaPortal {
                 if let Some(ref mut gpu) = self.gpu {
                     assembly.upload(gpu)?;
                     self.tier = 2;
+                } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    upload_assembly_to_webgl2(webgl2, &assembly)?;
+                    self.tier = 1;
                 }
                 self.hmc_mesh_residency.record_upload(
                     digest,
@@ -322,6 +382,7 @@ impl QualiaPortal {
             MountedEmfTarget::Standalone10d {
                 leaf_bytes,
                 leaf_digest,
+                prefer_authored_exterior,
                 registration,
             } => {
                 let bound = self.last_emf.accepted().and_then(|field| {
@@ -336,10 +397,15 @@ impl QualiaPortal {
                     }
                     BoundLeafEmfCompanion::bind(reg, leaf_digest, field, 0).ok()
                 });
-                let decoded = decode_load_10d_with_emf(&leaf_bytes, true, bound.as_ref())?;
+                let decoded = crate::render::portal_load_10d::decode_load_10d_exterior(
+                    &leaf_bytes, true, bound.as_ref(), prefer_authored_exterior,
+                )?;
                 if let Some(ref mut gpu) = self.gpu {
                     crate::render::portal_load_10d::upload_load_10d_to_gpu(gpu, &decoded)?;
                     self.tier = 2;
+                } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    upload_decoded_10d_to_webgl2(webgl2, &decoded)?;
+                    self.tier = 1;
                 }
                 Ok(())
             }
@@ -348,6 +414,8 @@ impl QualiaPortal {
                 leaf_digest,
                 plane,
                 registration,
+                authored_tissue,
+                ..
             } => {
                 let bound = self.last_emf.accepted().and_then(|field| {
                     let mut reg = registration.unwrap_or_else(|| {
@@ -362,8 +430,11 @@ impl QualiaPortal {
                     BoundLeafEmfCompanion::bind(reg, leaf_digest, field, 0).ok()
                 });
                 if let Some(ref mut gpu) = self.gpu {
-                    gpu.set_section_plane_with_emf(&leaf_bytes, plane, bound.as_ref())?;
+                    gpu.set_registered_section_plane(&leaf_bytes, plane, bound.as_ref(), authored_tissue)?;
                     self.tier = 2;
+                } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    upload_sdf_cutaway_to_webgl2(webgl2, &leaf_bytes, plane, bound.as_ref(), authored_tissue)?;
+                    self.tier = 1;
                 }
                 Ok(())
             }
@@ -385,11 +456,167 @@ impl QualiaPortal {
                         admitted_emf,
                     )?;
                     self.tier = 2;
+                } else if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    upload_hmc_cutaway_to_webgl2(
+                        webgl2,
+                        &bundle,
+                        &assembly_key,
+                        plane,
+                        &leaf_slots,
+                        admitted_emf,
+                    )?;
+                    self.tier = 1;
                 }
                 Ok(())
             }
         }
     }
+}
+
+pub(crate) fn resolve_webgl2_vertex_colors(
+    vertex_count: usize,
+    colors: &[[f32; 4]],
+    materials: &[MaterialRecord],
+    ranges: &[SubmeshRange],
+    indices: &[u32],
+) -> Vec<[f32; 4]> {
+    if colors.len() == vertex_count && vertex_count > 0 {
+        return colors.to_vec();
+    }
+    let default_rgba = materials
+        .first()
+        .map(|m| m.base_color)
+        .unwrap_or([0.78, 0.80, 0.84, 1.0]);
+    let mut out = vec![default_rgba; vertex_count];
+    if !materials.is_empty() && !ranges.is_empty() {
+        for range in ranges {
+            let Some(mat) = materials.iter().find(|m| m.id == range.material_id) else {
+                continue;
+            };
+            let start = range.first_index as usize;
+            let end = start.saturating_add(range.index_count as usize).min(indices.len());
+            for &idx in &indices[start..end] {
+                if let Some(slot) = out.get_mut(idx as usize) {
+                    *slot = mat.base_color;
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn upload_decoded_10d_to_webgl2(
+    webgl2: &mut AnatomyWebGl2,
+    decoded: &crate::render::portal_load_10d::Load10dGpuBuffers,
+) -> Result<(), String> {
+    if decoded.positions.is_empty() || decoded.indices.is_empty() {
+        webgl2.clear_mesh();
+        return Ok(());
+    }
+    let colors = resolve_webgl2_vertex_colors(
+        decoded.positions.len(),
+        &decoded.colors,
+        &decoded.materials,
+        &decoded.ranges,
+        &decoded.indices,
+    );
+    webgl2
+        .upload_native_mesh(&decoded.positions, &colors, &decoded.indices,
+            decoded.normals.as_deref(), &decoded.materials, &decoded.ranges)
+        .map_err(|e| format!("webgl2 10d upload: {e:?}"))
+}
+
+pub(crate) fn upload_assembly_to_webgl2(
+    webgl2: &mut AnatomyWebGl2,
+    assembly: &crate::render::portal_load_10d::LoadAssemblyGpuBuffers,
+) -> Result<(), String> {
+    if assembly.positions.is_empty() || assembly.indices.is_empty() {
+        webgl2.clear_mesh();
+        return Ok(());
+    }
+    let colors = resolve_webgl2_vertex_colors(
+        assembly.positions.len(),
+        &assembly.colors,
+        &assembly.materials,
+        &assembly.ranges,
+        &assembly.indices,
+    );
+    webgl2
+        .upload_native_mesh(&assembly.positions, &colors, &assembly.indices,
+            Some(&assembly.normals), &assembly.materials, &assembly.ranges)
+        .map_err(|e| format!("webgl2 assembly upload: {e:?}"))
+}
+
+fn upload_sdf_cutaway_to_webgl2(
+    webgl2: &mut AnatomyWebGl2,
+    sdfb_10d: &[u8],
+    plane: SectionPlane,
+    companion: Option<&BoundLeafEmfCompanion<'_>>,
+    authored_tissue: bool,
+) -> Result<[u32; 4], String> {
+    let cut = decode_registered_cutaway(sdfb_10d, plane, companion, authored_tissue)?;
+    if cut.mesh.triangles.is_empty() {
+        webgl2.clear_mesh();
+        return Ok([0; 4]);
+    }
+    let scale = 1.6 / cut.source_span_m;
+    let positions: Vec<[f32; 3]> = cut
+        .mesh
+        .positions
+        .iter()
+        .map(|point| std::array::from_fn(|axis| (point[axis] - cut.source_center_m[axis]) * scale))
+        .collect();
+    let indices: Vec<u32> = cut.mesh.triangles.iter().flatten().copied().collect();
+    let (mut wall_triangles, mut lumen_triangles) = (0u32, 0u32);
+    for (range, region) in cut.ranges.iter().zip(&cut.regions) {
+        match region {
+            PickSurfaceRegion::UncutSurface => {}
+            PickSurfaceRegion::CutTissueWall => wall_triangles += range.index_count / 3,
+            PickSurfaceRegion::InternalCavityLumen => lumen_triangles += range.index_count / 3,
+        }
+    }
+    let colors = resolve_webgl2_vertex_colors(
+        positions.len(),
+        &cut.colors,
+        &cut.materials,
+        &cut.ranges,
+        &indices,
+    );
+    webgl2
+        .upload_native_mesh(&positions, &colors, &indices, cut.normals.as_deref(), &cut.materials, &cut.ranges)
+        .map_err(|e| format!("webgl2 section upload: {e:?}"))?;
+    Ok([
+        positions.len() as u32,
+        (indices.len() / 3) as u32,
+        wall_triangles,
+        lumen_triangles,
+    ])
+}
+
+fn upload_hmc_cutaway_to_webgl2(
+    webgl2: &mut AnatomyWebGl2,
+    bundle: &crate::bundle::BundleReader<'_>,
+    assembly_key: &str,
+    plane: SectionPlane,
+    leaf_slots: &[u32],
+    admitted_emf: Option<&LoadedEmf>,
+) -> Result<([u32; 4], Vec<SectionLeafOccurrence>), String> {
+    let section =
+        decode_hmc_leaf_cutaway_with_emf(bundle, assembly_key, plane, leaf_slots, admitted_emf)?;
+    if section.draw.indices.is_empty() {
+        webgl2.clear_mesh();
+        return Ok(([0; 4], section.leaf_occurrences));
+    }
+    upload_assembly_to_webgl2(webgl2, &section.draw)?;
+    Ok((
+        [
+            section.draw.vertex_count,
+            section.draw.triangle_count,
+            section.cut_wall_triangles,
+            section.lumen_triangles,
+        ],
+        section.leaf_occurrences,
+    ))
 }
 
 fn parse_plane(plane: &[f64], slab_thickness_m: f64) -> Result<SectionPlane, JsValue> {

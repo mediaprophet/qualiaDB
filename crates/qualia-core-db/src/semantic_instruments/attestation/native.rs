@@ -110,6 +110,53 @@ pub fn verify_native(
         .map_err(map_vc_error)
 }
 
+/// Issued native attestation sealed with CNSA 2.0 hybrid `Ed25519 + ML-DSA-87` (`QecpProof87`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NativeQecpIssued {
+    pub attestation: InstrumentAttestation,
+    pub qecp_proof: crate::crypto::network::qecp::QecpProof87,
+}
+
+const SI_QECP_CONTEXT: &[u8] = b"qualia.semantic_instrument.attestation.qecp.v1";
+
+/// Seal `attestation` with the issuer's hybrid `Ed25519 + ML-DSA-87` (`QecpSecretKey87`).
+pub fn issue_native_qecp(
+    secret: &crate::crypto::network::qecp::QecpSecretKey87,
+    attestation: InstrumentAttestation,
+) -> Result<NativeQecpIssued, InstrumentError> {
+    attestation.validate()?;
+    let credential = credential_from(&attestation);
+    let digest = verifiable_credential::credential_digest(&credential);
+    let mut qecp_proof = crate::crypto::network::qecp::QecpProof87::zeroed();
+    crate::crypto::network::qecp::sign_qecp87(secret, &digest, SI_QECP_CONTEXT, &mut qecp_proof)
+        .map_err(|_| InstrumentError::Tampered)?;
+    Ok(NativeQecpIssued {
+        attestation,
+        qecp_proof,
+    })
+}
+
+/// Verify both `ML-DSA-87` and `Ed25519` signatures on `issued` at `now_unix`.
+pub fn verify_native_qecp(
+    issuer_public: &crate::crypto::network::qecp::QecpPublicKey87,
+    issued: &NativeQecpIssued,
+    now_unix: u32,
+) -> Result<(), InstrumentError> {
+    issued.attestation.validate()?;
+    if issued.attestation.valid_until != 0 && now_unix > issued.attestation.valid_until {
+        return Err(InstrumentError::Expired);
+    }
+    let credential = credential_from(&issued.attestation);
+    let digest = verifiable_credential::credential_digest(&credential);
+    crate::crypto::network::qecp::verify_qecp87(
+        issuer_public,
+        &digest,
+        SI_QECP_CONTEXT,
+        &issued.qecp_proof,
+    )
+    .map_err(|_| InstrumentError::Tampered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

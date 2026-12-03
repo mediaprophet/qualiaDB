@@ -227,6 +227,209 @@ pub fn chain_hash(parent: &[u8; CHAIN_HASH_LEN], payload: &[u8]) -> [u8; CHAIN_H
     *hasher.finalize().as_bytes()
 }
 
+// ============================================================================
+// Post-Quantum Hybrid Sealed Box (`ML-KEM-768 + X25519` X-Wing + XChaCha20-Poly1305)
+// ============================================================================
+
+/// Wire header identifying a hybrid `ML-KEM-768 + X25519` Sanctuary sealed box.
+pub const PQ_SEAL_MAGIC: [u8; 4] = *b"QXW1";
+/// Encapsulation key length for `PqAuditPublicKey`: 1,184B ML-KEM-768 EK + 32B X25519 PK = 1,216 bytes.
+pub const PQ_AUDIT_PK_BYTES: usize = 1184 + 32;
+/// Ciphertext header length for `seal_to_pq`: 4B magic + 1,088B ML-KEM-768 CT + 32B X25519 EPK = 1,124 bytes.
+pub const PQ_SEAL_HEADER_BYTES: usize = 4 + 1088 + 32;
+
+const PQ_SEAL_KEY_CTX: &str = "q42:sanctuary:audit:pq-seal:xwing:key:v1";
+const PQ_SEAL_NONCE_CTX: &str = "q42:sanctuary:audit:pq-seal:xwing:nonce:v1";
+
+/// Hybrid `ML-KEM-768 + X25519` public key (`1,216` bytes) for post-quantum write-only Sanctuary sealing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PqAuditPublicKey {
+    pub ml_kem_pk: [u8; 1184],
+    pub x25519_pk: [u8; 32],
+}
+
+impl PqAuditPublicKey {
+    pub fn to_bytes(&self) -> [u8; PQ_AUDIT_PK_BYTES] {
+        let mut out = [0u8; PQ_AUDIT_PK_BYTES];
+        out[..1184].copy_from_slice(&self.ml_kem_pk);
+        out[1184..].copy_from_slice(&self.x25519_pk);
+        out
+    }
+
+    pub fn from_slice(bytes: &[u8]) -> Result<Self, SanctuaryAuditError> {
+        if bytes.len() != PQ_AUDIT_PK_BYTES {
+            return Err(SanctuaryAuditError::Malformed);
+        }
+        let mut ml_kem_pk = [0u8; 1184];
+        ml_kem_pk.copy_from_slice(&bytes[..1184]);
+        let mut x25519_pk = [0u8; 32];
+        x25519_pk.copy_from_slice(&bytes[1184..]);
+        Ok(Self {
+            ml_kem_pk,
+            x25519_pk,
+        })
+    }
+}
+
+/// Hybrid `ML-KEM-768 + X25519` audit keypair protecting sealed boxes against Harvest-Now-Decrypt-Later.
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct PqAuditKeypair {
+    #[zeroize(skip)]
+    pub public: PqAuditPublicKey,
+    ml_kem_sk: [u8; 2400],
+    x25519_secret: [u8; 32],
+}
+
+impl PqAuditKeypair {
+    /// Generate a fresh hybrid `ML-KEM-768 + X25519` keypair from OS CSPRNG.
+    pub fn generate() -> Result<Self, SanctuaryAuditError> {
+        let seed64 = rand_bytes::<64>()?;
+        let x25519_secret = rand_bytes::<32>()?;
+        Ok(Self::from_seeds(&seed64, &x25519_secret))
+    }
+
+    /// Deterministically derive a hybrid `ML-KEM-768 + X25519` keypair from a 64-byte X-Wing seed
+    /// (`xwing_seed[0..32]` expands to FIPS-203 `(d, z)` via BLAKE3; `xwing_seed[32..64]` is X25519).
+    pub fn from_xwing_seed(xwing_seed: &[u8; 64]) -> Self {
+        let kem_d = blake3::derive_key("q42:sanctuary:pq-kem768:d:v1", &xwing_seed[..32]);
+        let kem_z = blake3::derive_key("q42:sanctuary:pq-kem768:z:v1", &xwing_seed[..32]);
+        let mut dz = [0u8; 64];
+        dz[..32].copy_from_slice(&kem_d);
+        dz[32..].copy_from_slice(&kem_z);
+        let mut x25519_secret = [0u8; 32];
+        x25519_secret.copy_from_slice(&xwing_seed[32..]);
+        Self::from_seeds(&dz, &x25519_secret)
+    }
+
+    /// Deterministically construct from FIPS-203 `(d || z)` (`64` B) + X25519 secret (`32` B).
+    pub fn from_seeds(ml_kem_dz: &[u8; 64], x25519_secret: &[u8; 32]) -> Self {
+        use fips203::ml_kem_768;
+        use fips203::traits::{KeyGen, SerDes};
+        let mut d = [0u8; 32];
+        d.copy_from_slice(&ml_kem_dz[..32]);
+        let mut z = [0u8; 32];
+        z.copy_from_slice(&ml_kem_dz[32..]);
+        let (ek, dk) = ml_kem_768::KG::keygen_from_seed(d, z);
+        let x25519_pk = PublicKey::from(&StaticSecret::from(*x25519_secret)).to_bytes();
+        Self {
+            public: PqAuditPublicKey {
+                ml_kem_pk: ek.into_bytes(),
+                x25519_pk,
+            },
+            ml_kem_sk: dk.into_bytes(),
+            x25519_secret: *x25519_secret,
+        }
+    }
+
+    pub fn ml_kem_secret_bytes(&self) -> &[u8; 2400] {
+        &self.ml_kem_sk
+    }
+
+    pub fn x25519_secret_bytes(&self) -> &[u8; 32] {
+        &self.x25519_secret
+    }
+}
+
+fn derive_pq_seal_key_nonce(
+    ml_kem_ss: &[u8; 32],
+    x25519_ss: &[u8],
+    ml_kem_ct: &[u8; 1088],
+    ephemeral_x25519_pk: &[u8; 32],
+    recipient_x25519_pk: &[u8; 32],
+) -> ([u8; 32], [u8; XNONCE_BYTES]) {
+    // X-Wing combiner: binds both shared secrets plus classical transcript (epk || pk) and ML-KEM ct.
+    let mut hasher_k = blake3::Hasher::new_derive_key(PQ_SEAL_KEY_CTX);
+    hasher_k.update(ml_kem_ss);
+    hasher_k.update(x25519_ss);
+    hasher_k.update(ml_kem_ct);
+    hasher_k.update(ephemeral_x25519_pk);
+    hasher_k.update(recipient_x25519_pk);
+    let key = *hasher_k.finalize().as_bytes();
+
+    let mut hasher_n = blake3::Hasher::new_derive_key(PQ_SEAL_NONCE_CTX);
+    hasher_n.update(ml_kem_ss);
+    hasher_n.update(x25519_ss);
+    hasher_n.update(ephemeral_x25519_pk);
+    hasher_n.update(recipient_x25519_pk);
+    let nonce_full = *hasher_n.finalize().as_bytes();
+    let mut nonce = [0u8; XNONCE_BYTES];
+    nonce.copy_from_slice(&nonce_full[..XNONCE_BYTES]);
+    (key, nonce)
+}
+
+/// Seal `plaintext` to `recipient` using hybrid `ML-KEM-768 + X25519` + `XChaCha20-Poly1305`.
+/// Wire layout: `QXW1(4) ‖ ml_kem_ct(1088) ‖ ephemeral_x25519_pk(32) ‖ ciphertext ‖ tag(16)`.
+pub fn seal_to_pq(
+    recipient: &PqAuditPublicKey,
+    plaintext: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, SanctuaryAuditError> {
+    use fips203::ml_kem_768;
+    use fips203::traits::{Encaps, SerDes};
+
+    let ek = ml_kem_768::EncapsKey::try_from_bytes(recipient.ml_kem_pk)
+        .map_err(|_| SanctuaryAuditError::Malformed)?;
+    let (ssk, ct) = ek.try_encaps().map_err(|_| SanctuaryAuditError::Encrypt)?;
+    let ml_kem_ss = ssk.into_bytes();
+    let ml_kem_ct = ct.into_bytes();
+
+    let ephemeral_secret = StaticSecret::from(rand_bytes::<32>()?);
+    let ephemeral_public = PublicKey::from(&ephemeral_secret).to_bytes();
+    let x25519_shared = ephemeral_secret.diffie_hellman(&PublicKey::from(recipient.x25519_pk));
+
+    let (key, nonce) = derive_pq_seal_key_nonce(
+        &ml_kem_ss,
+        x25519_shared.as_bytes(),
+        &ml_kem_ct,
+        &ephemeral_public,
+        &recipient.x25519_pk,
+    );
+    let body = aead_seal(&key, &nonce, plaintext, aad)?;
+    let mut out = Vec::with_capacity(PQ_SEAL_HEADER_BYTES + body.len());
+    out.extend_from_slice(&PQ_SEAL_MAGIC);
+    out.extend_from_slice(&ml_kem_ct);
+    out.extend_from_slice(&ephemeral_public);
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// Open a hybrid post-quantum sealed box produced by [`seal_to_pq`].
+pub fn open_sealed_pq(
+    recipient: &PqAuditKeypair,
+    sealed: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, SanctuaryAuditError> {
+    use fips203::ml_kem_768;
+    use fips203::traits::{Decaps, SerDes};
+
+    if sealed.len() < PQ_SEAL_HEADER_BYTES + TAG_BYTES || sealed[..4] != PQ_SEAL_MAGIC {
+        return Err(SanctuaryAuditError::Malformed);
+    }
+    let mut ml_kem_ct_bytes = [0u8; 1088];
+    ml_kem_ct_bytes.copy_from_slice(&sealed[4..1092]);
+    let mut ephemeral_public = [0u8; 32];
+    ephemeral_public.copy_from_slice(&sealed[1092..PQ_SEAL_HEADER_BYTES]);
+    let body = &sealed[PQ_SEAL_HEADER_BYTES..];
+
+    let dk = ml_kem_768::DecapsKey::try_from_bytes(recipient.ml_kem_sk)
+        .map_err(|_| SanctuaryAuditError::Decrypt)?;
+    let ct = ml_kem_768::CipherText::try_from_bytes(ml_kem_ct_bytes)
+        .map_err(|_| SanctuaryAuditError::Malformed)?;
+    let ssk = dk.try_decaps(&ct).map_err(|_| SanctuaryAuditError::Decrypt)?;
+    let ml_kem_ss = ssk.into_bytes();
+
+    let x_secret = StaticSecret::from(recipient.x25519_secret);
+    let x_shared = x_secret.diffie_hellman(&PublicKey::from(ephemeral_public));
+    let (key, nonce) = derive_pq_seal_key_nonce(
+        &ml_kem_ss,
+        x_shared.as_bytes(),
+        &ml_kem_ct_bytes,
+        &ephemeral_public,
+        &recipient.public.x25519_pk,
+    );
+    aead_open(&key, &nonce, body, aad)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,5 +519,26 @@ mod tests {
         let r2_tampered = chain_hash(&r1, b"note added: 'do NOT call'");
         assert_ne!(r2, r2_tampered);
         assert_ne!(r3, chain_hash(&r2_tampered, b"note edited"));
+    }
+
+    #[test]
+    fn pq_sealed_box_mlkem768_x25519_round_trips_and_rejects_tamper() {
+        let kp = PqAuditKeypair::from_xwing_seed(&[0x3C; 64]);
+        let msg = b"post-quantum sanctuary record protected against HNDL";
+        let sealed = seal_to_pq(&kp.public, msg, b"branch:pq-session-1").unwrap();
+        let opened = open_sealed_pq(&kp, &sealed, b"branch:pq-session-1").unwrap();
+        assert_eq!(opened, msg);
+
+        // Wrong recipient cannot open
+        let attacker = PqAuditKeypair::from_xwing_seed(&[0x9A; 64]);
+        assert!(open_sealed_pq(&attacker, &sealed, b"branch:pq-session-1").is_err());
+
+        // Wrong AAD fails closed
+        assert!(open_sealed_pq(&kp, &sealed, b"branch:wrong").is_err());
+
+        // 1-bit tamper in ML-KEM-768 ciphertext changes derived key and fails AEAD tag check
+        let mut bad_kem = sealed.clone();
+        bad_kem[100] ^= 0x01;
+        assert!(open_sealed_pq(&kp, &bad_kem, b"branch:pq-session-1").is_err());
     }
 }

@@ -7,6 +7,8 @@ pub mod daemon;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod daemon_graph;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod daemon_qdnf_meters;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod daemon_query;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod daemon_swarm;

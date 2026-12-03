@@ -1,7 +1,7 @@
-//! Pearson correlation — `solvers::statistics::correlation`.
+//! Correlation invoke seams — Pearson, Spearman, and Kendall (`solvers::statistics::correlation`).
 
 use super::super::args;
-use crate::solvers::statistics::correlation::pearson;
+use crate::solvers::statistics::correlation::{self, pearson};
 use vibe::{Diagnostic, Span, Value};
 
 /// VibeScript seam: Pearson r.
@@ -15,6 +15,30 @@ pub fn pearson_r(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
     pearson(&x, &y)
         .map(Value::F64)
         .ok_or_else(|| args::bad(span, "pearson needs two series of length ≥ 2"))
+}
+
+/// `Statistics.spearman` — Spearman rank correlation.
+/// Args: { x: [f64], y: [f64] }
+pub fn spearman(args: &Value, span: Span) -> Result<Value, Diagnostic> {
+    let x = args::rec_f64_list(args, "x")
+        .ok_or_else(|| args::bad(span, "Statistics.spearman needs x"))?;
+    let y = args::rec_f64_list(args, "y")
+        .ok_or_else(|| args::bad(span, "Statistics.spearman needs y"))?;
+    correlation::spearman(&x, &y)
+        .map(Value::F64)
+        .ok_or_else(|| args::bad(span, "spearman undefined"))
+}
+
+/// `Statistics.kendall` — Kendall's tau rank correlation.
+/// Args: { x: [f64], y: [f64] }
+pub fn kendall(args: &Value, span: Span) -> Result<Value, Diagnostic> {
+    let x = args::rec_f64_list(args, "x")
+        .ok_or_else(|| args::bad(span, "Statistics.kendall needs x"))?;
+    let y = args::rec_f64_list(args, "y")
+        .ok_or_else(|| args::bad(span, "Statistics.kendall needs y"))?;
+    correlation::kendall(&x, &y)
+        .map(Value::F64)
+        .ok_or_else(|| args::bad(span, "kendall undefined"))
 }
 
 #[cfg(test)]

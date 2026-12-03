@@ -32,7 +32,8 @@
 //! [`EncryptedCommonsPayload`]: crate::consent_credential::EncryptedCommonsPayload
 
 use qualia_core_db::crypto::sanctuary_audit::{
-    open_sealed, seal_to, unwrap_key, wrap_key, AuditKeypair,
+    open_sealed, open_sealed_pq, seal_to, seal_to_pq, unwrap_key, wrap_key, AuditKeypair,
+    PqAuditKeypair, PqAuditPublicKey,
 };
 use sha2::{Digest, Sha256};
 
@@ -237,6 +238,63 @@ pub fn open_payload_with_wrapped(
     open_payload(payload, &dek)
 }
 
+/// Hybrid Post-Quantum Envelope Keypair (`ML-KEM-768 + X25519` X-Wing) protecting wrapped DEKs
+/// against Harvest-Now-Decrypt-Later attacks.
+pub struct PqEnvelopeKeypair {
+    inner: PqAuditKeypair,
+}
+
+impl PqEnvelopeKeypair {
+    /// Generate a fresh hybrid `ML-KEM-768 + X25519` envelope keypair from OS CSPRNG.
+    pub fn generate() -> Result<Self, String> {
+        let inner = PqAuditKeypair::generate().map_err(|e| format!("PQ keypair generate: {e:?}"))?;
+        Ok(Self { inner })
+    }
+
+    /// Deterministically derive the owner's hybrid `ML-KEM-768 + X25519` envelope keypair from
+    /// their 32-byte root secret via [`PostQuantumKeyMaterial::derive_from_root`].
+    pub fn derive_from_root(root_secret: &[u8; 32]) -> Self {
+        let mat = PostQuantumKeyMaterial::derive_from_root(root_secret);
+        Self {
+            inner: PqAuditKeypair::from_xwing_seed(&mat.xwing_seed),
+        }
+    }
+
+    pub fn public_key(&self) -> PqAuditPublicKey {
+        self.inner.public
+    }
+
+    pub fn public_hex(&self) -> String {
+        hex::encode(self.inner.public.to_bytes())
+    }
+}
+
+/// Seal (wrap) a 32-byte `DataKey` to a recipient's `ML-KEM-768 + X25519` public key (`QXW1` envelope).
+pub fn wrap_dek_to_pq(recipient: &PqAuditPublicKey, dek: &DataKey) -> Result<Vec<u8>, String> {
+    seal_to_pq(recipient, dek, DEK_AAD).map_err(|e| format!("wrap PQ DEK: {e:?}"))
+}
+
+/// Unwrap a `QXW1` post-quantum wrapped DEK using the recipient's `PqEnvelopeKeypair`.
+pub fn unwrap_dek_pq(recipient: &PqEnvelopeKeypair, wrapped: &[u8]) -> Result<DataKey, String> {
+    let opened = open_sealed_pq(&recipient.inner, wrapped, DEK_AAD)
+        .map_err(|e| format!("unwrap PQ DEK: {e:?}"))?;
+    opened
+        .as_slice()
+        .try_into()
+        .map_err(|_| "unwrapped PQ DEK was not 32 bytes".to_string())
+}
+
+/// End-to-end post-quantum decrypt path: unwrap the `ML-KEM-768 + X25519` wrapped DEK, verify
+/// SHA-256 payload commitment, and open the `XChaCha20-Poly1305` commons payload.
+pub fn open_payload_with_pq_wrapped(
+    payload: &EncryptedCommonsPayload,
+    recipient: &PqEnvelopeKeypair,
+    wrapped_dek_pq: &[u8],
+) -> Result<Vec<u8>, String> {
+    let dek = unwrap_dek_pq(recipient, wrapped_dek_pq)?;
+    open_payload(payload, &dek)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,5 +479,25 @@ mod tests {
         assert_eq!(id.len(), 3 + 32); // "pq:" + 16 bytes hex (32 chars)
         // Repeat to ensure stability
         assert_eq!(id, pq.key_id());
+    }
+
+    #[test]
+    fn pq_xwing_envelope_wrap_unwrap_and_tamper_rejection() {
+        let root = [0x77u8; 32];
+        let recipient = PqEnvelopeKeypair::derive_from_root(&root);
+        let wrong_recipient = PqEnvelopeKeypair::derive_from_root(&[0x88u8; 32]);
+
+        let plaintext = b"sanctuary commons record wrapped with ML-KEM-768 + X25519";
+        let (payload, dek) = seal_payload(plaintext, vec!["did:qi:steward".into()]).unwrap();
+        let wrapped_pq = wrap_dek_to_pq(&recipient.public_key(), &dek).unwrap();
+
+        let rederived = PqEnvelopeKeypair::derive_from_root(&root);
+        let opened = open_payload_with_pq_wrapped(&payload, &rederived, &wrapped_pq).unwrap();
+        assert_eq!(opened.as_slice(), plaintext);
+
+        assert!(open_payload_with_pq_wrapped(&payload, &wrong_recipient, &wrapped_pq).is_err());
+        let mut tampered = wrapped_pq.clone();
+        tampered[64] ^= 0x40;
+        assert!(open_payload_with_pq_wrapped(&payload, &rederived, &tampered).is_err());
     }
 }

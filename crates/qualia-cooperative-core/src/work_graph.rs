@@ -238,6 +238,7 @@ impl TimeEntry {
             capital_advanced_cents: 0,
             occurred_at_unix: self.logged_at_unix,
             occurred_at_instant: Some(InstantBridge::from_coarse(self.logged_at_unix)),
+            contracted_agent_supplies: Vec::new(),
         }
     }
 }

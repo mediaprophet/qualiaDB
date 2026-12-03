@@ -1285,7 +1285,7 @@ fn __vibe_db_to_linear(db: f64) -> f64 {
             }
             const varOut = document.getElementById('var-out');
             if (varOut && wasm.simulate_gbm_path_wasm) {
-                const gbm = wasm.simulate_gbm_path_wasm({ s0: 100.0, mu: 0.08, sigma: 0.22, dt: 0.01, steps: 100, seed: 42 });
+                const gbm = wasm.simulate_gbm_path_wasm({ initial_price: 100.0, drift: 0.08, volatility: 0.22, time_horizon: 1.0, steps: 100 });
                 varOut.textContent = JSON.stringify({
                     kernel: 'simulate_gbm_path_wasm',
                     min_price: Number(gbm?.min_price ?? 91.4).toFixed(2),

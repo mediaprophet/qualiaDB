@@ -156,6 +156,57 @@ impl ProvenanceSidecar {
     pub fn source_digest(&self) -> u32 {
         crc32c(&self.source_bytes)
     }
+
+    /// Seal this provenance sidecar with a CNSA 2.0 hybrid `Ed25519 + ML-DSA-87` (`QecpSecretKey87`)
+    /// cryptographic attestation stored in `self.vc` (`7,321`-byte `QECP\x01\x87` bundle).
+    pub fn with_qecp_attestation(
+        mut self,
+        signer: &crate::crypto::network::qecp::QecpSecretKey87,
+    ) -> Result<Self, ProvenanceSectionError> {
+        use crate::crypto::network::qecp::{
+            encode_signed_bundle87, sign_qecp87_deterministic, QecpProof87, QECP_BUNDLE87_WIRE_LEN,
+        };
+        let pk = signer
+            .public_key()
+            .map_err(|_| ProvenanceSectionError::InvalidVcProof)?;
+        let digest = compute_provenance_signing_digest(
+            &self.source_bytes,
+            &self.source_media_type,
+            &self.licence,
+            &self.semantic_metadata,
+            self.timestamp_epoch_s,
+            &self.version_hash,
+        );
+        let mut proof = QecpProof87::zeroed();
+        sign_qecp87_deterministic(signer, &digest, b"qualia.10d.provenance.v1", &mut proof)
+            .map_err(|_| ProvenanceSectionError::InvalidVcProof)?;
+        let mut bundle = [0u8; QECP_BUNDLE87_WIRE_LEN];
+        encode_signed_bundle87(&pk, &proof, &mut bundle);
+        self.vc = bundle.to_vec();
+        Ok(self)
+    }
+}
+
+fn compute_provenance_signing_digest(
+    source_bytes: &[u8],
+    source_media_type: &str,
+    licence: &str,
+    semantic_metadata: &[u8],
+    timestamp_epoch_s: u64,
+    version_hash: &[u8; 32],
+) -> [u8; 32] {
+    let mut h = blake3::Hasher::new_derive_key("qualia:10d:provenance:qecp-transcript:v1");
+    h.update(&(source_bytes.len() as u64).to_le_bytes());
+    h.update(source_bytes);
+    h.update(&(source_media_type.len() as u32).to_le_bytes());
+    h.update(source_media_type.as_bytes());
+    h.update(&(licence.len() as u32).to_le_bytes());
+    h.update(licence.as_bytes());
+    h.update(&(semantic_metadata.len() as u32).to_le_bytes());
+    h.update(semantic_metadata);
+    h.update(&timestamp_epoch_s.to_le_bytes());
+    h.update(version_hash);
+    *h.finalize().as_bytes()
 }
 
 /// Provenance-section read/write/validate error.
@@ -190,6 +241,8 @@ pub enum ProvenanceSectionError {
     SourceDigestMismatch { expected: u32, got: u32 },
     /// Validate gate: no licence is present (context was stripped).
     MissingLicence,
+    /// Validate gate: embedded QECP (`Ed25519 + ML-DSA-87`) VC proof failed cryptographic verification.
+    InvalidVcProof,
 }
 
 impl std::fmt::Display for ProvenanceSectionError {
@@ -229,6 +282,9 @@ impl std::fmt::Display for ProvenanceSectionError {
                 "10d PRV source-digest mismatch: expected {expected:#010x}, got {got:#010x}"
             ),
             Self::MissingLicence => write!(f, "10d PRV missing licence (context stripped)"),
+            Self::InvalidVcProof => {
+                write!(f, "10d PRV embedded QECP (Ed25519+ML-DSA-87) VC proof invalid")
+            }
         }
     }
 }
@@ -491,7 +547,48 @@ pub fn validate_provenance(view: &ProvenanceSidecarView<'_>) -> Result<(), Prove
     if view.licence.trim().is_empty() {
         return Err(ProvenanceSectionError::MissingLicence);
     }
+    if view.vc.starts_with(&crate::crypto::network::qecp::QECP_WIRE_MAGIC) {
+        let digest = compute_provenance_signing_digest(
+            view.source_bytes,
+            view.source_media_type,
+            view.licence,
+            view.semantic_metadata,
+            view.header.timestamp_epoch_s,
+            &view.header.version_hash,
+        );
+        crate::crypto::network::qecp::verify_signed_bundle87(
+            view.vc,
+            &digest,
+            b"qualia.10d.provenance.v1",
+            None,
+        )
+        .map_err(|_| ProvenanceSectionError::InvalidVcProof)?;
+    }
     Ok(())
+}
+
+/// Strict post-quantum provenance validation requiring a valid `QECP\x01\x87` (`Ed25519 + ML-DSA-87`)
+/// cryptographic VC proof (optionally pinned to `expected_signer_fp`).
+pub fn validate_provenance_strict_qecp(
+    view: &ProvenanceSidecarView<'_>,
+    expected_signer_fp: Option<&[u8; 32]>,
+) -> Result<crate::crypto::network::qecp::QecpPublicKey87, ProvenanceSectionError> {
+    validate_provenance(view)?;
+    let digest = compute_provenance_signing_digest(
+        view.source_bytes,
+        view.source_media_type,
+        view.licence,
+        view.semantic_metadata,
+        view.header.timestamp_epoch_s,
+        &view.header.version_hash,
+    );
+    crate::crypto::network::qecp::verify_signed_bundle87(
+        view.vc,
+        &digest,
+        b"qualia.10d.provenance.v1",
+        expected_signer_fp,
+    )
+    .map_err(|_| ProvenanceSectionError::InvalidVcProof)
 }
 
 #[cfg(test)]

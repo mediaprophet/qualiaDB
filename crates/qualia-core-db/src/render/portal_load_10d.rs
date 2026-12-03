@@ -12,6 +12,7 @@ use crate::container_10d::{MaterialRecord, SubmeshRange};
 #[path = "sdf_brick_surface.rs"]
 mod sdf_brick_surface;
 pub(crate) use sdf_brick_surface::decode_sdfb_mesh;
+pub(crate) use sdf_brick_surface::decode_registered_cutaway;
 pub use sdf_brick_surface::{
     decode_sdfb_cutaway, decode_sdfb_cutaway_with_emf, SdfCutawaySurface, SectionPlane,
 };
@@ -257,13 +258,23 @@ pub(crate) fn decode_load_10d_in_frame_with_emf(
     orbit_fit: bool,
     companion: Option<&BoundLeafEmfCompanion<'_>>,
 ) -> Result<Load10dGpuBuffers, String> {
+    decode_load_10d_exterior(bytes, orbit_fit, companion, false)
+}
+
+/// An audited standalone preparation may supply a finer authored exterior than
+/// its section field. Both paths validate the sealed SDFB and its semantic IDs.
+pub(crate) fn decode_load_10d_exterior(
+    bytes: &[u8],
+    orbit_fit: bool,
+    companion: Option<&BoundLeafEmfCompanion<'_>>,
+    prefer_authored_exterior: bool,
+) -> Result<Load10dGpuBuffers, String> {
     let mut bytes_mut = bytes.to_vec();
     let header = Container10dHeader::parse(&bytes_mut).map_err(|e| format!("10d header: {e}"))?;
 
     container_10d::verify_whole_file_crc32c(&mut bytes_mut).map_err(|e| format!("10d CRC: {e}"))?;
     validate_bound_instance_overrides(&bytes_mut)?;
-    let sdf = decode_sdfb_mesh(&bytes_mut)?;
-    let has_sdf = sdf.is_some();
+    let sdf_field = container_10d::sdf_brick_section::read_container_sdfb(&bytes_mut)?;
 
     let descs = container_10d::parse_section_table(&bytes_mut, &header)
         .map_err(|e| format!("10d section table: {e}"))?;
@@ -286,11 +297,12 @@ pub(crate) fn decode_load_10d_in_frame_with_emf(
 
         match st {
             container_10d::SectionType::QuantizedMesh => {
-                if !has_sdf {
-                    mesh = Some(
-                        container_10d::decode_mesh_section(payload)
-                            .map_err(|e| format!("10d mesh decode: {e}"))?,
-                    );
+                if sdf_field.is_none() || prefer_authored_exterior {
+                    let authored = container_10d::decode_mesh_section(payload)
+                        .map_err(|e| format!("10d mesh decode: {e}"))?;
+                    if sdf_field.is_none() || !authored.triangles.is_empty() {
+                        mesh = Some(authored);
+                    }
                 }
             }
             container_10d::SectionType::Tensor10DNodes => {
@@ -373,6 +385,12 @@ pub(crate) fn decode_load_10d_in_frame_with_emf(
     }
 
     let had_explicit_mesh = mesh.is_some();
+    let sdf = if had_explicit_mesh {
+        None
+    } else {
+        sdf_field.map(sdf_brick_surface::extract).transpose()?
+    };
+    let has_sdf = sdf.is_some();
     let active_harmonic_order = if holo_max_harmonic_order > 0 {
         container_10d::select_scale_space_harmonic_cutoff_zero_heap(1.5, holo_max_harmonic_order)
             as u8

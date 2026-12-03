@@ -24,7 +24,7 @@ pub use etalon_render::emf::{
     EmfSliceUniform,
 };
 
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use etalon_wgsl_forge::numerical::physics::maxwell_yee::{
     maxwell_yee_gpu_capacity, maxwell_yee_step_cpu, maxwell_yee_step_gpu,
     maxwell_yee_step_with_context, MaxwellYeeParams, C0_F32, MAXWELL_YEE_STEP_ENTRY,

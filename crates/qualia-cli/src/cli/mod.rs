@@ -1,19 +1,22 @@
 mod app;
+mod containers_q42_hmc;
 mod evaluate;
+mod governance_and_shacl;
 mod inference_policy;
 mod llm;
-mod misc;
 mod qpu;
 mod science;
 mod solid;
 mod solve;
+mod system_and_extensions;
 mod webizen;
 
 pub use app::AppAction;
+pub use containers_q42_hmc::*;
 pub use evaluate::EvaluateModality;
+pub use governance_and_shacl::*;
 pub use inference_policy::InferencePolicyAction;
 pub use llm::LlmAction;
-pub use misc::*;
 pub use qpu::QpuAction;
 pub use science::{
     BioAction, ChemAction, ClinicalAction, EconomicsAction, GeoAction, GeometricAction,
@@ -23,6 +26,7 @@ pub use solid::SolidAction;
 pub use solve::{
     LinalgAction, OdeAction, OptimizeAction, QuantumSolveAction, SolveAction, SymbolicSolveAction,
 };
+pub use system_and_extensions::*;
 pub use webizen::WebizenAction;
 
 use clap::{Parser, Subcommand, ValueEnum};

@@ -86,7 +86,7 @@ pub fn format_iso8601_range(time_range: (u64, u64)) -> String {
 /// errors name the `service_label` on non-2xx.
 #[cfg(not(target_arch = "wasm32"))]
 fn execute_http_request_text(request: &AdapterHttpRequest) -> Result<String, String> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = reqwest::blocking::Client::new();
     let mut builder = match request.method {
         AdapterHttpMethod::Get => client.get(&request.url),
@@ -114,7 +114,7 @@ fn execute_http_request_text(request: &AdapterHttpRequest) -> Result<String, Str
 /// — the DEM/binary path.
 #[cfg(not(target_arch = "wasm32"))]
 fn execute_http_request_bytes(request: &AdapterHttpRequest) -> Result<Vec<u8>, String> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = reqwest::blocking::Client::new();
     let mut builder = match request.method {
         AdapterHttpMethod::Get => client.get(&request.url),

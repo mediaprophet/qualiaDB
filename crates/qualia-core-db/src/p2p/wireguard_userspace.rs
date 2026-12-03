@@ -113,6 +113,54 @@ pub fn new_tunnel(mine: &WgKeypair, peer_public: PublicKey, index: u32) -> Resul
     Ok(tunn)
 }
 
+/// Build a post-quantum-hardened `boringtun` WireGuard tunnel (`Noise_IKpsk2`) injecting a
+/// 32-byte `preshared_key` derived from an out-of-band hybrid `ML-KEM-768 + X25519` handshake
+/// (Rosenpass / QDNF `pq_handshake` construction). Rejects an all-zero `pq_preshared_key`.
+pub fn new_pq_tunnel(
+    mine: &WgKeypair,
+    peer_public: PublicKey,
+    pq_preshared_key: [u8; 32],
+    index: u32,
+) -> Result<Tunn, String> {
+    if pq_preshared_key == [0u8; 32] {
+        return Err("WireGuard post-quantum preshared_key must not be all-zero".to_string());
+    }
+    if peer_public.as_bytes() == &[0u8; 32] {
+        return Err("WireGuard peer public key must not be all-zero".to_string());
+    }
+    let static_private = StaticSecret::from(mine.private.to_bytes());
+    let tunn = Tunn::new(
+        static_private,
+        peer_public,
+        Some(pq_preshared_key),
+        None,
+        index,
+        None,
+    );
+    Ok(tunn)
+}
+
+/// Derive a 32-byte WireGuard `psk2` secret from a 64-byte `ML-KEM-768 + X25519` `hybrid_ikm`
+/// bound to both WireGuard static Curve25519 public keys (sorted lexicographically so initiator
+/// and responder derive the identical `psk2` value).
+pub fn derive_wg_pq_psk(
+    hybrid_ikm: &[u8; 64],
+    local_wg_pub: &PublicKey,
+    peer_wg_pub: &PublicKey,
+) -> Result<[u8; 32], String> {
+    if hybrid_ikm == &[0u8; 64] {
+        return Err("hybrid_ikm must not be all-zero".to_string());
+    }
+    let a = local_wg_pub.as_bytes();
+    let b = peer_wg_pub.as_bytes();
+    let (first, second) = if a <= b { (a, b) } else { (b, a) };
+    let mut hasher = blake3::Hasher::new_derive_key("qualia:wireguard:pq-psk2:mlkem768-x25519:v1");
+    hasher.update(hybrid_ikm);
+    hasher.update(first);
+    hasher.update(second);
+    Ok(*hasher.finalize().as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

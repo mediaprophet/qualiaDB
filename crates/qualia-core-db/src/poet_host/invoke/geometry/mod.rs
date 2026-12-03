@@ -4,89 +4,36 @@
 //! invoke IDs in the `ComputationalGeometry.*` namespace.
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod affine_frames_and_quaternions;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod biome_sampling_and_geodesics;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod botanical_plantgl;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod distance;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod extra;
+mod duality_coreset_and_polygon_booleans;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod enclosing_disk_and_bisection;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod hull;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave19_host;
+mod mesh_measures_morton_and_curves;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave20_host;
+mod planar_predicates_and_depth;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave21_host;
+mod point_cloud_knn_3d;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave22_host;
+mod projective_and_so3_frames;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave23_host;
+mod skinning_and_medial_sdf;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave24_host;
+mod statistical_manifold_metrics;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave25_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave26_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave27_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave28_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave29_host;
+mod swung_surface_and_pipe_radii;
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use distance::{
-    distance_2d, distance_3d, point_segment_distance_2d, point_segment_distance_3d,
-    point_triangle_distance_3d,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use extra::*;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use hull::hull2;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave19_host::{
-    average_spacing_3d_host as average_spacing_3d, local_density_3d_host as local_density_3d,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave20_host::mean_knn_distance_3d_host as mean_knn_distance_3d;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave21_host::{
-    dist_point_to_segment_host as dist_point_to_segment,
-    dist_sq_point_to_segment_host as dist_sq_point_to_segment,
-    fisher_distance_host as fisher_distance, kl_bregman_form_host as kl_bregman_form,
-    kl_divergence_host as kl_divergence, triangle_signed_area_host as triangle_signed_area,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave22_host::{
-    diameter_and_width_host as diameter_and_width, directional_width_host as directional_width,
-    farthest_site_brute_host as farthest_site_brute, incircle_host as incircle,
-    is_hull_site_host as is_hull_site, k_nearest_sites_host as k_nearest_sites,
-    tukey_depth_host as tukey_depth, width_host as width,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave23_host::{
-    ham_sandwich_cut_host as ham_sandwich_cut, insphere_host as insphere,
-    minkowski_sum_convex_host as minkowski_sum_convex,
-    nearest_segment_site_host as nearest_segment_site, point_in_polygon_host as point_in_polygon,
-    polygon_area_host as polygon_area, polygon_signed_area_host as polygon_signed_area,
-    smallest_enclosing_disk_host as smallest_enclosing_disk,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave24_host::{
-    boolean_difference_area_host as boolean_difference_area,
-    boolean_intersection_area_host as boolean_intersection_area,
-    boolean_union_area_host as boolean_union_area, dual_point_to_line_host as dual_point_to_line,
-    dual_round_trip_host as dual_round_trip, is_convex_polygon_host as is_convex_polygon,
-    point_in_or_on_polygon_host as point_in_or_on_polygon, width_coreset_host as width_coreset,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave25_host::{
-    cross_ratio_1d_host as cross_ratio_1d, householder_reflect_host as householder_reflect,
-    hyperplane_eval_host as hyperplane_eval, point_from_projective_host as point_from_projective,
-    projective_from_point_host as projective_from_point,
-    quaternion_normalize_host as quaternion_normalize, so3_exp_host as so3_exp,
-    so3_log_host as so3_log,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave26_host::{
+pub use affine_frames_and_quaternions::{
     barycentric_tetra_host as barycentric_tetra, frame_to_world_host as frame_to_world,
     quaternion_slerp_host as quaternion_slerp, quaternion_to_matrix_host as quaternion_to_matrix,
     schur_complement_2x2_host as schur_complement_2x2,
@@ -95,7 +42,14 @@ pub use wave26_host::{
     world_to_frame_host as world_to_frame,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave27_host::{
+pub use biome_sampling_and_geodesics::{
+    differential_growth_step_host as differential_growth_step,
+    heat_geodesics_host as heat_geodesics, poisson_disk_2d_host as poisson_disk_2d,
+    poisson_disk_3d_host as poisson_disk_3d, power_diagram_2d_host as power_diagram_2d,
+    svo_raycast_host as svo_raycast,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use botanical_plantgl::{
     asymmetric_hull_host as asymmetric_hull, bspline_fit_host as bspline_fit,
     canopy_integrate_host as canopy_integrate, chordal_axis_2d_host as chordal_axis_2d,
     extrude_profile_host as extrude_profile, point_cloud_bound_3d_host as point_cloud_bound_3d,
@@ -104,16 +58,65 @@ pub use wave27_host::{
     turtle_3d_host as turtle_3d,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave28_host::{
-    curve_skeleton_host as curve_skeleton,
-    differential_growth_step_host as differential_growth_step, dqs_skin_host as dqs_skin,
-    heat_geodesics_host as heat_geodesics, medial_axis_3d_host as medial_axis_3d,
-    pbd_step_host as pbd_step, poisson_disk_2d_host as poisson_disk_2d,
-    poisson_disk_3d_host as poisson_disk_3d, power_diagram_2d_host as power_diagram_2d,
-    sdf_smooth_host as sdf_smooth, svo_raycast_host as svo_raycast,
+pub use distance::{
+    distance_2d, distance_3d, point_segment_distance_2d, point_segment_distance_3d,
+    point_triangle_distance_3d,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave29_host::{
+pub use duality_coreset_and_polygon_booleans::{
+    boolean_difference_area_host as boolean_difference_area,
+    boolean_intersection_area_host as boolean_intersection_area,
+    boolean_union_area_host as boolean_union_area, dual_point_to_line_host as dual_point_to_line,
+    dual_round_trip_host as dual_round_trip, is_convex_polygon_host as is_convex_polygon,
+    point_in_or_on_polygon_host as point_in_or_on_polygon, width_coreset_host as width_coreset,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use enclosing_disk_and_bisection::{
+    ham_sandwich_cut_host as ham_sandwich_cut, insphere_host as insphere,
+    minkowski_sum_convex_host as minkowski_sum_convex,
+    nearest_segment_site_host as nearest_segment_site, point_in_polygon_host as point_in_polygon,
+    polygon_area_host as polygon_area, polygon_signed_area_host as polygon_signed_area,
+    smallest_enclosing_disk_host as smallest_enclosing_disk,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use hull::hull2;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use mesh_measures_morton_and_curves::*;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use planar_predicates_and_depth::{
+    diameter_and_width_host as diameter_and_width, directional_width_host as directional_width,
+    farthest_site_brute_host as farthest_site_brute, incircle_host as incircle,
+    is_hull_site_host as is_hull_site, k_nearest_sites_host as k_nearest_sites,
+    tukey_depth_host as tukey_depth, width_host as width,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use point_cloud_knn_3d::{
+    average_spacing_3d_host as average_spacing_3d, local_density_3d_host as local_density_3d,
+    mean_knn_distance_3d_host as mean_knn_distance_3d,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use projective_and_so3_frames::{
+    cross_ratio_1d_host as cross_ratio_1d, householder_reflect_host as householder_reflect,
+    hyperplane_eval_host as hyperplane_eval, point_from_projective_host as point_from_projective,
+    projective_from_point_host as projective_from_point,
+    quaternion_normalize_host as quaternion_normalize, so3_exp_host as so3_exp,
+    so3_log_host as so3_log,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use skinning_and_medial_sdf::{
+    curve_skeleton_host as curve_skeleton, dqs_skin_host as dqs_skin,
+    medial_axis_3d_host as medial_axis_3d, pbd_step_host as pbd_step,
+    sdf_smooth_host as sdf_smooth,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use statistical_manifold_metrics::{
+    dist_point_to_segment_host as dist_point_to_segment,
+    dist_sq_point_to_segment_host as dist_sq_point_to_segment,
+    fisher_distance_host as fisher_distance, kl_bregman_form_host as kl_bregman_form,
+    kl_divergence_host as kl_divergence, triangle_signed_area_host as triangle_signed_area,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use swung_surface_and_pipe_radii::{
     mesh_plane_slice_host as mesh_plane_slice, miniball_3d_host as miniball_3d,
     pipe_model_radii_host as pipe_model_radii, swung_surface_host as swung_surface,
 };

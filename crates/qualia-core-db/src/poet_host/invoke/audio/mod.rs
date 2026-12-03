@@ -1,13 +1,13 @@
 //! Audio invoke seam — spectrum analysis from the time-frequency surface engine.
 
 pub mod dsp;
-mod wave19_host;
-mod wave20_host;
+mod epistemic_synthesis;
 
-pub use wave19_host::epistemic_temperature_from_q_host as epistemic_temperature_from_q;
-pub use wave20_host::{
+pub use epistemic_synthesis::{
     bin_to_freq_linear_host as bin_to_freq_linear, bin_to_freq_log_host as bin_to_freq_log,
-    epistemic_fm_index_host as epistemic_fm_index, parametric_sample_host as parametric_sample,
+    epistemic_fm_index_host as epistemic_fm_index,
+    epistemic_temperature_from_q_host as epistemic_temperature_from_q,
+    parametric_sample_host as parametric_sample,
     sigma_dominant_frequency_host as sigma_dominant_frequency,
 };
 

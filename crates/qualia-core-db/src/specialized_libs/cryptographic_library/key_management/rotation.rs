@@ -134,39 +134,63 @@ impl KeyRotator {
         Ok(())
     }
 
-    /// Generates a successor for `old_key` under its algorithm and records the rotation.
+    /// Generates a cryptographically valid successor key for `old_key` under its algorithm
+    /// using `KeyGenerator` (never zero-padded random bytes) and records the rotation.
     pub fn rotate_key(&mut self, old_key: &Key) -> Result<Key, CryptographicError> {
-        let new_key_id = format!(
-            "{}_rotated_{}",
-            old_key.key_id,
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs()
-        );
-        let mut new_key_data = rand::random::<[u8; 32]>().to_vec();
-        new_key_data.resize(old_key.key_data.len(), 0);
-        let new_key = Key {
-            key_id: new_key_id.clone(),
-            key_type: old_key.key_type.clone(),
-            key_algorithm: old_key.key_algorithm.clone(),
-            key_data: new_key_data,
-            metadata: KeyMetadata {
-                key_id: new_key_id,
-                key_type: old_key.key_type.clone(),
-                key_algorithm: old_key.key_algorithm.clone(),
-                key_size: old_key.metadata.key_size,
-                created_at: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_secs(),
-                expires_at: 0,
-                last_used: 0,
-                usage_count: 0,
-                security_level: old_key.metadata.security_level.clone(),
-                access_level: old_key.metadata.access_level.clone(),
-            },
+        if old_key.key_type == KeyType::Public {
+            return Err(CryptographicError::InvalidKey(
+                "cannot rotate a public key without generating a fresh secret/private keypair"
+                    .to_string(),
+            ));
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let new_key_id = format!("{}_rotated_{}", old_key.key_id, now);
+
+        let mut generator = KeyGenerator::new();
+        generator.initialize()?;
+        let mut new_key = match generator.generate_key(
+            new_key_id.clone(),
+            old_key.key_type.clone(),
+            old_key.key_algorithm,
+            old_key.metadata.security_level.clone(),
+        ) {
+            Ok(k) => k,
+            Err(err) => {
+                self.rotation_history.entries.push(RotationHistoryEntry {
+                    entry_id: format!("rot_hist_{}_{}", old_key.key_id, now),
+                    timestamp: now,
+                    key_id: old_key.key_id.clone(),
+                    rotation_type: RotationType::Manual,
+                    success: false,
+                    error_message: Some(err.to_string()),
+                });
+                return Err(err);
+            }
         };
+        new_key.metadata.access_level = old_key.metadata.access_level.clone();
+
+        let rotation_id = format!("rot_{}_{}", old_key.key_id, now);
+        self.rotation_schedule
+            .completed_rotations
+            .push(CompletedRotation {
+                rotation_id: rotation_id.clone(),
+                key_id: old_key.key_id.clone(),
+                old_key_id: old_key.key_id.clone(),
+                new_key_id: new_key_id.clone(),
+                completed_at: now,
+                success: true,
+            });
+        self.rotation_history.entries.push(RotationHistoryEntry {
+            entry_id: rotation_id,
+            timestamp: now,
+            key_id: old_key.key_id.clone(),
+            rotation_type: RotationType::Manual,
+            success: true,
+            error_message: None,
+        });
         Ok(new_key)
     }
 

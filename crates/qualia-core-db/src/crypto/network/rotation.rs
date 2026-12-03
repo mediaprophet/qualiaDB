@@ -4,11 +4,13 @@
 //! signing instrument. Authority is a matching `ProviderGrant` generation on
 //! the admitted epoch. Signing with a revoked old epoch returns `Revoked`.
 
+use super::dual_sign::{self, DualProof};
 use super::ed25519;
 use super::errors::CryptoError;
 use super::key_provider::ProviderGrant;
+use super::qecp::{self, QecpProof87, QecpSecretKey87};
 use super::secret_lease::SecretLease;
-use super::types::{KeyEpoch, KeyPurpose, ED25519_SIG_LEN};
+use super::types::{KeyEpoch, KeyPurpose, ED25519_SIG_LEN, ML_DSA_65_SK_LEN};
 
 /// Overlapping controller epochs. `revoked_old` forbids signatures under `old`.
 #[repr(C)]
@@ -72,6 +74,69 @@ impl RotationState {
             return Err(CryptoError::Unauthorized);
         }
         ed25519::sign_with_context(seed, message, context, sig_out)
+    }
+
+    /// Sign a hybrid `ML-DSA-65 + Ed25519` `DualProof` under `requested` only when admitted and authorized.
+    pub fn sign_dual_65(
+        &self,
+        grant: &ProviderGrant,
+        requested: KeyEpoch,
+        mldsa65_sk: &[u8; ML_DSA_65_SK_LEN],
+        ed25519_seed: &[u8; 32],
+        message: &[u8],
+        context: &[u8],
+        now_unix: u64,
+        controller: u64,
+        authority_generation: u64,
+        proof_out: &mut DualProof,
+    ) -> Result<(), CryptoError> {
+        if requested == self.old && self.revoked_old {
+            return Err(CryptoError::Revoked);
+        }
+        if requested != self.old && requested != self.new {
+            return Err(CryptoError::Unauthorized);
+        }
+        grant.authorize(
+            requested.purpose,
+            controller,
+            now_unix,
+            authority_generation,
+        )?;
+        if grant.epoch != requested {
+            return Err(CryptoError::Unauthorized);
+        }
+        dual_sign::sign_dual(mldsa65_sk, ed25519_seed, message, context, proof_out)
+    }
+
+    /// Sign a CNSA 2.0 hybrid `ML-DSA-87 + Ed25519` `QecpProof87` under `requested` only when admitted and authorized.
+    pub fn sign_qecp_87(
+        &self,
+        grant: &ProviderGrant,
+        requested: KeyEpoch,
+        secret: &QecpSecretKey87,
+        message: &[u8],
+        context: &[u8],
+        now_unix: u64,
+        controller: u64,
+        authority_generation: u64,
+        proof_out: &mut QecpProof87,
+    ) -> Result<(), CryptoError> {
+        if requested == self.old && self.revoked_old {
+            return Err(CryptoError::Revoked);
+        }
+        if requested != self.old && requested != self.new {
+            return Err(CryptoError::Unauthorized);
+        }
+        grant.authorize(
+            requested.purpose,
+            controller,
+            now_unix,
+            authority_generation,
+        )?;
+        if grant.epoch != requested {
+            return Err(CryptoError::Unauthorized);
+        }
+        qecp::sign_qecp87(secret, message, context, proof_out)
     }
 
     /// Recovery material may confirm a rotation onto `new`; it cannot be the grant.

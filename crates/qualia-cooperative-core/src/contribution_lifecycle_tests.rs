@@ -196,3 +196,37 @@ fn pool_funded_is_not_contributor_paid_and_badges_never_discharge_debt() {
     assert_eq!(n, 2);
     assert_eq!(quins[1].object, 0xABCD_1234_5678_90EF);
 }
+
+#[test]
+fn activity_records_my_agents_supply_costs_and_compiles_to_quins() {
+    let supply = crate::bootstrapping_and_scopes::ContractedAgentSupplyRecord {
+        id: "sup-act-1".into(),
+        project_id: "proj-1".into(),
+        principal_natural_person_did: "did:qi:alice".into(),
+        agent_software_id: "agent:software:vibe-assistant".into(),
+        supply_provider_entity_id: "entity:compute-provider".into(),
+        token_or_subscription_expense_cents: 4_200,
+        energy_millijoules: 900_000,
+        compute_seconds: 180,
+        qar_construct_lineage_digests: vec!["qar:sha256:trial-0".into()],
+        employed_in_release: false,
+        recorded_at_unix: 1_700_000_050,
+    };
+    let act = ActivityAndResources {
+        id: "act-supply-1".into(),
+        project_id: "proj-1".into(),
+        contributor_did: "did:qi:alice".into(),
+        agreement_id: None,
+        work_item_id: None,
+        effort_minutes: 60,
+        reimbursable_expense_cents: 4_200,
+        capital_advanced_cents: 0,
+        occurred_at_unix: 1_700_000_050,
+        occurred_at_instant: None,
+        contracted_agent_supplies: vec![supply],
+    };
+    assert_eq!(act.supply_expense_cents(), 4_200);
+    let mut quins = [NQuin::default(); 16];
+    let written = act.compile_to_quins(&mut quins);
+    assert_eq!(written, 11);
+}

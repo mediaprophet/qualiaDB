@@ -4,12 +4,12 @@
 //! invoke IDs in the `Medical.*` namespace.
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod extra;
+mod bayesian_differential;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod screen;
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use extra::analyze_differential;
+pub use bayesian_differential::analyze_differential;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use screen::screen_compounds;
 

@@ -6,6 +6,7 @@
 
 mod animation;
 mod backend;
+mod camera_navigation;
 mod css;
 #[cfg(feature = "gpu-runtime")]
 mod emf_visualizer;
@@ -20,7 +21,6 @@ mod scene_graph;
 mod shader_compile;
 pub mod spectral;
 mod svg;
-mod wave20_host;
 
 pub use pipeline_caps::{
     render_set_environment_probe, render_temporal_set_mode, render_temporal_status,
@@ -59,6 +59,6 @@ pub use scene_graph::{
 };
 pub use shader_compile::{gpu_compile_shader, gpu_compile_to_glsl, gpu_validate_shader};
 pub use svg::{svg_bezier, svg_circle, svg_field, svg_line, svg_path, svg_rect};
-pub use wave20_host::{
+pub use camera_navigation::{
     camera_frame_node_host as scene_camera_frame_node, lerp_camera_host as scene_lerp_camera,
 };

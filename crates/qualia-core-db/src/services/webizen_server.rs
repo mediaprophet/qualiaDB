@@ -460,6 +460,7 @@ pub fn spawn_loopback_server(
                     // External Routers
                     .with_state(server_state.clone())
                     .merge(crate::chat_relay_daemon::chat_relay_routes(server_state.storage_path.clone(), server_state.vault.clone()))
+                    .merge(crate::services::daemon_qdnf_meters::qdnf_meters_router(server_state.storage_path.clone(), server_state.vault.clone(), server_state.dev))
                     .nest("/torrent", crate::webtorrent_routes::webtorrent_routes(server_state.port))
                     .layer(csp_layer)
                     .layer(cors)
@@ -829,6 +830,7 @@ async fn health_handler(State(state): State<Arc<WebizenState>>) -> impl IntoResp
             "graph_revision": crate::daemon_graph::graph_revision(),
             "webtorrent": crate::webtorrent_seeder::telemetry(),
             "execution_environment": crate::services::daemon::execution_environment_json(),
+            "qdnf_meters": crate::services::daemon_qdnf_meters::health_summary_json(),
         })),
     )
 }

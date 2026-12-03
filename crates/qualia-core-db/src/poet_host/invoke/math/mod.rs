@@ -7,22 +7,32 @@ mod calculus;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod calculus_workbench;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_ext;
+mod cas_ast_constructors;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave10;
+mod cas_quin_codec;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave12;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave5;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave6;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave7;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave8;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod cas_wave9;
-pub mod closure_solvers;
+mod compass_straightedge_constructibility;
+pub mod metaheuristic_optimization;
+pub mod numerical_differentiation_and_roots;
+pub mod ode_expression_integrators;
+pub mod vector_calculus_and_laplace;
+
+#[allow(unused_imports)]
+pub use metaheuristic_optimization::*;
+#[allow(unused_imports)]
+pub use numerical_differentiation_and_roots::*;
+#[allow(unused_imports)]
+pub use ode_expression_integrators::*;
+#[allow(unused_imports)]
+pub use vector_calculus_and_laplace::*;
+
+/// Re-export namespace preserving `math::closure_solvers::*` callers.
+pub mod closure_solvers {
+    pub use super::metaheuristic_optimization::*;
+    pub use super::numerical_differentiation_and_roots::*;
+    pub use super::ode_expression_integrators::*;
+    pub use super::vector_calculus_and_laplace::*;
+}
 #[cfg(all(target_arch = "wasm32", not(feature = "wasm-scientific")))]
 mod scientific_unavailable;
 #[cfg(all(target_arch = "wasm32", not(feature = "wasm-scientific")))]
@@ -44,72 +54,52 @@ mod poly_algebra;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod polynomial;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod polynomial_roots_and_assumptions;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod qr_vector;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod quadrature_and_autodiff;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod special;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod stiff_bdf_and_sensitivity;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod symbolic;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod symbolic_multivariable_calculus;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod symbolic_ode_pde;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+mod symplectic_and_hamiltonian;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod transforms;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 mod units;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave14_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave15_host;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-mod wave18_host;
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use calculus::integrate as simpson;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use calculus_workbench::compute as calculus_compute;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_ext::{
-    classify_second_order_pde as ode_classify_second_order_pde,
-    integrate_definite as cas_integrate_definite, limit_at_infinity as cas_limit_at_infinity,
-    real_roots as cas_real_roots, solve_linear_first_order as ode_solve_linear_first_order,
-    solve_linear_second_order as ode_solve_linear_second_order,
+pub use cas_ast_constructors::{
+    add as cas_add, c as cas_c, cos as cas_cos, div as cas_div, exp as cas_exp, ln as cas_ln,
+    mul as cas_mul, neg as cas_neg, parse as cas_parse, pow as cas_pow, sin as cas_sin,
+    sqrt as cas_sqrt, sub as cas_sub, tan as cas_tan, var as cas_var,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave10::parse as cas_parse;
+pub use cas_quin_codec::{from_quins as cas_from_quins, to_quins as cas_to_quins};
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave12::{from_quins as cas_from_quins, to_quins as cas_to_quins};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave5::{
-    expr_citation_hash as cas_expr_citation_hash, roots as cas_roots,
-    simplify_with_assumptions as cas_simplify_with_assumptions,
-    solve_first_order_linear_pde as ode_solve_first_order_linear_pde,
-    solve_linear_system as la_solve_linear_system,
-    solve_polynomial_expr as cas_solve_polynomial_expr, solve_separable as ode_solve_separable,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave6::{
+pub use compass_straightedge_constructibility::{
     constructible_from_min_poly_degree as constr_from_min_poly_degree,
-    gradient_at as cas_gradient_at, hessian as cas_hessian, hessian_at as cas_hessian_at,
-    is_fermat_prime as constr_is_fermat_prime,
-    is_regular_polygon_constructible as constr_is_regular_polygon_constructible,
-    jacobian as cas_jacobian, partial as cas_partial,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave7::{
     doubling_the_cube_constructible as constr_doubling_the_cube,
     factor_quadratic as cas_factor_quadratic,
     is_central_angle_constructible as constr_is_central_angle,
     is_constructible_number as constr_is_constructible_number,
-    is_power_of_two as constr_is_power_of_two,
+    is_fermat_prime as constr_is_fermat_prime, is_power_of_two as constr_is_power_of_two,
+    is_regular_polygon_constructible as constr_is_regular_polygon_constructible,
     solve_quadratic_symbolic as cas_solve_quadratic_symbolic,
     squaring_the_circle_constructible as constr_squaring_the_circle,
     trisecting_general_angle_constructible as constr_trisecting_general_angle,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave8::{
-    cos as cas_cos, exp as cas_exp, ln as cas_ln, neg as cas_neg, pow as cas_pow, sin as cas_sin,
-    sqrt as cas_sqrt, tan as cas_tan,
-};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use cas_wave9::{
-    add as cas_add, c as cas_c, div as cas_div, mul as cas_mul, sub as cas_sub, var as cas_var,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use ga::{
@@ -140,6 +130,13 @@ pub use poly_algebra::{
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use polynomial::roots as polynomial_roots;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use polynomial_roots_and_assumptions::{
+    expr_citation_hash as cas_expr_citation_hash, real_roots as cas_real_roots,
+    roots as cas_roots, simplify_with_assumptions as cas_simplify_with_assumptions,
+    solve_linear_system as la_solve_linear_system,
+    solve_polynomial_expr as cas_solve_polynomial_expr,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use qr_vector::{
     add_assign as la_add_assign, add_into as la_add_into, axpy as la_axpy,
     cholesky_solve as la_cholesky_solve, hadamard_assign as la_hadamard_assign,
@@ -148,7 +145,21 @@ pub use qr_vector::{
     scale as la_scale, symmetric_eigen_3x3 as la_symmetric_eigen_3x3,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use quadrature_and_autodiff::{
+    adaptive_gauss_kronrod_15_host as calc_adaptive_gauss_kronrod_15, jvp_host as calc_jvp,
+    pack_f32_pair_host as calc_pack_f32_pair,
+    permutation_parity_host as calc_permutation_parity, top_k_host as graph_top_k,
+    unpack_f32_pair_host as calc_unpack_f32_pair, vjp_host as calc_vjp,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use special::bessel_jn;
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use stiff_bdf_and_sensitivity::{
+    bdf1_step_host as calc_bdf1_step, bdf2_step_host as calc_bdf2_step,
+    hermite_dense_output_host as calc_hermite_dense_output,
+    integrate_bdf_host as calc_integrate_bdf,
+    integrate_with_sensitivity_host as calc_integrate_with_sensitivity,
+};
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use symbolic::{
     curl, differentiate as cas_differentiate, divergence, eval_poly, expand as cas_expand,
@@ -158,30 +169,30 @@ pub use symbolic::{
     taylor_eval as cas_taylor_eval,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use transforms::{dft, dft_complex};
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use units::convert_unit;
-#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave14_host::{
-    bdf1_step_host as calc_bdf1_step, bdf2_step_host as calc_bdf2_step,
-    hermite_dense_output_host as calc_hermite_dense_output,
-    invariant_drift_host as calc_invariant_drift, pack_f32_pair_host as calc_pack_f32_pair,
-    permutation_parity_host as calc_permutation_parity, top_k_host as graph_top_k,
-    unpack_f32_pair_host as calc_unpack_f32_pair,
+pub use symbolic_multivariable_calculus::{
+    gradient_at as cas_gradient_at, hessian as cas_hessian, hessian_at as cas_hessian_at,
+    jacobian as cas_jacobian, partial as cas_partial,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave15_host::{
-    integrate_bdf_host as calc_integrate_bdf,
-    integrate_with_sensitivity_host as calc_integrate_with_sensitivity,
-    ruth3_step_host as calc_ruth3_step, verlet_step_host as calc_verlet_step,
+pub use symbolic_ode_pde::{
+    classify_second_order_pde as ode_classify_second_order_pde,
+    integrate_definite as cas_integrate_definite, limit_at_infinity as cas_limit_at_infinity,
+    solve_first_order_linear_pde as ode_solve_first_order_linear_pde,
+    solve_linear_first_order as ode_solve_linear_first_order,
+    solve_linear_second_order as ode_solve_linear_second_order,
+    solve_separable as ode_solve_separable,
+};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use symplectic_and_hamiltonian::{
+    canonical_poisson_bracket_host as calc_canonical_poisson_bracket,
+    invariant_drift_host as calc_invariant_drift, ruth3_step_host as calc_ruth3_step,
+    stormer_verlet_step_host as calc_stormer_verlet_step, verlet_step_host as calc_verlet_step,
     yoshida4_step_host as calc_yoshida4_step,
 };
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub use wave18_host::{
-    adaptive_gauss_kronrod_15_host as calc_adaptive_gauss_kronrod_15,
-    canonical_poisson_bracket_host as calc_canonical_poisson_bracket, jvp_host as calc_jvp,
-    stormer_verlet_step_host as calc_stormer_verlet_step, vjp_host as calc_vjp,
-};
+pub use transforms::{dft, dft_complex};
+#[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
+pub use units::convert_unit;
 
 #[cfg(not(any(not(target_arch = "wasm32"), feature = "wasm-scientific")))]
 /// Shared diagnostic for the non-scientific WASM profile — every stub

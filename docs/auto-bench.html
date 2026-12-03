@@ -27,15 +27,15 @@
   async function runQualia() {
     // Every benchmark must execute the just-built artifact. Browser module caches
     // otherwise survive page reloads and can silently benchmark an older WASM.
-    const mod = await import(`../playground/qualia_core_db.js?bench=${Date.now()}`);
+    const mod = await import(`./playground/qualia_core_db.js?bench=${Date.now()}`);
     await mod.default({
       module_or_path: new URL(
-        `../playground/qualia_core_db_bg.wasm?bench=${Date.now()}`,
+        `./playground/qualia_core_db_bg.wasm?bench=${Date.now()}`,
         import.meta.url,
       ),
     });
     mod.init_panic_hook?.();
-    const cache = await import('../js/opfs-model-cache.js');
+    const cache = await import('./js/opfs-model-cache.js');
 
     const t0 = performance.now();
     const name = MODEL_URL.split('/').pop();

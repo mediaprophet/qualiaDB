@@ -37,7 +37,7 @@ pub use elastic_virieux::{
     ESV_DEFINED_VALIDITY_MASK, ESV_VALID_DISPLACEMENT, ESV_VALID_STRESS, ESV_VALID_VELOCITY,
     MODE_ELASTIC_STRESS_VELOCITY_CONTINUUM,
 };
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use elastic_virieux::{
     elastic_config_to_gpu_params, elastic_virieux_fdtd_step_cpu, elastic_virieux_fdtd_step_gpu,
     elastic_virieux_fdtd_step_with_context, pack_elastic_virieux_state_f32,
@@ -55,7 +55,7 @@ pub use fdtd_fluid::{
     PV_DEFINED_VALIDITY_MASK, PV_VALID_ENERGY_DENSITY, PV_VALID_INTENSITY, PV_VALID_POSITION,
     PV_VALID_PRESSURE, PV_VALID_VELOCITY,
 };
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 pub use fdtd_fluid::{
     acoustic_fluid_fdtd_step_cpu, acoustic_fluid_fdtd_step_gpu,
     acoustic_fluid_fdtd_step_with_context, fluid_config_to_gpu_params, pack_fluid_fdtd_state_f32,

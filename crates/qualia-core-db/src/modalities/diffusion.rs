@@ -7,7 +7,7 @@ pub fn trigger_diffusion(graph_id: &str) -> bool {
     !graph_id.is_empty()
 }
 
-#[cfg(feature = "gpu-runtime")]
+#[cfg(all(feature = "gpu-runtime", not(target_family = "wasm")))]
 /// Runs the legacy even-word increment shader over the packed Quin bytes.
 pub async fn execute_diffusion_pass(graph: &mut [NQuin]) -> Result<(), String> {
     etalon_wgsl_forge::numerical::compute_passes::storage::execute_storage_pass(
@@ -17,7 +17,7 @@ pub async fn execute_diffusion_pass(graph: &mut [NQuin]) -> Result<(), String> {
     .await
 }
 
-#[cfg(not(feature = "gpu-runtime"))]
+#[cfg(not(all(feature = "gpu-runtime", not(target_family = "wasm"))))]
 /// Executes a diffusion pass.
 pub async fn execute_diffusion_pass(_graph: &mut [NQuin]) -> Result<(), String> {
     Ok(())

@@ -51,9 +51,29 @@ const AUNSL_GRAPH: u64 = q_hash("urn:qualia:ontology:aunsl");
 const MA_ONT_GRAPH: u64 = q_hash("urn:qualia:ontology:ma_ont");
 const SPARQL_MM_GRAPH: u64 = q_hash("urn:qualia:ontology:sparql_mm");
 const QUDT_GRAPH: u64 = q_hash("urn:qualia:ontology:qudt");
+const TOP_LEVEL_ENTITY_AGENT_GUARDIANSHIP_GRAPH: u64 =
+    q_hash("urn:qualia:ontology:top_level_entity_agent_guardianship");
+const ONTOLOGICAL_CURRENCIES_GRAPH: u64 = q_hash("urn:qualia:ontology:ontological_currencies");
+const DIRECTORY_ONTOLOGY_GRAPH: u64 = q_hash("urn:qualia:ontology:directory");
+const PERMISSIVE_COMMONS_GRAPH: u64 = q_hash("urn:qualia:ontology:permissive_commons");
+const SOCIAL_PERMISSIVE_COMMONS_GRAPH: u64 =
+    q_hash("urn:qualia:ontology:social_permissive_commons");
+const LICENSE_RIGHTS_GRAPH: u64 = q_hash("urn:qualia:ontology:license_rights");
 
 /// Files to load at startup, as `(filename, named_graph_context)` pairs.
 const STARTUP_ONTOLOGIES: &[(&str, u64)] = &[
+    (
+        "top-level-entity-agent-guardianship.n3",
+        TOP_LEVEL_ENTITY_AGENT_GUARDIANSHIP_GRAPH,
+    ),
+    ("ontological-currencies.n3", ONTOLOGICAL_CURRENCIES_GRAPH),
+    ("directory.n3", DIRECTORY_ONTOLOGY_GRAPH),
+    ("permissive-commons.n3", PERMISSIVE_COMMONS_GRAPH),
+    (
+        "social-permissive-commons.n3",
+        SOCIAL_PERMISSIVE_COMMONS_GRAPH,
+    ),
+    ("license-rights.n3", LICENSE_RIGHTS_GRAPH),
     ("dns_record_types.ttl", DNS_RECORD_TYPES_GRAPH),
     ("rights_ontology.ttl", RIGHTS_GRAPH),
     ("cogai_shapes.ttl", COGAI_GRAPH),
@@ -147,6 +167,24 @@ fn find_ontology_dir() -> Option<std::path::PathBuf> {
     }
 
     None
+}
+
+/// Discover a companion `core-ontologies/` directory for core `.n3` spine files.
+fn find_core_ontology_dir(primary: &std::path::Path) -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("QUALIA_CORE_ONTOLOGY_PATH") {
+        let pb = std::path::PathBuf::from(p);
+        if pb.is_dir() {
+            return Some(pb);
+        }
+    }
+    let cwd = std::path::PathBuf::from("core-ontologies");
+    if cwd.is_dir() {
+        return Some(cwd);
+    }
+    primary
+        .parent()
+        .map(|p| p.join("core-ontologies"))
+        .filter(|pb| pb.is_dir())
 }
 
 /// Parse RDF bytes of an explicit [`crate::query::ingest_job::IngestRdfFormat`]
@@ -276,14 +314,26 @@ pub fn load_startup_ontologies() {
     };
 
     log::info!("[ontology_loader] loading ontologies from {:?}", dir);
+    let core_dir = find_core_ontology_dir(&dir);
 
     let mut all_quins: Vec<NQuin> = Vec::new();
     for (filename, context) in STARTUP_ONTOLOGIES {
-        let path = dir.join(filename);
-        if !path.exists() {
-            log::warn!("[ontology_loader] {:?} not found — skipping", path);
+        let primary_path = dir.join(filename);
+        let resolved_path = if primary_path.exists() {
+            Some(primary_path)
+        } else {
+            core_dir
+                .as_ref()
+                .map(|c| c.join(filename))
+                .filter(|p| p.exists())
+        };
+        let Some(path) = resolved_path else {
+            log::warn!(
+                "[ontology_loader] {:?} not found — skipping",
+                dir.join(filename)
+            );
             continue;
-        }
+        };
         let quins = parse_ttl_to_quins(&path, *context);
         all_quins.extend(quins);
     }
@@ -328,5 +378,16 @@ mod tests {
     fn parse_ttl_missing_file_returns_empty() {
         let quins = parse_ttl_to_quins(std::path::Path::new("/nonexistent/file.ttl"), 0);
         assert!(quins.is_empty());
+    }
+
+    #[test]
+    fn startup_catalog_registers_top_level_and_ontological_currencies() {
+        let catalog = startup_ontology_catalog();
+        assert!(catalog
+            .iter()
+            .any(|(name, _)| *name == "top-level-entity-agent-guardianship.n3"));
+        assert!(catalog
+            .iter()
+            .any(|(name, _)| *name == "ontological-currencies.n3"));
     }
 }

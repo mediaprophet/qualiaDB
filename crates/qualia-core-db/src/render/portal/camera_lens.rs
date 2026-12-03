@@ -13,6 +13,10 @@ impl QualiaPortal {
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.set_camera_near_plane(near);
         }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            webgl2.set_near_plane(near);
+        }
         Ok(())
     }
 }

@@ -12,6 +12,9 @@ use crate::render::portal_emf_binding::{sample_optical_surface_colors, BoundLeaf
 use crate::render::portal_load_10d::PickSurfaceRegion;
 use std::collections::BTreeMap;
 
+#[path = "authored_cutaway.rs"]
+mod authored;
+
 const CORNERS: [[usize; 3]; 8] = [
     [0, 0, 0],
     [1, 0, 0],
@@ -85,6 +88,7 @@ impl SectionPlane {
 
 pub struct SdfCutawaySurface {
     pub mesh: Mesh,
+    pub normals: Option<Vec<[f32; 3]>>,
     pub colors: Vec<[f32; 4]>,
     pub materials: Vec<MaterialRecord>,
     pub ranges: Vec<SubmeshRange>,
@@ -105,6 +109,15 @@ pub fn decode_sdfb_cutaway_with_emf(
     bytes: &[u8],
     plane: SectionPlane,
     companion: Option<&BoundLeafEmfCompanion<'_>>,
+) -> Result<SdfCutawaySurface, String> {
+    decode_registered_cutaway(bytes, plane, companion, false)
+}
+
+pub(crate) fn decode_registered_cutaway(
+    bytes: &[u8],
+    plane: SectionPlane,
+    companion: Option<&BoundLeafEmfCompanion<'_>>,
+    authored_tissue: bool,
 ) -> Result<SdfCutawaySurface, String> {
     use crate::container_10d::{
         compute_whole_file_crc32c,
@@ -130,7 +143,11 @@ pub fn decode_sdfb_cutaway_with_emf(
     }
     let (view, iris) =
         read_container_sdfb_with_iris(bytes)?.ok_or("Section source has no verified SDFB field")?;
-    let mut section = cutaway(view, plane, companion)?;
+    let mut section = if authored_tissue {
+        authored::cutaway(bytes, view, plane, companion)?
+    } else {
+        cutaway(view, plane, companion)?
+    };
     section.semantic_iris = iris;
     Ok(section)
 }
@@ -165,9 +182,9 @@ fn cutaway(
     }
     drop(source);
     for boundary in bounds {
-        section(view, &grid, boundary, &mut mesh)?;
+        section(view, &grid, boundary, &mut mesh, None)?;
     }
-    mesh.finish(center, span, extents, companion)
+    mesh.finish(center, span, extents, companion, None)
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -381,6 +398,7 @@ fn section(
     grid: &SampleLattice,
     plane: [f64; 4],
     mesh: &mut MeshBuilder,
+    mut authored_contour: Option<&mut authored::ContourIndex>,
 ) -> Result<(), String> {
     let epsilon = grid.spacing.into_iter().fold(f64::INFINITY, f64::min) * 1e-8;
     let pivot = (0..3)
@@ -434,6 +452,9 @@ fn section(
                         );
                     }
                     let polygon = &slice[..count];
+                    if let Some(contour) = authored_contour.as_deref_mut() {
+                        contour.check_signed_boundary(polygon)?;
+                    }
                     let inside = tet
                         .into_iter()
                         .filter(|&index| grid.distances[index] < 0.0)
@@ -571,20 +592,24 @@ impl MeshBuilder {
         source_span_m: f32,
         source_bounds_m: [[f32; 3]; 2],
         companion: Option<&BoundLeafEmfCompanion<'_>>,
+        tissue_material: Option<MaterialRecord>,
     ) -> Result<SdfCutawaySurface, String> {
         if self.faces.len() > MAX_SEMANTIC_GROUPS {
             return Err("SDFB cutaway exceeds the draw-group budget".into());
         }
-        let wall_base = [0.69, 0.58, 0.49];
+        let wall_base = tissue_material.map_or([0.69, 0.58, 0.49], |m| {
+            [m.base_color[0], m.base_color[1], m.base_color[2]]
+        });
         let cut_wall_base = [0.68, 0.32, 0.18];
-        let mut wall = MaterialRecord::legacy_default();
+        let mut wall = tissue_material.unwrap_or_else(MaterialRecord::legacy_default);
+        wall.id = MaterialRecord::legacy_default().id;
         wall.multiply_vertex_color = companion.is_some();
         wall.base_color = if companion.is_some() {
             [1.0, 1.0, 1.0, 1.0]
         } else {
             [wall_base[0], wall_base[1], wall_base[2], 1.0]
         };
-        let mut cut_wall = wall;
+        let mut cut_wall = MaterialRecord::legacy_default();
         cut_wall.id = crate::q_hash("urn:qualia:material:cut-tissue-wall");
         cut_wall.multiply_vertex_color = companion.is_some();
         cut_wall.base_color = if companion.is_some() {
@@ -656,6 +681,7 @@ impl MeshBuilder {
                 max,
             },
             colors,
+            normals: None,
             materials,
             ranges,
             regions,
