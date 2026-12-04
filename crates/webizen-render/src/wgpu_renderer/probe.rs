@@ -39,8 +39,10 @@ pub(crate) fn capability_report_from_adapter(
                 shader_f16: features.contains(etalon::Features::SHADER_F16),
                 subgroup: features.contains(etalon::Features::SUBGROUP),
                 timestamp_query: features.contains(etalon::Features::TIMESTAMP_QUERY),
-                texture_compression_bc: features
-                    .contains(etalon::Features::TEXTURE_COMPRESSION_BC),
+                texture_compression_bc: features.intersects(
+                    etalon::Features::TEXTURE_COMPRESSION_BC
+                        | etalon::Features::TEXTURE_COMPRESSION_BC_S3TC_RGTC,
+                ),
             },
             limits: WebGpuLimitReport {
                 max_texture_dimension_2d: limits.max_texture_dimension_2d,
@@ -62,6 +64,17 @@ fn backend_label(backend: etalon::Backend) -> &'static str {
         etalon::Backend::Gl => "gl",
         etalon::Backend::BrowserWebGpu => "browser-webgpu",
     }
+}
+
+/// Maps backend, compute/indirect feature flags, and storage buffer limit into
+/// `"tier-a-compute-indirect"`, `"tier-b-webgpu-base"`, or `"tier-c-webgl2-fallback"`.
+#[allow(dead_code)]
+pub fn classify_render_tier_label(
+    backend: etalon::Backend,
+    features: etalon::Features,
+    max_storage_buffers_per_shader_stage: u32,
+) -> &'static str {
+    crate::classify_render_tier_label(backend, features, max_storage_buffers_per_shader_stage)
 }
 
 fn device_type_label(device_type: etalon::DeviceType) -> &'static str {
@@ -112,5 +125,47 @@ pub async fn probe_webgpu_capabilities() -> WebGpuCapabilityReport {
             status: WebGpuStatus::DeviceUnavailable,
             ..capability_report_from_adapter(&adapter, None)
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_render_tier_label;
+
+    #[test]
+    fn classify_render_tier_label_covers_all_three_tiers() {
+        assert_eq!(
+            classify_render_tier_label(etalon::Backend::Vulkan, etalon::Features::empty(), 8),
+            "tier-a-compute-indirect"
+        );
+        assert_eq!(
+            classify_render_tier_label(
+                etalon::Backend::BrowserWebGpu,
+                etalon::Features::MULTI_DRAW_INDIRECT_COUNT,
+                8
+            ),
+            "tier-a-compute-indirect"
+        );
+        assert_eq!(
+            classify_render_tier_label(
+                etalon::Backend::BrowserWebGpu,
+                etalon::Features::empty(),
+                8
+            ),
+            "tier-b-webgpu-base"
+        );
+        assert_eq!(
+            classify_render_tier_label(etalon::Backend::Gl, etalon::Features::empty(), 0),
+            "tier-c-webgl2-fallback"
+        );
+    }
+
+    #[test]
+    fn s3tc_rgtc_split_feature_intersects_bc_report() {
+        let s3tc_only = etalon::Features::TEXTURE_COMPRESSION_BC_S3TC_RGTC;
+        assert!(s3tc_only.intersects(
+            etalon::Features::TEXTURE_COMPRESSION_BC
+                | etalon::Features::TEXTURE_COMPRESSION_BC_S3TC_RGTC
+        ));
     }
 }

@@ -622,6 +622,596 @@ pub fn marching_cubes(
 }
 
 // ───────────────────────────────────────────────────────────────────────────
+//  Zero-heap Regularized 3x3 Hermite QEF & Dual Contouring
+// ───────────────────────────────────────────────────────────────────────────
+
+/// Oriented surface intersection sample (`position`, unit `normal`) on a voxel grid edge.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HermiteSample {
+    pub position: Point3,
+    pub normal: Point3,
+}
+
+/// Configuration for the regularized $3 \times 3$ Hermite QEF solver.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HermiteQefConfig {
+    /// Tikhonov ridge factor scaled by maximum eigenvalue of $A^T A$.
+    pub tikhonov_lambda: f64,
+    /// Relative singular-value cutoff (`sv^2 > svd_rel_threshold * sv_max^2`).
+    pub svd_rel_threshold: f64,
+    /// Fractional slack around the active edge-intersection tight AABB inside the cell.
+    pub clamp_padding_frac: f64,
+}
+
+impl Default for HermiteQefConfig {
+    fn default() -> Self {
+        Self {
+            tikhonov_lambda: 1e-4,
+            svd_rel_threshold: 1e-3,
+            clamp_padding_frac: 0.05,
+        }
+    }
+}
+
+/// Solve the regularized $3 \times 3$ Hermite Quadratic Error Function
+/// $\min_{\mathbf{x}} \sum_i (\hat{\mathbf{n}}_i \cdot (\mathbf{x} - \mathbf{p}_i))^2 + \lambda \|\mathbf{x} - \bar{\mathbf{p}}\|^2$
+/// using cyclic Jacobi eigendecomposition of $A^T A$ (equivalently truncated SVD of $A$)
+/// clamped strictly to the tight edge-intersection AABB inside `[cell_min, cell_max]`. Zero heap.
+pub fn solve_hermite_qef_3x3(
+    samples: &[HermiteSample],
+    cell_min: Point3,
+    cell_max: Point3,
+    config: HermiteQefConfig,
+) -> Point3 {
+    if samples.is_empty() {
+        return Point3::new(
+            0.5 * (cell_min.x + cell_max.x),
+            0.5 * (cell_min.y + cell_max.y),
+            0.5 * (cell_min.z + cell_max.z),
+        );
+    }
+
+    let n = samples.len() as f64;
+    let mut cx = 0.0f64;
+    let mut cy = 0.0f64;
+    let mut cz = 0.0f64;
+    let mut tight_min = [f64::INFINITY; 3];
+    let mut tight_max = [f64::NEG_INFINITY; 3];
+
+    for s in samples {
+        cx += s.position.x;
+        cy += s.position.y;
+        cz += s.position.z;
+        tight_min[0] = tight_min[0].min(s.position.x);
+        tight_min[1] = tight_min[1].min(s.position.y);
+        tight_min[2] = tight_min[2].min(s.position.z);
+        tight_max[0] = tight_max[0].max(s.position.x);
+        tight_max[1] = tight_max[1].max(s.position.y);
+        tight_max[2] = tight_max[2].max(s.position.z);
+    }
+    cx /= n;
+    cy /= n;
+    cz /= n;
+
+    // Accumulate normal equations around mass point `(cx, cy, cz)`.
+    let mut ata = [0.0f64; 9];
+    let mut rhs = [0.0f64; 3];
+    for s in samples {
+        let nx = s.normal.x;
+        let ny = s.normal.y;
+        let nz = s.normal.z;
+        let len = (nx * nx + ny * ny + nz * nz).sqrt();
+        if !len.is_finite() || len < 1e-12 {
+            continue;
+        }
+        let nvec = [nx / len, ny / len, nz / len];
+        let dx = s.position.x - cx;
+        let dy = s.position.y - cy;
+        let dz = s.position.z - cz;
+        let dist = nvec[0] * dx + nvec[1] * dy + nvec[2] * dz;
+        for r in 0..3 {
+            rhs[r] += nvec[r] * dist;
+            for c in 0..3 {
+                ata[r * 3 + c] += nvec[r] * nvec[c];
+            }
+        }
+    }
+
+    // Jacobi eigendecomposition of symmetric 3x3 matrix `A^T A`.
+    let mut v = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+    let mut d = ata;
+    for _ in 0..24 {
+        for p in 0..3 {
+            for q in (p + 1)..3 {
+                let apq = d[p * 3 + q];
+                if apq.abs() < 1e-15 {
+                    continue;
+                }
+                let app = d[p * 3 + p];
+                let aqq = d[q * 3 + q];
+                let tau = (aqq - app) / (2.0 * apq);
+                let t = if tau >= 0.0 {
+                    1.0 / (tau + (1.0 + tau * tau).sqrt())
+                } else {
+                    -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+                };
+                let c = 1.0 / (1.0 + t * t).sqrt();
+                let s = t * c;
+                d[p * 3 + p] = app - t * apq;
+                d[q * 3 + q] = aqq + t * apq;
+                d[p * 3 + q] = 0.0;
+                d[q * 3 + p] = 0.0;
+                let r = 3 - p - q;
+                let drp = d[r * 3 + p];
+                let drq = d[r * 3 + q];
+                d[r * 3 + p] = c * drp - s * drq;
+                d[p * 3 + r] = d[r * 3 + p];
+                d[r * 3 + q] = s * drp + c * drq;
+                d[q * 3 + r] = d[r * 3 + q];
+                for k in 0..3 {
+                    let vkp = v[k * 3 + p];
+                    let vkq = v[k * 3 + q];
+                    v[k * 3 + p] = c * vkp - s * vkq;
+                    v[k * 3 + q] = s * vkp + c * vkq;
+                }
+            }
+        }
+    }
+
+    let max_ev = d[0].max(d[4]).max(d[8]);
+    let mut sol = [cx, cy, cz];
+    if max_ev > 1e-12 {
+        let ridge = config.tikhonov_lambda.max(0.0) * max_ev;
+        let cutoff = config.svd_rel_threshold.max(0.0) * max_ev;
+        for j in 0..3 {
+            let ev = d[j * 3 + j];
+            if ev > cutoff {
+                let proj = v[j] * rhs[0] + v[3 + j] * rhs[1] + v[6 + j] * rhs[2];
+                let step = proj / (ev + ridge);
+                sol[0] += step * v[j];
+                sol[1] += step * v[3 + j];
+                sol[2] += step * v[6 + j];
+            }
+        }
+    }
+
+    let cmin = [cell_min.x, cell_min.y, cell_min.z];
+    let cmax = [cell_max.x, cell_max.y, cell_max.z];
+    let slack = config.clamp_padding_frac.max(0.0);
+    for axis in 0..3 {
+        let cell_span = (cmax[axis] - cmin[axis]).abs();
+        let pad = cell_span * slack;
+        let lo = (tight_min[axis] - pad).max(cmin[axis].min(cmax[axis]));
+        let hi = (tight_max[axis] + pad).min(cmin[axis].max(cmax[axis]));
+        if sol[axis].is_finite() && lo <= hi {
+            sol[axis] = sol[axis].clamp(lo, hi);
+        } else {
+            sol[axis] = [cx, cy, cz][axis].clamp(cmin[axis].min(cmax[axis]), cmin[axis].max(cmax[axis]));
+        }
+    }
+
+    Point3::new(sol[0], sol[1], sol[2])
+}
+
+/// Required caller buffer capacities `(cell_vertex_scratch_len, max_vertices, max_triangles)`
+/// for [`dual_contour_hermite_3d`].
+pub fn required_dual_contour_capacity(nx: usize, ny: usize, nz: usize) -> (usize, usize, usize) {
+    if nx < 2 || ny < 2 || nz < 2 {
+        return (0, 0, 0);
+    }
+    let cells = (nx - 1) * (ny - 1) * (nz - 1);
+    (cells, cells, cells * 6)
+}
+
+#[inline]
+fn sample_grid_gradient(
+    grid: &[f64],
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    x: usize,
+    y: usize,
+    z: usize,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+) -> Point3 {
+    let xm = x.saturating_sub(1);
+    let xp = (x + 1).min(nx - 1);
+    let ym = y.saturating_sub(1);
+    let yp = (y + 1).min(ny - 1);
+    let zm = z.saturating_sub(1);
+    let zp = (z + 1).min(nz - 1);
+
+    let gx = (grid[xp + y * nx + z * nx * ny] - grid[xm + y * nx + z * nx * ny])
+        / (((xp - xm) as f64).max(1.0) * dx.max(1e-12));
+    let gy = (grid[x + yp * nx + z * nx * ny] - grid[x + ym * nx + z * nx * ny])
+        / (((yp - ym) as f64).max(1.0) * dy.max(1e-12));
+    let gz = (grid[x + y * nx + zp * nx * ny] - grid[x + y * nx + zm * nx * ny])
+        / (((zp - zm) as f64).max(1.0) * dz.max(1e-12));
+    let len = (gx * gx + gy * gy + gz * gz).sqrt();
+    if len > 1e-12 && len.is_finite() {
+        Point3::new(gx / len, gy / len, gz / len)
+    } else {
+        Point3::new(0.0, 1.0, 0.0)
+    }
+}
+
+/// Zero-heap Dual Contouring surface extraction using regularized $3 \times 3$ Hermite QEF
+/// vertex placement inside every sign-changing cell.
+///
+/// `cell_vertex_scratch` must have length `>= (nx - 1) * (ny - 1) * (nz - 1)`.
+/// If `field_normals` is `None`, central finite-difference normals are computed directly
+/// from `grid`. Returns `(vertex_count, triangle_count)`.
+#[allow(clippy::too_many_arguments)]
+pub fn dual_contour_hermite_3d(
+    grid: &[f64],
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+    origin_x: f64,
+    origin_y: f64,
+    origin_z: f64,
+    isolevel: f64,
+    field_normals: Option<&[Point3]>,
+    qef_config: HermiteQefConfig,
+    cell_vertex_scratch: &mut [u32],
+    out_vertices: &mut [Point3],
+    out_triangles: &mut [[u32; 3]],
+) -> Result<(usize, usize), IsosurfaceError> {
+    if nx < 2 || ny < 2 || nz < 2 {
+        return Err(IsosurfaceError::EmptyGrid);
+    }
+    let total_nodes = nx * ny * nz;
+    if grid.len() < total_nodes {
+        return Err(IsosurfaceError::GridSizeMismatch {
+            expected: total_nodes,
+            got: grid.len(),
+        });
+    }
+    if let Some(norms) = field_normals {
+        if norms.len() < total_nodes {
+            return Err(IsosurfaceError::GridSizeMismatch {
+                expected: total_nodes,
+                got: norms.len(),
+            });
+        }
+    }
+
+    let cx = nx - 1;
+    let cy = ny - 1;
+    let cz = nz - 1;
+    let num_cells = cx * cy * cz;
+    if cell_vertex_scratch.len() < num_cells {
+        return Err(IsosurfaceError::BufferTooSmall {
+            needed: num_cells,
+            have: cell_vertex_scratch.len(),
+        });
+    }
+
+    const NO_VERT: u32 = u32::MAX;
+    for slot in cell_vertex_scratch[..num_cells].iter_mut() {
+        *slot = NO_VERT;
+    }
+
+    let mut vert_count = 0usize;
+    let mut tri_count = 0usize;
+
+    for zk in 0..cz {
+        for yj in 0..cy {
+            for xi in 0..cx {
+                let mut corner_vals = [0.0f64; 8];
+                let mut corner_coords = [[0usize; 3]; 8];
+                let mut mask = 0u8;
+                for c in 0..8 {
+                    let gx = xi + CORNER_OFFSETS[c][0] as usize;
+                    let gy = yj + CORNER_OFFSETS[c][1] as usize;
+                    let gz = zk + CORNER_OFFSETS[c][2] as usize;
+                    let val = grid[gx + gy * nx + gz * nx * ny];
+                    corner_vals[c] = val;
+                    corner_coords[c] = [gx, gy, gz];
+                    if val < isolevel {
+                        mask |= 1 << c;
+                    }
+                }
+                if mask == 0 || mask == 255 {
+                    continue;
+                }
+
+                let mut hermite = [HermiteSample::default(); 12];
+                let mut h_count = 0usize;
+                for e in 0..12 {
+                    let c0 = EDGE_CORNERS[e][0] as usize;
+                    let c1 = EDGE_CORNERS[e][1] as usize;
+                    let v0 = corner_vals[c0];
+                    let v1 = corner_vals[c1];
+                    if (v0 < isolevel) == (v1 < isolevel) {
+                        continue;
+                    }
+                    let denom = v1 - v0;
+                    let t = if denom.abs() < 1e-20 {
+                        0.5
+                    } else {
+                        ((isolevel - v0) / denom).clamp(0.0, 1.0)
+                    };
+                    let p0_idx = corner_coords[c0];
+                    let p1_idx = corner_coords[c1];
+                    let pos = Point3::new(
+                        origin_x + ((p0_idx[0] as f64) * (1.0 - t) + (p1_idx[0] as f64) * t) * dx,
+                        origin_y + ((p0_idx[1] as f64) * (1.0 - t) + (p1_idx[1] as f64) * t) * dy,
+                        origin_z + ((p0_idx[2] as f64) * (1.0 - t) + (p1_idx[2] as f64) * t) * dz,
+                    );
+                    let n0 = match field_normals {
+                        Some(ns) => ns[p0_idx[0] + p0_idx[1] * nx + p0_idx[2] * nx * ny],
+                        None => sample_grid_gradient(
+                            grid, nx, ny, nz, p0_idx[0], p0_idx[1], p0_idx[2], dx, dy, dz,
+                        ),
+                    };
+                    let n1 = match field_normals {
+                        Some(ns) => ns[p1_idx[0] + p1_idx[1] * nx + p1_idx[2] * nx * ny],
+                        None => sample_grid_gradient(
+                            grid, nx, ny, nz, p1_idx[0], p1_idx[1], p1_idx[2], dx, dy, dz,
+                        ),
+                    };
+                    let n_lerp = Point3::new(
+                        n0.x * (1.0 - t) + n1.x * t,
+                        n0.y * (1.0 - t) + n1.y * t,
+                        n0.z * (1.0 - t) + n1.z * t,
+                    );
+                    let n_len = (n_lerp.x * n_lerp.x + n_lerp.y * n_lerp.y + n_lerp.z * n_lerp.z).sqrt();
+                    let normal = if n_len > 1e-12 && n_len.is_finite() {
+                        Point3::new(n_lerp.x / n_len, n_lerp.y / n_len, n_lerp.z / n_len)
+                    } else {
+                        Point3::new(0.0, 1.0, 0.0)
+                    };
+                    hermite[h_count] = HermiteSample {
+                        position: pos,
+                        normal,
+                    };
+                    h_count += 1;
+                }
+
+                if h_count == 0 {
+                    continue;
+                }
+                if vert_count >= out_vertices.len() {
+                    return Err(IsosurfaceError::BufferTooSmall {
+                        needed: vert_count + 1,
+                        have: out_vertices.len(),
+                    });
+                }
+                let cell_min = Point3::new(
+                    origin_x + xi as f64 * dx,
+                    origin_y + yj as f64 * dy,
+                    origin_z + zk as f64 * dz,
+                );
+                let cell_max = Point3::new(
+                    origin_x + (xi + 1) as f64 * dx,
+                    origin_y + (yj + 1) as f64 * dy,
+                    origin_z + (zk + 1) as f64 * dz,
+                );
+                out_vertices[vert_count] =
+                    solve_hermite_qef_3x3(&hermite[..h_count], cell_min, cell_max, qef_config);
+                cell_vertex_scratch[xi + yj * cx + zk * cx * cy] = vert_count as u32;
+                vert_count += 1;
+            }
+        }
+    }
+
+    let cell_vert = |scratch: &[u32], x: usize, y: usize, z: usize| -> Option<u32> {
+        let v = scratch[x + y * cx + z * cx * cy];
+        if v == NO_VERT {
+            None
+        } else {
+            Some(v)
+        }
+    };
+
+    // Emit consistently wound quads for interior grid edges that cross `isolevel`.
+    for zk in 0..nz {
+        for yj in 0..ny {
+            for xi in 0..nx {
+                let s0 = grid[xi + yj * nx + zk * nx * ny];
+                // X-aligned edge: `(xi, yj, zk) -> (xi + 1, yj, zk)`.
+                if xi < cx && yj > 0 && yj < cy && zk > 0 && zk < cz {
+                    let s1 = grid[(xi + 1) + yj * nx + zk * nx * ny];
+                    if (s0 < isolevel) != (s1 < isolevel) {
+                        if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
+                            cell_vert(cell_vertex_scratch, xi, yj - 1, zk - 1),
+                            cell_vert(cell_vertex_scratch, xi, yj, zk - 1),
+                            cell_vert(cell_vertex_scratch, xi, yj, zk),
+                            cell_vert(cell_vertex_scratch, xi, yj - 1, zk),
+                        ) {
+                            if tri_count + 2 > out_triangles.len() {
+                                return Err(IsosurfaceError::BufferTooSmall {
+                                    needed: tri_count + 2,
+                                    have: out_triangles.len(),
+                                });
+                            }
+                            if s0 < isolevel {
+                                out_triangles[tri_count] = [v0, v1, v2];
+                                out_triangles[tri_count + 1] = [v0, v2, v3];
+                            } else {
+                                out_triangles[tri_count] = [v0, v2, v1];
+                                out_triangles[tri_count + 1] = [v0, v3, v2];
+                            }
+                            tri_count += 2;
+                        }
+                    }
+                }
+                // Y-aligned edge: `(xi, yj, zk) -> (xi, yj + 1, zk)`.
+                if yj < cy && xi > 0 && xi < cx && zk > 0 && zk < cz {
+                    let s1 = grid[xi + (yj + 1) * nx + zk * nx * ny];
+                    if (s0 < isolevel) != (s1 < isolevel) {
+                        if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
+                            cell_vert(cell_vertex_scratch, xi - 1, yj, zk - 1),
+                            cell_vert(cell_vertex_scratch, xi - 1, yj, zk),
+                            cell_vert(cell_vertex_scratch, xi, yj, zk),
+                            cell_vert(cell_vertex_scratch, xi, yj, zk - 1),
+                        ) {
+                            if tri_count + 2 > out_triangles.len() {
+                                return Err(IsosurfaceError::BufferTooSmall {
+                                    needed: tri_count + 2,
+                                    have: out_triangles.len(),
+                                });
+                            }
+                            if s0 < isolevel {
+                                out_triangles[tri_count] = [v0, v1, v2];
+                                out_triangles[tri_count + 1] = [v0, v2, v3];
+                            } else {
+                                out_triangles[tri_count] = [v0, v2, v1];
+                                out_triangles[tri_count + 1] = [v0, v3, v2];
+                            }
+                            tri_count += 2;
+                        }
+                    }
+                }
+                // Z-aligned edge: `(xi, yj, zk) -> (xi, yj, zk + 1)`.
+                if zk < cz && xi > 0 && xi < cx && yj > 0 && yj < cy {
+                    let s1 = grid[xi + yj * nx + (zk + 1) * nx * ny];
+                    if (s0 < isolevel) != (s1 < isolevel) {
+                        if let (Some(v0), Some(v1), Some(v2), Some(v3)) = (
+                            cell_vert(cell_vertex_scratch, xi - 1, yj - 1, zk),
+                            cell_vert(cell_vertex_scratch, xi, yj - 1, zk),
+                            cell_vert(cell_vertex_scratch, xi, yj, zk),
+                            cell_vert(cell_vertex_scratch, xi - 1, yj, zk),
+                        ) {
+                            if tri_count + 2 > out_triangles.len() {
+                                return Err(IsosurfaceError::BufferTooSmall {
+                                    needed: tri_count + 2,
+                                    have: out_triangles.len(),
+                                });
+                            }
+                            if s0 < isolevel {
+                                out_triangles[tri_count] = [v0, v1, v2];
+                                out_triangles[tri_count + 1] = [v0, v2, v3];
+                            } else {
+                                out_triangles[tri_count] = [v0, v2, v1];
+                                out_triangles[tri_count + 1] = [v0, v3, v2];
+                            }
+                            tri_count += 2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok((vert_count, tri_count))
+}
+
+/// Zero-heap Zheng bilateral face-normal denoising filter.
+/// Smooths high-frequency normal noise across adjacent triangles while preserving sharp creases
+/// via Gaussian spatial distance (`sigma_spatial`) and normal alignment (`sigma_range`) weights.
+///
+/// Caller scratch slices `in_normals_scratch`, `out_normals`, `face_areas_scratch`, and
+/// `face_centroids_scratch` must each have length `>= triangles.len()`.
+pub fn denoise_bilateral_normals(
+    vertices: &[Point3],
+    triangles: &[[u32; 3]],
+    iterations: usize,
+    sigma_spatial: f64,
+    sigma_range: f64,
+    in_normals_scratch: &mut [Point3],
+    out_normals: &mut [Point3],
+    face_centroids_scratch: &mut [Point3],
+    face_areas_scratch: &mut [f64],
+) -> Result<usize, IsosurfaceError> {
+    let f_count = triangles.len();
+    if in_normals_scratch.len() < f_count
+        || out_normals.len() < f_count
+        || face_centroids_scratch.len() < f_count
+        || face_areas_scratch.len() < f_count
+    {
+        return Err(IsosurfaceError::BufferTooSmall {
+            needed: f_count,
+            have: in_normals_scratch
+                .len()
+                .min(out_normals.len())
+                .min(face_centroids_scratch.len())
+                .min(face_areas_scratch.len()),
+        });
+    }
+    if f_count == 0 {
+        return Ok(0);
+    }
+
+    let sig_s2 = 2.0 * sigma_spatial.max(1e-6).powi(2);
+    let sig_r2 = 2.0 * sigma_range.max(1e-6).powi(2);
+
+    for (f, tri) in triangles.iter().enumerate() {
+        let p0 = vertices[tri[0] as usize];
+        let p1 = vertices[tri[1] as usize];
+        let p2 = vertices[tri[2] as usize];
+        face_centroids_scratch[f] = Point3::new(
+            (p0.x + p1.x + p2.x) / 3.0,
+            (p0.y + p1.y + p2.y) / 3.0,
+            (p0.z + p1.z + p2.z) / 3.0,
+        );
+        let e1 = [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z];
+        let e2 = [p2.x - p0.x, p2.y - p0.y, p2.z - p0.z];
+        let cx = e1[1] * e2[2] - e1[2] * e2[1];
+        let cy = e1[2] * e2[0] - e1[0] * e2[2];
+        let cz = e1[0] * e2[1] - e1[1] * e2[0];
+        let len = (cx * cx + cy * cy + cz * cz).sqrt();
+        face_areas_scratch[f] = 0.5 * len;
+        let nrm = if len > 1e-12 && len.is_finite() {
+            Point3::new(cx / len, cy / len, cz / len)
+        } else {
+            Point3::new(0.0, 1.0, 0.0)
+        };
+        in_normals_scratch[f] = nrm;
+        out_normals[f] = nrm;
+    }
+
+    let share_vertex = |a: [u32; 3], b: [u32; 3]| -> bool {
+        a.iter().any(|va| b.iter().any(|vb| va == vb))
+    };
+
+    for _ in 0..iterations {
+        for i in 0..f_count {
+            let ci = face_centroids_scratch[i];
+            let ni = in_normals_scratch[i];
+            let tri_i = triangles[i];
+            let mut sx = ni.x * face_areas_scratch[i].max(1e-12);
+            let mut sy = ni.y * face_areas_scratch[i].max(1e-12);
+            let mut sz = ni.z * face_areas_scratch[i].max(1e-12);
+
+            for j in 0..f_count {
+                if i == j || !share_vertex(tri_i, triangles[j]) {
+                    continue;
+                }
+                let cj = face_centroids_scratch[j];
+                let nj = in_normals_scratch[j];
+                let dx = ci.x - cj.x;
+                let dy = ci.y - cj.y;
+                let dz = ci.z - cj.z;
+                let dist_sq = dx * dx + dy * dy + dz * dz;
+                let dn_sq = (ni.x - nj.x).powi(2) + (ni.y - nj.y).powi(2) + (ni.z - nj.z).powi(2);
+                let w = face_areas_scratch[j].max(1e-12)
+                    * (-dist_sq / sig_s2).exp()
+                    * (-dn_sq / sig_r2).exp();
+                sx += nj.x * w;
+                sy += nj.y * w;
+                sz += nj.z * w;
+            }
+            let len = (sx * sx + sy * sy + sz * sz).sqrt();
+            out_normals[i] = if len > 1e-12 && len.is_finite() {
+                Point3::new(sx / len, sy / len, sz / len)
+            } else {
+                ni
+            };
+        }
+        in_normals_scratch[..f_count].copy_from_slice(&out_normals[..f_count]);
+    }
+
+    Ok(f_count)
+}
+
+// ───────────────────────────────────────────────────────────────────────────
 //  Determinism hash
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -911,5 +1501,144 @@ mod tests {
                 "non-manifold edge {e:?} shared by {cnt} triangles"
             );
         }
+    }
+
+    #[test]
+    fn hermite_qef_sharp_corner_outperforms_centroid_and_recovers_chamfer_corner() {
+        // Exact axis-aligned box [-0.5, 0.5]^3 on an odd grid so corners lie inside cell interiors
+        // (cell size 0.25, corner (0.5, 0.5, 0.5) sits inside cell [0.35..0.60]).
+        let nx = 9usize;
+        let ny = 9usize;
+        let nz = 9usize;
+        let step = 0.25;
+        let ox = -0.9;
+        let oy = -0.9;
+        let oz = -0.9;
+        let mut grid = vec![0.0f64; nx * ny * nz];
+        let mut normals = vec![Point3::default(); nx * ny * nz];
+        for k in 0..nz {
+            for j in 0..ny {
+                for i in 0..nx {
+                    let p = [
+                        ox + i as f64 * step,
+                        oy + j as f64 * step,
+                        oz + k as f64 * step,
+                    ];
+                    let q = [p[0].abs() - 0.5, p[1].abs() - 0.5, p[2].abs() - 0.5];
+                    let mx = q[0].max(0.0);
+                    let my = q[1].max(0.0);
+                    let mz = q[2].max(0.0);
+                    let sdf = (mx * mx + my * my + mz * mz).sqrt() + q[0].max(q[1].max(q[2])).min(0.0);
+                    let idx = i + j * nx + k * nx * ny;
+                    grid[idx] = sdf;
+                    // Box face normal along dominant axis.
+                    let mut n = [0.0f64; 3];
+                    if q[0] >= q[1] && q[0] >= q[2] {
+                        n[0] = p[0].signum();
+                    } else if q[1] >= q[2] {
+                        n[1] = p[1].signum();
+                    } else {
+                        n[2] = p[2].signum();
+                    }
+                    normals[idx] = Point3::new(n[0], n[1], n[2]);
+                }
+            }
+        }
+
+        // Direct 3-plane QEF test vs edge-intersection centroid.
+        let samples = [
+            HermiteSample {
+                position: Point3::new(0.5, 0.42, 0.42),
+                normal: Point3::new(1.0, 0.0, 0.0),
+            },
+            HermiteSample {
+                position: Point3::new(0.42, 0.5, 0.42),
+                normal: Point3::new(0.0, 1.0, 0.0),
+            },
+            HermiteSample {
+                position: Point3::new(0.42, 0.42, 0.5),
+                normal: Point3::new(0.0, 0.0, 1.0),
+            },
+        ];
+        let qef_pt = solve_hermite_qef_3x3(
+            &samples,
+            Point3::new(0.35, 0.35, 0.35),
+            Point3::new(0.60, 0.60, 0.60),
+            HermiteQefConfig::default(),
+        );
+        let centroid = Point3::new(
+            (0.5 + 0.42 + 0.42) / 3.0,
+            (0.42 + 0.5 + 0.42) / 3.0,
+            (0.42 + 0.42 + 0.5) / 3.0,
+        );
+        let qef_err = ((qef_pt.x - 0.5).powi(2) + (qef_pt.y - 0.5).powi(2) + (qef_pt.z - 0.5).powi(2)).sqrt();
+        let cen_err = ((centroid.x - 0.5).powi(2) + (centroid.y - 0.5).powi(2) + (centroid.z - 0.5).powi(2)).sqrt();
+        assert!(
+            qef_err < 1e-3 && qef_err < cen_err * 0.1,
+            "QEF error {qef_err} must be strictly sharper than centroid {cen_err}"
+        );
+
+        let (sc_len, v_cap, t_cap) = required_dual_contour_capacity(nx, ny, nz);
+        let mut scratch = vec![0u32; sc_len];
+        let mut verts = vec![Point3::default(); v_cap];
+        let mut tris = vec![[0u32; 3]; t_cap];
+        let (vc, tc) = dual_contour_hermite_3d(
+            &grid,
+            nx,
+            ny,
+            nz,
+            step,
+            step,
+            step,
+            ox,
+            oy,
+            oz,
+            0.0,
+            Some(&normals),
+            HermiteQefConfig::default(),
+            &mut scratch,
+            &mut verts,
+            &mut tris,
+        )
+        .unwrap();
+        assert!(vc >= 8 && tc >= 12);
+
+        // Dual Contouring + Hermite QEF preserves corner error strictly below Marching Cubes.
+        let mut mc_verts = vec![Point3::default(); (nx - 1) * (ny - 1) * (nz - 1) * 30];
+        let mut mc_tris = vec![[0u32; 3]; (nx - 1) * (ny - 1) * (nz - 1) * 10];
+        let (mc_vc, _) = marching_cubes(
+            &grid, nx, ny, nz, step, step, step, ox, oy, oz, 0.0, &mut mc_verts, &mut mc_tris,
+        )
+        .unwrap();
+        let dc_corner = verts[..vc]
+            .iter()
+            .map(|p| ((p.x - 0.5).powi(2) + (p.y - 0.5).powi(2) + (p.z - 0.5).powi(2)).sqrt())
+            .fold(f64::INFINITY, f64::min);
+        let mc_corner = mc_verts[..mc_vc]
+            .iter()
+            .map(|p| ((p.x - 0.5).powi(2) + (p.y - 0.5).powi(2) + (p.z - 0.5).powi(2)).sqrt())
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            dc_corner < mc_corner,
+            "Dual Contouring QEF corner error ({dc_corner}) should beat Marching Cubes ({mc_corner})"
+        );
+
+        let mut in_n = vec![Point3::default(); tc];
+        let mut out_n = vec![Point3::default(); tc];
+        let mut centroids = vec![Point3::default(); tc];
+        let mut areas = vec![0.0f64; tc];
+        let smoothed = denoise_bilateral_normals(
+            &verts[..vc],
+            &tris[..tc],
+            2,
+            0.5,
+            0.35,
+            &mut in_n,
+            &mut out_n,
+            &mut centroids,
+            &mut areas,
+        )
+        .unwrap();
+        assert_eq!(smoothed, tc);
     }
 }

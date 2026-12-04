@@ -201,6 +201,76 @@ pub fn admit_leaf_assembly<'a>(
     Ok(admitted)
 }
 
+/// Decoded 64-byte-aligned plane from an `IMPO` v2 section.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedImpostorPlaneV2 {
+    pub descriptor: container_10d::ImpostorPlaneDescriptorV2,
+    pub bytes: Vec<u8>,
+}
+
+/// Decoded `SectionType::ImpostorAtlas` (`IMPO` v1 or v2) payload from a `.10d` container.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoadedImpostorSection {
+    V1 {
+        header: container_10d::ImpostorAtlasMiniHeader,
+        atlas_bytes: Vec<u8>,
+    },
+    V2 {
+        header: container_10d::ImpostorSectionV2Header,
+        planes: Vec<LoadedImpostorPlaneV2>,
+    },
+}
+
+impl LoadedImpostorSection {
+    #[inline]
+    pub fn version(&self) -> u16 {
+        match self {
+            Self::V1 { .. } => container_10d::IMPOSTOR_SECTION_VERSION,
+            Self::V2 { .. } => container_10d::IMPOSTOR_SECTION_VERSION_V2,
+        }
+    }
+
+    #[inline]
+    pub fn grid_dimension(&self) -> u16 {
+        match self {
+            Self::V1 { header, .. } => header.grid_dimension,
+            Self::V2 { header, .. } => header.grid_dim,
+        }
+    }
+
+    #[inline]
+    pub fn view_resolution(&self) -> u16 {
+        match self {
+            Self::V1 { header, .. } => header.view_resolution,
+            Self::V2 { header, .. } => header.view_resolution,
+        }
+    }
+
+    #[inline]
+    pub fn sphere_center(&self) -> [f32; 3] {
+        match self {
+            Self::V1 { header, .. } => header.sphere_center,
+            Self::V2 { header, .. } => header.sphere_center,
+        }
+    }
+
+    #[inline]
+    pub fn sphere_radius(&self) -> f32 {
+        match self {
+            Self::V1 { header, .. } => header.sphere_radius,
+            Self::V2 { header, .. } => header.sphere_radius,
+        }
+    }
+
+    #[inline]
+    pub fn plane_count(&self) -> usize {
+        match self {
+            Self::V1 { .. } => 1,
+            Self::V2 { planes, .. } => planes.len(),
+        }
+    }
+}
+
 /// Orbit-framed mesh buffers `load_10d` passes to GPU upload.
 #[derive(Debug, Clone)]
 pub struct Load10dGpuBuffers {
@@ -232,6 +302,8 @@ pub struct Load10dGpuBuffers {
     pub active_harmonic_order: u8,
     pub vertex_count: u32,
     pub triangle_count: u32,
+    /// Optional decoded `SectionType::ImpostorAtlas` (`IMPO` v1 or v2); `None` when absent.
+    pub impostor: Option<LoadedImpostorSection>,
 }
 
 /// Parse a sealed `.10d` into the GPU upload arguments `QualiaPortal::load_10d` uses.
@@ -287,6 +359,8 @@ pub(crate) fn decode_load_10d_exterior(
     let mut proxy_max = [0.5f32, 0.5, 0.5];
     let mut decoded_holo_segments: Vec<crate::q42::m64_matter::M64HoloRecord> = Vec::new();
     let mut holo_max_harmonic_order: u8 = 0;
+    let mut has_explicit_proxy_bounds = false;
+    let mut impostor: Option<LoadedImpostorSection> = None;
 
     for desc in descs.iter() {
         let st = container_10d::SectionType::from_u8(desc.section_type)
@@ -344,6 +418,7 @@ pub(crate) fn decode_load_10d_exterior(
                                     if hdr.magic == container_10d::HOLOGRAPHIC_PHASE_TAG {
                                         proxy_min = hdr.proxy_aabb_min;
                                         proxy_max = hdr.proxy_aabb_max;
+                                        has_explicit_proxy_bounds = true;
                                         holo_max_harmonic_order = hdr.max_harmonic_order;
                                         let mut seg_buf = [crate::q42::m64_matter::M64HoloRecord::default();
                                             container_10d::MAX_FITTED_HOLO_SEGMENTS];
@@ -369,6 +444,17 @@ pub(crate) fn decode_load_10d_exterior(
             container_10d::SectionType::ProceduralSynthesis
             | container_10d::SectionType::EntityOntology => {
                 has_holographic_or_computational = true;
+            }
+            container_10d::SectionType::ImpostorAtlas => {
+                let decoded_impostor = decode_impostor_section_auto(payload)?;
+                has_holographic_or_computational = true;
+                if !has_explicit_proxy_bounds {
+                    let c = decoded_impostor.sphere_center();
+                    let r = decoded_impostor.sphere_radius().max(1e-3);
+                    proxy_min = [c[0] - r, c[1] - r, c[2] - r];
+                    proxy_max = [c[0] + r, c[1] + r, c[2] + r];
+                }
+                impostor = Some(decoded_impostor);
             }
             container_10d::SectionType::ProvenanceSidecar => {
                 if let Ok(view) =
@@ -585,7 +671,46 @@ pub(crate) fn decode_load_10d_exterior(
         field_representation,
         holo_segment_count,
         active_harmonic_order,
+        impostor,
     })
+}
+
+/// Auto-detect and decode `SectionType::ImpostorAtlas` (`IMPO` v1 or v2).
+pub fn decode_impostor_section_auto(payload: &[u8]) -> Result<LoadedImpostorSection, String> {
+    if payload.len() < 6 {
+        return Err("10d IMPO: payload too short for magic and version".into());
+    }
+    if payload[..4] != container_10d::MAGIC_IMPO {
+        return Err(format!("10d IMPO: bad magic {:?}", &payload[..4]));
+    }
+    let version = u16::from_le_bytes([payload[4], payload[5]]);
+    match version {
+        container_10d::IMPOSTOR_SECTION_VERSION => {
+            let (header, atlas) = container_10d::decode_impostor_section(payload)
+                .map_err(|e| format!("10d IMPO v1 decode: {e}"))?;
+            Ok(LoadedImpostorSection::V1 {
+                header,
+                atlas_bytes: atlas.to_vec(),
+            })
+        }
+        container_10d::IMPOSTOR_SECTION_VERSION_V2 => {
+            let mut descs = [container_10d::ImpostorPlaneDescriptorV2::zeroed();
+                container_10d::MAX_IMPOSTOR_PLANES_V2];
+            let (header, count) = container_10d::decode_impostor_section_v2(payload, &mut descs)
+                .map_err(|e| format!("10d IMPO v2 decode: {e}"))?;
+            let mut planes = Vec::with_capacity(count);
+            for desc in &descs[..count] {
+                let slice = container_10d::impostor_plane_slice_v2(payload, desc)
+                    .map_err(|e| format!("10d IMPO v2 plane slice: {e}"))?;
+                planes.push(LoadedImpostorPlaneV2 {
+                    descriptor: *desc,
+                    bytes: slice.to_vec(),
+                });
+            }
+            Ok(LoadedImpostorSection::V2 { header, planes })
+        }
+        other => Err(format!("10d IMPO: unsupported version {other}")),
+    }
 }
 
 pub(crate) fn validate_bound_instance_overrides(bytes: &[u8]) -> Result<(), String> {
@@ -895,3 +1020,145 @@ fn bind_and_upload_textures(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "portal_load_10d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod impo_tests {
+    use super::*;
+    use crate::container_10d::{
+        encode_container, encode_impostor_section, encode_impostor_section_v2,
+        seal_whole_file_crc32c, AlignmentTier, ImpostorAtlasMiniHeader, ImpostorBlockCodec,
+        ImpostorPlaneInputV2, ImpostorPlaneKind, ImpostorSectionV2Header, SectionInput,
+        SectionType, FLAG_DEPTH_IN_ALPHA, FLAG_HEMI_OCTAHEDRAL, IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+        IMPOSTOR_SECTION_VERSION, MAGIC_IMPO, QAP_IMPOSTOR_PLANE_ALIGN,
+    };
+
+    #[test]
+    fn load_10d_decodes_impostor_v1_and_v2_and_defaults_none_when_absent() {
+        // 1. Container with IMPO v1
+        let v1_hdr = ImpostorAtlasMiniHeader {
+            magic: MAGIC_IMPO,
+            version: IMPOSTOR_SECTION_VERSION,
+            flags: FLAG_HEMI_OCTAHEDRAL | FLAG_DEPTH_IN_ALPHA,
+            grid_dimension: 8,
+            view_resolution: 64,
+            sphere_center: [0.0, 1.0, 0.0],
+            sphere_radius: 1.5,
+            atlas_byte_size: 16,
+            channel_format: 0,
+            reserved: [0; 31],
+        };
+        let v1_atlas = [0x5Au8; 16];
+        let mut v1_sec = [0u8; 128];
+        let v1_len = encode_impostor_section(&v1_hdr, &v1_atlas, &mut v1_sec).unwrap();
+
+        let mut hdr = Container10dHeader::proposed();
+        hdr.flags = 0;
+        let v1_inputs = [SectionInput {
+            section_type: SectionType::ImpostorAtlas,
+            alignment_tier: AlignmentTier::Page,
+            stride: 0,
+            element_count: 0,
+            payload: &v1_sec[..v1_len],
+        }];
+        let mut container_v1 = vec![0u8; 512];
+        let written_v1 = encode_container(&hdr, &v1_inputs, &mut container_v1).unwrap();
+        container_v1.truncate(written_v1);
+        seal_whole_file_crc32c(&mut container_v1);
+
+        let decoded_v1 = decode_load_10d(&container_v1).unwrap();
+        assert_eq!(decoded_v1.triangle_count, 12);
+        match decoded_v1.impostor.as_ref().expect("IMPO v1 decoded") {
+            LoadedImpostorSection::V1 {
+                header,
+                atlas_bytes,
+            } => {
+                assert_eq!(*header, v1_hdr);
+                assert_eq!(atlas_bytes.as_slice(), &v1_atlas);
+            }
+            other => panic!("expected IMPO v1, got {other:?}"),
+        }
+
+        // 2. Container with IMPO v2 (2 planes, 64B-aligned)
+        let v2_hdr = ImpostorSectionV2Header {
+            crop_wh: [64, 96],
+            grid_dim: 12,
+            view_resolution: 64,
+            sphere_center: [1.0, 2.0, -0.5],
+            sphere_radius: 2.5,
+            wind_trunk_stiffness: 0.75,
+            wind_phase_height: 3.1,
+            epistemic_class: 1,
+            band_validity_mask: 0b0000_1111,
+            emf_companion_blake3: [0xEF; 32],
+            ..ImpostorSectionV2Header::default()
+        };
+        let p0 = [0x12u8; 32];
+        let p1 = [0x34u8; 64];
+        let planes = [
+            ImpostorPlaneInputV2 {
+                plane_kind: ImpostorPlaneKind::G0DepthCoverage,
+                codec: ImpostorBlockCodec::EacRg11Unorm,
+                res_scale_num: 1,
+                res_scale_den: 1,
+                plane_split_flags: IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+                uncompressed_len_u32: 32,
+                bytes: &p0,
+            },
+            ImpostorPlaneInputV2 {
+                plane_kind: ImpostorPlaneKind::E0VisibleSpectralBasis,
+                codec: ImpostorBlockCodec::Bc7RgbaUnorm,
+                res_scale_num: 1,
+                res_scale_den: 1,
+                plane_split_flags: IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+                uncompressed_len_u32: 64,
+                bytes: &p1,
+            },
+        ];
+        let mut v2_sec = [0u8; 512];
+        let v2_len = encode_impostor_section_v2(&v2_hdr, &planes, &mut v2_sec).unwrap();
+
+        let v2_inputs = [SectionInput {
+            section_type: SectionType::ImpostorAtlas,
+            alignment_tier: AlignmentTier::Page,
+            stride: 0,
+            element_count: 0,
+            payload: &v2_sec[..v2_len],
+        }];
+        let mut container_v2 = vec![0u8; 1024];
+        let written_v2 = encode_container(&hdr, &v2_inputs, &mut container_v2).unwrap();
+        container_v2.truncate(written_v2);
+        seal_whole_file_crc32c(&mut container_v2);
+
+        let decoded_v2 = decode_load_10d(&container_v2).unwrap();
+        match decoded_v2.impostor.as_ref().expect("IMPO v2 decoded") {
+            LoadedImpostorSection::V2 { header, planes } => {
+                assert_eq!(header.grid_dim, 12);
+                assert_eq!(header.crop_wh, [64, 96]);
+                assert_eq!(header.emf_companion_blake3, [0xEF; 32]);
+                assert_eq!(planes.len(), 2);
+                assert_eq!(
+                    planes[0].descriptor.aligned_offset_u32 as usize % QAP_IMPOSTOR_PLANE_ALIGN,
+                    0
+                );
+                assert_eq!(
+                    planes[1].descriptor.aligned_offset_u32 as usize % QAP_IMPOSTOR_PLANE_ALIGN,
+                    0
+                );
+                assert_eq!(planes[0].bytes.as_slice(), &p0);
+                assert_eq!(planes[1].bytes.as_slice(), &p1);
+            }
+            other => panic!("expected IMPO v2, got {other:?}"),
+        }
+
+        // 3. Container without IMPO leaves impostor == None
+        let mesh = crate::render::assets::Mesh {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]],
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, 1.0, 0.0],
+        };
+        let mesh_only = crate::render::compile_10d::compile_mesh_to_10d(&mesh).unwrap();
+        let decoded_none = decode_load_10d(&mesh_only).unwrap();
+        assert!(decoded_none.impostor.is_none());
+    }
+}

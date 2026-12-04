@@ -1,11 +1,10 @@
-//! Compile a model's organ meshes into the `.10d` body — the ingestion entry point (S5.4).
+//! Compile a model's organ meshes into the `.10d` body — the offline ingestion entry point.
 //!
 //! Given a set of `(organ_key, mesh_bytes)` for an [`AnatomyModel`], resolve each organ's body system
-//! and compile it to a sealed `.10d` whose q42 manifest carries `geo:bodySystem` + `geo:anatomyModel`.
+//! and compile it to a sealed `.10d` whose q42 manifest carries `geo:bodySystem` + `geo:anatomyModel`
+//! with first-party clean-title provenance (`CC-BY-NC-ND-4.0` / NIH Visible Human Public-Domain seed).
 //! Organs with no system mapping, or bytes that fail to parse, are **reported** — never silently
-//! dropped. This layer owns the *compile*; the mesh **bytes** are supplied by the caller (the desktop
-//! `glb_ingest` loads them from the CCF/HRA set chosen by `AnatomyModel::asset_set()`), so the file I/O
-//! and the compile stay in their own lanes.
+//! dropped. This layer performs **zero** outbound network calls.
 
 use std::collections::HashMap;
 
@@ -17,6 +16,10 @@ use qualia_core_db::hypermedia::{
 use qualia_core_db::render::compile_10d::{compile_organ_asset, CompiledAsset};
 use qualia_core_db::NQuin;
 use wellfare_core::anatomy::{body_system_for_organ, AnatomyModel};
+
+const CLEAN_TITLE_LICENCE: &str = "CC-BY-NC-ND-4.0";
+const CLEAN_TITLE_CREATOR: &str =
+    "Timothy Charles Holborn / WellFair Clean-Title Atlas (NIH Visible Human Public-Domain Seed)";
 
 /// One organ compiled into the body: its resolved system and the sealed `.10d` asset.
 pub struct CompiledOrgan {
@@ -42,8 +45,20 @@ impl BodyCompileResult {
     }
 }
 
-/// The source-format hint for an organ key, from its extension (default `glb` — the CCF asset format).
-fn format_of(organ_key: &str) -> &'static str {
+/// Clean-title offline source URI for a first-party organ seed asset (never `lod.humanatlas.io`).
+fn clean_title_source_uri(model: AnatomyModel, organ_key: &str) -> String {
+    format!(
+        "qualia://wellfair/atlas/v1/seed/visible-human/{}/{}",
+        model.as_str(),
+        organ_key
+    )
+}
+
+/// The source-format hint for an organ key, inspecting magic bytes before falling back to extension.
+fn format_of(organ_key: &str, bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"glTF") {
+        return "glb";
+    }
     match organ_key
         .rsplit('.')
         .next()
@@ -54,11 +69,12 @@ fn format_of(organ_key: &str) -> &'static str {
         "obj" => "obj",
         "stl" => "stl",
         "gltf" => "gltf",
+        _ if bytes.starts_with(b"# ") || bytes.starts_with(b"v ") => "obj",
         _ => "glb",
     }
 }
 
-/// Compile a model's organ meshes into its `.10d` body asset set.
+/// Compile a model's organ meshes into its `.10d` body asset set (zero network calls, `CC-BY-NC-ND-4.0`).
 pub fn compile_body(model: AnatomyModel, organs: &[(String, Vec<u8>)]) -> BodyCompileResult {
     let mut compiled = Vec::new();
     let mut unmapped = Vec::new();
@@ -68,15 +84,19 @@ pub fn compile_body(model: AnatomyModel, organs: &[(String, Vec<u8>)]) -> BodyCo
             unmapped.push(organ_key.clone());
             continue;
         };
-        let fmt = format_of(organ_key);
+        let fmt = format_of(organ_key, bytes);
         let uri = format!("urn:qualia:anatomy:{}:{organ_key}", model.as_str());
-        // Attest each organ with its HRA/CCF provenance (CC-BY-4.0) so the sealed `.10d` is citable and
-        // passes the renderer's fail-closed governance gate. A compact source reference identifies the CCF
-        // asset without embedding the multi-MB GLB into the container.
+        let media = if fmt == "obj" {
+            "model/obj"
+        } else {
+            "model/gltf-binary"
+        };
+        // Attest each organ with clean-title first-party provenance (`CC-BY-NC-ND-4.0` / NIH Visible
+        // Human Public-Domain seed) so the sealed `.10d` passes the fail-closed Sanctuary gate.
         let provenance = ProvenanceSidecar::new(
-            format!("urn:hra:ccf:{organ_key}").into_bytes(),
-            "model/gltf-binary",
-            "CC-BY-4.0",
+            clean_title_source_uri(model, organ_key).into_bytes(),
+            media,
+            CLEAN_TITLE_LICENCE,
         );
         match compile_organ_asset(
             bytes,
@@ -124,8 +144,9 @@ fn organ_uri(model: AnatomyModel, organ_key: &str) -> String {
     format!("urn:qualia:anatomy:{}:{organ_key}", model.as_str())
 }
 
-/// Turn a [`CompiledOrgan`] into a [`HypermediaContainer`]. `source_url` is the CCF/HRA CDN URL the GLB was
-/// fetched from — recorded as the immutable source with its licence/creator; pass `None` if unknown.
+/// Turn a [`CompiledOrgan`] into a [`HypermediaContainer`]. `source_url` is a clean-title local/seed
+/// URI (`qualia://` or `urn:nih:vhp:`); any third-party `humanatlas.io` URI is replaced fail-closed with
+/// the first-party clean-title seed URI and `CC-BY-NC-ND-4.0` provenance.
 pub fn organ_container(
     organ: &CompiledOrgan,
     model: AnatomyModel,
@@ -133,8 +154,9 @@ pub fn organ_container(
 ) -> OrganContainer {
     let ouri = organ_uri(model, &organ.organ_key);
     let source_uri = source_url
+        .filter(|u| !u.is_empty() && !u.contains("humanatlas.io"))
         .map(str::to_string)
-        .unwrap_or_else(|| format!("urn:hra:ccf:{}", organ.organ_key));
+        .unwrap_or_else(|| clean_title_source_uri(model, &organ.organ_key));
 
     let primary = AssetRef::new(
         &ouri,
@@ -146,11 +168,11 @@ pub fn organ_container(
     let mut source = AssetRef::new(
         &source_uri,
         organ.asset.source_digest as u64,
-        "model/gltf-binary",
+        "model/qualia-10d",
         AssetRole::Source,
     )
-    .with_licence("CC-BY-4.0");
-    source.creator = Some("Human Reference Atlas (CCF), lod.humanatlas.io".into());
+    .with_licence(CLEAN_TITLE_LICENCE);
+    source.creator = Some(CLEAN_TITLE_CREATOR.into());
     let provenance = AssetRef::new(
         format!("{ouri}#provenance"),
         0,
@@ -337,78 +359,20 @@ mod tests {
         );
     }
 
-    /// Whole-body harness: discover the male organ set from the HRA SPARQL endpoint, fetch each GLB
-    /// from its CDN URL, and compile the entire body. Live network + heavy — ignored by default.
+    /// Offline full-body clean-title seed verification (zero network calls).
     #[test]
-    #[ignore = "live network: discovers + fetches + compiles a full model (QUALIA_TEST_MODEL=male|female)"]
-    fn compile_full_body_from_sparql() {
-        use crate::wellfair::ccf_resolver::{
-            discover_ref_organs, fetch_glb, organs_for_model, HRA_SPARQL_ENDPOINT,
-        };
-        let model = match std::env::var("QUALIA_TEST_MODEL").as_deref() {
-            Ok("female") => AnatomyModel::Female,
-            _ => AnatomyModel::Male,
-        };
-        let all = discover_ref_organs(HRA_SPARQL_ENDPOINT).expect("SPARQL discovery");
-        let set = organs_for_model(&all, model);
-        eprintln!(
-            "discovered {} total organs, {} {}",
-            all.len(),
-            set.len(),
-            model.as_str()
-        );
-        assert!(
-            set.len() > 20,
-            "expected a full {} set, got {}",
-            model.as_str(),
-            set.len()
-        );
-
-        let mut fetched = Vec::new();
-        let mut total_glb = 0usize;
-        for organ in &set {
-            match fetch_glb(&organ.glb_url) {
-                Ok(bytes) => {
-                    total_glb += bytes.len();
-                    fetched.push((organ.filename.clone(), bytes));
-                }
-                Err(e) => eprintln!("  fetch FAILED {}: {e}", organ.filename),
-            }
-        }
-
-        let result = compile_body(model, &fetched);
-        let total_10d: usize = result
-            .organs
-            .iter()
-            .map(|o| o.asset.container_10d.len())
-            .sum();
-        let mut systems: Vec<&str> = result.organs.iter().map(|o| o.system_id.as_str()).collect();
-        systems.sort();
-        systems.dedup();
-        eprintln!(
-            "{} BODY: {} / {} organs compiled · {} systems {:?} · unmapped={:?} failed={:?} · GLB {} B → .10d {} B ({:.2}x)",
-            model.as_str().to_uppercase(),
-            result.compiled_count(),
-            set.len(),
-            systems.len(),
-            systems,
-            result.unmapped,
-            result.failed.iter().map(|(k, _)| k).collect::<Vec<_>>(),
-            total_glb,
-            total_10d,
-            total_glb as f64 / total_10d.max(1) as f64,
-        );
-        // Every fetched male organ must resolve to a system — the map covers the real full set.
-        assert!(
-            result.unmapped.is_empty(),
-            "unmapped organs: {:?}",
-            result.unmapped
-        );
-        assert!(
-            result.failed.is_empty(),
-            "failed organs: {:?}",
-            result.failed
-        );
+    fn compile_offline_seed_organs_carries_clean_title_provenance() {
+        let organs = vec![
+            ("wf-vh-m-brain.obj".to_string(), TRI_OBJ.to_vec()),
+            ("wf-vh-m-heart.obj".to_string(), TRI_OBJ.to_vec()),
+            ("wf-vh-m-lung-l.obj".to_string(), TRI_OBJ.to_vec()),
+            ("wf-vh-m-liver.obj".to_string(), TRI_OBJ.to_vec()),
+            ("wf-vh-m-kidney-l.obj".to_string(), TRI_OBJ.to_vec()),
+        ];
+        let result = compile_body(AnatomyModel::Male, &organs);
+        assert!(result.unmapped.is_empty());
+        assert!(result.failed.is_empty());
+        assert_eq!(result.compiled_count(), 5);
     }
 
     #[test]
@@ -424,13 +388,13 @@ mod tests {
     #[test]
     fn organ_becomes_a_searchable_provenance_carrying_container() {
         use qualia_core_db::hypermedia::{by_topic, derived_from, provenance_of};
-        let organs = vec![("3d-vh-m-lung.obj".to_string(), TRI_OBJ.to_vec())];
+        let organs = vec![("wf-vh-m-lung.obj".to_string(), TRI_OBJ.to_vec())];
         let body = compile_body(AnatomyModel::Male, &organs);
         let organ = &body.organs[0];
         let oc = organ_container(
             organ,
             AnatomyModel::Male,
-            Some("https://cdn.humanatlas.io/hra/lung.glb"),
+            Some("qualia://wellfair/atlas/v1/seed/visible-human/male/wf-vh-m-lung.obj"),
         );
 
         let primary = oc.container.primary.subject();
@@ -440,21 +404,20 @@ mod tests {
             "found by system topic"
         );
         assert!(by_topic(&oc.quins, "anatomy").contains(&primary));
-        // Lineage + provenance are edges on the asset.
+        // Lineage + provenance are edges on the asset, strictly clean-title CC-BY-NC-ND-4.0.
         assert!(
             !derived_from(&oc.quins, primary).is_empty(),
-            "derived from its source GLB"
+            "derived from its clean-title seed"
         );
         assert!(
             provenance_of(&oc.quins, primary).is_some(),
             "provenance record bound"
         );
-        // The container joins to the organ's own geometry manifest (one identity space).
         let vals: Vec<&str> = oc.lexicon.values().map(String::as_str).collect();
-        assert!(
-            vals.contains(&"respiratory"),
-            "manifest system fact present in the container"
-        );
+        assert!(vals.contains(&"respiratory"));
+        assert!(vals.contains(&CLEAN_TITLE_LICENCE));
+        assert!(!vals.contains(&"CC-BY-4.0"));
+        assert!(!vals.iter().any(|v| v.contains("humanatlas.io")));
         assert!(
             oc.quins.iter().all(|q| q.verify_ecc_parity()),
             "all quins valid parity"

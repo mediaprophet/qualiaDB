@@ -10,9 +10,9 @@
 //! - **Morton codes**: bit-interleaving of per-axis integer coordinates. For
 //!   2D, bits alternate x,y,x,y,… For 3D, bits alternate x,y,z,x,y,z,…
 //!   Encoding/decoding is exact and bidirectional.
-//! - **Hilbert codes**: compact 2D/3D Hilbert curve via the table-driven
-//!   state-machine method. Encoding is exact; decoding is not provided (the
-//!   acceptance gate only requires encode + sort order).
+//! - **Hilbert codes**: compact 2D Hilbert curve via quadrant rotation and
+//!   complement over 16 bit planes (`65536 × 65536` lattice). Both encoding
+//!   and decoding are exact and bidirectional.
 //!
 //! All functions are `#[inline]`, zero-heap, and deterministic. The sorting
 //! functions are caller-buffered: they sort an index array by the curve code
@@ -83,27 +83,50 @@ pub fn morton_decode_2d(code: u32) -> (u16, u16) {
 }
 
 // ---------------------------------------------------------------------------
-// Morton 3D: 16-bit per axis → 48-bit code (stored as u64)
+// Morton 3D: up to 21-bit per axis → 63-bit code (16-bit API → 48-bit code in u64)
 // ---------------------------------------------------------------------------
 
-/// Partly spread a 16-bit integer so that bits are separated by *two* zero bits.
+/// Spread the lower 21 bits of `v` so each bit is separated by two zero bits (stride 3).
 ///
-/// Input:  b15 b14 … b1 b0
-/// Output: 0 0 b15 0 0 b14 … 0 0 b0  (48-bit value in u64)
+/// Input:  b20 … b1 b0
+/// Output: 0 0 b20 0 0 b19 … 0 0 b0  (63-bit value in `u64`, max bit 60)
 #[inline]
-fn spread2_16(x: u16) -> u64 {
-    let mut x = x as u64;
-    x = (x | (x << 16)) & 0x0000_FFFF_0000_FFFF;
-    x = (x | (x << 8)) & 0x00FF_00FF_00FF_00FF;
-    x = (x | (x << 4)) & 0x0F0F_0F0F_0F0F_0F0F;
-    x = (x | (x << 2)) & 0x3333_3333_3333_3333;
+pub const fn spread3_21(v: u32) -> u64 {
+    let mut x = (v as u64) & 0x0000_0000_001F_FFFF;
+    x = (x | (x << 32)) & 0x001F_0000_0000_FFFF;
+    x = (x | (x << 16)) & 0x001F_0000_FF00_00FF;
+    x = (x | (x << 8)) & 0x100F_00F0_0F00_F00F;
+    x = (x | (x << 4)) & 0x10C3_0C30_C30C_30C3;
+    x = (x | (x << 2)) & 0x1249_2492_4924_9249;
     x
+}
+
+/// Compact every third bit (bits `0, 3, 6, ..., 60`) back into the lower 21 bits.
+#[inline]
+pub const fn compact3_21(code: u64) -> u32 {
+    let mut x = code & 0x1249_2492_4924_9249;
+    x = (x | (x >> 2)) & 0x10C3_0C30_C30C_30C3;
+    x = (x | (x >> 4)) & 0x100F_00F0_0F00_F00F;
+    x = (x | (x >> 8)) & 0x001F_0000_FF00_00FF;
+    x = (x | (x >> 16)) & 0x001F_0000_0000_FFFF;
+    x = (x | (x >> 32)) & 0x0000_0000_001F_FFFF;
+    x as u32
 }
 
 /// Encode a 3D lattice coordinate into a 48-bit Morton code (in u64).
 #[inline]
-pub fn morton_encode_3d(x: u16, y: u16, z: u16) -> u64 {
-    spread2_16(x) | (spread2_16(y) << 1) | (spread2_16(z) << 2)
+pub const fn morton_encode_3d(x: u16, y: u16, z: u16) -> u64 {
+    spread3_21(x as u32) | (spread3_21(y as u32) << 1) | (spread3_21(z as u32) << 2)
+}
+
+/// Decode a 3D Morton code back into 16-bit `(x, y, z)` lattice coordinates.
+#[inline]
+pub const fn morton_decode_3d(code: u64) -> (u16, u16, u16) {
+    (
+        compact3_21(code) as u16,
+        compact3_21(code >> 1) as u16,
+        compact3_21(code >> 2) as u16,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -112,43 +135,66 @@ pub fn morton_encode_3d(x: u16, y: u16, z: u16) -> u64 {
 
 /// Encode a 2D lattice coordinate into a 32-bit Hilbert curve code.
 ///
-/// Uses the Skilling (2004) compact algorithm. The Hilbert curve visits every
-/// cell of a 2^16 × 2^16 grid exactly once, preserving locality better than
-/// Morton (Z-order).
-pub fn hilbert_encode_2d(x: u16, y: u16) -> u32 {
-    // Skilling's algorithm: iterate over bits, transforming coordinates
-    // in-place. At each step, the current bits of x and y determine the
-    // quadrant, and the coordinates are rotated for the next level.
+/// Iterates MSB-to-LSB over the 16 bit planes (`2^16 × 2^16` grid), rotating and
+/// complementing lower-order quadrants so consecutive curve indices have
+/// Manhattan step distance `|dx| + |dy| == 1`.
+#[inline]
+pub const fn hilbert_encode_2d(x: u16, y: u16) -> u32 {
     let mut cx = x as u32;
     let mut cy = y as u32;
     let mut code = 0u32;
+    let mut bit = 16u32;
 
-    for _ in 0..16 {
-        let rx = cx & 1;
-        let ry = cy & 1;
-
-        // Hilbert quadrant order: (0,0)→0, (0,1)→1, (1,1)→2, (1,0)→3
-        // This is the standard U-shape: bottom-left → top-left → top-right → bottom-right
-        let quadrant = (rx ^ ry) | (ry << 1);
+    while bit > 0 {
+        bit -= 1;
+        let rx = (cx >> bit) & 1;
+        let ry = (cy >> bit) & 1;
+        let quadrant = (rx << 1) | (rx ^ ry);
         code = (code << 2) | quadrant;
 
-        // Rotate coordinates for the next level.
-        // In quadrant 0 and 3: swap x and y (reflection).
-        // In quadrant 0: also invert.
-        if quadrant == 0 {
-            core::mem::swap(&mut cx, &mut cy);
-            // Invert: for the remaining bits, flip them.
-            // Since we process LSB-first, "remaining" means the upper bits.
-            // We handle this by inverting after shifting.
-        } else if quadrant == 3 {
-            core::mem::swap(&mut cx, &mut cy);
+        if ry == 0 {
+            if rx == 1 {
+                cx = !cx;
+                cy = !cy;
+            }
+            let tmp = cx;
+            cx = cy;
+            cy = tmp;
         }
-
-        cx >>= 1;
-        cy >>= 1;
     }
 
     code
+}
+
+/// Decode a 32-bit 2D Hilbert curve code back into `(x, y)` lattice coordinates.
+#[inline]
+pub const fn hilbert_decode_2d(mut code: u32) -> (u16, u16) {
+    let mut x = 0u32;
+    let mut y = 0u32;
+    let mut bit = 0u32;
+
+    while bit < 16 {
+        let s = 1u32 << bit;
+        let rx = (code >> 1) & 1;
+        let ry = (code ^ rx) & 1;
+
+        if ry == 0 {
+            if rx == 1 {
+                x = (s - 1).wrapping_sub(x);
+                y = (s - 1).wrapping_sub(y);
+            }
+            let tmp = x;
+            x = y;
+            y = tmp;
+        }
+
+        x += s * rx;
+        y += s * ry;
+        code >>= 2;
+        bit += 1;
+    }
+
+    (x as u16, y as u16)
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +433,39 @@ mod tests {
         assert_eq!(morton_encode_3d(1, 0, 0) - morton_encode_3d(0, 0, 0), 1);
     }
 
+    #[test]
+    fn morton_3d_no_axis_collisions_and_exact_decode_round_trip() {
+        assert_ne!(morton_encode_3d(2, 0, 0), morton_encode_3d(0, 0, 1));
+        assert_eq!(morton_encode_3d(1, 0, 0), 1);
+        assert_eq!(morton_encode_3d(0, 1, 0), 2);
+        assert_eq!(morton_encode_3d(0, 0, 1), 4);
+        assert_eq!(morton_encode_3d(2, 0, 0), 8);
+
+        let samples = [0u16, 1, 2, 3, 7, 63, 255, 256, 4095, 32768, 65535];
+        for &x in &samples {
+            for &y in &samples {
+                for &z in &samples {
+                    let code = morton_encode_3d(x, y, z);
+                    assert_eq!(morton_decode_3d(code), (x, y, z), "({x}, {y}, {z})");
+                }
+            }
+        }
+
+        for z in 0..8u16 {
+            for y in 0..8u16 {
+                for x in 0..8u16 {
+                    let code = morton_encode_3d(x, y, z);
+                    assert_eq!(morton_decode_3d(code), (x, y, z));
+                }
+            }
+        }
+
+        // 21-bit primitive round-trip across full range.
+        for v in [0u32, 1, 2, 0x55555, 0x15_5555, 0x1F_FFFF] {
+            assert_eq!(compact3_21(spread3_21(v)), v);
+        }
+    }
+
     // --- Hilbert 2D ---
 
     #[test]
@@ -407,6 +486,42 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), 16, "Hilbert must be a bijection on 4×4");
+    }
+
+    #[test]
+    fn hilbert_2d_order4_bijection_and_unit_manhattan_steps() {
+        // Order 4 = 16×16 grid -> bijective onto [0, 256) with |dx| + |dy| == 1.
+        let mut coords_by_code = [(0u16, 0u16); 256];
+        let mut seen = [false; 256];
+
+        for y in 0..16u16 {
+            for x in 0..16u16 {
+                let code = hilbert_encode_2d(x, y);
+                assert!(
+                    code < 256,
+                    "order-4 coordinate ({x}, {y}) produced out-of-range code {code}"
+                );
+                assert!(
+                    !seen[code as usize],
+                    "duplicate Hilbert code {code} at ({x}, {y})"
+                );
+                seen[code as usize] = true;
+                coords_by_code[code as usize] = (x, y);
+                assert_eq!(hilbert_decode_2d(code), (x, y));
+            }
+        }
+        assert!(seen.iter().all(|&s| s));
+
+        for d in 0..255usize {
+            let (x0, y0) = coords_by_code[d];
+            let (x1, y1) = coords_by_code[d + 1];
+            let manhattan = (x1 as i32 - x0 as i32).abs() + (y1 as i32 - y0 as i32).abs();
+            assert_eq!(
+                manhattan, 1,
+                "Hilbert step {d}->{}: ({x0},{y0}) to ({x1},{y1}) has distance {manhattan}",
+                d + 1
+            );
+        }
     }
 
     #[test]

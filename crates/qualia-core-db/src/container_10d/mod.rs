@@ -103,17 +103,19 @@ pub use voxel_section::*;
 
 pub use archetype_ref_section::{
     decode_archetype_ref_record, decode_instance_batch_into, decode_instance_overrides_into,
-    encode_archetype_ref_record, encode_instance_batch, encode_instance_overrides,
-    instance_batch_encoded_len, instance_override_encoded_len, ArchetypeDigestAlg,
-    ArchetypeRefError, ArchetypeRefRecord, ArchetypeTargetKind, InstanceBatchHeader,
-    InstanceBatchRecord, InstanceOverrideHeader, SsmInstanceCoeff, ARCHETYPE_REF_RECORD_SIZE,
-    ARCHETYPE_REF_TAG, ARCHETYPE_REF_VERSION, INSTANCE_BATCH_HEADER_SIZE,
-    INSTANCE_BATCH_RECORD_SIZE, INSTANCE_BATCH_TAG, INSTANCE_BATCH_VERSION,
-    INSTANCE_OVERRIDE_HEADER_SIZE, INSTANCE_OVERRIDE_TAG, INSTANCE_OVERRIDE_VERSION,
-    MAX_INSTANCE_BATCH_RECORDS, MAX_INSTANCE_SSM_COEFFS, OVERRIDE_FLAG_BATCH_NODES,
-    OVERRIDE_FLAG_COORDS_10D, OVERRIDE_FLAG_EONT_STATE, OVERRIDE_FLAG_MATERIAL_VARIANT,
-    OVERRIDE_FLAG_MULTISCALE_STRATA, OVERRIDE_FLAG_PROC_SEED, OVERRIDE_FLAG_SSM_WEIGHTS,
-    SSM_INSTANCE_COEFF_SIZE,
+    decode_instance_overrides_with_physiology_into, encode_archetype_ref_record,
+    encode_instance_batch, encode_instance_overrides, encode_instance_overrides_with_physiology,
+    instance_batch_encoded_len, instance_override_encoded_len, instance_override_v2_encoded_len,
+    ArchetypeDigestAlg, ArchetypeRefError, ArchetypeRefRecord, ArchetypeTargetKind,
+    InstanceBatchHeader, InstanceBatchRecord, InstanceOverrideHeader, PhysiologicalEmfOverride8,
+    SsmInstanceCoeff, ARCHETYPE_REF_RECORD_SIZE, ARCHETYPE_REF_TAG, ARCHETYPE_REF_VERSION,
+    INSTANCE_BATCH_HEADER_SIZE, INSTANCE_BATCH_RECORD_SIZE, INSTANCE_BATCH_TAG,
+    INSTANCE_BATCH_VERSION, INSTANCE_OVERRIDE_HEADER_SIZE, INSTANCE_OVERRIDE_TAG,
+    INSTANCE_OVERRIDE_VERSION, INSTANCE_OVERRIDE_VERSION_V2, MAX_INSTANCE_BATCH_RECORDS,
+    MAX_INSTANCE_SSM_COEFFS, OVERRIDE_FLAG_BATCH_NODES, OVERRIDE_FLAG_COORDS_10D,
+    OVERRIDE_FLAG_EONT_STATE, OVERRIDE_FLAG_MATERIAL_VARIANT, OVERRIDE_FLAG_MULTISCALE_STRATA,
+    OVERRIDE_FLAG_PHYSIOLOGICAL_EMF, OVERRIDE_FLAG_PROC_SEED, OVERRIDE_FLAG_SSM_WEIGHTS,
+    PHYSIOLOGICAL_EMF_OVERRIDE_SIZE, SSM_INSTANCE_COEFF_SIZE,
 };
 pub use axis_role::{
     AxisRole, AXIS_ORDER, COORDINATE_AXES, MU_AXIS, PROPOSED_AXIS_ROLES, SELECTOR_AXES,
@@ -147,12 +149,21 @@ pub use holographic_phase_section::{
     MAX_HOLO_SEGMENTS,
 };
 pub use impostor_section::{
-    decode_impostor_section, encode_impostor_section, hemi_octahedral_decode,
-    hemi_octahedral_encode, sample_impostor_blend_weights, ImpostorAtlasMiniHeader,
-    ImpostorBlendSample, ImpostorSectionError, FLAG_DEPTH_IN_ALPHA, FLAG_HEMI_OCTAHEDRAL,
-    FLAG_OCT32_NORMALS, FLAG_PBR_METALLIC_ROUGHNESS, IMPOSTOR_MINI_HEADER_SIZE,
-    IMPOSTOR_SECTION_VERSION, MAGIC_IMPO,
+    align_up_impostor_64, decode_impostor_section, decode_impostor_section_v2,
+    encode_impostor_section, encode_impostor_section_v2, hemi_octahedral_decode,
+    hemi_octahedral_encode, impostor_plane_slice_v2, impostor_v2_encoded_len,
+    is_impostor_plane_64b_aligned, sample_impostor_blend_weights, split_block_planes_8b_16b,
+    unsplit_block_planes_8b_16b, ImpostorAtlasMiniHeader, ImpostorBlendSample, ImpostorBlockCodec,
+    ImpostorPlaneDescriptorV2, ImpostorPlaneInputV2, ImpostorPlaneKind, ImpostorSectionError,
+    ImpostorSectionV2Header, FLAG_DEPTH_IN_ALPHA, FLAG_HEMI_OCTAHEDRAL, FLAG_OCT32_NORMALS,
+    FLAG_PBR_METALLIC_ROUGHNESS, IMPOSTOR_MINI_HEADER_SIZE, IMPOSTOR_PLANE_DESCRIPTOR_V2_SIZE,
+    IMPOSTOR_PLANE_FLAG_DEFLATE, IMPOSTOR_PLANE_FLAG_NONE, IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+    IMPOSTOR_PLANE_FLAG_SPLIT_8B, IMPOSTOR_PLANE_FLAG_ZSTD, IMPOSTOR_SECTION_VERSION,
+    IMPOSTOR_SECTION_VERSION_V2, IMPOSTOR_V2_HEADER_SIZE, KNOWN_IMPOSTOR_PLANE_FLAGS, MAGIC_IMPO,
+    MAX_IMPOSTOR_PLANES_V2, QAP_IMPOSTOR_PLANE_ALIGN,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use impostor_section::{compress_split_blocks_zstd, decompress_split_blocks_zstd};
 pub use integrity::{
     compute_whole_file_crc32c, seal_whole_file_crc32c, verify_whole_file_crc32c, IntegrityError,
 };
@@ -187,13 +198,18 @@ pub use material_container::{
     MaterialContainerError,
 };
 pub use material_section::{
-    decode_material_section_into, encode_material_section,
-    encoded_len as material_section_encoded_len, material_section_counts,
-    validate_material_bindings, MaterialRecord, MaterialSectionError, OpacityMode, ShadingModel,
-    SubmeshRange, TextureAddressMode, TextureFilterMode, TextureMinFilter, TextureSampler,
-    TextureTransform, MATERIAL_RECORD_SIZE, MATERIAL_SECTION_HEADER_SIZE, MATERIAL_SECTION_VERSION,
-    MATERIAL_V1_RECORD_SIZE, MAX_MATERIALS, MAX_SUBMESH_RANGES, SUBMESH_RANGE_SIZE,
-    TEXTURE_SAMPLER_RECORD_SIZE,
+    decode_mat4_emf_companion_bindings_into, decode_material_section_into,
+    encode_mat4_emf_companion_bindings, encode_material_section,
+    encoded_len as material_section_encoded_len, mat4_emf_companion_encoded_len,
+    material_section_counts, validate_material_bindings, Mat4EmfCompanionBinding, MaterialRecord,
+    MaterialSectionError, OpacityMode, ShadingModel, SubmeshRange, TextureAddressMode,
+    TextureFilterMode, TextureMinFilter, TextureSampler, TextureTransform,
+    EPISTEMIC_CLASS_COUNTERFACTUAL, EPISTEMIC_CLASS_EMPIRICAL, EPISTEMIC_CLASS_FICTIONAL,
+    EPISTEMIC_CLASS_HYPOTHESIS, EPISTEMIC_CLASS_MODEL_ESTIMATE, FLAG_MAT4_EMF_COMPANION_BOUND,
+    FLAG_MAT4_SPECTRAL_BAND_GATED, MAGIC_MEMF, MATERIAL_RECORD_SIZE, MATERIAL_SECTION_HEADER_SIZE,
+    MATERIAL_SECTION_VERSION, MATERIAL_V1_RECORD_SIZE, MAT4_EMF_COMPANION_BINDING_SIZE,
+    MAT4_EMF_COMPANION_HEADER_SIZE, MAT4_EMF_COMPANION_VERSION, MAX_MATERIALS, MAX_SUBMESH_RANGES,
+    SUBMESH_RANGE_SIZE, TEXTURE_SAMPLER_RECORD_SIZE,
 };
 pub use mesh_section::{
     decode_mesh_section, encode_mesh_section, parse_mesh_header, MeshMiniHeader, MeshSectionError,

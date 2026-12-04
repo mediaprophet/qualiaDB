@@ -535,6 +535,7 @@ pub fn decode_hmc_leaf_cutaway_with_emf(
                 active_harmonic_order: 0,
                 vertex_count: 0,
                 triangle_count: 0,
+                impostor: None,
             };
             for (index, (range, region)) in asset.ranges.iter().zip(cut.regions).enumerate() {
                 draw.descriptors.push([

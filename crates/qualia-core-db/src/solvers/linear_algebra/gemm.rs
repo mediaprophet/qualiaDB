@@ -147,14 +147,41 @@ pub fn gemm(
         }
     }
 
-    // op(A)[i][l] — A stored m×k (No) or k×m (Yes).
+    gemm_cpu_simd(transa, transb, m, n, k, alpha, a, b, beta, c)
+}
+
+/// Scalar `fp_precise` CPU GEMM reference (`C := alpha · op(A) · op(B) + beta · C`, zero-heap).
+pub(crate) fn gemm_cpu_scalar(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) -> Result<(), SolversError> {
+    if m.checked_mul(k) != Some(a.len())
+        || k.checked_mul(n) != Some(b.len())
+        || m.checked_mul(n) != Some(c.len())
+    {
+        return Err(SolversError::InvalidDimension);
+    }
+    if m == 0 || n == 0 {
+        return Ok(());
+    }
+    if k == 0 {
+        apply_beta_only(m * n, beta, c);
+        return Ok(());
+    }
     let a_at = |i: usize, l: usize| -> f64 {
         match transa {
             Transpose::No => a[i * k + l],
             Transpose::Yes => a[l * m + i],
         }
     };
-    // op(B)[l][j] — B stored k×n (No) or n×k (Yes).
     let b_at = |l: usize, j: usize| -> f64 {
         match transb {
             Transpose::No => b[l * n + j],
@@ -177,6 +204,835 @@ pub fn gemm(
         }
     }
     Ok(())
+}
+
+#[inline]
+fn apply_beta_only(len: usize, beta: f64, c: &mut [f64]) {
+    if beta == 0.0 {
+        c[..len].fill(0.0);
+    } else {
+        for v in c[..len].iter_mut() {
+            *v *= beta;
+        }
+    }
+}
+
+/// Register-blocked `4x4` `f64` SIMD CPU GEMM (`C := alpha · op(A) · op(B) + beta · C`, zero-heap).
+pub(crate) fn gemm_cpu_simd(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) -> Result<(), SolversError> {
+    if m.checked_mul(k) != Some(a.len())
+        || k.checked_mul(n) != Some(b.len())
+        || m.checked_mul(n) != Some(c.len())
+    {
+        return Err(SolversError::InvalidDimension);
+    }
+    if m == 0 || n == 0 {
+        return Ok(());
+    }
+    if k == 0 {
+        apply_beta_only(m * n, beta, c);
+        return Ok(());
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            unsafe {
+                gemm_4x4_avx2_fma(transa, transb, m, n, k, alpha, a, b, beta, c);
+            }
+            return Ok(());
+        }
+        unsafe {
+            gemm_4x4_sse2(transa, transb, m, n, k, alpha, a, b, beta, c);
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("neon") {
+            unsafe {
+                gemm_4x4_neon(transa, transb, m, n, k, alpha, a, b, beta, c);
+            }
+            return Ok(());
+        }
+    }
+
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        gemm_4x4_wasm(transa, transb, m, n, k, alpha, a, b, beta, c);
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
+    gemm_cpu_scalar(transa, transb, m, n, k, alpha, a, b, beta, c)
+}
+
+#[inline(always)]
+fn write_scalar_c(idx: usize, acc: f64, alpha: f64, beta: f64, c: &mut [f64]) {
+    c[idx] = if beta == 0.0 {
+        alpha * acc
+    } else {
+        alpha * acc + beta * c[idx]
+    };
+}
+
+#[inline]
+fn gemm_scalar_panel_rows(
+    transa: Transpose,
+    transb: Transpose,
+    i_start: usize,
+    i_end: usize,
+    j_start: usize,
+    j_end: usize,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) {
+    let a_at = |i: usize, l: usize| -> f64 {
+        match transa {
+            Transpose::No => a[i * k + l],
+            Transpose::Yes => a[l * m + i],
+        }
+    };
+    let b_at = |l: usize, j: usize| -> f64 {
+        match transb {
+            Transpose::No => b[l * n + j],
+            Transpose::Yes => b[j * k + l],
+        }
+    };
+    for i in i_start..i_end {
+        for j in j_start..j_end {
+            let mut s = 0.0;
+            for l in 0..k {
+                s += a_at(i, l) * b_at(l, j);
+            }
+            write_scalar_c(i * n + j, s, alpha, beta, c);
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn gemm_4x4_avx2_fma(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) {
+    use core::arch::x86_64::*;
+
+    let alpha_v = _mm256_set1_pd(alpha);
+    let beta_v = _mm256_set1_pd(beta);
+    let rows4 = m & !3;
+    let cols4 = n & !3;
+
+    let mut i0 = 0usize;
+    while i0 < rows4 {
+        let mut j0 = 0usize;
+        while j0 < cols4 {
+            let mut c0 = _mm256_setzero_pd();
+            let mut c1 = _mm256_setzero_pd();
+            let mut c2 = _mm256_setzero_pd();
+            let mut c3 = _mm256_setzero_pd();
+
+            match transb {
+                Transpose::No => {
+                    for l in 0..k {
+                        let bv = _mm256_loadu_pd(b.as_ptr().add(l * n + j0));
+                        let (a0, a1, a2, a3) = match transa {
+                            Transpose::No => (
+                                *a.get_unchecked(i0 * k + l),
+                                *a.get_unchecked((i0 + 1) * k + l),
+                                *a.get_unchecked((i0 + 2) * k + l),
+                                *a.get_unchecked((i0 + 3) * k + l),
+                            ),
+                            Transpose::Yes => {
+                                let base = l * m + i0;
+                                (
+                                    *a.get_unchecked(base),
+                                    *a.get_unchecked(base + 1),
+                                    *a.get_unchecked(base + 2),
+                                    *a.get_unchecked(base + 3),
+                                )
+                            }
+                        };
+                        c0 = _mm256_fmadd_pd(_mm256_set1_pd(a0), bv, c0);
+                        c1 = _mm256_fmadd_pd(_mm256_set1_pd(a1), bv, c1);
+                        c2 = _mm256_fmadd_pd(_mm256_set1_pd(a2), bv, c2);
+                        c3 = _mm256_fmadd_pd(_mm256_set1_pd(a3), bv, c3);
+                    }
+                }
+                Transpose::Yes => {
+                    let k4 = k & !3;
+                    let mut l0 = 0usize;
+                    while l0 < k4 {
+                        let r0 = _mm256_loadu_pd(b.as_ptr().add(j0 * k + l0));
+                        let r1 = _mm256_loadu_pd(b.as_ptr().add((j0 + 1) * k + l0));
+                        let r2 = _mm256_loadu_pd(b.as_ptr().add((j0 + 2) * k + l0));
+                        let r3 = _mm256_loadu_pd(b.as_ptr().add((j0 + 3) * k + l0));
+
+                        let t0 = _mm256_unpacklo_pd(r0, r1);
+                        let t1 = _mm256_unpackhi_pd(r0, r1);
+                        let t2 = _mm256_unpacklo_pd(r2, r3);
+                        let t3 = _mm256_unpackhi_pd(r2, r3);
+
+                        let b_cols = [
+                            _mm256_permute2f128_pd::<0x20>(t0, t2),
+                            _mm256_permute2f128_pd::<0x20>(t1, t3),
+                            _mm256_permute2f128_pd::<0x31>(t0, t2),
+                            _mm256_permute2f128_pd::<0x31>(t1, t3),
+                        ];
+
+                        for (dl, &bv) in b_cols.iter().enumerate() {
+                            let l = l0 + dl;
+                            let (a0, a1, a2, a3) = match transa {
+                                Transpose::No => (
+                                    *a.get_unchecked(i0 * k + l),
+                                    *a.get_unchecked((i0 + 1) * k + l),
+                                    *a.get_unchecked((i0 + 2) * k + l),
+                                    *a.get_unchecked((i0 + 3) * k + l),
+                                ),
+                                Transpose::Yes => {
+                                    let base = l * m + i0;
+                                    (
+                                        *a.get_unchecked(base),
+                                        *a.get_unchecked(base + 1),
+                                        *a.get_unchecked(base + 2),
+                                        *a.get_unchecked(base + 3),
+                                    )
+                                }
+                            };
+                            c0 = _mm256_fmadd_pd(_mm256_set1_pd(a0), bv, c0);
+                            c1 = _mm256_fmadd_pd(_mm256_set1_pd(a1), bv, c1);
+                            c2 = _mm256_fmadd_pd(_mm256_set1_pd(a2), bv, c2);
+                            c3 = _mm256_fmadd_pd(_mm256_set1_pd(a3), bv, c3);
+                        }
+                        l0 += 4;
+                    }
+                    for l in k4..k {
+                        let bv = _mm256_set_pd(
+                            *b.get_unchecked((j0 + 3) * k + l),
+                            *b.get_unchecked((j0 + 2) * k + l),
+                            *b.get_unchecked((j0 + 1) * k + l),
+                            *b.get_unchecked(j0 * k + l),
+                        );
+                        let (a0, a1, a2, a3) = match transa {
+                            Transpose::No => (
+                                *a.get_unchecked(i0 * k + l),
+                                *a.get_unchecked((i0 + 1) * k + l),
+                                *a.get_unchecked((i0 + 2) * k + l),
+                                *a.get_unchecked((i0 + 3) * k + l),
+                            ),
+                            Transpose::Yes => {
+                                let base = l * m + i0;
+                                (
+                                    *a.get_unchecked(base),
+                                    *a.get_unchecked(base + 1),
+                                    *a.get_unchecked(base + 2),
+                                    *a.get_unchecked(base + 3),
+                                )
+                            }
+                        };
+                        c0 = _mm256_fmadd_pd(_mm256_set1_pd(a0), bv, c0);
+                        c1 = _mm256_fmadd_pd(_mm256_set1_pd(a1), bv, c1);
+                        c2 = _mm256_fmadd_pd(_mm256_set1_pd(a2), bv, c2);
+                        c3 = _mm256_fmadd_pd(_mm256_set1_pd(a3), bv, c3);
+                    }
+                }
+            }
+
+            let rows = [c0, c1, c2, c3];
+            for (r, &cv) in rows.iter().enumerate() {
+                let dst = c.as_mut_ptr().add((i0 + r) * n + j0);
+                let out_v = if beta == 0.0 {
+                    _mm256_mul_pd(alpha_v, cv)
+                } else {
+                    let cur = _mm256_loadu_pd(dst);
+                    _mm256_fmadd_pd(alpha_v, cv, _mm256_mul_pd(beta_v, cur))
+                };
+                _mm256_storeu_pd(dst, out_v);
+            }
+            j0 += 4;
+        }
+        if cols4 < n {
+            gemm_scalar_panel_rows(
+                transa,
+                transb,
+                i0,
+                i0 + 4,
+                cols4,
+                n,
+                m,
+                n,
+                k,
+                alpha,
+                a,
+                b,
+                beta,
+                c,
+            );
+        }
+        i0 += 4;
+    }
+
+    if rows4 < m {
+        for i in rows4..m {
+            let mut j0 = 0usize;
+            while j0 < cols4 {
+                let mut cv = _mm256_setzero_pd();
+                match transb {
+                    Transpose::No => {
+                        for l in 0..k {
+                            let av = match transa {
+                                Transpose::No => *a.get_unchecked(i * k + l),
+                                Transpose::Yes => *a.get_unchecked(l * m + i),
+                            };
+                            let bv = _mm256_loadu_pd(b.as_ptr().add(l * n + j0));
+                            cv = _mm256_fmadd_pd(_mm256_set1_pd(av), bv, cv);
+                        }
+                    }
+                    Transpose::Yes => {
+                        for l in 0..k {
+                            let av = match transa {
+                                Transpose::No => *a.get_unchecked(i * k + l),
+                                Transpose::Yes => *a.get_unchecked(l * m + i),
+                            };
+                            let bv = _mm256_set_pd(
+                                *b.get_unchecked((j0 + 3) * k + l),
+                                *b.get_unchecked((j0 + 2) * k + l),
+                                *b.get_unchecked((j0 + 1) * k + l),
+                                *b.get_unchecked(j0 * k + l),
+                            );
+                            cv = _mm256_fmadd_pd(_mm256_set1_pd(av), bv, cv);
+                        }
+                    }
+                }
+                let dst = c.as_mut_ptr().add(i * n + j0);
+                let out_v = if beta == 0.0 {
+                    _mm256_mul_pd(alpha_v, cv)
+                } else {
+                    let cur = _mm256_loadu_pd(dst);
+                    _mm256_fmadd_pd(alpha_v, cv, _mm256_mul_pd(beta_v, cur))
+                };
+                _mm256_storeu_pd(dst, out_v);
+                j0 += 4;
+            }
+            if cols4 < n {
+                gemm_scalar_panel_rows(transa, transb, i, i + 1, cols4, n, m, n, k, alpha, a, b, beta, c);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn gemm_4x4_sse2(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) {
+    use core::arch::x86_64::*;
+
+    let alpha_v = _mm_set1_pd(alpha);
+    let beta_v = _mm_set1_pd(beta);
+    let rows4 = m & !3;
+    let cols4 = n & !3;
+
+    let mut i0 = 0usize;
+    while i0 < rows4 {
+        let mut j0 = 0usize;
+        while j0 < cols4 {
+            let mut c0_lo = _mm_setzero_pd();
+            let mut c0_hi = _mm_setzero_pd();
+            let mut c1_lo = _mm_setzero_pd();
+            let mut c1_hi = _mm_setzero_pd();
+            let mut c2_lo = _mm_setzero_pd();
+            let mut c2_hi = _mm_setzero_pd();
+            let mut c3_lo = _mm_setzero_pd();
+            let mut c3_hi = _mm_setzero_pd();
+
+            for l in 0..k {
+                let (b_lo, b_hi) = match transb {
+                    Transpose::No => (
+                        _mm_loadu_pd(b.as_ptr().add(l * n + j0)),
+                        _mm_loadu_pd(b.as_ptr().add(l * n + j0 + 2)),
+                    ),
+                    Transpose::Yes => (
+                        _mm_set_pd(
+                            *b.get_unchecked((j0 + 1) * k + l),
+                            *b.get_unchecked(j0 * k + l),
+                        ),
+                        _mm_set_pd(
+                            *b.get_unchecked((j0 + 3) * k + l),
+                            *b.get_unchecked((j0 + 2) * k + l),
+                        ),
+                    ),
+                };
+                let (a0, a1, a2, a3) = match transa {
+                    Transpose::No => (
+                        *a.get_unchecked(i0 * k + l),
+                        *a.get_unchecked((i0 + 1) * k + l),
+                        *a.get_unchecked((i0 + 2) * k + l),
+                        *a.get_unchecked((i0 + 3) * k + l),
+                    ),
+                    Transpose::Yes => {
+                        let base = l * m + i0;
+                        (
+                            *a.get_unchecked(base),
+                            *a.get_unchecked(base + 1),
+                            *a.get_unchecked(base + 2),
+                            *a.get_unchecked(base + 3),
+                        )
+                    }
+                };
+                let v0 = _mm_set1_pd(a0);
+                let v1 = _mm_set1_pd(a1);
+                let v2 = _mm_set1_pd(a2);
+                let v3 = _mm_set1_pd(a3);
+                c0_lo = _mm_add_pd(c0_lo, _mm_mul_pd(v0, b_lo));
+                c0_hi = _mm_add_pd(c0_hi, _mm_mul_pd(v0, b_hi));
+                c1_lo = _mm_add_pd(c1_lo, _mm_mul_pd(v1, b_lo));
+                c1_hi = _mm_add_pd(c1_hi, _mm_mul_pd(v1, b_hi));
+                c2_lo = _mm_add_pd(c2_lo, _mm_mul_pd(v2, b_lo));
+                c2_hi = _mm_add_pd(c2_hi, _mm_mul_pd(v2, b_hi));
+                c3_lo = _mm_add_pd(c3_lo, _mm_mul_pd(v3, b_lo));
+                c3_hi = _mm_add_pd(c3_hi, _mm_mul_pd(v3, b_hi));
+            }
+
+            let pairs = [
+                (c0_lo, c0_hi),
+                (c1_lo, c1_hi),
+                (c2_lo, c2_hi),
+                (c3_lo, c3_hi),
+            ];
+            for (r, &(lo, hi)) in pairs.iter().enumerate() {
+                let dst = c.as_mut_ptr().add((i0 + r) * n + j0);
+                let (out_lo, out_hi) = if beta == 0.0 {
+                    (_mm_mul_pd(alpha_v, lo), _mm_mul_pd(alpha_v, hi))
+                } else {
+                    let cur_lo = _mm_loadu_pd(dst);
+                    let cur_hi = _mm_loadu_pd(dst.add(2));
+                    (
+                        _mm_add_pd(_mm_mul_pd(alpha_v, lo), _mm_mul_pd(beta_v, cur_lo)),
+                        _mm_add_pd(_mm_mul_pd(alpha_v, hi), _mm_mul_pd(beta_v, cur_hi)),
+                    )
+                };
+                _mm_storeu_pd(dst, out_lo);
+                _mm_storeu_pd(dst.add(2), out_hi);
+            }
+            j0 += 4;
+        }
+        if cols4 < n {
+            gemm_scalar_panel_rows(
+                transa,
+                transb,
+                i0,
+                i0 + 4,
+                cols4,
+                n,
+                m,
+                n,
+                k,
+                alpha,
+                a,
+                b,
+                beta,
+                c,
+            );
+        }
+        i0 += 4;
+    }
+
+    if rows4 < m {
+        let cols2 = n & !1;
+        for i in rows4..m {
+            let mut j0 = 0usize;
+            while j0 < cols2 {
+                let mut cv = _mm_setzero_pd();
+                for l in 0..k {
+                    let av = match transa {
+                        Transpose::No => *a.get_unchecked(i * k + l),
+                        Transpose::Yes => *a.get_unchecked(l * m + i),
+                    };
+                    let bv = match transb {
+                        Transpose::No => _mm_loadu_pd(b.as_ptr().add(l * n + j0)),
+                        Transpose::Yes => _mm_set_pd(
+                            *b.get_unchecked((j0 + 1) * k + l),
+                            *b.get_unchecked(j0 * k + l),
+                        ),
+                    };
+                    cv = _mm_add_pd(cv, _mm_mul_pd(_mm_set1_pd(av), bv));
+                }
+                let dst = c.as_mut_ptr().add(i * n + j0);
+                let out_v = if beta == 0.0 {
+                    _mm_mul_pd(alpha_v, cv)
+                } else {
+                    let cur = _mm_loadu_pd(dst);
+                    _mm_add_pd(_mm_mul_pd(alpha_v, cv), _mm_mul_pd(beta_v, cur))
+                };
+                _mm_storeu_pd(dst, out_v);
+                j0 += 2;
+            }
+            if cols2 < n {
+                gemm_scalar_panel_rows(transa, transb, i, i + 1, cols2, n, m, n, k, alpha, a, b, beta, c);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn gemm_4x4_neon(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) {
+    use core::arch::aarch64::*;
+
+    let alpha_v = vdupq_n_f64(alpha);
+    let beta_v = vdupq_n_f64(beta);
+    let rows4 = m & !3;
+    let cols4 = n & !3;
+
+    let mut i0 = 0usize;
+    while i0 < rows4 {
+        let mut j0 = 0usize;
+        while j0 < cols4 {
+            let mut c0_lo = vdupq_n_f64(0.0);
+            let mut c0_hi = vdupq_n_f64(0.0);
+            let mut c1_lo = vdupq_n_f64(0.0);
+            let mut c1_hi = vdupq_n_f64(0.0);
+            let mut c2_lo = vdupq_n_f64(0.0);
+            let mut c2_hi = vdupq_n_f64(0.0);
+            let mut c3_lo = vdupq_n_f64(0.0);
+            let mut c3_hi = vdupq_n_f64(0.0);
+
+            for l in 0..k {
+                let (b_lo, b_hi) = match transb {
+                    Transpose::No => (
+                        vld1q_f64(b.as_ptr().add(l * n + j0)),
+                        vld1q_f64(b.as_ptr().add(l * n + j0 + 2)),
+                    ),
+                    Transpose::Yes => {
+                        let tmp_lo = [*b.get_unchecked(j0 * k + l), *b.get_unchecked((j0 + 1) * k + l)];
+                        let tmp_hi = [
+                            *b.get_unchecked((j0 + 2) * k + l),
+                            *b.get_unchecked((j0 + 3) * k + l),
+                        ];
+                        (vld1q_f64(tmp_lo.as_ptr()), vld1q_f64(tmp_hi.as_ptr()))
+                    }
+                };
+                let (a0, a1, a2, a3) = match transa {
+                    Transpose::No => (
+                        *a.get_unchecked(i0 * k + l),
+                        *a.get_unchecked((i0 + 1) * k + l),
+                        *a.get_unchecked((i0 + 2) * k + l),
+                        *a.get_unchecked((i0 + 3) * k + l),
+                    ),
+                    Transpose::Yes => {
+                        let base = l * m + i0;
+                        (
+                            *a.get_unchecked(base),
+                            *a.get_unchecked(base + 1),
+                            *a.get_unchecked(base + 2),
+                            *a.get_unchecked(base + 3),
+                        )
+                    }
+                };
+                let v0 = vdupq_n_f64(a0);
+                let v1 = vdupq_n_f64(a1);
+                let v2 = vdupq_n_f64(a2);
+                let v3 = vdupq_n_f64(a3);
+                c0_lo = vfmaq_f64(c0_lo, v0, b_lo);
+                c0_hi = vfmaq_f64(c0_hi, v0, b_hi);
+                c1_lo = vfmaq_f64(c1_lo, v1, b_lo);
+                c1_hi = vfmaq_f64(c1_hi, v1, b_hi);
+                c2_lo = vfmaq_f64(c2_lo, v2, b_lo);
+                c2_hi = vfmaq_f64(c2_hi, v2, b_hi);
+                c3_lo = vfmaq_f64(c3_lo, v3, b_lo);
+                c3_hi = vfmaq_f64(c3_hi, v3, b_hi);
+            }
+
+            let pairs = [
+                (c0_lo, c0_hi),
+                (c1_lo, c1_hi),
+                (c2_lo, c2_hi),
+                (c3_lo, c3_hi),
+            ];
+            for (r, &(lo, hi)) in pairs.iter().enumerate() {
+                let dst = c.as_mut_ptr().add((i0 + r) * n + j0);
+                let (out_lo, out_hi) = if beta == 0.0 {
+                    (vmulq_f64(alpha_v, lo), vmulq_f64(alpha_v, hi))
+                } else {
+                    let cur_lo = vld1q_f64(dst);
+                    let cur_hi = vld1q_f64(dst.add(2));
+                    (
+                        vfmaq_f64(vmulq_f64(beta_v, cur_lo), alpha_v, lo),
+                        vfmaq_f64(vmulq_f64(beta_v, cur_hi), alpha_v, hi),
+                    )
+                };
+                vst1q_f64(dst, out_lo);
+                vst1q_f64(dst.add(2), out_hi);
+            }
+            j0 += 4;
+        }
+        if cols4 < n {
+            gemm_scalar_panel_rows(
+                transa,
+                transb,
+                i0,
+                i0 + 4,
+                cols4,
+                n,
+                m,
+                n,
+                k,
+                alpha,
+                a,
+                b,
+                beta,
+                c,
+            );
+        }
+        i0 += 4;
+    }
+
+    if rows4 < m {
+        let cols2 = n & !1;
+        for i in rows4..m {
+            let mut j0 = 0usize;
+            while j0 < cols2 {
+                let mut cv = vdupq_n_f64(0.0);
+                for l in 0..k {
+                    let av = match transa {
+                        Transpose::No => *a.get_unchecked(i * k + l),
+                        Transpose::Yes => *a.get_unchecked(l * m + i),
+                    };
+                    let bv = match transb {
+                        Transpose::No => vld1q_f64(b.as_ptr().add(l * n + j0)),
+                        Transpose::Yes => {
+                            let tmp = [*b.get_unchecked(j0 * k + l), *b.get_unchecked((j0 + 1) * k + l)];
+                            vld1q_f64(tmp.as_ptr())
+                        }
+                    };
+                    cv = vfmaq_f64(cv, vdupq_n_f64(av), bv);
+                }
+                let dst = c.as_mut_ptr().add(i * n + j0);
+                let out_v = if beta == 0.0 {
+                    vmulq_f64(alpha_v, cv)
+                } else {
+                    let cur = vld1q_f64(dst);
+                    vfmaq_f64(vmulq_f64(beta_v, cur), alpha_v, cv)
+                };
+                vst1q_f64(dst, out_v);
+                j0 += 2;
+            }
+            if cols2 < n {
+                gemm_scalar_panel_rows(transa, transb, i, i + 1, cols2, n, m, n, k, alpha, a, b, beta, c);
+            }
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn gemm_4x4_wasm(
+    transa: Transpose,
+    transb: Transpose,
+    m: usize,
+    n: usize,
+    k: usize,
+    alpha: f64,
+    a: &[f64],
+    b: &[f64],
+    beta: f64,
+    c: &mut [f64],
+) {
+    use core::arch::wasm32::*;
+
+    let alpha_v = f64x2_splat(alpha);
+    let beta_v = f64x2_splat(beta);
+    let rows4 = m & !3;
+    let cols4 = n & !3;
+
+    let mut i0 = 0usize;
+    while i0 < rows4 {
+        let mut j0 = 0usize;
+        while j0 < cols4 {
+            let mut c0_lo = f64x2_splat(0.0);
+            let mut c0_hi = f64x2_splat(0.0);
+            let mut c1_lo = f64x2_splat(0.0);
+            let mut c1_hi = f64x2_splat(0.0);
+            let mut c2_lo = f64x2_splat(0.0);
+            let mut c2_hi = f64x2_splat(0.0);
+            let mut c3_lo = f64x2_splat(0.0);
+            let mut c3_hi = f64x2_splat(0.0);
+
+            for l in 0..k {
+                let (b_lo, b_hi) = match transb {
+                    Transpose::No => unsafe {
+                        (
+                            v128_load(b.as_ptr().add(l * n + j0).cast::<v128>()),
+                            v128_load(b.as_ptr().add(l * n + j0 + 2).cast::<v128>()),
+                        )
+                    },
+                    Transpose::Yes => {
+                        let lo = [b[j0 * k + l], b[(j0 + 1) * k + l]];
+                        let hi = [b[(j0 + 2) * k + l], b[(j0 + 3) * k + l]];
+                        unsafe {
+                            (
+                                v128_load(lo.as_ptr().cast::<v128>()),
+                                v128_load(hi.as_ptr().cast::<v128>()),
+                            )
+                        }
+                    }
+                };
+                let (a0, a1, a2, a3) = match transa {
+                    Transpose::No => (
+                        a[i0 * k + l],
+                        a[(i0 + 1) * k + l],
+                        a[(i0 + 2) * k + l],
+                        a[(i0 + 3) * k + l],
+                    ),
+                    Transpose::Yes => {
+                        let base = l * m + i0;
+                        (a[base], a[base + 1], a[base + 2], a[base + 3])
+                    }
+                };
+                let v0 = f64x2_splat(a0);
+                let v1 = f64x2_splat(a1);
+                let v2 = f64x2_splat(a2);
+                let v3 = f64x2_splat(a3);
+                c0_lo = f64x2_add(c0_lo, f64x2_mul(v0, b_lo));
+                c0_hi = f64x2_add(c0_hi, f64x2_mul(v0, b_hi));
+                c1_lo = f64x2_add(c1_lo, f64x2_mul(v1, b_lo));
+                c1_hi = f64x2_add(c1_hi, f64x2_mul(v1, b_hi));
+                c2_lo = f64x2_add(c2_lo, f64x2_mul(v2, b_lo));
+                c2_hi = f64x2_add(c2_hi, f64x2_mul(v2, b_hi));
+                c3_lo = f64x2_add(c3_lo, f64x2_mul(v3, b_lo));
+                c3_hi = f64x2_add(c3_hi, f64x2_mul(v3, b_hi));
+            }
+
+            let pairs = [
+                (c0_lo, c0_hi),
+                (c1_lo, c1_hi),
+                (c2_lo, c2_hi),
+                (c3_lo, c3_hi),
+            ];
+            for (r, &(lo, hi)) in pairs.iter().enumerate() {
+                unsafe {
+                    let dst = c.as_mut_ptr().add((i0 + r) * n + j0);
+                    let (out_lo, out_hi) = if beta == 0.0 {
+                        (f64x2_mul(alpha_v, lo), f64x2_mul(alpha_v, hi))
+                    } else {
+                        let cur_lo = v128_load(dst.cast::<v128>());
+                        let cur_hi = v128_load(dst.add(2).cast::<v128>());
+                        (
+                            f64x2_add(f64x2_mul(alpha_v, lo), f64x2_mul(beta_v, cur_lo)),
+                            f64x2_add(f64x2_mul(alpha_v, hi), f64x2_mul(beta_v, cur_hi)),
+                        )
+                    };
+                    v128_store(dst.cast::<v128>(), out_lo);
+                    v128_store(dst.add(2).cast::<v128>(), out_hi);
+                }
+            }
+            j0 += 4;
+        }
+        if cols4 < n {
+            gemm_scalar_panel_rows(
+                transa,
+                transb,
+                i0,
+                i0 + 4,
+                cols4,
+                n,
+                m,
+                n,
+                k,
+                alpha,
+                a,
+                b,
+                beta,
+                c,
+            );
+        }
+        i0 += 4;
+    }
+
+    if rows4 < m {
+        let cols2 = n & !1;
+        for i in rows4..m {
+            let mut j0 = 0usize;
+            while j0 < cols2 {
+                let mut cv = f64x2_splat(0.0);
+                for l in 0..k {
+                    let av = match transa {
+                        Transpose::No => a[i * k + l],
+                        Transpose::Yes => a[l * m + i],
+                    };
+                    let bv = match transb {
+                        Transpose::No => unsafe {
+                            v128_load(b.as_ptr().add(l * n + j0).cast::<v128>())
+                        },
+                        Transpose::Yes => {
+                            let tmp = [b[j0 * k + l], b[(j0 + 1) * k + l]];
+                            unsafe { v128_load(tmp.as_ptr().cast::<v128>()) }
+                        }
+                    };
+                    cv = f64x2_add(cv, f64x2_mul(f64x2_splat(av), bv));
+                }
+                unsafe {
+                    let dst = c.as_mut_ptr().add(i * n + j0);
+                    let out_v = if beta == 0.0 {
+                        f64x2_mul(alpha_v, cv)
+                    } else {
+                        let cur = v128_load(dst.cast::<v128>());
+                        f64x2_add(f64x2_mul(alpha_v, cv), f64x2_mul(beta_v, cur))
+                    };
+                    v128_store(dst.cast::<v128>(), out_v);
+                }
+                j0 += 2;
+            }
+            if cols2 < n {
+                gemm_scalar_panel_rows(transa, transb, i, i + 1, cols2, n, m, n, k, alpha, a, b, beta, c);
+            }
+        }
+    }
 }
 
 /// Plain product `C := A · B` for `A` (`m×k`), `B` (`k×n`), `C` (`m×n`),
@@ -247,20 +1103,431 @@ pub fn matvec(
         }
     }
 
-    let a_at = |i: usize, j: usize| -> f64 {
-        match transa {
-            Transpose::No => a[i * n + j],
-            Transpose::Yes => a[j * m + i],
-        }
-    };
-    for i in 0..m {
-        let mut s = 0.0;
-        for j in 0..n {
-            s += a_at(i, j) * x[j];
-        }
-        y[i] = s;
-    }
+    matvec_cpu_simd(transa, m, n, a, x, y);
     Ok(())
+}
+
+fn matvec_cpu_simd(transa: Transpose, m: usize, n: usize, a: &[f64], x: &[f64], y: &mut [f64]) {
+    if m == 0 {
+        return;
+    }
+    if n == 0 {
+        y.fill(0.0);
+        return;
+    }
+    match transa {
+        Transpose::No => {
+            for i in 0..m {
+                let row = &a[i * n..(i + 1) * n];
+                y[i] = dot_f64_simd(row, x);
+            }
+        }
+        Transpose::Yes => {
+            y.fill(0.0);
+            for j in 0..n {
+                let xj = x[j];
+                if xj != 0.0 {
+                    axpy_f64_simd(xj, &a[j * m..(j + 1) * m], y);
+                }
+            }
+        }
+    }
+}
+
+#[inline]
+const fn flatten_4x4(m: &[[f64; 4]; 4]) -> [f64; 16] {
+    [
+        m[0][0], m[0][1], m[0][2], m[0][3],
+        m[1][0], m[1][1], m[1][2], m[1][3],
+        m[2][0], m[2][1], m[2][2], m[2][3],
+        m[3][0], m[3][1], m[3][2], m[3][3],
+    ]
+}
+
+#[inline]
+const fn unflatten_4x4(c: &[f64; 16]) -> [[f64; 4]; 4] {
+    [
+        [c[0], c[1], c[2], c[3]],
+        [c[4], c[5], c[6], c[7]],
+        [c[8], c[9], c[10], c[11]],
+        [c[12], c[13], c[14], c[15]],
+    ]
+}
+
+/// Scalar `fp_precise` `4x4` `f64` matrix multiply (zero-heap).
+#[inline]
+pub(crate) fn matmul_4x4_f64_scalar(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    let mut out = [[0.0_f64; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            let mut sum = 0.0;
+            for l in 0..4 {
+                sum += a[i][l] * b[l][j];
+            }
+            out[i][j] = sum;
+        }
+    }
+    out
+}
+
+/// Register-blocked `4x4` `f64` SIMD matrix multiply (zero-heap).
+#[inline]
+pub(crate) fn matmul_4x4_f64_simd(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    let a_flat = flatten_4x4(a);
+    let b_flat = flatten_4x4(b);
+    let mut c_flat = [0.0_f64; 16];
+    let _ = gemm_cpu_simd(
+        Transpose::No,
+        Transpose::No,
+        4,
+        4,
+        4,
+        1.0,
+        &a_flat,
+        &b_flat,
+        0.0,
+        &mut c_flat,
+    );
+    unflatten_4x4(&c_flat)
+}
+
+#[inline]
+pub(crate) fn dot_f64_scalar(a: &[f64], b: &[f64]) -> f64 {
+    let len = a.len().min(b.len());
+    let mut s = 0.0;
+    for i in 0..len {
+        s += a[i] * b[i];
+    }
+    s
+}
+
+#[inline]
+pub(crate) fn dot_f64_simd(a: &[f64], b: &[f64]) -> f64 {
+    let len = a.len().min(b.len());
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            return unsafe { dot_f64_avx2_fma(a, b, len) };
+        }
+        return unsafe { dot_f64_sse2(a, b, len) };
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("neon") {
+            return unsafe { dot_f64_neon(a, b, len) };
+        }
+    }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        return dot_f64_wasm(a, b, len);
+    }
+    #[allow(unreachable_code)]
+    dot_f64_scalar(a, b)
+}
+
+#[inline]
+pub(crate) fn axpy_f64_scalar(alpha: f64, x: &[f64], y: &mut [f64]) {
+    let len = x.len().min(y.len());
+    for i in 0..len {
+        y[i] += alpha * x[i];
+    }
+}
+
+#[inline]
+pub(crate) fn axpy_f64_simd(alpha: f64, x: &[f64], y: &mut [f64]) {
+    let len = x.len().min(y.len());
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            unsafe { axpy_f64_avx2_fma(alpha, x, y, len) };
+            return;
+        }
+        unsafe { axpy_f64_sse2(alpha, x, y, len) };
+        return;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("neon") {
+            unsafe { axpy_f64_neon(alpha, x, y, len) };
+            return;
+        }
+    }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        axpy_f64_wasm(alpha, x, y, len);
+        return;
+    }
+    #[allow(unreachable_code)]
+    axpy_f64_scalar(alpha, x, y);
+}
+
+#[inline]
+pub(crate) fn add_f64_scalar(a: &[f64], b: &[f64], out: &mut [f64]) {
+    let len = a.len().min(b.len()).min(out.len());
+    for i in 0..len {
+        out[i] = a[i] + b[i];
+    }
+}
+
+#[inline]
+pub(crate) fn add_f64_simd(a: &[f64], b: &[f64], out: &mut [f64]) {
+    let len = a.len().min(b.len()).min(out.len());
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") {
+            unsafe { add_f64_avx2(a, b, out, len) };
+            return;
+        }
+        unsafe { add_f64_sse2(a, b, out, len) };
+        return;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("neon") {
+            unsafe { add_f64_neon(a, b, out, len) };
+            return;
+        }
+    }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        add_f64_wasm(a, b, out, len);
+        return;
+    }
+    #[allow(unreachable_code)]
+    add_f64_scalar(a, b, out);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn dot_f64_avx2_fma(a: &[f64], b: &[f64], len: usize) -> f64 {
+    use core::arch::x86_64::*;
+    let mut acc = _mm256_setzero_pd();
+    let mut i = 0usize;
+    while i + 4 <= len {
+        let va = _mm256_loadu_pd(a.as_ptr().add(i));
+        let vb = _mm256_loadu_pd(b.as_ptr().add(i));
+        acc = _mm256_fmadd_pd(va, vb, acc);
+        i += 4;
+    }
+    let mut lanes = [0.0_f64; 4];
+    _mm256_storeu_pd(lanes.as_mut_ptr(), acc);
+    let mut sum = (lanes[0] + lanes[2]) + (lanes[1] + lanes[3]);
+    while i < len {
+        sum += a[i] * b[i];
+        i += 1;
+    }
+    sum
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn dot_f64_sse2(a: &[f64], b: &[f64], len: usize) -> f64 {
+    use core::arch::x86_64::*;
+    let mut acc = _mm_setzero_pd();
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let va = _mm_loadu_pd(a.as_ptr().add(i));
+        let vb = _mm_loadu_pd(b.as_ptr().add(i));
+        acc = _mm_add_pd(acc, _mm_mul_pd(va, vb));
+        i += 2;
+    }
+    let mut lanes = [0.0_f64; 2];
+    _mm_storeu_pd(lanes.as_mut_ptr(), acc);
+    let mut sum = lanes[0] + lanes[1];
+    while i < len {
+        sum += a[i] * b[i];
+        i += 1;
+    }
+    sum
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn axpy_f64_avx2_fma(alpha: f64, x: &[f64], y: &mut [f64], len: usize) {
+    use core::arch::x86_64::*;
+    let av = _mm256_set1_pd(alpha);
+    let mut i = 0usize;
+    while i + 4 <= len {
+        let vx = _mm256_loadu_pd(x.as_ptr().add(i));
+        let vy = _mm256_loadu_pd(y.as_ptr().add(i));
+        _mm256_storeu_pd(y.as_mut_ptr().add(i), _mm256_fmadd_pd(av, vx, vy));
+        i += 4;
+    }
+    while i < len {
+        y[i] += alpha * x[i];
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn axpy_f64_sse2(alpha: f64, x: &[f64], y: &mut [f64], len: usize) {
+    use core::arch::x86_64::*;
+    let av = _mm_set1_pd(alpha);
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let vx = _mm_loadu_pd(x.as_ptr().add(i));
+        let vy = _mm_loadu_pd(y.as_ptr().add(i));
+        _mm_storeu_pd(
+            y.as_mut_ptr().add(i),
+            _mm_add_pd(vy, _mm_mul_pd(av, vx)),
+        );
+        i += 2;
+    }
+    while i < len {
+        y[i] += alpha * x[i];
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn dot_f64_neon(a: &[f64], b: &[f64], len: usize) -> f64 {
+    use core::arch::aarch64::*;
+    let mut acc = vdupq_n_f64(0.0);
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let va = vld1q_f64(a.as_ptr().add(i));
+        let vb = vld1q_f64(b.as_ptr().add(i));
+        acc = vfmaq_f64(acc, va, vb);
+        i += 2;
+    }
+    let mut sum = vgetq_lane_f64::<0>(acc) + vgetq_lane_f64::<1>(acc);
+    while i < len {
+        sum += a[i] * b[i];
+        i += 1;
+    }
+    sum
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn axpy_f64_neon(alpha: f64, x: &[f64], y: &mut [f64], len: usize) {
+    use core::arch::aarch64::*;
+    let av = vdupq_n_f64(alpha);
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let vx = vld1q_f64(x.as_ptr().add(i));
+        let vy = vld1q_f64(y.as_ptr().add(i));
+        vst1q_f64(y.as_mut_ptr().add(i), vfmaq_f64(vy, av, vx));
+        i += 2;
+    }
+    while i < len {
+        y[i] += alpha * x[i];
+        i += 1;
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn dot_f64_wasm(a: &[f64], b: &[f64], len: usize) -> f64 {
+    use core::arch::wasm32::*;
+    let mut acc = f64x2_splat(0.0);
+    let mut i = 0usize;
+    while i + 2 <= len {
+        unsafe {
+            let va = v128_load(a.as_ptr().add(i).cast::<v128>());
+            let vb = v128_load(b.as_ptr().add(i).cast::<v128>());
+            acc = f64x2_add(acc, f64x2_mul(va, vb));
+        }
+        i += 2;
+    }
+    let mut sum = f64x2_extract_lane::<0>(acc) + f64x2_extract_lane::<1>(acc);
+    while i < len {
+        sum += a[i] * b[i];
+        i += 1;
+    }
+    sum
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn axpy_f64_wasm(alpha: f64, x: &[f64], y: &mut [f64], len: usize) {
+    use core::arch::wasm32::*;
+    let av = f64x2_splat(alpha);
+    let mut i = 0usize;
+    while i + 2 <= len {
+        unsafe {
+            let vx = v128_load(x.as_ptr().add(i).cast::<v128>());
+            let vy = v128_load(y.as_ptr().add(i).cast::<v128>());
+            v128_store(
+                y.as_mut_ptr().add(i).cast::<v128>(),
+                f64x2_add(vy, f64x2_mul(av, vx)),
+            );
+        }
+        i += 2;
+    }
+    while i < len {
+        y[i] += alpha * x[i];
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn add_f64_avx2(a: &[f64], b: &[f64], out: &mut [f64], len: usize) {
+    use core::arch::x86_64::*;
+    let mut i = 0usize;
+    while i + 4 <= len {
+        let va = _mm256_loadu_pd(a.as_ptr().add(i));
+        let vb = _mm256_loadu_pd(b.as_ptr().add(i));
+        _mm256_storeu_pd(out.as_mut_ptr().add(i), _mm256_add_pd(va, vb));
+        i += 4;
+    }
+    while i < len {
+        out[i] = a[i] + b[i];
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn add_f64_sse2(a: &[f64], b: &[f64], out: &mut [f64], len: usize) {
+    use core::arch::x86_64::*;
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let va = _mm_loadu_pd(a.as_ptr().add(i));
+        let vb = _mm_loadu_pd(b.as_ptr().add(i));
+        _mm_storeu_pd(out.as_mut_ptr().add(i), _mm_add_pd(va, vb));
+        i += 2;
+    }
+    while i < len {
+        out[i] = a[i] + b[i];
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn add_f64_neon(a: &[f64], b: &[f64], out: &mut [f64], len: usize) {
+    use core::arch::aarch64::*;
+    let mut i = 0usize;
+    while i + 2 <= len {
+        let va = vld1q_f64(a.as_ptr().add(i));
+        let vb = vld1q_f64(b.as_ptr().add(i));
+        vst1q_f64(out.as_mut_ptr().add(i), vaddq_f64(va, vb));
+        i += 2;
+    }
+    while i < len {
+        out[i] = a[i] + b[i];
+        i += 1;
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn add_f64_wasm(a: &[f64], b: &[f64], out: &mut [f64], len: usize) {
+    use core::arch::wasm32::*;
+    let mut i = 0usize;
+    while i + 2 <= len {
+        unsafe {
+            let va = v128_load(a.as_ptr().add(i).cast::<v128>());
+            let vb = v128_load(b.as_ptr().add(i).cast::<v128>());
+            v128_store(out.as_mut_ptr().add(i).cast::<v128>(), f64x2_add(va, vb));
+        }
+        i += 2;
+    }
+    while i < len {
+        out[i] = a[i] + b[i];
+        i += 1;
+    }
 }
 
 /// Transpose the `m×n` row-major matrix `a` into the `n×m` row-major buffer `out`.
@@ -674,5 +1941,92 @@ mod tests {
             matmul(2, 2, 2, &a, &b, &mut c),
             Err(SolversError::InvalidDimension)
         );
+    }
+
+    #[test]
+    fn tiled_4x4_simd_matches_scalar_for_all_transposes_and_tails() {
+        let shapes = [
+            (1, 1, 1),
+            (3, 5, 7),
+            (4, 4, 4),
+            (5, 7, 9),
+            (8, 8, 8),
+            (13, 17, 11),
+            (16, 16, 16),
+        ];
+        let transposes = [
+            (Transpose::No, Transpose::No),
+            (Transpose::Yes, Transpose::No),
+            (Transpose::No, Transpose::Yes),
+            (Transpose::Yes, Transpose::Yes),
+        ];
+
+        for &(m, n, k) in &shapes {
+            let a: Vec<f64> = (0..m * k)
+                .map(|idx| ((idx * 13 + 3) % 19) as f64 * 0.25 - 2.0)
+                .collect();
+            let b: Vec<f64> = (0..k * n)
+                .map(|idx| ((idx * 7 + 5) % 17) as f64 * 0.125 - 1.0)
+                .collect();
+            let c_init: Vec<f64> = (0..m * n)
+                .map(|idx| ((idx * 11 + 1) % 23) as f64 * 0.5 - 3.0)
+                .collect();
+
+            for &(ta, tb) in &transposes {
+                for &(alpha, beta) in &[(1.0, 0.0), (1.75, 0.0), (-0.5, 2.25)] {
+                    let mut c_simd = if beta == 0.0 {
+                        vec![f64::NAN; m * n]
+                    } else {
+                        c_init.clone()
+                    };
+                    let mut c_scalar = c_simd.clone();
+
+                    gemm_cpu_simd(ta, tb, m, n, k, alpha, &a, &b, beta, &mut c_simd).unwrap();
+                    gemm_cpu_scalar(ta, tb, m, n, k, alpha, &a, &b, beta, &mut c_scalar).unwrap();
+                    approx(&c_simd, &c_scalar);
+
+                    #[cfg(target_arch = "x86_64")]
+                    unsafe {
+                        let mut c_sse2 = if beta == 0.0 {
+                            vec![f64::NAN; m * n]
+                        } else {
+                            c_init.clone()
+                        };
+                        gemm_4x4_sse2(ta, tb, m, n, k, alpha, &a, &b, beta, &mut c_sse2);
+                        approx(&c_sse2, &c_scalar);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn matvec_simd_matches_scalar_tails() {
+        for &(m, n) in &[(1, 1), (3, 7), (5, 11), (17, 19)] {
+            let a: Vec<f64> = (0..m * n)
+                .map(|idx| ((idx * 5 + 1) % 13) as f64 * 0.3 - 1.5)
+                .collect();
+            let x: Vec<f64> = (0..n)
+                .map(|idx| ((idx * 9 + 2) % 11) as f64 * 0.25 - 1.0)
+                .collect();
+            for &ta in &[Transpose::No, Transpose::Yes] {
+                let mut y_simd = vec![0.0_f64; m];
+                matvec(ta, m, n, &a, &x, &mut y_simd).unwrap();
+
+                let mut y_ref = vec![0.0_f64; m];
+                for i in 0..m {
+                    let mut s = 0.0;
+                    for j in 0..n {
+                        let v = match ta {
+                            Transpose::No => a[i * n + j],
+                            Transpose::Yes => a[j * m + i],
+                        };
+                        s += v * x[j];
+                    }
+                    y_ref[i] = s;
+                }
+                approx(&y_simd, &y_ref);
+            }
+        }
     }
 }

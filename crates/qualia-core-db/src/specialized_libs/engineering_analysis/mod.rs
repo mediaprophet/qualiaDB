@@ -237,5 +237,497 @@ pub use survival::*;
 pub use thermal::*;
 pub use vibration::*;
 
+// ── Deterministic 3D Dead-Load Equilibrium Audit ─────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssemblyPartInput {
+    pub part_id: String,
+    pub bounds_min_m: [f64; 3],
+    pub bounds_max_m: [f64; 3],
+    pub com_world_m: [f64; 3],
+    pub mass_kg: f64,
+    /// Optional explicit horizontal support footprint `[u, w]` points in the ground plane.
+    /// When empty and the part rests on the ground elevation, bottom AABB corners are used.
+    pub support_footprint_xz: Vec<[f64; 2]>,
+    /// Optional structural flexural capacity in N*m; if `None`, ratio uses arm / thickness.
+    pub flexural_capacity_n_m: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DeadLoadEquilibriumConfig {
+    pub gravity_mps2: [f64; 3],
+    pub ground_plane_elevation_m: Option<f64>,
+    pub contact_tolerance_m: f64,
+    pub min_tipping_safety_factor: f64,
+    pub max_cantilever_ratio: f64,
+}
+
+impl Default for DeadLoadEquilibriumConfig {
+    fn default() -> Self {
+        Self {
+            gravity_mps2: [0.0, -9.80665, 0.0],
+            ground_plane_elevation_m: None,
+            contact_tolerance_m: 1.0e-3,
+            min_tipping_safety_factor: 1.0,
+            max_cantilever_ratio: 4.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PartEquilibriumVerdict {
+    pub part_id: String,
+    pub grounded: bool,
+    pub floating: bool,
+    pub mass_kg: f64,
+    pub com_world_m: [f64; 3],
+    pub cantilever_arm_m: f64,
+    pub bending_moment_n_m: f64,
+    pub cantilever_ratio: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeadLoadEquilibriumAudit {
+    pub stable: bool,
+    pub total_mass_kg: f64,
+    pub com_world: [f64; 3],
+    pub support_polygon_xz: Vec<[f64; 2]>,
+    pub support_polygon_margin_m: f64,
+    pub tipping_safety_factor: f64,
+    pub floating_part_count: usize,
+    pub max_cantilever_ratio: f64,
+    pub part_verdicts: Vec<PartEquilibriumVerdict>,
+}
+
+/// Deterministic 3D rigid/voxel assembly dead-load equilibrium audit under gravity $\vec{g}$.
+pub fn audit_deadload_equilibrium_3d(
+    parts: &[AssemblyPartInput],
+    config: DeadLoadEquilibriumConfig,
+) -> Result<DeadLoadEquilibriumAudit, EngineeringError> {
+    use super::computational_geometry::{convex_hull_indices_2, Point2};
+
+    if parts.is_empty() {
+        return Err(EngineeringError::InsufficientData(
+            "dead-load equilibrium requires at least one part".into(),
+        ));
+    }
+    let g_vec = config.gravity_mps2;
+    let g_mag = (g_vec[0] * g_vec[0] + g_vec[1] * g_vec[1] + g_vec[2] * g_vec[2]).sqrt();
+    if !g_mag.is_finite() || g_mag <= 1e-8 {
+        return Err(EngineeringError::ValidationError(
+            "gravity vector must be finite and non-zero".into(),
+        ));
+    }
+    let up = [-g_vec[0] / g_mag, -g_vec[1] / g_mag, -g_vec[2] / g_mag];
+    let (u_axis, w_axis) = if up[1] > 0.9999 {
+        ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+    } else {
+        let hint = if up[1].abs() < 0.9 {
+            [0.0, 1.0, 0.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        };
+        let u_raw = [
+            hint[1] * up[2] - hint[2] * up[1],
+            hint[2] * up[0] - hint[0] * up[2],
+            hint[0] * up[1] - hint[1] * up[0],
+        ];
+        let ul = (u_raw[0].powi(2) + u_raw[1].powi(2) + u_raw[2].powi(2))
+            .sqrt()
+            .max(1e-12);
+        let u = [u_raw[0] / ul, u_raw[1] / ul, u_raw[2] / ul];
+        let w = [
+            up[1] * u[2] - up[2] * u[1],
+            up[2] * u[0] - up[0] * u[2],
+            up[0] * u[1] - up[1] * u[0],
+        ];
+        (u, w)
+    };
+
+    let dot3 = |a: [f64; 3], b: [f64; 3]| -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] };
+    let proj_2d = |p: [f64; 3]| -> [f64; 2] { [dot3(p, u_axis), dot3(p, w_axis)] };
+
+    let mut total_mass = 0.0f64;
+    let mut weighted_com = [0.0f64; 3];
+    let mut part_min_elev = Vec::with_capacity(parts.len());
+    let mut part_max_elev = Vec::with_capacity(parts.len());
+    let mut global_min_elev = f64::INFINITY;
+
+    for (idx, part) in parts.iter().enumerate() {
+        if !part.mass_kg.is_finite()
+            || part.mass_kg <= 0.0
+            || part.bounds_min_m.iter().any(|v| !v.is_finite())
+            || part.bounds_max_m.iter().any(|v| !v.is_finite())
+            || part.com_world_m.iter().any(|v| !v.is_finite())
+        {
+            return Err(EngineeringError::ValidationError(format!(
+                "part {idx} ('{}') contains non-finite bounds/CoM or non-positive mass",
+                part.part_id
+            )));
+        }
+        let mut p_min_e = f64::INFINITY;
+        let mut p_max_e = f64::NEG_INFINITY;
+        for cx in 0..2 {
+            for cy in 0..2 {
+                for cz in 0..2 {
+                    let c = [
+                        if cx == 0 { part.bounds_min_m[0] } else { part.bounds_max_m[0] },
+                        if cy == 0 { part.bounds_min_m[1] } else { part.bounds_max_m[1] },
+                        if cz == 0 { part.bounds_min_m[2] } else { part.bounds_max_m[2] },
+                    ];
+                    let e = dot3(c, up);
+                    p_min_e = p_min_e.min(e);
+                    p_max_e = p_max_e.max(e);
+                }
+            }
+        }
+        global_min_elev = global_min_elev.min(p_min_e);
+        part_min_elev.push(p_min_e);
+        part_max_elev.push(p_max_e);
+        total_mass += part.mass_kg;
+        for a in 0..3 {
+            weighted_com[a] += part.mass_kg * part.com_world_m[a];
+        }
+    }
+
+    let com_world = [
+        weighted_com[0] / total_mass,
+        weighted_com[1] / total_mass,
+        weighted_com[2] / total_mass,
+    ];
+    let com_2d = proj_2d(com_world);
+    let ground_elev = config.ground_plane_elevation_m.unwrap_or(global_min_elev);
+    let tol = config.contact_tolerance_m.max(1e-6);
+
+    let mut grounded = vec![false; parts.len()];
+    let mut contact_pts: Vec<Point2> = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        if !part.support_footprint_xz.is_empty() || part_min_elev[i] <= ground_elev + tol {
+            grounded[i] = true;
+            if !part.support_footprint_xz.is_empty() {
+                for &pt in &part.support_footprint_xz {
+                    contact_pts.push(Point2::new(pt[0], pt[1]));
+                }
+            } else {
+                for cx in 0..2 {
+                    for cy in 0..2 {
+                        for cz in 0..2 {
+                            let c = [
+                                if cx == 0 { part.bounds_min_m[0] } else { part.bounds_max_m[0] },
+                                if cy == 0 { part.bounds_min_m[1] } else { part.bounds_max_m[1] },
+                                if cz == 0 { part.bounds_min_m[2] } else { part.bounds_max_m[2] },
+                            ];
+                            if dot3(c, up) <= ground_elev + tol {
+                                let p2 = proj_2d(c);
+                                contact_pts.push(Point2::new(p2[0], p2[1]));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut support_polygon_xz = Vec::new();
+    if !contact_pts.is_empty() {
+        let mut scratch = vec![0u32; contact_pts.len() * 3];
+        let mut hull_idx = vec![0u32; contact_pts.len()];
+        let h_len = convex_hull_indices_2(&contact_pts, &mut scratch, &mut hull_idx)
+            .map_err(|e| EngineeringError::SolverError(format!("support convex hull: {e:?}")))?;
+        for &hi in &hull_idx[..h_len] {
+            let pt = contact_pts[hi as usize];
+            support_polygon_xz.push([pt.x, pt.y]);
+        }
+    }
+
+    // BFS over AABB contact graph seeded from directly grounded parts to detect floaters.
+    let mut supported = grounded.clone();
+    let mut bfs = std::collections::VecDeque::new();
+    for (i, &g) in grounded.iter().enumerate() {
+        if g {
+            bfs.push_back(i);
+        }
+    }
+    let aabb_gap_sq = |a: &AssemblyPartInput, b: &AssemblyPartInput| -> f64 {
+        let mut d2 = 0.0f64;
+        for axis in 0..3 {
+            let min_a = a.bounds_min_m[axis].min(a.bounds_max_m[axis]);
+            let max_a = a.bounds_min_m[axis].max(a.bounds_max_m[axis]);
+            let min_b = b.bounds_min_m[axis].min(b.bounds_max_m[axis]);
+            let max_b = b.bounds_min_m[axis].max(b.bounds_max_m[axis]);
+            if max_a < min_b {
+                d2 += (min_b - max_a).powi(2);
+            } else if max_b < min_a {
+                d2 += (min_a - max_b).powi(2);
+            }
+        }
+        d2
+    };
+    while let Some(u) = bfs.pop_front() {
+        for v in 0..parts.len() {
+            if !supported[v] && aabb_gap_sq(&parts[u], &parts[v]) <= tol * tol {
+                supported[v] = true;
+                bfs.push_back(v);
+            }
+        }
+    }
+    let floating_part_count = supported.iter().filter(|&&s| !s).count();
+
+    // 2D support polygon signed margin and rigid-body tipping safety factor about convex hull edges.
+    let h_com = (dot3(com_world, up) - ground_elev).max(1e-3);
+    let (support_polygon_margin_m, tipping_safety_factor) = if support_polygon_xz.len() >= 3 {
+        let m = support_polygon_xz.len();
+        let mut min_margin = f64::INFINITY;
+        let mut min_sf = f64::INFINITY;
+        for ei in 0..m {
+            let a = support_polygon_xz[ei];
+            let b = support_polygon_xz[(ei + 1) % m];
+            let ex = b[0] - a[0];
+            let ey = b[1] - a[1];
+            let elen = (ex * ex + ey * ey).sqrt();
+            if elen <= 1e-12 {
+                continue;
+            }
+            let signed_dist = |p: [f64; 2]| -> f64 {
+                (ex * (p[1] - a[1]) - ey * (p[0] - a[0])) / elen
+            };
+            let d_com = signed_dist(com_2d);
+            min_margin = min_margin.min(d_com);
+
+            let mut m_restore = 0.0f64;
+            let mut m_over = 0.0f64;
+            for part in parts {
+                let d_part = signed_dist(proj_2d(part.com_world_m));
+                if d_part >= 0.0 {
+                    m_restore += part.mass_kg * g_mag * d_part;
+                } else {
+                    m_over += part.mass_kg * g_mag * (-d_part);
+                }
+            }
+            let edge_sf = if m_over > 1e-12 {
+                m_restore / m_over
+            } else if d_com >= 0.0 {
+                (d_com / (0.1 * h_com)).clamp(2.0, 100.0)
+            } else {
+                0.0
+            };
+            min_sf = min_sf.min(edge_sf);
+        }
+        (min_margin, min_sf)
+    } else if support_polygon_xz.len() == 2 {
+        let a = support_polygon_xz[0];
+        let b = support_polygon_xz[1];
+        let d = point_segment_dist_2d(com_2d, a, b);
+        (-d, if d <= tol { 1.0 } else { 0.0 })
+    } else if support_polygon_xz.len() == 1 {
+        let p = support_polygon_xz[0];
+        let d = (com_2d[0] - p[0]).hypot(com_2d[1] - p[1]);
+        (-d, if d <= tol { 1.0 } else { 0.0 })
+    } else {
+        (-1.0e6, 0.0)
+    };
+
+    // Per-part cantilever arm to nearest grounded footprint/part AABB + bending ratio.
+    let mut part_verdicts = Vec::with_capacity(parts.len());
+    let mut max_cantilever_ratio = 0.0f64;
+    for (i, part) in parts.iter().enumerate() {
+        let is_floating = !supported[i];
+        let arm = if grounded[i] {
+            0.0
+        } else if support_polygon_xz.len() >= 3 {
+            let p2 = proj_2d(part.com_world_m);
+            let m = support_polygon_xz.len();
+            let mut inside = true;
+            let mut min_edge_dist = f64::INFINITY;
+            for ei in 0..m {
+                let a = support_polygon_xz[ei];
+                let b = support_polygon_xz[(ei + 1) % m];
+                let cross_z = (b[0] - a[0]) * (p2[1] - a[1]) - (b[1] - a[1]) * (p2[0] - a[0]);
+                if cross_z < -1e-9 {
+                    inside = false;
+                }
+                min_edge_dist = min_edge_dist.min(point_segment_dist_2d(p2, a, b));
+            }
+            if inside {
+                0.0
+            } else if min_edge_dist.is_finite() {
+                min_edge_dist
+            } else {
+                0.0
+            }
+        } else {
+            let p2 = proj_2d(part.com_world_m);
+            let mut best = f64::INFINITY;
+            for (gi, g_part) in parts.iter().enumerate() {
+                if !grounded[gi] {
+                    continue;
+                }
+                let mut corners_2d = [[0.0f64; 2]; 4];
+                let mut c_count = 0usize;
+                for cx in 0..2 {
+                    for cz in 0..2 {
+                        let corner = [
+                            if cx == 0 { g_part.bounds_min_m[0] } else { g_part.bounds_max_m[0] },
+                            0.5 * (g_part.bounds_min_m[1] + g_part.bounds_max_m[1]),
+                            if cz == 0 { g_part.bounds_min_m[2] } else { g_part.bounds_max_m[2] },
+                        ];
+                        corners_2d[c_count] = proj_2d(corner);
+                        c_count += 1;
+                    }
+                }
+                let u_min = corners_2d[..c_count].iter().fold(f64::INFINITY, |m, v| m.min(v[0]));
+                let u_max = corners_2d[..c_count].iter().fold(f64::NEG_INFINITY, |m, v| m.max(v[0]));
+                let w_min = corners_2d[..c_count].iter().fold(f64::INFINITY, |m, v| m.min(v[1]));
+                let w_max = corners_2d[..c_count].iter().fold(f64::NEG_INFINITY, |m, v| m.max(v[1]));
+                let du = if p2[0] < u_min { u_min - p2[0] } else if p2[0] > u_max { p2[0] - u_max } else { 0.0 };
+                let dw = if p2[1] < w_min { w_min - p2[1] } else if p2[1] > w_max { p2[1] - w_max } else { 0.0 };
+                best = best.min(du.hypot(dw));
+            }
+            if best.is_finite() { best } else { 0.0 }
+        };
+        let moment = part.mass_kg * g_mag * arm;
+        let thickness = (part_max_elev[i] - part_min_elev[i]).max(0.05);
+        let ratio = if let Some(cap) = part.flexural_capacity_n_m {
+            moment / cap.max(1e-9)
+        } else {
+            arm / thickness
+        };
+        max_cantilever_ratio = max_cantilever_ratio.max(ratio);
+        part_verdicts.push(PartEquilibriumVerdict {
+            part_id: part.part_id.clone(),
+            grounded: grounded[i],
+            floating: is_floating,
+            mass_kg: part.mass_kg,
+            com_world_m: part.com_world_m,
+            cantilever_arm_m: arm,
+            bending_moment_n_m: moment,
+            cantilever_ratio: ratio,
+        });
+    }
+
+    let stable = floating_part_count == 0
+        && support_polygon_margin_m >= -tol
+        && tipping_safety_factor >= config.min_tipping_safety_factor
+        && max_cantilever_ratio <= config.max_cantilever_ratio;
+
+    Ok(DeadLoadEquilibriumAudit {
+        stable,
+        total_mass_kg: total_mass,
+        com_world,
+        support_polygon_xz,
+        support_polygon_margin_m,
+        tipping_safety_factor,
+        floating_part_count,
+        max_cantilever_ratio,
+        part_verdicts,
+    })
+}
+
+#[inline]
+fn point_segment_dist_2d(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let abx = b[0] - a[0];
+    let aby = b[1] - a[1];
+    let denom = abx * abx + aby * aby;
+    if denom <= 1e-18 {
+        return (p[0] - a[0]).hypot(p[1] - a[1]);
+    }
+    let t = (((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / denom).clamp(0.0, 1.0);
+    let px = a[0] + t * abx;
+    let py = a[1] + t * aby;
+    (p[0] - px).hypot(p[1] - py)
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod deadload_tests {
+    use super::*;
+
+    #[test]
+    fn deadload_equilibrium_accepts_balanced_table_and_rejects_overhang_or_floater() {
+        // Stable four-legged table supporting a symmetric tabletop.
+        let stable_table = vec![
+            AssemblyPartInput {
+                part_id: "leg_fl".into(),
+                bounds_min_m: [-0.5, 0.0, -0.5],
+                bounds_max_m: [-0.4, 0.7, -0.4],
+                com_world_m: [-0.45, 0.35, -0.45],
+                mass_kg: 3.0,
+                support_footprint_xz: vec![],
+                flexural_capacity_n_m: None,
+            },
+            AssemblyPartInput {
+                part_id: "leg_fr".into(),
+                bounds_min_m: [0.4, 0.0, -0.5],
+                bounds_max_m: [0.5, 0.7, -0.4],
+                com_world_m: [0.45, 0.35, -0.45],
+                mass_kg: 3.0,
+                support_footprint_xz: vec![],
+                flexural_capacity_n_m: None,
+            },
+            AssemblyPartInput {
+                part_id: "leg_bl".into(),
+                bounds_min_m: [-0.5, 0.0, 0.4],
+                bounds_max_m: [-0.4, 0.7, 0.5],
+                com_world_m: [-0.45, 0.35, 0.45],
+                mass_kg: 3.0,
+                support_footprint_xz: vec![],
+                flexural_capacity_n_m: None,
+            },
+            AssemblyPartInput {
+                part_id: "leg_br".into(),
+                bounds_min_m: [0.4, 0.0, 0.4],
+                bounds_max_m: [0.5, 0.7, 0.5],
+                com_world_m: [0.45, 0.35, 0.45],
+                mass_kg: 3.0,
+                support_footprint_xz: vec![],
+                flexural_capacity_n_m: None,
+            },
+            AssemblyPartInput {
+                part_id: "tabletop".into(),
+                bounds_min_m: [-0.55, 0.7, -0.55],
+                bounds_max_m: [0.55, 0.8, 0.55],
+                com_world_m: [0.0, 0.75, 0.0],
+                mass_kg: 15.0,
+                support_footprint_xz: vec![],
+                flexural_capacity_n_m: None,
+            },
+        ];
+
+        let ok = audit_deadload_equilibrium_3d(&stable_table, DeadLoadEquilibriumConfig::default())
+            .unwrap();
+        assert!(ok.stable, "symmetric 4-legged table must be stable: {ok:?}");
+        assert_eq!(ok.floating_part_count, 0);
+        assert!(ok.support_polygon_margin_m > 0.35);
+        assert!(ok.tipping_safety_factor > 1.0);
+
+        // Unstable heavy cantilevered overhang pulling CoM well outside support polygon + floater.
+        let mut unstable = stable_table;
+        unstable.push(AssemblyPartInput {
+            part_id: "heavy_overhang".into(),
+            bounds_min_m: [0.4, 0.8, -0.2],
+            bounds_max_m: [2.8, 1.0, 0.2],
+            com_world_m: [1.8, 0.9, 0.0],
+            mass_kg: 60.0,
+            support_footprint_xz: vec![],
+            flexural_capacity_n_m: None,
+        });
+        unstable.push(AssemblyPartInput {
+            part_id: "detached_floater".into(),
+            bounds_min_m: [0.0, 1.5, 0.0],
+            bounds_max_m: [0.2, 1.7, 0.2],
+            com_world_m: [0.1, 1.6, 0.1],
+            mass_kg: 2.0,
+            support_footprint_xz: vec![],
+            flexural_capacity_n_m: None,
+        });
+
+        let bad = audit_deadload_equilibrium_3d(&unstable, DeadLoadEquilibriumConfig::default())
+            .unwrap();
+        assert!(!bad.stable, "tipping overhang + floater must fail audit");
+        assert_eq!(bad.floating_part_count, 1);
+        assert!(bad.support_polygon_margin_m < 0.0);
+        assert!(bad.tipping_safety_factor < 1.0);
+    }
+}

@@ -39,10 +39,12 @@
 pub mod bounded;
 pub mod conforming;
 
-use super::distance::{ray_triangle_intersect_3d, Aabb, RayTriangleResult};
+use super::bvh::{build_bvh_recursive, query_overlap, BvhNode, MAX_BVH_DEPTH};
+use super::distance::{point_triangle_distance_sq_3d, Aabb};
 use super::kernel::{FilteredF64Kernel, GeometryKernel};
 use super::primitives::Point3;
 use super::tri_tri_3::{tri_tri_intersect_3, tri_tri_intersect_3_exact};
+use std::collections::BTreeMap;
 
 // ───────────────────────────────────────────────────────────────────────────
 //  Errors
@@ -202,13 +204,14 @@ pub fn boolean_3_with_kernel<K: GeometryKernel>(
     let corners_a = gather_corners("A", vertices_a, triangles_a)?;
     let corners_b = gather_corners("B", vertices_b, triangles_b)?;
 
-    // Build AABBs for broad phase.
+    // Build AABBs and BVHs (with Generalized Winding Number dipoles) for broad phase & classification.
     let boxes_a: Vec<Aabb> = corners_a.iter().map(|c| tri_aabb(*c)).collect();
     let boxes_b: Vec<Aabb> = corners_b.iter().map(|c| tri_aabb(*c)).collect();
+    let bvh_a = TriBvh::build(&corners_a, &boxes_a);
+    let bvh_b = TriBvh::build(&corners_b, &boxes_b);
 
-    // Brute-force AABB broad phase: find candidate overlapping pairs.
-    // (This is a cold builder; BVH acceleration is a follow-up for large meshes.)
-    let candidate_pairs = brute_force_aabb_pairs(&boxes_a, &boxes_b);
+    // BVH candidate pair pruning: only triangles with overlapping BVH nodes & AABBs reach tri-tri narrow phase.
+    let candidate_pairs = bvh_b.overlapping_pairs(&boxes_a);
 
     // Narrow phase: find actual intersecting pairs and collect split segments.
     let mut splits_a: Vec<Vec<SplitSegment>> = vec![Vec::new(); triangles_a.len()];
@@ -220,16 +223,8 @@ pub fn boolean_3_with_kernel<K: GeometryKernel>(
         let (hit, seg) = tri_tri_intersect_3(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2]);
         if hit {
             if let Some(s) = seg {
-                // The intersection segment lies on both triangles' surfaces.
-                // Project the segment endpoints onto each triangle's edges to
-                // get the split points.
                 add_split_points(&mut splits_a[*ia], ca, s.start, s.end);
                 add_split_points(&mut splits_b[*ib], cb, s.start, s.end);
-            } else {
-                // Coplanar overlap: no segment produced. Use the triangle
-                // centroids as split reference points (degenerate case).
-                // For coplanar overlaps, we rely on the classification step
-                // to handle inside/outside correctly.
             }
         }
     }
@@ -254,43 +249,29 @@ pub fn boolean_3_with_kernel<K: GeometryKernel>(
             });
         }
     }
-    // Suppress unused warning for _kernel.
     let _ = _kernel;
 
-    // Classify each fragment against the *other* mesh.
+    // Classify each fragment via BVH closest-surface + Generalized Winding Number against the other mesh.
     let mut kept: Vec<Tri3> = Vec::new();
     for frag in &fragments {
-        let side = if frag.from_a {
-            classify_fragment(frag.v, &corners_b)
-        } else {
-            classify_fragment(frag.v, &corners_a)
-        };
+        let other_bvh = if frag.from_a { &bvh_b } else { &bvh_a };
+        let side = classify_fragment_bvh(frag.v, other_bvh);
 
         let keep = match (op, frag.from_a, side) {
-            // Union: keep fragments strictly outside the other mesh.
-            // On-surface from A: keep only if the face normal aligns with the
-            // nearest face of B (coincident boundary). If opposing, it's an
-            // interior shared face → discard. On-surface from B: always discard
-            // (avoid duplicates; A's copy is kept if coincident).
             (Boolean3Op::Union, _, MeshSide::Outside) => true,
             (Boolean3Op::Union, true, MeshSide::OnSurface) => {
-                let other = if frag.from_a { &corners_b } else { &corners_a };
-                normals_align(frag.v, other)
+                normals_align_bvh(frag.v, other_bvh)
             }
             (Boolean3Op::Union, false, MeshSide::OnSurface) => false,
             (Boolean3Op::Union, _, MeshSide::Inside) => false,
 
-            // Intersection: keep fragments inside or on the surface.
             (Boolean3Op::Intersection, _, MeshSide::Inside) => true,
             (Boolean3Op::Intersection, _, MeshSide::OnSurface) => true,
             (Boolean3Op::Intersection, _, MeshSide::Outside) => false,
 
-            // Difference (A \ B):
-            // A fragments: keep if outside B. On-surface of B = being removed.
             (Boolean3Op::Difference, true, MeshSide::Outside) => true,
             (Boolean3Op::Difference, true, MeshSide::OnSurface) => false,
             (Boolean3Op::Difference, true, MeshSide::Inside) => false,
-            // B fragments: keep if inside A (reversed winding). On-surface = removed.
             (Boolean3Op::Difference, false, MeshSide::Inside) => true,
             (Boolean3Op::Difference, false, MeshSide::OnSurface) => false,
             (Boolean3Op::Difference, false, MeshSide::Outside) => false,
@@ -298,7 +279,6 @@ pub fn boolean_3_with_kernel<K: GeometryKernel>(
 
         if keep {
             let mut v = frag.v;
-            // For difference, reverse B fragments' winding.
             if op == Boolean3Op::Difference && !frag.from_a {
                 v.swap(1, 2);
             }
@@ -367,11 +347,13 @@ pub fn boolean_3_exact(
     let corners_a = gather_corners("A", vertices_a, triangles_a)?;
     let corners_b = gather_corners("B", vertices_b, triangles_b)?;
 
-    // Build AABBs for broad phase.
+    // Build AABBs and BVHs for broad phase & GWN patch classification.
     let boxes_a: Vec<Aabb> = corners_a.iter().map(|c| tri_aabb(*c)).collect();
     let boxes_b: Vec<Aabb> = corners_b.iter().map(|c| tri_aabb(*c)).collect();
+    let bvh_a = TriBvh::build(&corners_a, &boxes_a);
+    let bvh_b = TriBvh::build(&corners_b, &boxes_b);
 
-    let candidate_pairs = brute_force_aabb_pairs(&boxes_a, &boxes_b);
+    let candidate_pairs = bvh_b.overlapping_pairs(&boxes_a);
 
     // Narrow phase: find actual intersecting pairs and collect split segments
     // using exact construction.
@@ -384,18 +366,11 @@ pub fn boolean_3_exact(
         let (hit, exact_seg) = tri_tri_intersect_3_exact(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2]);
         if hit {
             if let Some(seg) = exact_seg {
-                // Convert exact points to f64 for the split geometry.
                 let p = seg.start.to_point3();
                 let q = seg.end.to_point3();
                 add_split_points(&mut splits_a[*ia], ca, p, q);
                 add_split_points(&mut splits_b[*ib], cb, p, q);
             }
-            // Coplanar overlaps: tri_tri_intersect_3_exact now returns a
-            // segment for coplanar cases too. When both endpoints lie on a
-            // triangle's boundary, the triangle is split correctly. When an
-            // endpoint is interior to one triangle (e.g. a vertex of T2
-            // inside T1), split_one skips the split for that triangle and
-            // classification handles it — same fallback as boolean_3.
         }
     }
 
@@ -420,23 +395,15 @@ pub fn boolean_3_exact(
         }
     }
 
-    // Classify each fragment against the *other* mesh using the proven
-    // ray-casting classifier (same as boolean_3). The exactness gain in
-    // boolean_3_exact comes from the exact-rational intersection construction
-    // (ExactPoint3 split points), not from the classification ray test.
     let mut kept: Vec<Tri3> = Vec::new();
     for frag in &fragments {
-        let side = if frag.from_a {
-            classify_fragment(frag.v, &corners_b)
-        } else {
-            classify_fragment(frag.v, &corners_a)
-        };
+        let other_bvh = if frag.from_a { &bvh_b } else { &bvh_a };
+        let side = classify_fragment_bvh(frag.v, other_bvh);
 
         let keep = match (op, frag.from_a, side) {
             (Boolean3Op::Union, _, MeshSide::Outside) => true,
             (Boolean3Op::Union, true, MeshSide::OnSurface) => {
-                let other = if frag.from_a { &corners_b } else { &corners_a };
-                normals_align(frag.v, other)
+                normals_align_bvh(frag.v, other_bvh)
             }
             (Boolean3Op::Union, false, MeshSide::OnSurface) => false,
             (Boolean3Op::Union, _, MeshSide::Inside) => false,
@@ -550,23 +517,282 @@ fn tri_centroid(v: [Point3; 3]) -> Point3 {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-//  Brute-force AABB broad phase
+//  BVH broad phase + Barnes-Hut Generalized Winding Number acceleration
 // ───────────────────────────────────────────────────────────────────────────
 
-/// Find all overlapping AABB pairs between two sets by brute force.
-/// O(n*m) but correct and simple — a BVH acceleration is a follow-up for
-/// large meshes. This is a cold builder, so the cost is acceptable.
-fn brute_force_aabb_pairs(boxes_a: &[Aabb], boxes_b: &[Aabb]) -> Vec<(usize, usize)> {
-    let mut pairs = Vec::new();
-    for (i, ba) in boxes_a.iter().enumerate() {
-        for (j, bb) in boxes_b.iter().enumerate() {
-            if aabb_overlap(ba, bb) {
-                pairs.push((i, j));
-            }
+#[derive(Clone, Copy, Debug)]
+struct BvhDipole {
+    center: Point3,
+    radius_sq: f64,
+    area_vec: Point3,
+}
+
+struct TriBvh<'a> {
+    corners: &'a [[Point3; 3]],
+    boxes: &'a [Aabb],
+    nodes: Vec<BvhNode>,
+    prim_indices: Vec<u32>,
+    node_count: usize,
+    dipoles: Vec<BvhDipole>,
+}
+
+impl<'a> TriBvh<'a> {
+    fn build(corners: &'a [[Point3; 3]], boxes: &'a [Aabb]) -> Self {
+        let n = boxes.len();
+        if n == 0 {
+            return Self {
+                corners,
+                boxes,
+                nodes: Vec::new(),
+                prim_indices: Vec::new(),
+                node_count: 0,
+                dipoles: Vec::new(),
+            };
+        }
+        let mut nodes = vec![BvhNode::default(); (2 * n).max(2)];
+        let mut prim_indices = vec![0u32; n];
+        let mut morton_codes = vec![0u64; n];
+        let mut sort_indices = vec![0u32; n];
+        let (node_count, _) = build_bvh_recursive(
+            boxes,
+            &mut nodes,
+            &mut prim_indices,
+            &mut morton_codes,
+            &mut sort_indices,
+        )
+        .unwrap_or((0, 0));
+
+        let mut dipoles = vec![
+            BvhDipole {
+                center: Point3::new(0.0, 0.0, 0.0),
+                radius_sq: 0.0,
+                area_vec: Point3::new(0.0, 0.0, 0.0),
+            };
+            node_count
+        ];
+
+        // Post-order sweep (children strictly follow parents in Morton BVH layout).
+        for idx in (0..node_count).rev() {
+            let node = &nodes[idx];
+            let cx = 0.5 * (node.bbox_min[0] as f64 + node.bbox_max[0] as f64);
+            let cy = 0.5 * (node.bbox_min[1] as f64 + node.bbox_max[1] as f64);
+            let cz = 0.5 * (node.bbox_min[2] as f64 + node.bbox_max[2] as f64);
+            let hx = 0.5 * (node.bbox_max[0] as f64 - node.bbox_min[0] as f64);
+            let hy = 0.5 * (node.bbox_max[1] as f64 - node.bbox_min[1] as f64);
+            let hz = 0.5 * (node.bbox_max[2] as f64 - node.bbox_min[2] as f64);
+            let radius_sq = hx * hx + hy * hy + hz * hz;
+
+            let area_vec = if node.node_type == 1 {
+                let start = node.left_or_first as usize;
+                let count = node.right_or_count as usize;
+                let mut sum = Point3::new(0.0, 0.0, 0.0);
+                for k in 0..count {
+                    let ti = prim_indices[start + k] as usize;
+                    let c = corners[ti];
+                    let n_tri = tri_normal(c[0], c[1], c[2]);
+                    sum.x += 0.5 * n_tri.x;
+                    sum.y += 0.5 * n_tri.y;
+                    sum.z += 0.5 * n_tri.z;
+                }
+                sum
+            } else {
+                let l = dipoles[node.left_or_first as usize].area_vec;
+                let r = dipoles[node.right_or_count as usize].area_vec;
+                Point3::new(l.x + r.x, l.y + r.y, l.z + r.z)
+            };
+
+            dipoles[idx] = BvhDipole {
+                center: Point3::new(cx, cy, cz),
+                radius_sq,
+                area_vec,
+            };
+        }
+
+        Self {
+            corners,
+            boxes,
+            nodes,
+            prim_indices,
+            node_count,
+            dipoles,
         }
     }
-    pairs.sort_unstable();
-    pairs
+
+    fn overlapping_pairs(&self, boxes_a: &[Aabb]) -> Vec<(usize, usize)> {
+        if self.node_count == 0 || boxes_a.is_empty() {
+            return Vec::new();
+        }
+        let mut pairs = Vec::new();
+        let mut hits = vec![0u32; self.boxes.len().max(1)];
+        let mut stack = vec![0u32; MAX_BVH_DEPTH * 2 + 8];
+        for (ia, ba) in boxes_a.iter().enumerate() {
+            let count = query_overlap(
+                &self.nodes,
+                self.boxes,
+                &self.prim_indices,
+                0,
+                self.node_count,
+                ba,
+                &mut hits,
+                &mut stack,
+            )
+            .unwrap_or(0);
+            for &ib in &hits[..count] {
+                pairs.push((ia, ib as usize));
+            }
+        }
+        pairs.sort_unstable();
+        pairs.dedup();
+        pairs
+    }
+
+    fn closest_dist_sq(&self, p: Point3) -> f64 {
+        if self.node_count == 0 {
+            return f64::INFINITY;
+        }
+        let mut best_sq = f64::INFINITY;
+        let mut stack = [0u32; MAX_BVH_DEPTH * 2 + 8];
+        let mut top = 0usize;
+        stack[top] = 0;
+        top += 1;
+
+        while top > 0 {
+            top -= 1;
+            let idx = stack[top] as usize;
+            let node = &self.nodes[idx];
+            if bvh_node_dist_sq(node, p) > best_sq {
+                continue;
+            }
+            if node.node_type == 1 {
+                let start = node.left_or_first as usize;
+                let count = node.right_or_count as usize;
+                for k in 0..count {
+                    let ti = self.prim_indices[start + k] as usize;
+                    if self.boxes[ti].distance_sq_to_point(p) > best_sq {
+                        continue;
+                    }
+                    let tri = self.corners[ti];
+                    let d2 = point_triangle_distance_sq_3d(p, tri[0], tri[1], tri[2]);
+                    if d2 < best_sq {
+                        best_sq = d2;
+                    }
+                }
+            } else {
+                let l = node.left_or_first as usize;
+                let r = node.right_or_count as usize;
+                let dl = bvh_node_dist_sq(&self.nodes[l], p);
+                let dr = bvh_node_dist_sq(&self.nodes[r], p);
+                // Push farther child first so closer child pops first for tighter pruning.
+                if dl < dr {
+                    if dr <= best_sq && top < stack.len() {
+                        stack[top] = r as u32;
+                        top += 1;
+                    }
+                    if dl <= best_sq && top < stack.len() {
+                        stack[top] = l as u32;
+                        top += 1;
+                    }
+                } else {
+                    if dl <= best_sq && top < stack.len() {
+                        stack[top] = l as u32;
+                        top += 1;
+                    }
+                    if dr <= best_sq && top < stack.len() {
+                        stack[top] = r as u32;
+                        top += 1;
+                    }
+                }
+            }
+        }
+        best_sq
+    }
+
+    fn winding_number(&self, p: Point3) -> f64 {
+        if self.node_count == 0 {
+            return 0.0;
+        }
+        // Barnes-Hut well-separated multipole opening criterion: d > 3 * R (d^2 > 9 * R^2).
+        const BETA_SQ: f64 = 9.0;
+        let mut total_solid_angle = 0.0f64;
+        let mut stack = [0u32; MAX_BVH_DEPTH * 2 + 8];
+        let mut top = 0usize;
+        stack[top] = 0;
+        top += 1;
+
+        while top > 0 {
+            top -= 1;
+            let idx = stack[top] as usize;
+            let dip = &self.dipoles[idx];
+            let dx = dip.center.x - p.x;
+            let dy = dip.center.y - p.y;
+            let dz = dip.center.z - p.z;
+            let d2 = dx * dx + dy * dy + dz * dz;
+
+            if dip.radius_sq > 0.0 && d2 > BETA_SQ * dip.radius_sq && d2 > 1e-18 {
+                let d = d2.sqrt();
+                let dot = dx * dip.area_vec.x + dy * dip.area_vec.y + dz * dip.area_vec.z;
+                total_solid_angle += dot / (d2 * d);
+                continue;
+            }
+
+            let node = &self.nodes[idx];
+            if node.node_type == 1 {
+                let start = node.left_or_first as usize;
+                let count = node.right_or_count as usize;
+                for k in 0..count {
+                    let ti = self.prim_indices[start + k] as usize;
+                    let tri = self.corners[ti];
+                    total_solid_angle += tri_solid_angle(p, tri[0], tri[1], tri[2]);
+                }
+            } else if top + 2 <= stack.len() {
+                stack[top] = node.right_or_count;
+                top += 1;
+                stack[top] = node.left_or_first;
+                top += 1;
+            }
+        }
+
+        total_solid_angle / (4.0 * std::f64::consts::PI)
+    }
+}
+
+#[inline]
+fn bvh_node_dist_sq(node: &BvhNode, p: Point3) -> f64 {
+    let cx = p.x.clamp(node.bbox_min[0] as f64, node.bbox_max[0] as f64);
+    let cy = p.y.clamp(node.bbox_min[1] as f64, node.bbox_max[1] as f64);
+    let cz = p.z.clamp(node.bbox_min[2] as f64, node.bbox_max[2] as f64);
+    let dx = p.x - cx;
+    let dy = p.y - cy;
+    let dz = p.z - cz;
+    dx * dx + dy * dy + dz * dz
+}
+
+/// Exact Van Oosterom–Strackee signed 4pi solid angle of triangle `(a, b, c)` wrt observer `p`.
+#[inline]
+fn tri_solid_angle(p: Point3, a: Point3, b: Point3, c: Point3) -> f64 {
+    let ax = a.x - p.x;
+    let ay = a.y - p.y;
+    let az = a.z - p.z;
+    let bx = b.x - p.x;
+    let by = b.y - p.y;
+    let bz = b.z - p.z;
+    let cx = c.x - p.x;
+    let cy = c.y - p.y;
+    let cz = c.z - p.z;
+
+    let la = (ax * ax + ay * ay + az * az).sqrt();
+    let lb = (bx * bx + by * by + bz * bz).sqrt();
+    let lc = (cx * cx + cy * cy + cz * cz).sqrt();
+    if la < 1e-13 || lb < 1e-13 || lc < 1e-13 {
+        return 0.0;
+    }
+
+    let det = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    let ab = ax * bx + ay * by + az * bz;
+    let bc = bx * cx + by * cy + bz * cz;
+    let ca = cx * ax + cy * ay + cz * az;
+    let denom = la * lb * lc + ab * lc + bc * la + ca * lb;
+    2.0 * det.atan2(denom)
 }
 
 #[inline]
@@ -876,60 +1102,135 @@ fn fragment_probe(fragment: [Point3; 3]) -> Point3 {
     )
 }
 
+const SURF_TOL_SQ: f64 = 1e-19;
+
+fn classify_point_bvh(point: Point3, bvh: &TriBvh<'_>) -> MeshSide {
+    if bvh.node_count == 0 {
+        return MeshSide::Outside;
+    }
+    if bvh.closest_dist_sq(point) <= SURF_TOL_SQ {
+        return MeshSide::OnSurface;
+    }
+    if bvh.winding_number(point) >= 0.5 {
+        MeshSide::Inside
+    } else {
+        MeshSide::Outside
+    }
+}
+
+fn fragment_contained_on_bvh(frag: [Point3; 3], bvh: &TriBvh<'_>) -> bool {
+    let [a, b, c] = frag;
+    let m01 = Point3::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
+    let m12 = Point3::new(0.5 * (b.x + c.x), 0.5 * (b.y + c.y), 0.5 * (b.z + c.z));
+    let m20 = Point3::new(0.5 * (c.x + a.x), 0.5 * (c.y + a.y), 0.5 * (c.z + a.z));
+    let cen = tri_centroid(frag);
+    [a, b, c, m01, m12, m20, cen]
+        .iter()
+        .all(|&pt| bvh.closest_dist_sq(pt) <= 1e-17)
+}
+
+fn classify_fragment_bvh(fragment: [Point3; 3], other: &TriBvh<'_>) -> MeshSide {
+    if fragment_contained_on_bvh(fragment, other) {
+        return MeshSide::OnSurface;
+    }
+    classify_point_bvh(fragment_probe(fragment), other)
+}
+
 fn classify_fragment(fragment: [Point3; 3], other: &[[Point3; 3]]) -> MeshSide {
+    let [a, b, c] = fragment;
+    let m01 = Point3::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
+    let m12 = Point3::new(0.5 * (b.x + c.x), 0.5 * (b.y + c.y), 0.5 * (b.z + c.z));
+    let m20 = Point3::new(0.5 * (c.x + a.x), 0.5 * (c.y + a.y), 0.5 * (c.z + a.z));
+    let cen = tri_centroid(fragment);
+    let all_on = [a, b, c, m01, m12, m20, cen].iter().all(|&pt| {
+        other
+            .iter()
+            .any(|t| point_triangle_distance_sq_3d(pt, t[0], t[1], t[2]) <= 1e-17)
+    });
+    if all_on {
+        return MeshSide::OnSurface;
+    }
     classify_point(fragment_probe(fragment), other)
 }
 
 /// Test whether a point is inside, outside, or on the surface of a closed
-/// triangle mesh by ray casting. Uses directions with irrational components
-/// to avoid hitting shared edges or vertices exactly.
+/// triangle mesh using exact Generalized Winding Numbers (`4pi` solid-angle sum)
+/// paired with exact triangle surface distance (`OnSurface`).
 fn classify_point(point: Point3, triangles: &[[Point3; 3]]) -> MeshSide {
-    let directions = [
-        Point3::new(1.0, 0.41421356, 0.26794919),
-        Point3::new(0.26794919, 1.0, 0.41421356),
-        Point3::new(0.41421356, 0.26794919, 1.0),
-        Point3::new(1.0, 0.73205081, 0.15470054),
-    ];
-
-    for &dir in &directions {
-        let mut count = 0usize;
-        let mut on_surface = false;
-
-        for tri in triangles {
-            let result = ray_triangle_intersect_3d(point, dir, tri[0], tri[1], tri[2]);
-            match result {
-                RayTriangleResult::Hit(hit) => {
-                    if hit.t > 1e-10 {
-                        count += 1;
-                    } else if hit.t.abs() < 1e-10 {
-                        on_surface = true;
-                    }
-                }
-                RayTriangleResult::Parallel => continue,
-                RayTriangleResult::DegenerateTriangle => continue,
-                RayTriangleResult::Miss => {}
-            }
-        }
-
-        if on_surface {
+    if triangles.is_empty() {
+        return MeshSide::Outside;
+    }
+    let mut omega_sum = 0.0f64;
+    for tri in triangles {
+        if point_triangle_distance_sq_3d(point, tri[0], tri[1], tri[2]) <= SURF_TOL_SQ {
             return MeshSide::OnSurface;
         }
-        if count > 0 {
-            return if count % 2 == 1 {
-                MeshSide::Inside
-            } else {
-                MeshSide::Outside
-            };
-        }
+        omega_sum += tri_solid_angle(point, tri[0], tri[1], tri[2]);
     }
-
-    MeshSide::Outside
+    if omega_sum / (4.0 * std::f64::consts::PI) >= 0.5 {
+        MeshSide::Inside
+    } else {
+        MeshSide::Outside
+    }
 }
 
 /// Convenience wrapper: true if inside or on surface.
 #[inline]
 pub fn point_in_mesh(point: Point3, triangles: &[[Point3; 3]]) -> bool {
     classify_point(point, triangles) != MeshSide::Outside
+}
+
+fn normals_align_bvh(frag: [Point3; 3], other: &TriBvh<'_>) -> bool {
+    let centroid = tri_centroid(frag);
+    let frag_normal = tri_normal(frag[0], frag[1], frag[2]);
+    let frag_len = (frag_normal.x * frag_normal.x
+        + frag_normal.y * frag_normal.y
+        + frag_normal.z * frag_normal.z)
+        .sqrt();
+    if frag_len <= 0.0 || other.node_count == 0 {
+        return true;
+    }
+    let mut stack = [0u32; MAX_BVH_DEPTH * 2 + 8];
+    let mut top = 0usize;
+    stack[top] = 0;
+    top += 1;
+    let tol_sq = 1e-16;
+    while top > 0 {
+        top -= 1;
+        let idx = stack[top] as usize;
+        let node = &other.nodes[idx];
+        if bvh_node_dist_sq(node, centroid) > tol_sq {
+            continue;
+        }
+        if node.node_type == 1 {
+            let start = node.left_or_first as usize;
+            let count = node.right_or_count as usize;
+            for k in 0..count {
+                let ti = other.prim_indices[start + k] as usize;
+                let tri = other.corners[ti];
+                if point_triangle_distance_sq_3d(centroid, tri[0], tri[1], tri[2]) <= tol_sq {
+                    let other_normal = tri_normal(tri[0], tri[1], tri[2]);
+                    let other_len = (other_normal.x * other_normal.x
+                        + other_normal.y * other_normal.y
+                        + other_normal.z * other_normal.z)
+                        .sqrt();
+                    if other_len > 0.0 {
+                        let dot = (frag_normal.x * other_normal.x
+                            + frag_normal.y * other_normal.y
+                            + frag_normal.z * other_normal.z)
+                            / (frag_len * other_len);
+                        return dot > 0.0;
+                    }
+                }
+            }
+        } else if top + 2 <= stack.len() {
+            stack[top] = node.right_or_count;
+            top += 1;
+            stack[top] = node.left_or_first;
+            top += 1;
+        }
+    }
+    true
 }
 
 /// Check if a fragment's normal aligns (same direction) with any triangle in
@@ -944,34 +1245,21 @@ fn normals_align(frag: [Point3; 3], other: &[[Point3; 3]]) -> bool {
         .sqrt();
 
     for tri in other {
-        // Check if centroid lies on this triangle.
-        let result = ray_triangle_intersect_3d(
-            centroid,
-            Point3::new(frag_normal.x, frag_normal.y, frag_normal.z),
-            tri[0],
-            tri[1],
-            tri[2],
-        );
-        if let RayTriangleResult::Hit(hit) = result {
-            if hit.t.abs() < 1e-9 {
-                // Centroid is on this triangle. Compare normals.
-                let other_normal = tri_normal(tri[0], tri[1], tri[2]);
-                let other_len = (other_normal.x * other_normal.x
-                    + other_normal.y * other_normal.y
-                    + other_normal.z * other_normal.z)
-                    .sqrt();
-                if frag_len > 0.0 && other_len > 0.0 {
-                    let dot = (frag_normal.x * other_normal.x
-                        + frag_normal.y * other_normal.y
-                        + frag_normal.z * other_normal.z)
-                        / (frag_len * other_len);
-                    // Same direction → coincident face → keep.
-                    return dot > 0.0;
-                }
+        if point_triangle_distance_sq_3d(centroid, tri[0], tri[1], tri[2]) <= 1e-16 {
+            let other_normal = tri_normal(tri[0], tri[1], tri[2]);
+            let other_len = (other_normal.x * other_normal.x
+                + other_normal.y * other_normal.y
+                + other_normal.z * other_normal.z)
+                .sqrt();
+            if frag_len > 0.0 && other_len > 0.0 {
+                let dot = (frag_normal.x * other_normal.x
+                    + frag_normal.y * other_normal.y
+                    + frag_normal.z * other_normal.z)
+                    / (frag_len * other_len);
+                return dot > 0.0;
             }
         }
     }
-    // No matching face found → keep by default (conservative).
     true
 }
 
@@ -989,8 +1277,8 @@ fn tri_normal(a: Point3, b: Point3, c: Point3) -> Point3 {
 //  Output assembly
 // ───────────────────────────────────────────────────────────────────────────
 
-/// Build the output mesh from kept fragments: deduplicate vertices and create
-/// index triples. Returns (vertex_count, triangle_count).
+/// Build the output mesh from kept fragments: deduplicate vertices using a quantized spatial grid
+/// and create canonical index triples. Returns (vertex_count, triangle_count).
 fn build_output(
     fragments: &[Tri3],
     out_vertices: &mut [Point3],
@@ -998,16 +1286,35 @@ fn build_output(
 ) -> Result<(usize, usize), Boolean3Error> {
     let mut vert_count = 0usize;
     let mut tri_count = 0usize;
+    const INV_CELL: f64 = 1e7; // cell size 1e-7 >> weld radius 1e-9
+    let mut spatial: BTreeMap<(i64, i64, i64), Vec<usize>> = BTreeMap::new();
 
     for frag in fragments {
+        // Skip degenerate triangles before adding unused vertices.
+        let [a, b, c] = frag.v;
+        let n = tri_normal(a, b, c);
+        if n.x * n.x + n.y * n.y + n.z * n.z < 1e-24 {
+            continue;
+        }
+
         let mut indices = [0u32; 3];
         for (i, &p) in frag.v.iter().enumerate() {
-            // Search for existing vertex.
+            let kx = (p.x * INV_CELL).clamp(-1e15, 1e15).floor() as i64;
+            let ky = (p.y * INV_CELL).clamp(-1e15, 1e15).floor() as i64;
+            let kz = (p.z * INV_CELL).clamp(-1e15, 1e15).floor() as i64;
             let mut found = None;
-            for (j, &existing) in out_vertices[..vert_count].iter().enumerate() {
-                if dist_sq(p, existing) < 1e-18 {
-                    found = Some(j);
-                    break;
+            'cell_search: for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        if let Some(bucket) = spatial.get(&(kx + dx, ky + dy, kz + dz)) {
+                            for &j in bucket {
+                                if dist_sq(p, out_vertices[j]) < 1e-18 {
+                                    found = Some(j);
+                                    break 'cell_search;
+                                }
+                            }
+                        }
+                    }
                 }
             }
             let idx = if let Some(j) = found {
@@ -1021,16 +1328,10 @@ fn build_output(
                 out_vertices[vert_count] = p;
                 let j = vert_count;
                 vert_count += 1;
+                spatial.entry((kx, ky, kz)).or_default().push(j);
                 j
             };
             indices[i] = idx as u32;
-        }
-
-        // Skip degenerate triangles (zero area).
-        let [a, b, c] = frag.v;
-        let n = tri_normal(a, b, c);
-        if n.x * n.x + n.y * n.y + n.z * n.z < 1e-24 {
-            continue;
         }
 
         if tri_count >= out_triangles.len() {
@@ -1974,5 +2275,61 @@ mod tests {
         assert_eq!(classify_fragment(fragment, &cube), MeshSide::Outside);
         let probe = fragment_probe(fragment);
         assert!(probe.y < 0.0, "probe must leave the cube, got y={}", probe.y);
+    }
+
+    #[test]
+    fn bvh_broad_phase_and_gwn_classify_hollow_shell_and_large_boolean() {
+        // Hollow cube shell: outer [0,4]^3 minus inner cavity [1,3]^3 (24 triangles).
+        let (vo, to) = scaled_cube(4.0, 4.0, 4.0);
+        let (vi_raw, ti_raw) = scaled_cube(2.0, 2.0, 2.0);
+        let mut verts = vo;
+        let base_in = verts.len() as u32;
+        verts.extend(
+            vi_raw
+                .into_iter()
+                .map(|pt| Point3::new(pt.x + 1.0, pt.y + 1.0, pt.z + 1.0)),
+        );
+        let mut tris = to;
+        for t in ti_raw {
+            // Reversed inner shell -> inward-pointing normals enclosing cavity.
+            tris.push([base_in + t[0], base_in + t[2], base_in + t[1]]);
+        }
+        let corners: Vec<[Point3; 3]> = tris
+            .iter()
+            .map(|t| [verts[t[0] as usize], verts[t[1] as usize], verts[t[2] as usize]])
+            .collect();
+        let boxes: Vec<Aabb> = corners.iter().map(|c| tri_aabb(*c)).collect();
+        let bvh = TriBvh::build(&corners, &boxes);
+
+        // Inside cavity [1,3]^3: winding number cancels (+1 outer -1 inner = 0) -> Outside!
+        assert_eq!(classify_point_bvh(p(2.0, 2.0, 2.0), &bvh), MeshSide::Outside);
+        // Inside solid wall at (0.5, 2.0, 2.0): winding number = +1 -> Inside!
+        assert_eq!(classify_point_bvh(p(0.5, 2.0, 2.0), &bvh), MeshSide::Inside);
+        // Exterior point: Outside!
+        assert_eq!(classify_point_bvh(p(5.0, 2.0, 2.0), &bvh), MeshSide::Outside);
+
+        // Boolean Difference & Intersection with a probe box hitting only wall x=[0,1.5].
+        let (vb_raw, tb) = scaled_cube(1.5, 1.5, 1.5);
+        let vb: Vec<Point3> = vb_raw
+            .into_iter()
+            .map(|pt| Point3::new(pt.x - 0.5, pt.y + 1.25, pt.z + 1.25))
+            .collect();
+        let mut ov = vec![Point3::new(0.0, 0.0, 0.0); 512];
+        let mut ot = vec![[0u32; 3]; 1024];
+        for op in [Boolean3Op::Union, Boolean3Op::Difference, Boolean3Op::Intersection] {
+            let (vc, tc) = boolean_3(&verts, &tris, &vb, &tb, op, &mut ov, &mut ot).unwrap();
+            assert!(vc > 0 && tc > 0, "hollow shell {op:?} produced empty output");
+        }
+        // Check BVH broad-phase prunes disjoint pairs across separated cube grids.
+        let boxes_disjoint: Vec<Aabb> = boxes
+            .iter()
+            .map(|b| {
+                Aabb::new(
+                    Point3::new(b.min.x + 20.0, b.min.y, b.min.z),
+                    Point3::new(b.max.x + 20.0, b.max.y, b.max.z),
+                )
+            })
+            .collect();
+        assert!(bvh.overlapping_pairs(&boxes_disjoint).is_empty());
     }
 }

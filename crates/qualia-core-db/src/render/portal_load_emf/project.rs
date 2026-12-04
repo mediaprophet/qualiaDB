@@ -1,7 +1,7 @@
 #[path = "projection_accum.rs"]
-mod projection_accum;
+pub(in crate::render::portal_load_emf) mod projection_accum;
 #[path = "projection_modes.rs"]
-mod projection_modes;
+pub(in crate::render::portal_load_emf) mod projection_modes;
 
 use super::admission::AdmittedEmf;
 use super::{

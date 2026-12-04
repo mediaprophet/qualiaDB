@@ -671,3 +671,5 @@ pub use sdf_ops::sdf_smooth_union_stable;
 
 /// Bounded geometric collar projection with fixed authored boundary bands.
 pub mod smooth_junction;
+/// Exact `f64` 3D half-space convex volume compiler and flood-fill enclosure verifier.
+pub mod halfspace_convex_3d;

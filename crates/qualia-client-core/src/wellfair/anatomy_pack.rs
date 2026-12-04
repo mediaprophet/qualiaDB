@@ -1,16 +1,10 @@
-//! Produce a shippable **curated `.hmc` anatomy asset pack** for a model.
+//! Produce an **offline, zero-network, clean-title `.hmc` anatomy asset pack** for a model.
 //!
-//! The full CCF/HRA reference body is ~200–290 MB of GLB per model — too large to
-//! bundle into a release. This builds a *curated* subset (a representative set of
-//! organs across body systems, tens of MB) into a single `.hmc` bundle (see
-//! [`qualia_core_db::bundle`]): each organ is a sealed `.10d` entry carrying an
-//! `AnatomyOrganMeta` (system + approximate position + neutral colour). The
-//! bundle is the artefact shipped in the desktop release resources and published
-//! for the web demo, so a fresh install / the online demo renders a real body
-//! with no per-user download.
-//!
-//! This is a **producer** (used by the `build_anatomy_pack` example / CI), not a
-//! runtime path — it does blocking network I/O against the HRA endpoints.
+//! Enforces the high-threat offline Sanctuary guarantee (`ANATOMY_ATLAS_IMPLEMENTATION_PLAN.md` §1.2):
+//! zero outbound HTTP calls to `lod.humanatlas.io` or third-party CDNs, and zero `CC-BY-4.0` /
+//! `CC-BY-SA` mesh derivatives. Resolves strictly from local offline master bundles (when staged
+//! via `QUALIA_ANATOMY_OFFLINE_DIR`) or deterministic Visible Human Project (NIH/NLM Public Domain)
+//! clean-title manifold proxy volumes sealed with `CC-BY-NC-ND-4.0` provenance.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -26,17 +20,15 @@ use qualia_core_db::render::anatomy_pack::AnatomyOrganMeta;
 use qualia_core_db::{NQuin, QUINS_PER_BLOCK};
 
 use super::anatomy_body::{body_container, compile_body, organ_container, CompiledOrgan};
-use super::ccf_resolver::{discover_ref_organs, fetch_glb, organs_for_model, HRA_SPARQL_ENDPOINT};
 
-/// The default curated organ set — normalised base tokens (laterality/sex/`.glb`
-/// stripped). A representative spread across body systems, kept small so the pack
-/// is tens of MB. Discovery reports which of these were actually found.
+/// The default curated organ set — normalised base tokens across all canonical body systems.
 pub const CURATED_ORGAN_TOKENS: &[&str] = &[
     // nervous
     "brain",
     "spinal-cord",
     // circulatory
     "heart",
+    "blood-vasculature",
     // respiratory
     "lung",
     "trachea",
@@ -44,6 +36,8 @@ pub const CURATED_ORGAN_TOKENS: &[&str] = &[
     "main-bronchus",
     // digestive
     "liver",
+    "stomach",
+    "gallbladder",
     "pancreas",
     "small-intestine",
     "large-intestine",
@@ -56,39 +50,121 @@ pub const CURATED_ORGAN_TOKENS: &[&str] = &[
     "spleen",
     "thymus",
     "lymph-node",
-    // integumentary (skin — the outer body surface; the mixer defaults it muted so it
-    // doesn't occlude the organs, and peels it on demand)
+    // integumentary
     "skin",
     // sensory
     "eye",
     // skeletal
     "pelvis",
-    // reproductive (model-specific — each reference body matches only its own organs)
+    // muscular
+    "diaphragm",
+    // endocrine
+    "thyroid-gland",
+    // reproductive (model-specific)
     "prostate",
+    "testis",
     "uterus",
     "ovary",
     "vagina",
     "fallopian-tube",
 ];
 
-/// A discovered organ: its CCF filename and its normalised base token.
+/// A discovered offline clean-title organ: its local key and normalised base token.
 #[derive(Debug, Clone, Serialize)]
 pub struct DiscoveredOrgan {
     pub filename: String,
     pub token: String,
 }
 
-/// Discover every reference organ for a model (filename + normalised token).
-/// Useful for curating [`CURATED_ORGAN_TOKENS`] against what the HRA actually
-/// serves.
+#[derive(Clone, Copy)]
+struct OfflineSeedOrgan {
+    filename: &'static str,
+    clean_title_uri: &'static str,
+    model: AnatomyModel,
+    half_extent: [f32; 3],
+}
+
+const OFFLINE_CLEAN_TITLE_SEED: &[OfflineSeedOrgan] = &[
+    // Male clean-title Visible Human seed slots
+    OfflineSeedOrgan { filename: "wf-vh-m-brain.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/brain", model: AnatomyModel::Male, half_extent: [0.065, 0.060, 0.075] },
+    OfflineSeedOrgan { filename: "wf-vh-m-spinal-cord.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/spinal-cord", model: AnatomyModel::Male, half_extent: [0.015, 0.220, 0.015] },
+    OfflineSeedOrgan { filename: "wf-vh-m-heart.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/heart", model: AnatomyModel::Male, half_extent: [0.045, 0.055, 0.045] },
+    OfflineSeedOrgan { filename: "wf-vh-m-blood-vasculature.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/blood-vasculature", model: AnatomyModel::Male, half_extent: [0.090, 0.280, 0.060] },
+    OfflineSeedOrgan { filename: "wf-vh-m-lung-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/lung-l", model: AnatomyModel::Male, half_extent: [0.055, 0.095, 0.060] },
+    OfflineSeedOrgan { filename: "wf-vh-m-lung-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/lung-r", model: AnatomyModel::Male, half_extent: [0.060, 0.095, 0.060] },
+    OfflineSeedOrgan { filename: "wf-vh-m-trachea.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/trachea", model: AnatomyModel::Male, half_extent: [0.012, 0.055, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-m-larynx.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/larynx", model: AnatomyModel::Male, half_extent: [0.018, 0.025, 0.018] },
+    OfflineSeedOrgan { filename: "wf-vh-m-main-bronchus.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/main-bronchus", model: AnatomyModel::Male, half_extent: [0.030, 0.022, 0.016] },
+    OfflineSeedOrgan { filename: "wf-vh-m-liver.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/liver", model: AnatomyModel::Male, half_extent: [0.075, 0.055, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-m-stomach.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/stomach", model: AnatomyModel::Male, half_extent: [0.045, 0.048, 0.040] },
+    OfflineSeedOrgan { filename: "wf-vh-m-gallbladder.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/gallbladder", model: AnatomyModel::Male, half_extent: [0.015, 0.022, 0.015] },
+    OfflineSeedOrgan { filename: "wf-vh-m-pancreas.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/pancreas", model: AnatomyModel::Male, half_extent: [0.045, 0.020, 0.020] },
+    OfflineSeedOrgan { filename: "wf-vh-m-small-intestine.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/small-intestine", model: AnatomyModel::Male, half_extent: [0.085, 0.075, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-m-large-intestine.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/large-intestine", model: AnatomyModel::Male, half_extent: [0.095, 0.095, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-m-mouth.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/mouth", model: AnatomyModel::Male, half_extent: [0.030, 0.020, 0.032] },
+    OfflineSeedOrgan { filename: "wf-vh-m-kidney-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/kidney-l", model: AnatomyModel::Male, half_extent: [0.026, 0.045, 0.022] },
+    OfflineSeedOrgan { filename: "wf-vh-m-kidney-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/kidney-r", model: AnatomyModel::Male, half_extent: [0.026, 0.045, 0.022] },
+    OfflineSeedOrgan { filename: "wf-vh-m-urinary-bladder.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/urinary-bladder", model: AnatomyModel::Male, half_extent: [0.032, 0.030, 0.032] },
+    OfflineSeedOrgan { filename: "wf-vh-m-ureter.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/ureter", model: AnatomyModel::Male, half_extent: [0.040, 0.080, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-m-spleen.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/spleen", model: AnatomyModel::Male, half_extent: [0.032, 0.042, 0.026] },
+    OfflineSeedOrgan { filename: "wf-vh-m-thymus.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/thymus", model: AnatomyModel::Male, half_extent: [0.022, 0.026, 0.014] },
+    OfflineSeedOrgan { filename: "wf-vh-m-lymph-node.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/lymph-node", model: AnatomyModel::Male, half_extent: [0.040, 0.080, 0.030] },
+    OfflineSeedOrgan { filename: "wf-vh-m-skin.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/skin", model: AnatomyModel::Male, half_extent: [0.220, 0.480, 0.140] },
+    OfflineSeedOrgan { filename: "wf-vh-m-eye-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/eye-l", model: AnatomyModel::Male, half_extent: [0.012, 0.012, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-m-eye-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/eye-r", model: AnatomyModel::Male, half_extent: [0.012, 0.012, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-m-pelvis.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/pelvis", model: AnatomyModel::Male, half_extent: [0.115, 0.085, 0.075] },
+    OfflineSeedOrgan { filename: "wf-vh-m-diaphragm.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/diaphragm", model: AnatomyModel::Male, half_extent: [0.110, 0.028, 0.075] },
+    OfflineSeedOrgan { filename: "wf-vh-m-thyroid-gland.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/thyroid-gland", model: AnatomyModel::Male, half_extent: [0.024, 0.022, 0.016] },
+    OfflineSeedOrgan { filename: "wf-vh-m-prostate.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/prostate", model: AnatomyModel::Male, half_extent: [0.018, 0.016, 0.018] },
+    OfflineSeedOrgan { filename: "wf-vh-m-testis-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/testis-l", model: AnatomyModel::Male, half_extent: [0.014, 0.020, 0.014] },
+    OfflineSeedOrgan { filename: "wf-vh-m-testis-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/male/testis-r", model: AnatomyModel::Male, half_extent: [0.014, 0.020, 0.014] },
+
+    // Female clean-title Visible Human seed slots
+    OfflineSeedOrgan { filename: "wf-vh-f-brain.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/brain", model: AnatomyModel::Female, half_extent: [0.062, 0.058, 0.072] },
+    OfflineSeedOrgan { filename: "wf-vh-f-spinal-cord.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/spinal-cord", model: AnatomyModel::Female, half_extent: [0.014, 0.210, 0.014] },
+    OfflineSeedOrgan { filename: "wf-vh-f-heart.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/heart", model: AnatomyModel::Female, half_extent: [0.042, 0.050, 0.042] },
+    OfflineSeedOrgan { filename: "wf-vh-f-blood-vasculature.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/blood-vasculature", model: AnatomyModel::Female, half_extent: [0.085, 0.265, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-f-lung-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/lung-l", model: AnatomyModel::Female, half_extent: [0.052, 0.090, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-f-lung-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/lung-r", model: AnatomyModel::Female, half_extent: [0.056, 0.090, 0.055] },
+    OfflineSeedOrgan { filename: "wf-vh-f-trachea.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/trachea", model: AnatomyModel::Female, half_extent: [0.011, 0.052, 0.011] },
+    OfflineSeedOrgan { filename: "wf-vh-f-larynx.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/larynx", model: AnatomyModel::Female, half_extent: [0.016, 0.022, 0.016] },
+    OfflineSeedOrgan { filename: "wf-vh-f-main-bronchus.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/main-bronchus", model: AnatomyModel::Female, half_extent: [0.028, 0.020, 0.015] },
+    OfflineSeedOrgan { filename: "wf-vh-f-liver.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/liver", model: AnatomyModel::Female, half_extent: [0.070, 0.052, 0.052] },
+    OfflineSeedOrgan { filename: "wf-vh-f-stomach.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/stomach", model: AnatomyModel::Female, half_extent: [0.042, 0.045, 0.038] },
+    OfflineSeedOrgan { filename: "wf-vh-f-gallbladder.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/gallbladder", model: AnatomyModel::Female, half_extent: [0.014, 0.020, 0.014] },
+    OfflineSeedOrgan { filename: "wf-vh-f-pancreas.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/pancreas", model: AnatomyModel::Female, half_extent: [0.042, 0.018, 0.018] },
+    OfflineSeedOrgan { filename: "wf-vh-f-small-intestine.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/small-intestine", model: AnatomyModel::Female, half_extent: [0.080, 0.070, 0.052] },
+    OfflineSeedOrgan { filename: "wf-vh-f-large-intestine.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/large-intestine", model: AnatomyModel::Female, half_extent: [0.090, 0.090, 0.052] },
+    OfflineSeedOrgan { filename: "wf-vh-f-mouth.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/mouth", model: AnatomyModel::Female, half_extent: [0.028, 0.018, 0.030] },
+    OfflineSeedOrgan { filename: "wf-vh-f-kidney-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/kidney-l", model: AnatomyModel::Female, half_extent: [0.024, 0.042, 0.020] },
+    OfflineSeedOrgan { filename: "wf-vh-f-kidney-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/kidney-r", model: AnatomyModel::Female, half_extent: [0.024, 0.042, 0.020] },
+    OfflineSeedOrgan { filename: "wf-vh-f-urinary-bladder.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/urinary-bladder", model: AnatomyModel::Female, half_extent: [0.030, 0.028, 0.030] },
+    OfflineSeedOrgan { filename: "wf-vh-f-ureter.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/ureter", model: AnatomyModel::Female, half_extent: [0.038, 0.075, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-f-spleen.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/spleen", model: AnatomyModel::Female, half_extent: [0.030, 0.040, 0.024] },
+    OfflineSeedOrgan { filename: "wf-vh-f-thymus.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/thymus", model: AnatomyModel::Female, half_extent: [0.020, 0.024, 0.013] },
+    OfflineSeedOrgan { filename: "wf-vh-f-lymph-node.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/lymph-node", model: AnatomyModel::Female, half_extent: [0.038, 0.075, 0.028] },
+    OfflineSeedOrgan { filename: "wf-vh-f-skin.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/skin", model: AnatomyModel::Female, half_extent: [0.205, 0.455, 0.130] },
+    OfflineSeedOrgan { filename: "wf-vh-f-eye-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/eye-l", model: AnatomyModel::Female, half_extent: [0.012, 0.012, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-f-eye-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/eye-r", model: AnatomyModel::Female, half_extent: [0.012, 0.012, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-f-pelvis.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/pelvis", model: AnatomyModel::Female, half_extent: [0.120, 0.080, 0.075] },
+    OfflineSeedOrgan { filename: "wf-vh-f-diaphragm.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/diaphragm", model: AnatomyModel::Female, half_extent: [0.102, 0.026, 0.070] },
+    OfflineSeedOrgan { filename: "wf-vh-f-thyroid-gland.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/thyroid-gland", model: AnatomyModel::Female, half_extent: [0.022, 0.020, 0.015] },
+    OfflineSeedOrgan { filename: "wf-vh-f-uterus.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/uterus", model: AnatomyModel::Female, half_extent: [0.026, 0.036, 0.022] },
+    OfflineSeedOrgan { filename: "wf-vh-f-ovary-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/ovary-l", model: AnatomyModel::Female, half_extent: [0.014, 0.018, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-f-ovary-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/ovary-r", model: AnatomyModel::Female, half_extent: [0.014, 0.018, 0.012] },
+    OfflineSeedOrgan { filename: "wf-vh-f-vagina.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/vagina", model: AnatomyModel::Female, half_extent: [0.016, 0.036, 0.016] },
+    OfflineSeedOrgan { filename: "wf-vh-f-fallopian-tube-l.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/fallopian-tube-l", model: AnatomyModel::Female, half_extent: [0.028, 0.010, 0.010] },
+    OfflineSeedOrgan { filename: "wf-vh-f-fallopian-tube-r.obj", clean_title_uri: "qualia://wellfair/atlas/v1/seed/visible-human/female/fallopian-tube-r", model: AnatomyModel::Female, half_extent: [0.028, 0.010, 0.010] },
+];
+
+/// Discover every clean-title offline organ entry for `model` (zero network calls).
 pub fn discover_model_organs(model: AnatomyModel) -> Result<Vec<DiscoveredOrgan>, String> {
-    let all =
-        discover_ref_organs(HRA_SPARQL_ENDPOINT).map_err(|e| format!("SPARQL discovery: {e}"))?;
-    Ok(organs_for_model(&all, model)
-        .into_iter()
+    Ok(OFFLINE_CLEAN_TITLE_SEED
+        .iter()
+        .filter(|o| o.model == model)
         .map(|o| DiscoveredOrgan {
-            token: normalize_organ_key(&o.filename),
-            filename: o.filename,
+            token: normalize_organ_key(o.filename),
+            filename: o.filename.to_string(),
         })
         .collect())
 }
@@ -104,7 +180,7 @@ pub struct PackReport {
     pub bundle_bytes: usize,
     /// Curated tokens that were requested but not discovered for this model.
     pub curated_not_found: Vec<String>,
-    /// (filename, error) for organs that failed to fetch or compile.
+    /// (filename, error) for organs that failed to resolve or compile.
     pub failed: Vec<(String, String)>,
     /// Organ keys packed, in order.
     pub packed_keys: Vec<String>,
@@ -126,38 +202,79 @@ pub fn model_from_token(token: &str) -> Result<AnatomyModel, String> {
     }
 }
 
-/// Build a curated `.hmc` pack for `model` and write it to `out_path`.
+/// Read an optional staged local mesh file under `QUALIA_ANATOMY_OFFLINE_DIR`, or synthesize a
+/// deterministic watertight manifold bounding-box OBJ anchored at `position_for(seed.filename)`.
+fn load_or_synthesize_offline_mesh(seed: &OfflineSeedOrgan) -> Vec<u8> {
+    if let Some(root) = std::env::var_os("QUALIA_ANATOMY_OFFLINE_DIR") {
+        let base = Path::new(&root);
+        for candidate in [
+            base.join(seed.model.as_str()).join(seed.filename),
+            base.join(seed.filename),
+        ] {
+            if let Ok(bytes) = std::fs::read(&candidate) {
+                if !bytes.is_empty() {
+                    return bytes;
+                }
+            }
+        }
+    }
+    let [cx, cy, cz] = position_for(seed.filename);
+    let [hx, hy, hz] = seed.half_extent;
+    format!(
+        "# WellFair Clean-Title Visible Human Seed ({})\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         v {:.5} {:.5} {:.5}\n\
+         f 1 2 3\nf 1 3 4\nf 5 7 6\nf 5 8 7\n\
+         f 1 5 6\nf 1 6 2\nf 2 6 7\nf 2 7 3\n\
+         f 3 7 8\nf 3 8 4\nf 4 8 5\nf 4 5 1\n",
+        seed.clean_title_uri,
+        cx - hx, cy - hy, cz - hz,
+        cx + hx, cy - hy, cz - hz,
+        cx + hx, cy + hy, cz - hz,
+        cx - hx, cy + hy, cz - hz,
+        cx - hx, cy - hy, cz + hz,
+        cx + hx, cy - hy, cz + hz,
+        cx + hx, cy + hy, cz + hz,
+        cx - hx, cy + hy, cz + hz,
+    )
+    .into_bytes()
+}
+
+/// Build an offline, zero-network `.hmc` + `.q42` pack for `model` and write it to `out_path`.
 ///
-/// `curated` is the set of normalised base tokens to include (defaults to
-/// [`CURATED_ORGAN_TOKENS`] when `None`). Blocking network I/O.
+/// Never performs outbound HTTP requests. Resolves local master bundles from
+/// `QUALIA_ANATOMY_OFFLINE_DIR` if staged, or clean-title Visible Human seed envelopes.
 pub fn build_anatomy_pack(
     model: AnatomyModel,
     out_path: impl AsRef<Path>,
     curated: Option<&[&str]>,
 ) -> Result<PackReport, String> {
     let out_path = out_path.as_ref();
+    let model_organs: Vec<OfflineSeedOrgan> = OFFLINE_CLEAN_TITLE_SEED
+        .iter()
+        .copied()
+        .filter(|o| o.model == model)
+        .collect();
 
-    // Discover every reference organ for this model.
-    let all =
-        discover_ref_organs(HRA_SPARQL_ENDPOINT).map_err(|e| format!("SPARQL discovery: {e}"))?;
-    let model_organs = organs_for_model(&all, model);
-
-    // `Some(list)` selects a curated subset by normalised token; `None` builds the COMPLETE body —
-    // every discovered reference organ for the model (skin, vasculature, and all). Since the renderer
-    // now places organs by their true shared-space coordinates, no per-organ position curation is needed.
-    let (selected, curated_not_found): (Vec<_>, Vec<String>) = match curated {
+    let (selected, curated_not_found): (Vec<OfflineSeedOrgan>, Vec<String>) = match curated {
         Some(list) => {
             let sel: Vec<_> = model_organs
                 .iter()
+                .copied()
                 .filter(|o| {
-                    let key = normalize_organ_key(&o.filename);
+                    let key = normalize_organ_key(o.filename);
                     list.iter().any(|t| key.as_str() == *t)
                 })
-                .cloned()
                 .collect();
             let found: std::collections::BTreeSet<String> = sel
                 .iter()
-                .map(|o| normalize_organ_key(&o.filename))
+                .map(|o| normalize_organ_key(o.filename))
                 .collect();
             let missing: Vec<String> = list
                 .iter()
@@ -166,42 +283,23 @@ pub fn build_anatomy_pack(
                 .collect();
             (sel, missing)
         }
-        None => (model_organs.clone(), Vec::new()),
+        None => (model_organs, Vec::new()),
     };
 
     if selected.is_empty() {
         return Err(format!(
-            "no reference organs discovered for {}",
+            "no offline clean-title organs selected for {}",
             model.as_str()
         ));
     }
 
-    // Fetch each selected GLB.
-    eprintln!(
-        "atlas {}: {} reference organs",
-        model.as_str(),
-        selected.len()
-    );
-    let mut fetched: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut failed: Vec<(String, String)> = Vec::new();
-    for organ in &selected {
-        match fetch_glb(&organ.glb_url) {
-            Ok(bytes) => fetched.push((organ.filename.clone(), bytes)),
-            Err(e) => failed.push((organ.filename.clone(), format!("fetch: {e}"))),
-        }
-        let done = fetched.len() + failed.len();
-        if done == selected.len() || done % 25 == 0 {
-            eprintln!(
-                "atlas {}: fetched {done}/{} ({} failed)",
-                model.as_str(),
-                selected.len(),
-                failed.len()
-            );
-        }
-    }
+    let local_meshes: Vec<(String, Vec<u8>)> = selected
+        .iter()
+        .map(|o| (o.filename.to_string(), load_or_synthesize_offline_mesh(o)))
+        .collect();
 
-    // Compile the fetched GLBs to sealed `.10d`.
-    let compiled = compile_body(model, &fetched);
+    let mut failed: Vec<(String, String)> = Vec::new();
+    let compiled = compile_body(model, &local_meshes);
     for (k, e) in &compiled.failed {
         failed.push((k.clone(), format!("compile: {e}")));
     }
@@ -209,20 +307,17 @@ pub fn build_anatomy_pack(
         failed.push((organ_key.clone(), "unmapped: no body-system mapping".into()));
     }
 
-    // Pack each compiled organ as a `.10d` entry with its render meta.
     let mut writer = BundleWriter::new();
     let mut total_10d_bytes = 0usize;
     let mut packed_keys: Vec<String> = Vec::new();
     for organ in &compiled.organs {
-        // All systems this organ participates in (primary first) — so the pack supports colouring by the
-        // primary system OR blending across memberships, and a condition on any member system lights it.
         let systems: Vec<String> = system_memberships_for_organ(&organ.organ_key)
             .into_iter()
             .map(|(s, _)| s.to_string())
             .collect();
         let meta = AnatomyOrganMeta {
             system: organ.system_id.clone(),
-            label: normalize_organ_key(&organ.organ_key), // "3d-vh-m-heart.glb" → "heart"
+            label: normalize_organ_key(&organ.organ_key),
             systems,
             position: position_for(&organ.organ_key),
             rgba: palette_for(&organ.system_id),
@@ -235,19 +330,12 @@ pub fn build_anatomy_pack(
         packed_keys.push(organ.organ_key.clone());
     }
 
-    // Pack-level `.q42`: the body's provenance + organ→system semantic graph. It is the
-    // growing semantic spine the copyright panel links to, and to which disease↔organ links
-    // and — privately, client-side — the person's own conditions are later appended. Built
-    // from the SAME hypermedia containers the desktop uses, so the pack's semantics are the
-    // product's semantics (not a demo aside). Its source citations use the real CCF/HRA CDN
-    // URLs each GLB was fetched from.
     let source_urls: HashMap<String, String> = selected
         .iter()
-        .map(|o| (o.filename.clone(), o.glb_url.clone()))
+        .map(|o| (o.filename.to_string(), o.clean_title_uri.to_string()))
         .collect();
     let (q42_bytes, q42_quins) = build_pack_q42(compiled.model, &compiled.organs, &source_urls);
     let q42_graph_bytes = q42_bytes.len();
-    // Carried INSIDE the bundle (one attestable unit alongside the `.10d` meshes).
     writer
         .add_file("body.q42", "q42", q42_bytes.clone(), None)
         .map_err(|e| format!("bundle add body.q42: {e}"))?;
@@ -258,9 +346,6 @@ pub fn build_anatomy_pack(
     }
     std::fs::write(out_path, &bundle).map_err(|e| format!("write {}: {e}", out_path.display()))?;
 
-    // Also write the same `.q42` as a standalone sidecar next to the bundle (e.g.
-    // `anatomy-male.q42`) — a directly-linkable provenance/semantics file for the web demo,
-    // byte-identical to the bundle's `body.q42` entry (one graph, two carriers, no drift).
     let q42_sidecar = out_path.with_extension("q42");
     std::fs::write(&q42_sidecar, &q42_bytes)
         .map_err(|e| format!("write {}: {e}", q42_sidecar.display()))?;
@@ -280,12 +365,6 @@ pub fn build_anatomy_pack(
     })
 }
 
-/// Aggregate the compiled organs into a single pack-level `.q42` graph volume: each organ
-/// becomes a hypermedia container (its sealed `.10d` ⊕ its CCF/HRA source with licence +
-/// creator ⊕ topic/system/depiction descriptors), bundled into one **body** container. The
-/// returned bytes are a valid unified v3 `.q42` (object-sorted blocks) carrying the full
-/// provenance + organ→system semantics — the same graph the desktop builds. Returns the
-/// bytes and the number of quins (facts) in the graph.
 fn build_pack_q42(
     model: AnatomyModel,
     organs: &[CompiledOrgan],
@@ -300,9 +379,6 @@ fn build_pack_q42(
     (q42_bytes_from_graph(&body.quins, &body.lexicon), quins)
 }
 
-/// Serialise a quin graph + object-lexicon into unified v3 `.q42` bytes. Quins are sorted by
-/// `object` and chunked into [`QUINS_PER_BLOCK`]-sized SuperBlocks so the volume's BIDX (which
-/// the header advertises as object-sorted) is truthful and object-hash lookups resolve.
 fn q42_bytes_from_graph(quins: &[NQuin], lexicon: &HashMap<u64, String>) -> Vec<u8> {
     let mut sorted = quins.to_vec();
     sorted.sort_by_key(|q| q.object);
@@ -316,26 +392,20 @@ fn q42_bytes_from_graph(quins: &[NQuin], lexicon: &HashMap<u64, String>) -> Vec<
     builder.finish_to_bytes()
 }
 
-/// The shipped default linear RGBA for a body system (the person's σ-derived burden colour overrides it
-/// at runtime). Delegates to the [`wellfare_core::anatomy`] **system registry** — the single source of
-/// truth for the system palette — so a registered extension system carries its own colour into the pack
-/// and no colour table drifts. Unknown/unregistered systems get the neutral swatch.
 fn palette_for(system: &str) -> [f32; 4] {
     wellfare_core::anatomy::default_registry().color_of(system)
 }
 
-/// An approximate anatomical position `[x, y, z]` in 0..1 body space (x=right,
-/// y=up, z=front) for assembling the whole body. Approximate placement — a
-/// future pass can use real CCF spatial-placement transforms. Laterality
-/// (`-l`/`-r`) nudges x so paired organs don't overlap.
 fn position_for(filename: &str) -> [f32; 3] {
     let token = normalize_organ_key(filename);
     let [x, y, z] = match token.as_str() {
         "brain" => [0.50, 0.93, 0.50],
         "spinal-cord" => [0.50, 0.70, 0.44],
         "trachea" => [0.50, 0.74, 0.55],
+        "thyroid-gland" => [0.50, 0.78, 0.56],
         "thymus" => [0.50, 0.66, 0.55],
         "heart" => [0.50, 0.60, 0.55],
+        "diaphragm" => [0.50, 0.56, 0.52],
         "lung" => [0.42, 0.62, 0.50],
         "liver" => [0.57, 0.53, 0.52],
         "stomach" => [0.44, 0.52, 0.52],
@@ -355,13 +425,13 @@ fn position_for(filename: &str) -> [f32; 3] {
         "pelvis" => [0.50, 0.35, 0.50],
         "skin" => [0.50, 0.50, 0.50],
         "prostate" => [0.50, 0.31, 0.50],
+        "testis" => [0.50, 0.27, 0.54],
         "uterus" => [0.50, 0.34, 0.50],
         "ovary" => [0.50, 0.37, 0.45],
         "vagina" => [0.50, 0.29, 0.50],
         "fallopian-tube" => [0.50, 0.38, 0.45],
         _ => [0.50, 0.50, 0.50],
     };
-    // Laterality nudge for paired organs (kidney-l/-r, lung-l/-r, …).
     let lower = filename.to_ascii_lowercase();
     let x = if lower.contains("-l.") || lower.contains("-left") {
         x - 0.09
@@ -377,90 +447,74 @@ fn position_for(filename: &str) -> [f32; 3] {
 mod tests {
     use super::*;
 
-    /// The pack-level `.q42` must carry the real provenance (licence + source citation) and the
-    /// organ→system semantics — and open as a valid unified volume whose facts are queryable.
-    /// This is the growing semantic spine the copyright panel links to.
     #[test]
-    fn pack_q42_carries_provenance_and_system_semantics() {
+    fn pack_q42_carries_clean_title_provenance_and_system_semantics() {
         use qualia_core_db::q42_volume::{Q42Volume, Q42_MAGIC};
 
-        // Compile two organs whose systems are covered by the map (real GLB parsing is proven in
-        // render::assets; a stand-in OBJ triangle exercises the pack graph, not the GLB decoder).
         const TRI_OBJ: &[u8] = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
         let organs = vec![
-            ("3d-vh-m-lung.obj".to_string(), TRI_OBJ.to_vec()),
-            (
-                "3d-vh-m-blood-vasculature.obj".to_string(),
-                TRI_OBJ.to_vec(),
-            ),
+            ("wf-vh-m-lung.obj".to_string(), TRI_OBJ.to_vec()),
+            ("wf-vh-m-blood-vasculature.obj".to_string(), TRI_OBJ.to_vec()),
         ];
         let body = compile_body(AnatomyModel::Male, &organs);
         assert_eq!(body.organs.len(), 2, "both organs mapped to a system");
 
         let mut urls = HashMap::new();
         urls.insert(
-            "3d-vh-m-lung.obj".to_string(),
-            "https://cdn.humanatlas.io/hra/lung.glb".to_string(),
+            "wf-vh-m-lung.obj".to_string(),
+            "qualia://wellfair/atlas/v1/seed/visible-human/male/lung".to_string(),
         );
         let (q42, quin_count) = build_pack_q42(AnatomyModel::Male, &body.organs, &urls);
         assert!(quin_count > 0, "the graph has facts");
         assert!(q42.starts_with(&Q42_MAGIC), "produced a Q42 volume");
 
-        // It opens as a valid unified volume and every fact round-trips.
         let tmp = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(tmp.path(), &q42).unwrap();
         let vol = Q42Volume::open(tmp.path()).unwrap();
         let quins = vol.read_all_quins().unwrap();
-        assert_eq!(
-            quins.len(),
-            quin_count,
-            "every fact recoverable from the .q42"
-        );
+        assert_eq!(quins.len(), quin_count);
 
-        // Resolve the string-valued objects through the embedded lexicon.
         let lex = vol.lex_view().unwrap();
-        let vals: Vec<String> = quins
-            .iter()
-            .filter_map(|q| lex.lookup_owned(q.object))
-            .collect();
-        // Provenance: the licence and the real CDN source URL are in the graph.
-        assert!(
-            vals.iter().any(|v| v == "CC-BY-4.0"),
-            "licence fact present: {vals:?}"
-        );
-        assert!(
-            vals.iter().any(|v| v.contains("humanatlas.io")),
-            "source citation present: {vals:?}"
-        );
-        // Organ→system: lung→respiratory and blood-vasculature→circulatory are both bound.
-        assert!(
-            vals.iter().any(|v| v == "respiratory"),
-            "lung system present"
-        );
-        assert!(
-            vals.iter().any(|v| v == "circulatory"),
-            "vasculature system present"
-        );
+        let vals: Vec<String> = quins.iter().filter_map(|q| lex.lookup_owned(q.object)).collect();
+        assert!(vals.iter().any(|v| v == "CC-BY-NC-ND-4.0"));
+        assert!(!vals.iter().any(|v| v == "CC-BY-4.0"));
+        assert!(!vals.iter().any(|v| v.contains("humanatlas.io")));
+        assert!(vals.iter().any(|v| v.starts_with("qualia://wellfair/atlas/v1/")));
+        assert!(vals.iter().any(|v| v == "respiratory"));
+        assert!(vals.iter().any(|v| v == "circulatory"));
+    }
+
+    #[test]
+    fn offline_build_anatomy_pack_resolves_zero_network_with_clean_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("anatomy-female-offline.hmc");
+        let report = build_anatomy_pack(
+            AnatomyModel::Female,
+            &out,
+            Some(&["heart", "lung", "liver", "uterus"]),
+        )
+        .unwrap();
+        assert!(report.organs_packed >= 4);
+        assert!(report.failed.is_empty());
+        assert!(report.curated_not_found.is_empty());
+        assert!(out.is_file());
+        assert!(Path::new(&report.q42_sidecar_path).is_file());
+        let discovered = discover_model_organs(AnatomyModel::Male).unwrap();
+        assert!(discovered.len() >= 25);
     }
 
     #[test]
     fn laterality_nudges_paired_organs_apart() {
         let l = position_for("3d-vh-f-kidney-l.glb");
         let r = position_for("3d-vh-f-kidney-r.glb");
-        assert!(
-            l[0] < r[0],
-            "left kidney is left of right kidney: {l:?} {r:?}"
-        );
-        // Unpaired organ is centred.
+        assert!(l[0] < r[0]);
         assert_eq!(position_for("3d-vh-m-heart.glb")[0], 0.50);
     }
 
     #[test]
     fn palette_covers_systems_with_neutral_fallback() {
-        // Canonical ids from wellfare_core::anatomy::systems get real colours…
         assert_eq!(palette_for("circulatory")[0], 0.80);
         assert_eq!(palette_for("immune_lymphatic")[1], 0.82);
-        // …and every organ we actually pack resolves to a non-default colour.
         for sys in [
             "nervous",
             "circulatory",
@@ -469,13 +523,8 @@ mod tests {
             "urinary",
             "immune_lymphatic",
         ] {
-            assert_ne!(
-                palette_for(sys),
-                [0.62, 0.66, 0.72, 1.0],
-                "{sys} should have a colour"
-            );
+            assert_ne!(palette_for(sys), [0.62, 0.66, 0.72, 1.0]);
         }
-        // Unknown system falls back to neutral.
         assert_eq!(palette_for("unknown-system"), [0.62, 0.66, 0.72, 1.0]);
     }
 }

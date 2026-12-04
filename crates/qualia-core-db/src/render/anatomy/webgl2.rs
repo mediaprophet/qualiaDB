@@ -17,12 +17,41 @@ use crate::render::atmosphere::AtmospherePreset;
 use crate::render::camera::orbit_view_projection_with_near;
 use crate::render::mesh_surface_frames::vertex_normals_from_indices_into;
 
+use super::etalon_webgl2_substrate::{
+    standpoint_shader_mode, validate_standpoint_for_epistemic_mask, DisplayGamut,
+    EmfBandValidityMask, EmfObserverStandpoint,
+};
 use super::webgl2_output::WebGl2Output;
 use super::webgl2_sky::WebGl2Sky;
 #[cfg(feature = "gpu-runtime")]
 use super::webgl2_holograph::WebGl2Holograph;
 #[cfg(feature = "gpu-runtime")]
 use crate::render::rdf_holograph::RdfHolographScene;
+
+const LOWER_LEFT_EXT: u32 = 0x8CA1;
+const ZERO_TO_ONE_EXT: u32 = 0x935F;
+
+fn probe_and_enable_zero_to_one_clip_control(gl: &WebGl2RenderingContext) -> bool {
+    let _ = gl.get_error();
+    let Ok(Some(ext)) = gl.get_extension("EXT_clip_control") else {
+        return false;
+    };
+    let Ok(clip_control_fn) = js_sys::Reflect::get(&ext, &JsValue::from_str("clipControl")) else {
+        return false;
+    };
+    let Ok(func) = clip_control_fn.dyn_into::<js_sys::Function>() else {
+        return false;
+    };
+    let ok = func
+        .call2(
+            &ext,
+            &JsValue::from_f64(f64::from(LOWER_LEFT_EXT)),
+            &JsValue::from_f64(f64::from(ZERO_TO_ONE_EXT)),
+        )
+        .is_ok();
+    let gl_error = gl.get_error();
+    ok && gl_error == WebGl2RenderingContext::NO_ERROR
+}
 
 const VERTEX_SHADER: &str = r#"#version 300 es
 precision highp float;
@@ -31,6 +60,7 @@ layout(location = 1) in vec4 a_color;
 layout(location = 2) in vec3 a_normal;
 uniform mat4 u_view_projection;
 uniform vec2 u_native_material;
+uniform float u_zero_to_one_clip;
 out vec3 v_world;
 out vec4 v_color;
 out vec3 v_normal;
@@ -39,8 +69,10 @@ void main() {
     v_color = a_color;
     v_normal = a_normal;
     gl_Position = u_view_projection * vec4(a_position, 1.0);
-    // The native lens supplies zero-to-one clip depth. WebGL clips at -w and +w.
-    if (u_native_material.x >= 0.0) gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
+    // The native lens supplies zero-to-one clip depth. WebGL clips at -w and +w unless EXT_clip_control is active.
+    if (u_zero_to_one_clip < 0.5 && u_native_material.x >= 0.0) {
+        gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
+    }
 }
 "#;
 
@@ -65,6 +97,7 @@ uniform float u_fog_falloff;
 uniform float u_fog_max_opacity;
 uniform float u_fog_enabled;
 uniform float u_time;
+uniform int u_standpoint_mode;
 out vec4 out_color;
 
 void main() {
@@ -184,11 +217,50 @@ void main() {
         }
     }
 
-    // 9. ACES filmic tonemapping for rich contrast and deep blacks
-    vec3 x = col * 0.95;
-    col = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    // 9. Lazy EmfObserverStandpoint projection and ACES filmic tonemapping
+    if (u_standpoint_mode == 1) {
+        float rod_y = clamp(dot(col, vec3(0.165, 0.695, 0.340)), 0.0, 1.0);
+        col = vec3(0.72 * rod_y, 0.94 * rod_y, 1.18 * rod_y);
+    } else if (u_standpoint_mode == 2) {
+        float uv_350 = clamp(base_rgb.b * 0.45, 0.0, 1.0);
+        col = vec3(clamp(base_rgb.g, 0.0, 1.0) * (0.4 + 0.6 * ndl), clamp(base_rgb.b, 0.0, 1.0) * (0.4 + 0.6 * ndl), uv_350);
+    } else if (u_standpoint_mode == 3) {
+        float nir = clamp(is_foliage ? base_rgb.g * 1.45 : base_rgb.g * 0.65, 0.0, 1.0);
+        float red_band = clamp(base_rgb.r, 0.0, 1.0);
+        float ndvi = clamp((nir - red_band) / (nir + red_band + 1e-5), -1.0, 1.0);
+        col = ndvi >= 0.0
+            ? mix(vec3(0.78, 0.42, 0.14), vec3(0.08, 0.78, 0.24), clamp(ndvi / 0.85, 0.0, 1.0))
+            : mix(vec3(0.34, 0.32, 0.30), vec3(0.10, 0.28, 0.56), clamp(-ndvi, 0.0, 1.0));
+    } else if (u_standpoint_mode == 4) {
+        float temp_norm = clamp(dot(col, vec3(0.299, 0.587, 0.114)) * 0.65 + (1.0 - rough) * 0.25, 0.0, 1.0);
+        col = temp_norm < 0.5
+            ? mix(vec3(0.02, 0.01, 0.12), vec3(0.88, 0.24, 0.08), temp_norm * 2.0)
+            : mix(vec3(0.88, 0.24, 0.08), vec3(1.0, 0.99, 0.92), (temp_norm - 0.5) * 2.0);
+    } else if (u_standpoint_mode == 5) {
+        float nir = clamp(is_foliage ? base_rgb.g * 1.45 : base_rgb.g * 0.65, 0.0, 1.0);
+        float swir = clamp(is_foliage ? base_rgb.g * 0.48 : base_rgb.r * 0.55, 0.0, 1.0);
+        float ndwi = clamp((nir - swir) / (nir + swir + 1e-5), 0.0, 1.0);
+        col = mix(vec3(0.84, 0.44, 0.14), vec3(0.08, 0.58, 0.88), ndwi);
+    } else if (u_standpoint_mode == 6) {
+        float q = (n.x * n.x - n.z * n.z) * 0.5;
+        float u = n.x * n.z;
+        float dolp = clamp(sqrt(q * q + u * u), 0.0, 1.0);
+        float aolp = 0.5 * atan(u, abs(q) + abs(u) < 1e-8 ? 1e-6 : q);
+        float phase = fract(aolp / 3.14159265);
+        col = mix(vec3(0.25), vec3(0.5 + 0.5 * cos(phase * 6.2831853), 0.5 + 0.5 * sin(phase * 6.2831853), 0.85), dolp);
+    }
 
-    out_color = vec4(col, surface.a);
+    if (u_standpoint_mode <= 1) {
+        vec3 x = col * 0.95;
+        col = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    if (u_standpoint_mode >= 7) {
+        out_color = vec4(0.0, 0.0, 0.0, 0.0);
+        return;
+    }
+
+    out_color = vec4(clamp(col, 0.0, 1.0), surface.a);
 }
 "#;
 
@@ -237,6 +309,11 @@ pub struct AnatomyWebGl2 {
     fog_max_opacity: WebGlUniformLocation,
     fog_enabled: WebGlUniformLocation,
     time: WebGlUniformLocation,
+    zero_to_one_clip: Option<WebGlUniformLocation>,
+    standpoint_mode: Option<WebGlUniformLocation>,
+    zero_to_one_clip_active: bool,
+    active_standpoint: EmfObserverStandpoint,
+    epistemic_validity: EmfBandValidityMask,
     sky: Option<WebGl2Sky>,
     output: Option<WebGl2Output>,
     sky_enabled: bool,
@@ -277,6 +354,7 @@ impl AnatomyWebGl2 {
             .get_context_with_context_options("webgl2", &options)?
             .ok_or_else(|| JsValue::from_str("webgl2_context_unavailable"))?
             .dyn_into::<WebGl2RenderingContext>()?;
+        let zero_to_one_clip_active = probe_and_enable_zero_to_one_clip_control(&gl);
 
         let vertex = compile_shader(&gl, WebGl2RenderingContext::VERTEX_SHADER, VERTEX_SHADER)?;
         let fragment = compile_shader(
@@ -334,6 +412,8 @@ impl AnatomyWebGl2 {
             .ok_or_else(|| JsValue::from_str("webgl2_material_uniform_missing"))?;
         let blend_base = gl.get_uniform_location(&program, "u_blend_base")
             .ok_or_else(|| JsValue::from_str("webgl2_blend_base_uniform_missing"))?;
+        let zero_to_one_clip = gl.get_uniform_location(&program, "u_zero_to_one_clip");
+        let standpoint_mode = gl.get_uniform_location(&program, "u_standpoint_mode");
 
         gl.enable(WebGl2RenderingContext::DEPTH_TEST);
         gl.depth_func(WebGl2RenderingContext::LEQUAL);
@@ -364,6 +444,15 @@ impl AnatomyWebGl2 {
             fog_max_opacity,
             fog_enabled,
             time,
+            zero_to_one_clip,
+            standpoint_mode,
+            zero_to_one_clip_active,
+            active_standpoint: EmfObserverStandpoint::HumanPhotopicCie1931 {
+                target_gamut: DisplayGamut::Srgb,
+                exposure_ev: 0.0,
+                illuminant_temp_k: 6504.0,
+            },
+            epistemic_validity: EmfBandValidityMask::VIS_ONLY,
             sky,
             output,
             sky_enabled: false,
@@ -404,6 +493,23 @@ impl AnatomyWebGl2 {
     /// True after the browser revokes this context; all GL objects are then invalid.
     pub fn is_context_lost(&self) -> bool {
         self.gl.is_context_lost()
+    }
+
+    /// Returns `true` when `EXT_clip_control` `[0, 1]` clip depth was enabled at initialization.
+    pub fn uses_zero_to_one_clip_control(&self) -> bool {
+        self.zero_to_one_clip_active
+    }
+
+    /// Selects the active lazy `EmfObserverStandpoint` after fail-closed `EmfBandValidityMask` admission.
+    pub fn set_emf_observer_standpoint(
+        &mut self,
+        standpoint: EmfObserverStandpoint,
+        validity: EmfBandValidityMask,
+    ) -> Result<(), String> {
+        validate_standpoint_for_epistemic_mask(standpoint, validity)?;
+        self.active_standpoint = standpoint;
+        self.epistemic_validity = validity;
+        Ok(())
     }
 
     /// Uploads mesh vertex/index buffers to the GL context.
@@ -730,6 +836,14 @@ impl AnatomyWebGl2 {
             );
             self.gl
                 .uniform1f(Some(&self.time), self.frame_count as f32 * 0.04);
+            if let Some(loc) = self.zero_to_one_clip.as_ref() {
+                self.gl
+                    .uniform1f(Some(loc), if self.zero_to_one_clip_active { 1.0 } else { 0.0 });
+            }
+            if let Some(loc) = self.standpoint_mode.as_ref() {
+                self.gl
+                    .uniform1i(Some(loc), standpoint_shader_mode(self.active_standpoint) as i32);
+            }
             if self.mesh_draws.is_empty() {
                 self.gl.uniform2f(Some(&self.native_material), -1.0, 0.0);
                 self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,

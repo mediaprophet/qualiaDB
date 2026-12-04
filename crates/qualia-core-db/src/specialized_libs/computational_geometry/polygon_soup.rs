@@ -610,6 +610,592 @@ pub fn repair_polygon_soup(
 }
 
 // ---------------------------------------------------------------------------
+// Step 5 — O(V) spatial-hashed vertex welding & buried-face orientation/culling
+// ---------------------------------------------------------------------------
+
+/// Required power-of-two capacity for `hash_slots` passed to [`weld_vertices_spatial_hash`].
+#[inline]
+pub fn required_weld_hash_slots(vertex_count: usize) -> usize {
+    (vertex_count.saturating_mul(2)).max(8).next_power_of_two()
+}
+
+#[inline]
+fn hash_spatial_cell(x: i64, y: i64, z: i64) -> u64 {
+    let mut h = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    h ^= (y as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= (z as u64).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 30;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 27;
+    h
+}
+
+#[inline]
+fn quant_cell_coord(v: f64, cell_size: f64) -> i64 {
+    (v / cell_size).round().clamp(-4.0e15, 4.0e15) as i64
+}
+
+/// Deterministic $O(V)$, zero-heap spatial-hashed vertex welding.
+///
+/// Mirrors [`merge_vertices`]'s first-occurrence-wins Chebyshev tolerance semantics while
+/// hashing vertices onto a caller-supplied power-of-two open-addressing table (`hash_slots`,
+/// sized via [`required_weld_hash_slots`]) and probing the $3^3$ neighbor cells to handle
+/// tolerance-boundary straddling without quadratic scans.
+pub fn weld_vertices_spatial_hash(
+    positions: &[f64],
+    vertex_count: u32,
+    tolerance: f64,
+    remap: &mut [u32],
+    merged_positions: &mut [f64],
+    hash_slots: &mut [u32],
+) -> Result<u32, SoupError> {
+    let needed =
+        (vertex_count as usize)
+            .checked_mul(3)
+            .ok_or(SoupError::PositionBufferTooSmall {
+                required: usize::MAX,
+            })?;
+    if positions.len() < needed {
+        return Err(SoupError::PositionBufferTooSmall { required: needed });
+    }
+    if remap.len() < vertex_count as usize {
+        return Err(SoupError::RemapBufferTooSmall {
+            required: vertex_count as usize,
+        });
+    }
+    if merged_positions.len() < needed {
+        return Err(SoupError::PositionBufferTooSmall { required: needed });
+    }
+    let req_slots = required_weld_hash_slots(vertex_count as usize);
+    if hash_slots.len() < req_slots || !hash_slots.len().is_power_of_two() {
+        return Err(SoupError::WorkspaceTooSmall {
+            required: req_slots,
+        });
+    }
+
+    for slot in hash_slots.iter_mut() {
+        *slot = INVALID_INDEX;
+    }
+
+    let mask = hash_slots.len() - 1;
+    let tol = tolerance.abs();
+    let use_tol_grid = tol > 0.0;
+    let cell_size = if use_tol_grid { tol.max(1e-12) } else { 1.0 };
+    let mut merged_count: u32 = 0;
+
+    for old in 0..vertex_count as usize {
+        let base = old * 3;
+        let px = positions[base];
+        let py = positions[base + 1];
+        let pz = positions[base + 2];
+
+        let (gx, gy, gz) = if use_tol_grid {
+            (
+                quant_cell_coord(px, cell_size),
+                quant_cell_coord(py, cell_size),
+                quant_cell_coord(pz, cell_size),
+            )
+        } else {
+            let norm_bits = |v: f64| -> i64 {
+                let b = if v == 0.0 { 0u64 } else { v.to_bits() };
+                b as i64
+            };
+            (norm_bits(px), norm_bits(py), norm_bits(pz))
+        };
+
+        let mut best_cand: Option<u32> = None;
+        let range = if use_tol_grid { -1..=1 } else { 0..=0 };
+
+        for dz in range.clone() {
+            for dy in range.clone() {
+                for dx in range.clone() {
+                    let h = hash_spatial_cell(gx + dx, gy + dy, gz + dz) as usize & mask;
+                    let mut s = h;
+                    while hash_slots[s] != INVALID_INDEX {
+                        let cand = hash_slots[s];
+                        let c = cand as usize * 3;
+                        let matched = if use_tol_grid {
+                            (merged_positions[c] - px).abs() <= tol
+                                && (merged_positions[c + 1] - py).abs() <= tol
+                                && (merged_positions[c + 2] - pz).abs() <= tol
+                        } else {
+                            merged_positions[c] == px
+                                && merged_positions[c + 1] == py
+                                && merged_positions[c + 2] == pz
+                        };
+                        if matched {
+                            best_cand = Some(best_cand.map_or(cand, |b| b.min(cand)));
+                        }
+                        s = (s + 1) & mask;
+                    }
+                }
+            }
+        }
+
+        let target = match best_cand {
+            Some(idx) => idx,
+            None => {
+                let idx = merged_count;
+                let dst = idx as usize * 3;
+                merged_positions[dst] = px;
+                merged_positions[dst + 1] = py;
+                merged_positions[dst + 2] = pz;
+                merged_count += 1;
+
+                let mut s = hash_spatial_cell(gx, gy, gz) as usize & mask;
+                while hash_slots[s] != INVALID_INDEX {
+                    s = (s + 1) & mask;
+                }
+                hash_slots[s] = idx;
+                idx
+            }
+        };
+        remap[old] = target;
+    }
+
+    Ok(merged_count)
+}
+
+/// Summary from [`orient_and_cull_buried_faces`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrientCullReport {
+    pub surviving_face_count: usize,
+    pub flipped_component_count: usize,
+    pub flipped_face_count: usize,
+    pub culled_buried_face_count: usize,
+    pub halo_protected_face_count: usize,
+}
+
+#[inline]
+fn ray_tri_hit_t(
+    orig: [f64; 3],
+    dir: [f64; 3],
+    v0: [f64; 3],
+    v1: [f64; 3],
+    v2: [f64; 3],
+) -> Option<f64> {
+    let e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+    let e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+    let h = [
+        dir[1] * e2[2] - dir[2] * e2[1],
+        dir[2] * e2[0] - dir[0] * e2[2],
+        dir[0] * e2[1] - dir[1] * e2[0],
+    ];
+    let a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if a.abs() < 1e-12 {
+        return None;
+    }
+    let f = 1.0 / a;
+    let s = [orig[0] - v0[0], orig[1] - v0[1], orig[2] - v0[2]];
+    let u = f * (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]);
+    if !(-1e-9..=1.0 + 1e-9).contains(&u) {
+        return None;
+    }
+    let q = [
+        s[1] * e1[2] - s[2] * e1[1],
+        s[2] * e1[0] - s[0] * e1[2],
+        s[0] * e1[1] - s[1] * e1[0],
+    ];
+    let v = f * (dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]);
+    if v < -1e-9 || u + v > 1.0 + 1e-9 {
+        return None;
+    }
+    let t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
+    if t > 1e-7 {
+        Some(t)
+    } else {
+        None
+    }
+}
+
+#[inline]
+fn count_ray_parity_hits(
+    positions: &[f64],
+    triangles: &[[u32; 3]],
+    skip_face: usize,
+    origin: [f64; 3],
+    dir: [f64; 3],
+) -> usize {
+    let mut hits = 0usize;
+    for (fi, tri) in triangles.iter().enumerate() {
+        if fi == skip_face {
+            continue;
+        }
+        let i0 = tri[0] as usize * 3;
+        let i1 = tri[1] as usize * 3;
+        let i2 = tri[2] as usize * 3;
+        let v0 = [positions[i0], positions[i0 + 1], positions[i0 + 2]];
+        let v1 = [positions[i1], positions[i1 + 1], positions[i1 + 2]];
+        let v2 = [positions[i2], positions[i2 + 1], positions[i2 + 2]];
+        if ray_tri_hit_t(origin, dir, v0, v1, v2).is_some() {
+            hits += 1;
+        }
+    }
+    hits
+}
+
+/// Consistently orient mesh components outward using signed enclosed volume and outward
+/// hemisphere ray-enclosure voting, then cull strictly buried internal faces while protecting
+/// open pockets and nested lumens via parity separation and a 1-ring manifold safety halo.
+///
+/// Zero heap allocation: operates in place on `triangles[..face_count]`.
+/// Required scratch lengths: `adjacency >= 3 * face_count`, `visited >= face_count`,
+/// `queue >= face_count`, `face_flags_scratch >= face_count`.
+pub fn orient_and_cull_buried_faces(
+    positions: &[f64],
+    vertex_count: u32,
+    triangles: &mut [[u32; 3]],
+    face_count: usize,
+    adjacency: &mut [FaceAdjacencyEntry],
+    visited: &mut [bool],
+    queue: &mut [u32],
+    face_flags_scratch: &mut [u8],
+) -> Result<OrientCullReport, SoupError> {
+    let pos_needed =
+        (vertex_count as usize)
+            .checked_mul(3)
+            .ok_or(SoupError::PositionBufferTooSmall {
+                required: usize::MAX,
+            })?;
+    if positions.len() < pos_needed {
+        return Err(SoupError::PositionBufferTooSmall {
+            required: pos_needed,
+        });
+    }
+    if triangles.len() < face_count {
+        return Err(SoupError::IndexBufferTooSmall {
+            required: face_count,
+        });
+    }
+    let adj_needed = face_count
+        .checked_mul(3)
+        .ok_or(SoupError::WorkspaceTooSmall {
+            required: usize::MAX,
+        })?;
+    if adjacency.len() < adj_needed {
+        return Err(SoupError::WorkspaceTooSmall {
+            required: adj_needed,
+        });
+    }
+    if visited.len() < face_count || queue.len() < face_count || face_flags_scratch.len() < face_count
+    {
+        return Err(SoupError::WorkspaceTooSmall {
+            required: face_count,
+        });
+    }
+    if face_count == 0 {
+        return Ok(OrientCullReport {
+            surviving_face_count: 0,
+            flipped_component_count: 0,
+            flipped_face_count: 0,
+            culled_buried_face_count: 0,
+            halo_protected_face_count: 0,
+        });
+    }
+    for (fi, tri) in triangles[..face_count].iter().enumerate() {
+        for &v in tri {
+            if v >= vertex_count {
+                return Err(SoupError::VertexOutOfRange { face: fi, vertex: v });
+            }
+        }
+    }
+
+    const HEMISPHERE_DIRS: [[f64; 3]; 14] = [
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+        [0.577350269, 0.577350269, 0.577350269],
+        [-0.577350269, 0.577350269, 0.577350269],
+        [0.577350269, -0.577350269, 0.577350269],
+        [-0.577350269, -0.577350269, 0.577350269],
+        [0.577350269, 0.577350269, -0.577350269],
+        [-0.577350269, 0.577350269, -0.577350269],
+        [0.577350269, -0.577350269, -0.577350269],
+        [-0.577350269, -0.577350269, -0.577350269],
+    ];
+
+    let tris = &mut triangles[..face_count];
+    let adj = &mut adjacency[..adj_needed];
+    let vis = &mut visited[..face_count];
+    let q = &mut queue[..face_count];
+    let flags = &mut face_flags_scratch[..face_count];
+
+    build_face_adjacency(tris, adj)?;
+    let _ = orient_consistently(tris, adj, vis, q)?;
+
+    // Evaluate bounding scale for tiny ray offset epsilon.
+    let mut bmin = [f64::INFINITY; 3];
+    let mut bmax = [f64::NEG_INFINITY; 3];
+    for v in 0..vertex_count as usize {
+        for a in 0..3 {
+            let val = positions[v * 3 + a];
+            bmin[a] = bmin[a].min(val);
+            bmax[a] = bmax[a].max(val);
+        }
+    }
+    let diag = ((bmax[0] - bmin[0]).powi(2)
+        + (bmax[1] - bmin[1]).powi(2)
+        + (bmax[2] - bmin[2]).powi(2))
+    .sqrt()
+    .max(1e-6);
+    let eps = diag * 1e-4;
+
+    // Flip connected components globally if signed enclosed volume is negative
+    // (or for open shells when -normal faces outward with even exit parity).
+    for v in vis.iter_mut() {
+        *v = false;
+    }
+    let mut flipped_component_count = 0usize;
+    let mut flipped_face_count = 0usize;
+    let mut seed = 0usize;
+    while seed < face_count {
+        let mut head = 0usize;
+        let mut tail = 0usize;
+        q[tail] = seed as u32;
+        tail += 1;
+        vis[seed] = true;
+
+        let mut vol6 = 0.0f64;
+        let mut is_closed = true;
+        let mut plus_zero_votes = 0usize;
+        let mut minus_zero_votes = 0usize;
+        let mut plus_even_votes = 0usize;
+        let mut minus_even_votes = 0usize;
+        while head < tail {
+            let f = q[head] as usize;
+            head += 1;
+            let tri = tris[f];
+            let p0 = [
+                positions[tri[0] as usize * 3],
+                positions[tri[0] as usize * 3 + 1],
+                positions[tri[0] as usize * 3 + 2],
+            ];
+            let p1 = [
+                positions[tri[1] as usize * 3],
+                positions[tri[1] as usize * 3 + 1],
+                positions[tri[1] as usize * 3 + 2],
+            ];
+            let p2 = [
+                positions[tri[2] as usize * 3],
+                positions[tri[2] as usize * 3 + 1],
+                positions[tri[2] as usize * 3 + 2],
+            ];
+            vol6 += p0[0] * (p1[1] * p2[2] - p1[2] * p2[1])
+                + p0[1] * (p1[2] * p2[0] - p1[0] * p2[2])
+                + p0[2] * (p1[0] * p2[1] - p1[1] * p2[0]);
+
+            let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+            let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+            let n_raw = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ];
+            let n_len = (n_raw[0] * n_raw[0] + n_raw[1] * n_raw[1] + n_raw[2] * n_raw[2]).sqrt();
+            if n_len > 1e-12 {
+                let n = [n_raw[0] / n_len, n_raw[1] / n_len, n_raw[2] / n_len];
+                let c = [
+                    (p0[0] + p1[0] + p2[0]) / 3.0,
+                    (p0[1] + p1[1] + p2[1]) / 3.0,
+                    (p0[2] + p1[2] + p2[2]) / 3.0,
+                ];
+                let orig_p = [c[0] + n[0] * eps, c[1] + n[1] * eps, c[2] + n[2] * eps];
+                let orig_m = [c[0] - n[0] * eps, c[1] - n[1] * eps, c[2] - n[2] * eps];
+                let hp = count_ray_parity_hits(positions, tris, f, orig_p, n);
+                if hp == 0 {
+                    plus_zero_votes += 1;
+                }
+                if hp % 2 == 0 {
+                    plus_even_votes += 1;
+                }
+                let hm = count_ray_parity_hits(
+                    positions,
+                    tris,
+                    f,
+                    orig_m,
+                    [-n[0], -n[1], -n[2]],
+                );
+                if hm == 0 {
+                    minus_zero_votes += 1;
+                }
+                if hm % 2 == 0 {
+                    minus_even_votes += 1;
+                }
+            }
+
+            let base = f * 3;
+            for local in 0..3 {
+                let nb = adj[base + local].neighbour_face;
+                if nb == INVALID_INDEX {
+                    is_closed = false;
+                    continue;
+                }
+                let nu = nb as usize;
+                if !vis[nu] {
+                    vis[nu] = true;
+                    q[tail] = nb;
+                    tail += 1;
+                }
+            }
+        }
+
+        // Preserve nested inward lumen shells only when enclosed (zero unobstructed rays in both
+        // directions) and the lumen's inward side sees air (even parity). Outermost shells with
+        // negative signed volume always flip outward.
+        let should_flip = if is_closed {
+            vol6 < -1e-12
+                && (minus_zero_votes > plus_zero_votes
+                    || (minus_zero_votes == 0 && minus_even_votes > plus_even_votes))
+        } else {
+            minus_zero_votes > plus_zero_votes
+                || (minus_zero_votes == plus_zero_votes && minus_even_votes > plus_even_votes)
+        };
+        if should_flip {
+            flipped_component_count += 1;
+            for &face_idx in &q[..tail] {
+                flip_triangle(&mut tris[face_idx as usize]);
+                flipped_face_count += 1;
+            }
+        }
+
+        while seed < face_count && vis[seed] {
+            seed += 1;
+        }
+    }
+
+    // Per-face outward hemisphere ray-enclosure voting.
+    // flags: bit 0 = outward escape (>= 1 unobstructed ray on +n) or cavity-side even parity,
+    //        bit 1 = protected by 1-ring manifold safety halo,
+    //        bit 2 = both sides odd (strictly enclosed inside solid material on both sides).
+    flags.fill(0);
+    for f in 0..face_count {
+        let tri = tris[f];
+        let p0 = [
+            positions[tri[0] as usize * 3],
+            positions[tri[0] as usize * 3 + 1],
+            positions[tri[0] as usize * 3 + 2],
+        ];
+        let p1 = [
+            positions[tri[1] as usize * 3],
+            positions[tri[1] as usize * 3 + 1],
+            positions[tri[1] as usize * 3 + 2],
+        ];
+        let p2 = [
+            positions[tri[2] as usize * 3],
+            positions[tri[2] as usize * 3 + 1],
+            positions[tri[2] as usize * 3 + 2],
+        ];
+        let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+        let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+        let n_raw = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let n_len = (n_raw[0] * n_raw[0] + n_raw[1] * n_raw[1] + n_raw[2] * n_raw[2]).sqrt();
+        if n_len <= 1e-12 {
+            flags[f] = 1;
+            continue;
+        }
+        let n = [n_raw[0] / n_len, n_raw[1] / n_len, n_raw[2] / n_len];
+        let c = [
+            (p0[0] + p1[0] + p2[0]) / 3.0,
+            (p0[1] + p1[1] + p2[1]) / 3.0,
+            (p0[2] + p1[2] + p2[2]) / 3.0,
+        ];
+        let orig_p = [c[0] + n[0] * eps, c[1] + n[1] * eps, c[2] + n[2] * eps];
+        let orig_m = [c[0] - n[0] * eps, c[1] - n[1] * eps, c[2] - n[2] * eps];
+
+        let mut plus_zero_hits = 0usize;
+        let mut plus_even = 0usize;
+        let mut plus_odd = 0usize;
+        let mut minus_odd = 0usize;
+        for dir in HEMISPHERE_DIRS {
+            let dot = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+            if dot > 0.1 {
+                let h = count_ray_parity_hits(positions, tris, f, orig_p, dir);
+                if h == 0 {
+                    plus_zero_hits += 1;
+                }
+                if h % 2 == 0 {
+                    plus_even += 1;
+                } else {
+                    plus_odd += 1;
+                }
+            } else if dot < -0.1 {
+                let h = count_ray_parity_hits(positions, tris, f, orig_m, dir);
+                if h % 2 == 1 {
+                    minus_odd += 1;
+                }
+            }
+        }
+        if plus_zero_hits > 0 || plus_even > plus_odd {
+            flags[f] |= 1;
+        }
+        if plus_odd > 0 && plus_even == 0 && minus_odd > 0 {
+            flags[f] |= 4; // Both +n and -n sides are enclosed inside closed solid walls.
+        }
+    }
+
+    // 1-ring manifold topological safety halo around clearly visible / cavity-escaping faces.
+    // Non-manifold (>=3 faces) T-edges never propagate safety into internal dividing walls.
+    let mut halo_protected_face_count = 0usize;
+    for f in 0..face_count {
+        if (flags[f] & 1) == 0 {
+            continue;
+        }
+        let tri = tris[f];
+        for e in 0..3 {
+            let a = tri[e];
+            let b = tri[(e + 1) % 3];
+            let mut inc_count = 0usize;
+            let mut partner = INVALID_INDEX;
+            for (of, otri) in tris.iter().enumerate() {
+                let has_a = otri[0] == a || otri[1] == a || otri[2] == a;
+                let has_b = otri[0] == b || otri[1] == b || otri[2] == b;
+                if has_a && has_b {
+                    inc_count += 1;
+                    if of != f {
+                        partner = of as u32;
+                    }
+                }
+            }
+            if inc_count == 2 && partner != INVALID_INDEX {
+                let pu = partner as usize;
+                if (flags[pu] & 1) == 0 && (flags[pu] & 4) == 0 && (flags[pu] & 2) == 0 {
+                    flags[pu] |= 2;
+                    halo_protected_face_count += 1;
+                }
+            }
+        }
+    }
+
+    // Keep face `f` iff visible/lumen (`bit 0`), 1-ring halo-protected (`bit 1`), or not buried (`bit 2 == 0` when open).
+    let mut write = 0usize;
+    let mut culled_buried_face_count = 0usize;
+    for f in 0..face_count {
+        let buried = (flags[f] & 4) != 0 || ((flags[f] & 1) == 0 && (flags[f] & 2) == 0);
+        if buried {
+            culled_buried_face_count += 1;
+        } else {
+            tris[write] = tris[f];
+            write += 1;
+        }
+    }
+
+    Ok(OrientCullReport {
+        surviving_face_count: write,
+        flipped_component_count,
+        flipped_face_count,
+        culled_buried_face_count,
+        halo_protected_face_count,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -1097,5 +1683,108 @@ mod tests {
         let original = [[0, 1, 2], [3, 4, 5]];
         let current = [[0, 1, 2], [3, 5, 4]];
         assert_eq!(count_flipped(&original, &current), 1);
+    }
+
+    #[test]
+    fn spatial_hash_weld_matches_linear_merge_and_handles_boundary_straddle() {
+        let positions = [
+            0.0, 0.0, 0.0, // 0
+            0.0, 0.0, 0.0, // 1 -> 0
+            4.0, 3.0, 2.0, // 2 -> unique
+            4.0001, 3.0001, 2.0001, // 3 -> 2 (within 0.001)
+            4.2, 3.0, 2.0, // 4 -> unique
+        ];
+        let mut remap_lin = [0u32; 5];
+        let mut merged_lin = [0.0; 15];
+        let c_lin = merge_vertices(&positions, 5, 0.001, &mut remap_lin, &mut merged_lin).unwrap();
+
+        let mut remap_hash = [0u32; 5];
+        let mut merged_hash = [0.0; 15];
+        let mut slots = vec![INVALID_INDEX; required_weld_hash_slots(5)];
+        let c_hash = weld_vertices_spatial_hash(
+            &positions,
+            5,
+            0.001,
+            &mut remap_hash,
+            &mut merged_hash,
+            &mut slots,
+        )
+        .unwrap();
+
+        assert_eq!(c_hash, c_lin);
+        assert_eq!(remap_hash, remap_lin);
+        assert_eq!(&merged_hash[..c_hash as usize * 3], &merged_lin[..c_lin as usize * 3]);
+    }
+
+    #[test]
+    fn orient_and_cull_flips_inverted_shell_and_culls_internal_partition_keeping_cavity() {
+        // Box [0..2] x [0..1] x [0..1] with inverted winding + internal buried partition quad at x=1.
+        let positions: [f64; 36] = [
+            // 0..7: box [0..2, 0..1, 0..1]
+            0.0, 0.0, 0.0, // 0
+            2.0, 0.0, 0.0, // 1
+            2.0, 1.0, 0.0, // 2
+            0.0, 1.0, 0.0, // 3
+            0.0, 0.0, 1.0, // 4
+            2.0, 0.0, 1.0, // 5
+            2.0, 1.0, 1.0, // 6
+            0.0, 1.0, 1.0, // 7
+            // 8..11: internal dividing wall at x = 1.0
+            1.0, 0.0, 0.0, // 8
+            1.0, 1.0, 0.0, // 9
+            1.0, 1.0, 1.0, // 10
+            1.0, 0.0, 1.0, // 11
+        ];
+        // Inverted outer box faces (inward normals -> negative volume).
+        let mut tris: Vec<[u32; 3]> = vec![
+            // -z: outward (0,-1,0)?? wait -z outward normal is (0,0,-1); (0,2,1) is -z! (0,1,2) is +z (inward!)
+            [0, 1, 2], [0, 2, 3],
+            // +z: outward is (4,5,6); (4,6,5) is inward
+            [4, 6, 5], [4, 7, 6],
+            // -y: outward is (0,1,5); (0,5,1) is inward
+            [0, 5, 1], [0, 4, 5],
+            // +y: outward is (3,2,6); (3,6,2) is (3-6 x 6-2)? Wait: (3,6,2) = (3->6, 3->2)... let's ensure consistent inward winding:
+            [3, 2, 6], [3, 6, 7],
+            // -x: (0,7,3) -> (7-0)x(3-0) = (0,0,1)x(0,1,0) = (-1,0,0) outward; flip to (0,3,7) inward!
+            [0, 3, 7], [0, 7, 4],
+            // +x: (1,2,6) -> (2-1)x(6-1)=(0,1,0)x(0,1,1)=(+1,0,0) outward; flip to (1,6,2) inward!
+            [1, 6, 2], [1, 5, 6],
+            // Internal partition at x = 1.0 (faces 12, 13): completely buried inside [0..2, 0..1, 0..1]
+            [8, 9, 10], [8, 10, 11],
+        ];
+        let fc = tris.len();
+        let mut adj = vec![FaceAdjacencyEntry::default(); fc * 3];
+        let mut vis = vec![false; fc];
+        let mut queue = vec![0u32; fc];
+        let mut flags = vec![0u8; fc];
+
+        let rep = orient_and_cull_buried_faces(
+            &positions,
+            12,
+            &mut tris,
+            fc,
+            &mut adj,
+            &mut vis,
+            &mut queue,
+            &mut flags,
+        )
+        .unwrap();
+
+        assert_eq!(rep.culled_buried_face_count, 2, "only internal dividing wall should be culled");
+        assert_eq!(rep.surviving_face_count, 12, "all 12 outer box faces must survive");
+
+        // Signed volume of surviving outer shell must be strictly positive (outward normals).
+        let signed_vol6: f64 = tris[..rep.surviving_face_count]
+            .iter()
+            .map(|t| {
+                let a = [positions[t[0] as usize * 3], positions[t[0] as usize * 3 + 1], positions[t[0] as usize * 3 + 2]];
+                let b = [positions[t[1] as usize * 3], positions[t[1] as usize * 3 + 1], positions[t[1] as usize * 3 + 2]];
+                let c = [positions[t[2] as usize * 3], positions[t[2] as usize * 3 + 1], positions[t[2] as usize * 3 + 2]];
+                a[0] * (b[1] * c[2] - b[2] * c[1])
+                    + a[1] * (b[2] * c[0] - b[0] * c[2])
+                    + a[2] * (b[0] * c[1] - b[1] * c[0])
+            })
+            .sum();
+        assert!(signed_vol6 > 10.0, "expected positive volume ~12, got {signed_vol6}");
     }
 }

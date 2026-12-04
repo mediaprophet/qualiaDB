@@ -9,6 +9,10 @@ use crate::q42::{
     field_envelope::StructuralView,
     field_spectrum::photon_energy_j_to_frequency_hz,
 };
+use crate::render::portal_emf_binding::{
+    deposit_axis_spectrum_bins, EmfEpistemicSourceClass, EmfSpectralPlaneAccumulator,
+    RetainedEmfSurfacePlanes,
+};
 use crate::render::portal_emf_state::{
     carrier_hz_to_spectral_sigma, e_magnitude_from_poynting, poynting_irradiance_w_per_m2,
     DisplayOpticalCell, EmfFramePose, MAX_DISPLAY_CELLS, VACUUM_IMPEDANCE_OHM,
@@ -456,4 +460,543 @@ fn project_extended_grid(
         display_mode: canonical_mode, source: Arc::from(source.into_boxed_slice()),
         selection: selected, ticks, temporal,
     })
+}
+
+/// Projects non-grid Profile modes (1, 3) into multi-band `RetainedEmfSurfacePlanes` for
+/// `(z_slice, time_slice)` without collapsing non-visible spectral bins or polarization.
+#[allow(dead_code)]
+pub(in crate::render::portal_load_emf) fn project_profile_surface_planes(
+    view: &StructuralView<'_>,
+    chunks: &[ProfileChunk<'_>],
+    selection: Option<DisplaySelection>,
+    z_slice: u32,
+    time_slice: u32,
+    limits: PortalEmfLimits,
+    work: &mut u64,
+) -> Result<RetainedEmfSurfacePlanes, Error> {
+    let mut chosen = selection;
+    let mut temporal = None;
+    let mut extent = Extent::default();
+    let mut ticks = Vec::new();
+    for &c in chunks {
+        charge(work, 1)?;
+        let group = DisplaySelection {
+            descriptor_id: c.descriptor_id(),
+            frame_id: c.frame_id(),
+            clock_id: c.clock_id(),
+            stream_id: view.entry(c.entry_index())?.stream_id(),
+        };
+        if selection.is_some_and(|s| s != group) {
+            continue;
+        }
+        if chosen.is_some_and(|s| s != group) {
+            return Err(Error::AmbiguousSelection);
+        }
+        chosen = Some(group);
+        let timed = c.start_tick().is_some();
+        if temporal.is_some_and(|old| old != timed) {
+            return Err(Error::UnsupportedProjection("mixed static/timed projection"));
+        }
+        temporal = Some(timed);
+        match c.mode() {
+            1 => {
+                ticks.push(c.start_tick().unwrap_or(0));
+                for ri in 0..c.record_count() {
+                    if let Some(r) = c.ray(ri)? {
+                        extent.push(r.position_m());
+                        let len = r.geometric_path_m().min(1.0e4);
+                        if len > 0.0 {
+                            let (p, d) = (r.position_m(), r.direction());
+                            extent.push([p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len]);
+                        }
+                    }
+                }
+            }
+            3 => {
+                for ri in 0..c.record_count() {
+                    if let Some(r) = c.spectrum(ri)? {
+                        extent.push(r.position_m());
+                        ticks.push(r.tick());
+                    }
+                }
+            }
+            _ => return Err(Error::UnsupportedProjection("unsupported-profile-mode")),
+        }
+    }
+    let selected = chosen.ok_or(Error::SelectionMissing)?;
+    if ticks.is_empty() {
+        ticks.push(0);
+    }
+    ticks.sort_unstable();
+    ticks.dedup();
+    if ticks.len() > limits.time_slices || (time_slice as usize) >= ticks.len() {
+        return Err(Error::Limit);
+    }
+    let max_cells = limits.display_cells.min(MAX_DISPLAY_CELLS);
+    let (bounds, dims) = extent.bounds_and_dims(ticks.len(), false, max_cells)?;
+    if z_slice >= dims[2] {
+        return Err(Error::Limit);
+    }
+    let plane_len = (dims[0] as usize)
+        .checked_mul(dims[1] as usize)
+        .ok_or(Error::Overflow)?;
+    let mut accs = vector::<EmfSpectralPlaneAccumulator>(plane_len, limits.peak_owned_bytes)?;
+    accs.resize(plane_len, EmfSpectralPlaneAccumulator::new());
+    let mut coverages = vector::<f32>(plane_len, limits.peak_owned_bytes)?;
+    coverages.resize(plane_len, 0.0);
+
+    for &c in chunks {
+        let group = DisplaySelection {
+            descriptor_id: c.descriptor_id(),
+            frame_id: c.frame_id(),
+            clock_id: c.clock_id(),
+            stream_id: view.entry(c.entry_index())?.stream_id(),
+        };
+        if group != selected {
+            continue;
+        }
+        match c.mode() {
+            1 => {
+                let ti = ticks
+                    .binary_search(&c.start_tick().unwrap_or(0))
+                    .map_err(|_| Error::SelectionMissing)?;
+                if ti != time_slice as usize {
+                    continue;
+                }
+                for ri in 0..c.record_count() {
+                    if let Some(r) = c.ray(ri)? {
+                        deposit_ray_surface(
+                            &mut accs,
+                            &mut coverages,
+                            dims,
+                            bounds,
+                            z_slice,
+                            r.position_m(),
+                            r.direction(),
+                            r.geometric_path_m(),
+                            r.stokes(),
+                            r.carrier_hz(),
+                            work,
+                        )?;
+                    }
+                }
+            }
+            3 => {
+                let axis = c
+                    .spectral_axis()
+                    .ok_or(Error::Profile(profiles::Error::Descriptor))?;
+                for ri in 0..c.record_count() {
+                    if let Some(r) = c.spectrum(ri)? {
+                        let ti = ticks
+                            .binary_search(&r.tick())
+                            .map_err(|_| Error::SelectionMissing)?;
+                        if ti != time_slice as usize {
+                            continue;
+                        }
+                        let v = voxel_of(r.position_m(), bounds, dims);
+                        if v[2] != z_slice as usize {
+                            continue;
+                        }
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        deposit_axis_spectrum_bins(&mut accs[xy], axis, r.values())
+                            .map_err(|_| Error::Profile(profiles::Error::Value))?;
+                        coverages[xy] = 1.0;
+                    }
+                }
+            }
+            _ => return Err(Error::UnsupportedProjection("unsupported-profile-mode")),
+        }
+    }
+
+    RetainedEmfSurfacePlanes::from_accumulators(
+        dims[0],
+        dims[1],
+        &accs,
+        &coverages,
+        EmfEpistemicSourceClass::CalibratedMeasurement,
+    )
+    .map_err(|_| Error::Limit)
+}
+
+/// Projects frozen EMF v4 wire chunks (`0x0100..=0x0107`) into multi-band `RetainedEmfSurfacePlanes`
+/// for `(z_slice, time_slice)` without collapsing UV, NIR, SWIR, LWIR, Stokes, or RF carriers.
+#[allow(dead_code)]
+pub(in crate::render::portal_load_emf) fn project_extended_surface_planes(
+    chunks: &[ExtendedChunk<'_>],
+    selection: Option<DisplaySelection>,
+    z_slice: u32,
+    time_slice: u32,
+    limits: PortalEmfLimits,
+    work: &mut u64,
+) -> Result<RetainedEmfSurfacePlanes, Error> {
+    let mut chosen = selection;
+    let mut mode_sel = None;
+    let mut grid = None;
+    let mut temporal = None;
+    let mut extent = Extent::default();
+    let mut ticks = Vec::new();
+    for c in chunks {
+        charge(work, 1)?;
+        if matches!(c.kind, ExtendedKind::Auxiliary) {
+            continue;
+        }
+        let group = ext_key(c);
+        if selection.is_some_and(|s| s != group) {
+            continue;
+        }
+        if chosen.is_some_and(|s| s != group) || mode_sel.is_some_and(|m| m != c.canonical_mode) {
+            return Err(Error::AmbiguousSelection);
+        }
+        chosen = Some(group);
+        mode_sel = Some(c.canonical_mode);
+        let timed = c.start_tick.is_some();
+        if temporal.is_some_and(|old| old != timed) {
+            return Err(Error::UnsupportedProjection("mixed static/timed projection"));
+        }
+        temporal = Some(timed);
+        match &c.kind {
+            ExtendedKind::Field0(Some(b)) | ExtendedKind::Yee2(Some(b)) => {
+                let cur = b.grid_layout();
+                if grid.is_some_and(|g| g != cur) {
+                    return Err(Error::AmbiguousSelection);
+                }
+                grid = Some(cur);
+                let n = if timed { c.time_count } else { 1 };
+                for i in 0..n {
+                    ticks.push(ext_tick(c, i)?);
+                }
+            }
+            ExtendedKind::Yee2(None) => return Err(Error::Profile(profiles::Error::Frame)),
+            _ => scan_ungridded_chunk(c, &mut extent, &mut ticks, work)?,
+        }
+    }
+    let selected = chosen.ok_or(Error::SelectionMissing)?;
+    let canonical_mode = mode_sel.ok_or(Error::SelectionMissing)?;
+    if ticks.is_empty() {
+        ticks.push(0);
+    }
+    ticks.sort_unstable();
+    ticks.dedup();
+    if ticks.len() > limits.time_slices || (time_slice as usize) >= ticks.len() {
+        return Err(Error::Limit);
+    }
+
+    let (bounds, dims) = if let Some(gl) = grid {
+        (grid_bounds(gl)?, gl.spec().dimensions)
+    } else {
+        let max_cells = limits.display_cells.min(MAX_DISPLAY_CELLS);
+        extent.bounds_and_dims(ticks.len(), canonical_mode == 0x0105, max_cells)?
+    };
+    if z_slice >= dims[2] {
+        return Err(Error::Limit);
+    }
+    let plane_len = (dims[0] as usize)
+        .checked_mul(dims[1] as usize)
+        .ok_or(Error::Overflow)?;
+    let mut accs = vector::<EmfSpectralPlaneAccumulator>(plane_len, limits.peak_owned_bytes)?;
+    accs.resize(plane_len, EmfSpectralPlaneAccumulator::new());
+    let mut coverages = vector::<f32>(plane_len, limits.peak_owned_bytes)?;
+    coverages.resize(plane_len, 0.0);
+
+    for c in chunks {
+        if matches!(c.kind, ExtendedKind::Auxiliary) || ext_key(c) != selected {
+            continue;
+        }
+        if let ExtendedKind::Field0(Some(brick)) | ExtendedKind::Yee2(Some(brick)) = &c.kind {
+            charge(work, c.record_count)?;
+            for ri in 0..c.record_count {
+                let local = ri % brick.cell_count();
+                let ti = ticks
+                    .binary_search(&ext_tick(c, ri / brick.cell_count())?)
+                    .map_err(|_| Error::SelectionMissing)?;
+                if ti != time_slice as usize {
+                    continue;
+                }
+                let [x, y, z] = brick.global_cell(local)?;
+                if z != z_slice {
+                    continue;
+                }
+                let xy = y as usize * dims[0] as usize + x as usize;
+                let valid = c.is_valid(ri);
+                let slice = c.record_slice(ri)?;
+                match &c.kind {
+                    ExtendedKind::Field0(_) => {
+                        if let Some(r) = parse_mode0_field(slice, valid)? {
+                            let i = poynting_irradiance_w_per_m2(
+                                r.electric_v_per_m,
+                                Some(r.magnetic_tesla),
+                                r.stored_poynting,
+                            );
+                            deposit_carrier_or_neutral(&mut accs[xy], r.carrier_hz.unwrap_or(0.0), i);
+                            coverages[xy] = r.confidence.map_or(1.0, |v| v.clamp(0.0, 1.0));
+                        }
+                    }
+                    ExtendedKind::Yee2(_) => {
+                        if let Some(yv) = parse_mode2_yee(slice, valid)? {
+                            let (e, h) = (yv.electric_v_per_m, yv.magnetic_h_a_per_m);
+                            let e_mag = e[0].hypot(e[1]).hypot(e[2]);
+                            let s = [
+                                e[1] * h[2] - e[2] * h[1],
+                                e[2] * h[0] - e[0] * h[2],
+                                e[0] * h[1] - e[1] * h[0],
+                            ]
+                            .into_iter()
+                            .fold(0.0_f64, |a, v| a.hypot(v));
+                            let i = if s > 0.0 {
+                                s
+                            } else {
+                                let z0 = VACUUM_IMPEDANCE_OHM * (yv.mu_r / yv.eps_r).sqrt();
+                                (e_mag / z0.sqrt()).powi(2)
+                            };
+                            accs[xy].accumulate_neutral_visible(i.max(1.0e-12));
+                            coverages[xy] = 1.0;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            deposit_ungridded_surface_chunk(
+                c,
+                dims,
+                bounds,
+                &ticks,
+                z_slice,
+                time_slice,
+                &mut accs,
+                &mut coverages,
+                work,
+            )?;
+        }
+    }
+
+    RetainedEmfSurfacePlanes::from_accumulators(
+        dims[0],
+        dims[1],
+        &accs,
+        &coverages,
+        EmfEpistemicSourceClass::CalibratedMeasurement,
+    )
+    .map_err(|_| Error::Limit)
+}
+
+#[inline]
+fn deposit_carrier_or_neutral(acc: &mut EmfSpectralPlaneAccumulator, carrier_hz: f64, energy: f64) {
+    let e = energy.max(1.0e-12);
+    if carrier_hz.is_finite() && carrier_hz > 0.0 {
+        acc.accumulate_carrier_hz(carrier_hz, e);
+    } else {
+        acc.accumulate_neutral_visible(e);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn deposit_ray_surface(
+    accs: &mut [EmfSpectralPlaneAccumulator],
+    coverages: &mut [f32],
+    dims: [u32; 3],
+    bounds: [f32; 6],
+    z_slice: u32,
+    pos: [f64; 3],
+    dir: [f64; 3],
+    path_m: f64,
+    stokes: [f64; 4],
+    carrier_hz: f64,
+    work: &mut u64,
+) -> Result<(), Error> {
+    let len = path_m.min(1.0e4);
+    let steps = if len <= 0.0 {
+        1
+    } else {
+        (dims[0] + dims[1] + dims[2] + 2).min(128)
+    };
+    let mut prev = [usize::MAX; 3];
+    for s in 0..steps {
+        charge(work, 1)?;
+        let frac = if steps == 1 {
+            0.0
+        } else {
+            f64::from(s) / f64::from(steps - 1)
+        };
+        let p = [
+            pos[0] + dir[0] * len * frac,
+            pos[1] + dir[1] * len * frac,
+            pos[2] + dir[2] * len * frac,
+        ];
+        let v = voxel_of(p, bounds, dims);
+        if v != prev {
+            prev = v;
+            if v[2] == z_slice as usize {
+                let xy = v[1] * dims[0] as usize + v[0];
+                deposit_carrier_or_neutral(&mut accs[xy], carrier_hz, stokes[0]);
+                accs[xy].accumulate_stokes(stokes[0], stokes[1], stokes[2]);
+                coverages[xy] = 1.0;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn deposit_ungridded_surface_chunk(
+    c: &ExtendedChunk<'_>,
+    dims: [u32; 3],
+    bounds: [f32; 6],
+    ticks: &[i64],
+    z_slice: u32,
+    time_slice: u32,
+    accs: &mut [EmfSpectralPlaneAccumulator],
+    coverages: &mut [f32],
+    work: &mut u64,
+) -> Result<(), Error> {
+    for ri in 0..c.record_count {
+        charge(work, 1)?;
+        let valid = c.is_valid(ri);
+        let slice = c.record_slice(ri)?;
+        match &c.kind {
+            ExtendedKind::Field0(None) => {
+                if let Some(r) = parse_mode0_field(slice, valid)? {
+                    let ti = ticks
+                        .binary_search(&r.tick)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    let v = voxel_of(r.position_m, bounds, dims);
+                    if ti == time_slice as usize && v[2] == z_slice as usize {
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        let i = poynting_irradiance_w_per_m2(
+                            r.electric_v_per_m,
+                            Some(r.magnetic_tesla),
+                            r.stored_poynting,
+                        );
+                        deposit_carrier_or_neutral(&mut accs[xy], r.carrier_hz.unwrap_or(0.0), i);
+                        coverages[xy] = r.confidence.map_or(1.0, |val| val.clamp(0.0, 1.0));
+                    }
+                }
+            }
+            ExtendedKind::Ray1 => {
+                if let Some(r) = parse_mode1_ray(slice, valid)? {
+                    let tick_v = ext_tick(c, record_time_index(c, ri))?;
+                    let ti = ticks
+                        .binary_search(&tick_v)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    if ti == time_slice as usize {
+                        deposit_ray_surface(
+                            accs,
+                            coverages,
+                            dims,
+                            bounds,
+                            z_slice,
+                            r.position_m,
+                            r.direction,
+                            r.path_m,
+                            r.stokes,
+                            r.carrier_hz,
+                            work,
+                        )?;
+                    }
+                }
+            }
+            ExtendedKind::Spectrum3(axis, bins, aid) => {
+                if let Some(r) = parse_mode3_spectrum(slice, valid, *bins, *aid)? {
+                    let ti = ticks
+                        .binary_search(&r.tick)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    let v = voxel_of(r.position_m, bounds, dims);
+                    if ti == time_slice as usize && v[2] == z_slice as usize {
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        let vals = r
+                            .values
+                            .chunks_exact(8)
+                            .map(|ch| f64::from_le_bytes(ch.try_into().unwrap()));
+                        deposit_axis_spectrum_bins(&mut accs[xy], *axis, vals)
+                            .map_err(|_| Error::Profile(profiles::Error::Value))?;
+                        coverages[xy] = 1.0;
+                    }
+                }
+            }
+            ExtendedKind::Mueller4 => {
+                if let Some(r) = parse_mode4_mueller(slice, valid)? {
+                    let tick_v = ext_tick(c, record_time_index(c, ri))?;
+                    let ti = ticks
+                        .binary_search(&tick_v)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    let v = voxel_of(r.position_m, bounds, dims);
+                    if ti == time_slice as usize && v[2] == z_slice as usize {
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        deposit_carrier_or_neutral(&mut accs[xy], r.frequency_hz, r.m00);
+                        accs[xy].accumulate_stokes(r.m00, r.m10, r.m20);
+                        coverages[xy] = 1.0;
+                    }
+                }
+            }
+            ExtendedKind::Iq5 {
+                calib_scale,
+                calib_offset,
+                fallback_carrier_hz,
+            } => {
+                if let Some(r) = parse_mode5_iq(slice, valid)? {
+                    let ti = ticks
+                        .binary_search(&r.first_tick)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    if ti == time_slice as usize && z_slice == 0 {
+                        let e_mag = (r.rms_v * calib_scale + calib_offset).abs();
+                        let hz = if r.centre_hz > 0.0 {
+                            r.centre_hz
+                        } else {
+                            *fallback_carrier_hz
+                        };
+                        let i = (e_mag / VACUUM_IMPEDANCE_OHM.sqrt()).powi(2);
+                        let x = (r.channel_index as usize).min(dims[0] as usize - 1);
+                        deposit_carrier_or_neutral(&mut accs[x], hz, i);
+                        coverages[x] = 1.0;
+                    }
+                }
+            }
+            ExtendedKind::Ionizing6 { calib_scale } => {
+                if let Some(r) = parse_mode6_ionizing(slice, valid)? {
+                    let ti = ticks
+                        .binary_search(&r.tick)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    let v = voxel_of(r.position_m, bounds, dims);
+                    if ti == time_slice as usize && v[2] == z_slice as usize {
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        let hz = if r.photon_energy_j > 0.0 {
+                            photon_energy_j_to_frequency_hz(r.photon_energy_j)
+                                .map_err(|e| Error::Profile(profiles::Error::Spectrum(e)))?
+                        } else {
+                            0.0
+                        };
+                        let i = (if r.photon_fluence_per_m2 > 0.0 && r.photon_energy_j > 0.0 {
+                            r.photon_fluence_per_m2 * r.photon_energy_j
+                        } else {
+                            r.absorbed_dose_gy
+                        }) * calib_scale;
+                        deposit_carrier_or_neutral(&mut accs[xy], hz, i);
+                        coverages[xy] = 1.0;
+                    }
+                }
+            }
+            ExtendedKind::Bio7 { calib_scale } => {
+                if let Some(r) = parse_mode7_bio(slice, valid)? {
+                    let ti = ticks
+                        .binary_search(&r.tick)
+                        .map_err(|_| Error::SelectionMissing)?;
+                    let v = voxel_of(r.position_m, bounds, dims);
+                    if ti == time_slice as usize && v[2] == z_slice as usize {
+                        let xy = v[1] * dims[0] as usize + v[0];
+                        let d_mag = r.dipole_a_m[0].hypot(r.dipole_a_m[1]).hypot(r.dipole_a_m[2]);
+                        let e_mag = (if r.potential_v != 0.0 {
+                            r.potential_v.abs()
+                        } else {
+                            d_mag
+                        }) * calib_scale;
+                        let i = poynting_irradiance_w_per_m2([e_mag, 0.0, 0.0], None, None);
+                        deposit_carrier_or_neutral(&mut accs[xy], r.carrier_hz, i);
+                        coverages[xy] = 1.0;
+                    }
+                }
+            }
+            ExtendedKind::Auxiliary | ExtendedKind::Field0(Some(_)) | ExtendedKind::Yee2(_) => {}
+        }
+    }
+    Ok(())
 }

@@ -746,6 +746,81 @@ pub fn sample_ambient_telemetry() -> [f32; 11] {
 
 // ── Shared wgpu device (native: one device per process) ───────────────────────
 
+/// Negotiated rendering capability tier derived from adapter limits and features.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NegotiatedRenderTier {
+    DesktopVulkanHigh = 0,
+    WebGpuStandard = 1,
+    WebGl2Downlevel = 2,
+}
+
+#[cfg(feature = "gpu-runtime")]
+pub const NEGOTIATED_MAX_TEXTURE_ARRAY_LAYERS: u32 = 2048;
+
+#[cfg(feature = "gpu-runtime")]
+pub const NEGOTIATED_MAX_SAMPLED_TEXTURES_PER_STAGE: u32 = 64;
+
+/// Opportunistically selects rendering features supported by `available` without
+/// failing device creation on WebGL2 / downlevel adapters that omit them.
+#[cfg(feature = "gpu-runtime")]
+pub fn negotiate_render_features(available: etalon::Features) -> etalon::Features {
+    let desired = etalon::Features::MULTI_DRAW_INDIRECT_COUNT
+        | etalon::Features::INDIRECT_FIRST_INSTANCE
+        | etalon::Features::TEXTURE_COMPRESSION_BC
+        | etalon::Features::TEXTURE_COMPRESSION_ETC2;
+    available & desired
+}
+
+/// Negotiates device limits safely clamped to `adapter_limits`, unlocking up to
+/// 2 GiB+ buffers/storage bindings and 2048 texture array layers when supported
+/// while remaining valid on WebGL2 / downlevel adapters.
+#[cfg(feature = "gpu-runtime")]
+pub fn negotiate_required_limits(adapter_limits: &etalon::Limits) -> etalon::Limits {
+    let mut limits = etalon::Limits::default().or_worse_values_from(adapter_limits);
+    limits.max_buffer_size = adapter_limits.max_buffer_size;
+    limits.max_storage_buffer_binding_size = adapter_limits.max_storage_buffer_binding_size;
+    limits.max_texture_array_layers = adapter_limits
+        .max_texture_array_layers
+        .min(NEGOTIATED_MAX_TEXTURE_ARRAY_LAYERS);
+    limits.max_sampled_textures_per_shader_stage = adapter_limits
+        .max_sampled_textures_per_shader_stage
+        .min(NEGOTIATED_MAX_SAMPLED_TEXTURES_PER_STAGE);
+    limits
+}
+
+#[cfg(feature = "gpu-runtime")]
+impl NegotiatedRenderTier {
+    /// Classifies the negotiated render tier from negotiated device limits.
+    pub fn from_limits(limits: &etalon::Limits) -> Self {
+        if limits.max_storage_buffers_per_shader_stage == 0
+            || limits.max_storage_buffer_binding_size == 0
+            || limits.max_compute_invocations_per_workgroup == 0
+        {
+            return Self::WebGl2Downlevel;
+        }
+        if limits.max_buffer_size >= (1u64 << 30)
+            && limits.max_storage_buffer_binding_size >= (512u64 << 20)
+            && limits.max_texture_array_layers >= NEGOTIATED_MAX_TEXTURE_ARRAY_LAYERS
+        {
+            return Self::DesktopVulkanHigh;
+        }
+        Self::WebGpuStandard
+    }
+
+    /// Classifies the negotiated render tier from backend, negotiated limits, and features.
+    pub fn classify(
+        backend: etalon::Backend,
+        limits: &etalon::Limits,
+        _features: etalon::Features,
+    ) -> Self {
+        if backend == etalon::Backend::Gl {
+            return Self::WebGl2Downlevel;
+        }
+        Self::from_limits(limits)
+    }
+}
+
 #[cfg(feature = "gpu-runtime")]
 pub struct SharedGpuContext {
     pub provider_lease: etalon_agent::device_lease::DeviceLease,
@@ -759,6 +834,8 @@ pub struct SharedGpuContext {
     pub adapter_caps: GpuAdapterCaps,
     /// Feature subset actually requested on the process-wide device.
     pub enabled_features: GpuFeatureCaps,
+    /// Negotiated rendering capability tier for this context.
+    pub negotiated_tier: NegotiatedRenderTier,
     /// Whether `TIMESTAMP_QUERY` was negotiated on this device (adapter-dependent).
     /// When false, the LLM GPU profiler degrades to a no-op (CPU wall-clock only).
     pub timestamps_supported: bool,
@@ -768,6 +845,12 @@ pub struct SharedGpuContext {
 
 #[cfg(feature = "gpu-runtime")]
 impl SharedGpuContext {
+    /// Negotiated rendering capability tier for this device.
+    #[inline]
+    pub fn negotiated_render_tier(&self) -> NegotiatedRenderTier {
+        self.negotiated_tier
+    }
+
     /// Logical queue lane for universe-tagged dispatch (B2.3).
     /// Single physical `etalon::Queue` today; lane tags preserve driver scheduling intent.
     #[inline]
@@ -1026,9 +1109,11 @@ pub(crate) async fn init_shared_gpu_for_adapter(
 
     // Request only features the adapter advertises, and keep the selector in the caps module so
     // native feature policy stays visible. Today only timestamps are used by default; f16,
-    // subgroup, pipeline-cache/statistics, and cooperative matrix are enabled for the optimized
-    // native shader variants that follow.
-    let required_features = requested_native_llm_features(adapter.features());
+    // subgroup, pipeline-cache/statistics, cooperative matrix, and render indirect/compression
+    // features are enabled opportunistically when advertised by the adapter.
+    let available_features = adapter.features();
+    let required_features =
+        requested_native_llm_features(available_features) | negotiate_render_features(available_features);
     let enabled_features = GpuFeatureCaps::from_features(required_features);
     log::info!(
         "shared_gpu|enabled_features|{}",
@@ -1040,29 +1125,29 @@ pub(crate) async fn init_shared_gpu_for_adapter(
         );
     }
     let _ts_supported = enabled_features.timestamp_query;
-    // Modern weight tensors blow past the wgpu DEFAULTS (max_buffer_size = 256 MiB,
-    // max_storage_buffer_binding_size = 128 MiB): the all-F16 Llama-3.2-3B tied lm_head
-    // (token_embd, 3072×128256×2 = 751 MiB) is a single resident buffer that the defaults reject
-    // ("Buffer size 788004864 > maximum buffer size 268435456"). Raise both caps to the adapter's
-    // reported maximum — always valid for request_device, so this never fails on weaker GPUs (they
-    // simply get their own, smaller, max). Vendor-neutral: pure wgpu limits, no CUDA / no extra
-    // device feature. Other limits stay at the conservative defaults.
+    // Modern weight tensors and 16M instanced render buffers exceed the WebGPU baseline defaults
+    // (max_buffer_size = 256 MiB, max_storage_buffer_binding_size = 128 MiB). Negotiate higher
+    // buffer, storage, array-layer, and sampled-texture limits clamped safely to `adapter_limits`
+    // while degrading cleanly on WebGL2 / downlevel adapters.
     let adapter_limits = {
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = &adapter;
-            webgpu_minimum_limits()
+            if adapter_caps.backend == etalon::Backend::Noop {
+                webgpu_minimum_limits()
+            } else if adapter_caps.backend == etalon::Backend::Gl {
+                etalon::Limits::downlevel_webgl2_defaults()
+            } else {
+                adapter.limits()
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
             adapter.limits()
         }
     };
-    let required_limits = etalon::Limits {
-        max_buffer_size: adapter_limits.max_buffer_size,
-        max_storage_buffer_binding_size: adapter_limits.max_storage_buffer_binding_size,
-        ..etalon::Limits::default()
-    };
+    let required_limits = negotiate_required_limits(&adapter_limits);
+    let negotiated_tier =
+        NegotiatedRenderTier::classify(adapter_caps.backend, &required_limits, required_features);
     let experimental_features = if required_features.intersects(
         etalon::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | etalon::Features::EXPERIMENTAL_RAY_QUERY,
     ) {
@@ -1092,6 +1177,7 @@ pub(crate) async fn init_shared_gpu_for_adapter(
         adapter: context.adapter,
         adapter_caps: context.adapter_caps,
         enabled_features: context.enabled_features,
+        negotiated_tier,
         timestamps_supported: context.timestamps_supported,
         timestamp_period_ns: context.timestamp_period_ns,
     })
@@ -1379,5 +1465,108 @@ mod tests {
             ambient_draw_instances_for_mode(3_000, OperationalMode::Eco),
             3_000
         );
+    }
+
+    #[cfg(feature = "gpu-runtime")]
+    #[test]
+    fn negotiate_limits_scales_up_to_desktop_vulkan_high_and_clamps_layers() {
+        let two_gib = 2u64 * 1024 * 1024 * 1024;
+        let mut vulkan_adapter = etalon::Limits::default();
+        vulkan_adapter.max_buffer_size = two_gib;
+        vulkan_adapter.max_storage_buffer_binding_size = two_gib;
+        vulkan_adapter.max_texture_array_layers = 4096;
+        vulkan_adapter.max_sampled_textures_per_shader_stage = 128;
+
+        let negotiated = negotiate_required_limits(&vulkan_adapter);
+        assert!(negotiated.check_limits(&vulkan_adapter));
+        assert_eq!(negotiated.max_buffer_size, two_gib);
+        assert_eq!(negotiated.max_storage_buffer_binding_size, two_gib);
+        assert_eq!(
+            negotiated.max_texture_array_layers,
+            NEGOTIATED_MAX_TEXTURE_ARRAY_LAYERS
+        );
+        assert_eq!(
+            negotiated.max_sampled_textures_per_shader_stage,
+            NEGOTIATED_MAX_SAMPLED_TEXTURES_PER_STAGE
+        );
+        assert_eq!(
+            NegotiatedRenderTier::from_limits(&negotiated),
+            NegotiatedRenderTier::DesktopVulkanHigh
+        );
+        assert_eq!(
+            NegotiatedRenderTier::classify(
+                etalon::Backend::Vulkan,
+                &negotiated,
+                etalon::Features::empty()
+            ),
+            NegotiatedRenderTier::DesktopVulkanHigh
+        );
+    }
+
+    #[cfg(feature = "gpu-runtime")]
+    #[test]
+    fn negotiate_limits_preserves_webgpu_standard_tier() {
+        let webgpu_adapter = etalon::Limits::default();
+        let negotiated = negotiate_required_limits(&webgpu_adapter);
+        assert!(negotiated.check_limits(&webgpu_adapter));
+        assert_eq!(negotiated.max_buffer_size, 256 << 20);
+        assert_eq!(negotiated.max_storage_buffer_binding_size, 128 << 20);
+        assert_eq!(negotiated.max_texture_array_layers, 256);
+        assert_eq!(negotiated.max_sampled_textures_per_shader_stage, 16);
+        assert_eq!(
+            NegotiatedRenderTier::from_limits(&negotiated),
+            NegotiatedRenderTier::WebGpuStandard
+        );
+        assert_eq!(
+            NegotiatedRenderTier::classify(
+                etalon::Backend::BrowserWebGpu,
+                &negotiated,
+                etalon::Features::empty()
+            ),
+            NegotiatedRenderTier::WebGpuStandard
+        );
+    }
+
+    #[cfg(feature = "gpu-runtime")]
+    #[test]
+    fn negotiate_limits_safe_for_webgl2_downlevel() {
+        let webgl2_adapter = etalon::Limits::downlevel_webgl2_defaults();
+        let negotiated = negotiate_required_limits(&webgl2_adapter);
+        assert!(
+            negotiated.check_limits(&webgl2_adapter),
+            "negotiated limits must never exceed WebGL2 downlevel adapter limits"
+        );
+        assert_eq!(negotiated.max_storage_buffer_binding_size, 0);
+        assert_eq!(negotiated.max_storage_buffers_per_shader_stage, 0);
+        assert_eq!(
+            NegotiatedRenderTier::from_limits(&negotiated),
+            NegotiatedRenderTier::WebGl2Downlevel
+        );
+        assert_eq!(
+            NegotiatedRenderTier::classify(
+                etalon::Backend::Gl,
+                &etalon::Limits::default(),
+                etalon::Features::empty()
+            ),
+            NegotiatedRenderTier::WebGl2Downlevel
+        );
+    }
+
+    #[cfg(feature = "gpu-runtime")]
+    #[test]
+    fn negotiate_render_features_is_strict_subset_of_adapter_features() {
+        assert_eq!(
+            negotiate_render_features(etalon::Features::empty()),
+            etalon::Features::empty()
+        );
+        let available = etalon::Features::MULTI_DRAW_INDIRECT_COUNT
+            | etalon::Features::TEXTURE_COMPRESSION_BC
+            | etalon::Features::SHADER_F16;
+        let selected = negotiate_render_features(available);
+        assert!(selected.contains(etalon::Features::MULTI_DRAW_INDIRECT_COUNT));
+        assert!(selected.contains(etalon::Features::TEXTURE_COMPRESSION_BC));
+        assert!(!selected.contains(etalon::Features::TEXTURE_COMPRESSION_ETC2));
+        assert!(!selected.contains(etalon::Features::SHADER_F16));
+        assert!(available.contains(selected));
     }
 }

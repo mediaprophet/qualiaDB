@@ -12,8 +12,13 @@ use crate::bundle::{
     BundleReader,
 };
 use crate::q42::{
-    emf_profiles::det_3x3,
-    field_spectrum::VACUUM_SPEED_OF_LIGHT_M_PER_S,
+    emf_profiles::{det_3x3, ProfileReader},
+    field_envelope::{Family, StructuralView},
+    field_semantics::{self as sem, Scratch},
+    field_spectrum::{
+        admit_axis, AxisKind, AxisView, Limits as SpectrumLimits, NoResponse, SampleSemantics,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S,
+    },
 };
 use crate::q42_volume::{
     Q42RangeQueryCursor, Q42RangeQueryPattern, Q42RangeQueryPlan, WasmSliceQ42Reader,
@@ -22,7 +27,15 @@ use crate::q42_volume::{
 use crate::render::portal_emf_state::{
     carrier_hz_to_spectral_sigma, DisplayEmfCell, DisplayOpticalCell, DisplaySelection, LoadedEmf,
 };
+use crate::render::portal_load_emf::PortalEmfLimits;
 use crate::{q_hash, NQuin};
+pub use etalon_render::texture_codec::emf_standpoint::{
+    project_and_compress_standpoint_slice_into, project_emf_planes_to_rgba8_into,
+    required_standpoint_output_bytes, BandValidityMask, DisplayGamut, EmfBandValidityMask,
+    EmfEpistemicSourceClass, EmfObserverStandpoint, EmfSpectralPlaneAccumulator,
+    EmfSurfacePlanesView, EpistemicBandViolation, StandpointCompressionTarget,
+    StandpointProjectionError,
+};
 use rio_api::{
     model::{Subject, Term},
     parser::TriplesParser,
@@ -209,6 +222,18 @@ impl<'a> BoundLeafEmfCompanion<'a> {
             field,
             time_slice,
         })
+    }
+
+    /// Retains full multi-band `(E0, E1, E2, coverage)` surface planes for this companion leaf
+    /// at `(z_slice, self.time_slice)` without collapsing non-visible carriers.
+    pub fn retain_surface_planes(&self, z_slice: u32) -> Result<RetainedEmfSurfacePlanes, String> {
+        RetainedEmfSurfacePlanes::from_loaded_emf_slice_with_wavelength(
+            self.field,
+            z_slice,
+            self.time_slice,
+            self.registration.authored_wavelength_nm,
+            EmfEpistemicSourceClass::CalibratedMeasurement,
+        )
     }
 
     /// Deterministic 32-byte digest capturing the companion field digest, selection, time slice,
@@ -926,6 +951,602 @@ fn evaluate_tissue_optical_response(
     let b = ((1.0 - blend) * base_tissue_rgb[2] + blend * spectral_rgb[2] * intensity).clamp(0.02, 2.0);
 
     [r, g, b, 1.0]
+}
+
+/// Retained multi-band `(E0, E1, E2, coverage)` surface representation preserving UV-A, PAR visible,
+/// NIR red-edge, SWIR hydration, LWIR thermal, Stokes `(Q/I, U/I)`, and RF bands so observer
+/// standpoints can be projected lazily without re-decoding or collapsing non-visible carriers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RetainedEmfSurfacePlanes {
+    pub width: u32,
+    pub height: u32,
+    /// `E0`: `[c0, c1, c2, tau_vis]` (Jakob-Hanika continuous visible polynomial + transmittance).
+    pub e0: Vec<[f32; 4]>,
+    /// `E1`: `[uv_350_refl, nir_850_refl, swir_1600_refl, lwir_emissivity_packed_dt]`.
+    pub e1: Vec<[f32; 4]>,
+    /// `E2`: `[q_over_i, u_over_i, alpha_l_db_m, alpha_c_db_m]`.
+    pub e2: Vec<[f32; 4]>,
+    pub coverage: Vec<f32>,
+    pub band_validity_mask: EmfBandValidityMask,
+    pub epistemic_source_class: EmfEpistemicSourceClass,
+}
+
+impl RetainedEmfSurfacePlanes {
+    /// Builds `RetainedEmfSurfacePlanes` from explicit multi-band surface arrays, validating lengths fail-closed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_raw_planes(
+        width: u32,
+        height: u32,
+        e0: Vec<[f32; 4]>,
+        e1: Vec<[f32; 4]>,
+        e2: Vec<[f32; 4]>,
+        coverage: Option<Vec<f32>>,
+        band_validity_mask: EmfBandValidityMask,
+        epistemic_source_class: EmfEpistemicSourceClass,
+    ) -> Result<Self, StandpointProjectionError> {
+        let cov = match coverage {
+            Some(c) => c,
+            None => {
+                let n = (width as usize)
+                    .checked_mul(height as usize)
+                    .ok_or(StandpointProjectionError::InvalidDimensions)?;
+                vec![1.0_f32; n]
+            }
+        };
+        let out = Self {
+            width,
+            height,
+            e0,
+            e1,
+            e2,
+            coverage: cov,
+            band_validity_mask,
+            epistemic_source_class,
+        };
+        if width == 0 || height == 0 {
+            return Err(StandpointProjectionError::InvalidDimensions);
+        }
+        let n = (width as usize)
+            .checked_mul(height as usize)
+            .ok_or(StandpointProjectionError::InvalidDimensions)?;
+        if out.e0.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "E0",
+                expected: n,
+                actual: out.e0.len(),
+            });
+        }
+        if out.e1.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "E1",
+                expected: n,
+                actual: out.e1.len(),
+            });
+        }
+        if out.e2.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "E2",
+                expected: n,
+                actual: out.e2.len(),
+            });
+        }
+        if out.coverage.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "coverage",
+                expected: n,
+                actual: out.coverage.len(),
+            });
+        }
+        Ok(out)
+    }
+
+    #[inline]
+    pub const fn dimensions(&self) -> [u32; 2] {
+        [self.width, self.height]
+    }
+
+    #[inline]
+    pub const fn band_validity_mask(&self) -> EmfBandValidityMask {
+        self.band_validity_mask
+    }
+
+    #[inline]
+    pub const fn epistemic_source_class(&self) -> EmfEpistemicSourceClass {
+        self.epistemic_source_class
+    }
+
+    /// Borrows zero-copy `EmfSurfacePlanesView` over the retained multi-band planes.
+    #[inline]
+    pub fn as_view(&self) -> EmfSurfacePlanesView<'_> {
+        EmfSurfacePlanesView::new(
+            self.width,
+            self.height,
+            &self.e0,
+            &self.e1,
+            &self.e2,
+            self.band_validity_mask,
+        )
+        .with_coverage(&self.coverage)
+        .with_epistemic_source_class(self.epistemic_source_class)
+    }
+
+    /// Lazily projects the retained multi-band EMF planes into caller `out_rgba` for `standpoint`.
+    ///
+    /// Fails closed when `band_validity_mask` or `epistemic_source_class` cannot satisfy `standpoint`.
+    /// Returns `Ok(0)` for `EmfObserverStandpoint::HeadlessEmfSensor`.
+    #[inline]
+    pub fn project_for_standpoint(
+        &self,
+        standpoint: &EmfObserverStandpoint,
+        out_rgba: &mut [u8],
+    ) -> Result<usize, StandpointProjectionError> {
+        project_emf_planes_to_rgba8_into(&self.as_view(), standpoint, out_rgba)
+    }
+
+    /// Lazily projects and encodes the retained planes directly into `RawRgba8`, `Bc3RgbaUnorm`, or
+    /// `Etc2Rgba8Unorm` in `out` with zero intermediate image allocation (`HotZeroHeap`).
+    #[inline]
+    pub fn project_and_compress_for_standpoint(
+        &self,
+        standpoint: &EmfObserverStandpoint,
+        target: StandpointCompressionTarget,
+        out: &mut [u8],
+    ) -> Result<usize, StandpointProjectionError> {
+        project_and_compress_standpoint_slice_into(&self.as_view(), standpoint, target, out)
+    }
+
+    /// Finalizes accumulated per-texel multi-band spectral collectors into `RetainedEmfSurfacePlanes`.
+    pub(in crate::render) fn from_accumulators(
+        width: u32,
+        height: u32,
+        accs: &[EmfSpectralPlaneAccumulator],
+        coverages: &[f32],
+        epistemic_source_class: EmfEpistemicSourceClass,
+    ) -> Result<Self, StandpointProjectionError> {
+        if width == 0 || height == 0 {
+            return Err(StandpointProjectionError::InvalidDimensions);
+        }
+        let n = (width as usize)
+            .checked_mul(height as usize)
+            .ok_or(StandpointProjectionError::InvalidDimensions)?;
+        if accs.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "accumulators",
+                expected: n,
+                actual: accs.len(),
+            });
+        }
+        if coverages.len() != n {
+            return Err(StandpointProjectionError::PlaneLengthMismatch {
+                plane: "coverage",
+                expected: n,
+                actual: coverages.len(),
+            });
+        }
+        let mut optical_ref_scale = 0.0_f64;
+        for (i, acc) in accs.iter().enumerate() {
+            if coverages[i] > 0.0 {
+                optical_ref_scale = optical_ref_scale.max(acc.peak_optical_energy());
+            }
+        }
+        let mut e0 = Vec::with_capacity(n);
+        let mut e1 = Vec::with_capacity(n);
+        let mut e2 = Vec::with_capacity(n);
+        let mut combined_mask = EmfBandValidityMask::NONE;
+        for (i, acc) in accs.iter().enumerate() {
+            if coverages[i] <= 0.0 {
+                e0.push([0.0, 0.0, 0.0, 0.0]);
+                e1.push([0.0; 4]);
+                e2.push([0.0; 4]);
+            } else {
+                let (c0, c1, c2, m) = acc.finish(optical_ref_scale);
+                e0.push(c0);
+                e1.push(c1);
+                e2.push(c2);
+                combined_mask |= m;
+            }
+        }
+        Ok(Self {
+            width,
+            height,
+            e0,
+            e1,
+            e2,
+            coverage: coverages.to_vec(),
+            band_validity_mask: combined_mask,
+            epistemic_source_class,
+        })
+    }
+
+    /// Retains full multi-band surface planes at `z_slice = 0, time_slice = 0` from `LoadedEmf`.
+    pub fn from_loaded_emf(field: &LoadedEmf) -> Result<Self, String> {
+        Self::from_loaded_emf_slice_with_wavelength(
+            field,
+            0,
+            0,
+            None,
+            EmfEpistemicSourceClass::CalibratedMeasurement,
+        )
+    }
+
+    /// Retains full multi-band surface planes for explicit `(z_slice, time_slice)` from `LoadedEmf`,
+    /// recovering multi-band spectral bins from `field.source_bytes()` when Mode 3 (`3` / `0x0103`) is present.
+    pub fn from_loaded_emf_slice(
+        field: &LoadedEmf,
+        z_slice: u32,
+        time_slice: u32,
+    ) -> Result<Self, String> {
+        Self::from_loaded_emf_slice_with_wavelength(
+            field,
+            z_slice,
+            time_slice,
+            None,
+            EmfEpistemicSourceClass::CalibratedMeasurement,
+        )
+    }
+
+    fn from_loaded_emf_slice_with_wavelength(
+        field: &LoadedEmf,
+        z_slice: u32,
+        time_slice: u32,
+        fallback_wavelength_nm: Option<f64>,
+        epistemic_source_class: EmfEpistemicSourceClass,
+    ) -> Result<Self, String> {
+        let [nx, ny, nz, nt] = field.dimensions();
+        if nx == 0 || ny == 0 || nz == 0 || nt == 0 {
+            return Err("RetainedEmfSurfacePlanes: empty LoadedEmf dimensions".into());
+        }
+        if z_slice >= nz {
+            return Err(format!(
+                "RetainedEmfSurfacePlanes: z_slice {z_slice} out of bounds for nz={nz}"
+            ));
+        }
+        if time_slice >= nt {
+            return Err(format!(
+                "RetainedEmfSurfacePlanes: time_slice {time_slice} out of bounds for nt={nt}"
+            ));
+        }
+        let plane_len = (nx as usize) * (ny as usize);
+        let mut accs = vec![EmfSpectralPlaneAccumulator::new(); plane_len];
+        let mut coverages = vec![0.0_f32; plane_len];
+        let cells = field.display_cells();
+        let opt_cells = field.optical_cells();
+        let stride_z = plane_len;
+        let stride_t = stride_z * (nz as usize);
+        let base_off = (time_slice as usize) * stride_t + (z_slice as usize) * stride_z;
+
+        for xy in 0..plane_len {
+            let cell = cells[base_off + xy];
+            let opt = opt_cells[base_off + xy];
+            if !cell.valid || !opt.valid {
+                continue;
+            }
+            coverages[xy] = if opt.coherence > 0.0 {
+                opt.coherence.clamp(0.0, 1.0) as f32
+            } else {
+                1.0
+            };
+            let energy = if opt.stokes_i.is_finite() && opt.stokes_i > 0.0 {
+                opt.stokes_i
+            } else if cell.magnitude_v_per_m.is_finite() && cell.magnitude_v_per_m > 0.0 {
+                let z0_sqrt = (4.0e-7 * std::f64::consts::PI * VACUUM_SPEED_OF_LIGHT_M_PER_S).sqrt();
+                let s = cell.magnitude_v_per_m / z0_sqrt;
+                s * s
+            } else {
+                1.0
+            };
+            if opt.carrier_hz.is_finite() && opt.carrier_hz > 0.0 {
+                accs[xy].accumulate_carrier_hz(opt.carrier_hz, energy);
+            } else if opt.spectral_sigma.is_finite() && opt.spectral_sigma > 0.0 {
+                accs[xy].accumulate_spectral_sigma(opt.spectral_sigma, energy);
+            } else if let Some(wl_nm) = fallback_wavelength_nm.filter(|&w| w.is_finite() && w > 0.0) {
+                accs[xy].accumulate_wavelength_sample(wl_nm, energy);
+            } else {
+                accs[xy].accumulate_neutral_visible(energy);
+            }
+            if opt.stokes_q != 0.0
+                || opt.stokes_u != 0.0
+                || opt.stokes_v != 0.0
+                || matches!(field.display_mode(), 1 | 0x0101 | 0x0104)
+            {
+                accs[xy].accumulate_stokes(opt.stokes_i, opt.stokes_q, opt.stokes_u);
+            }
+        }
+
+        // Recover full multi-band spectral bins (UV, VIS, NIR, SWIR, LWIR) from Mode 3 source bytes
+        // without discarding non-visible wavelengths collapsed by `LoadedEmf::optical_cells`.
+        if matches!(field.display_mode(), 3 | 0x0103) {
+            recover_mode3_multiband_slice(field, z_slice, time_slice, &mut accs, &mut coverages)?;
+        }
+
+        Self::from_accumulators(nx, ny, &accs, &coverages, epistemic_source_class)
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn axis_coordinate_nm(axis: AxisView<'_>, idx: u64) -> Result<f64, String> {
+    let c = axis
+        .coordinate(idx)
+        .map_err(|e| format!("emf spectrum axis error: {e:?}"))?;
+    if !c.is_finite() || c <= 0.0 {
+        return Err("emf spectrum axis coordinate must be finite and positive".into());
+    }
+    Ok(match axis.kind() {
+        AxisKind::VacuumWavelengthMetres => c * 1.0e9,
+        AxisKind::FrequencyHz => (VACUUM_SPEED_OF_LIGHT_M_PER_S * 1.0e9) / c,
+    })
+}
+
+/// Deposits every finite spectral bin from `axis` into `acc` with zero visible cutoff.
+pub(in crate::render) fn deposit_axis_spectrum_bins(
+    acc: &mut EmfSpectralPlaneAccumulator,
+    axis: AxisView<'_>,
+    mut vals: impl Iterator<Item = f64>,
+) -> Result<(), String> {
+    let n = axis.sample_count();
+    match axis.semantics() {
+        SampleSemantics::BinIntegral | SampleSemantics::BinAverage => {
+            for i in 0..n {
+                let v = vals
+                    .next()
+                    .ok_or_else(|| "emf spectrum record short on bin values".to_string())?;
+                if !v.is_finite() || v < 0.0 {
+                    return Err("emf spectrum contains non-finite or negative sample".into());
+                }
+                let l0 = axis_coordinate_nm(axis, i)?;
+                let l1 = axis_coordinate_nm(axis, i + 1)?;
+                let lam_mid = (l0 * l1).sqrt();
+                acc.accumulate_wavelength_sample(lam_mid, v);
+            }
+        }
+        SampleSemantics::PointDensity => {
+            for i in 0..n {
+                let v = vals
+                    .next()
+                    .ok_or_else(|| "emf spectrum record short on point density values".to_string())?;
+                if !v.is_finite() || v < 0.0 {
+                    return Err("emf spectrum contains non-finite or negative sample".into());
+                }
+                let lam_nm = axis_coordinate_nm(axis, i)?;
+                acc.accumulate_wavelength_sample(lam_nm, v);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn voxel_of_surface_bounds(p: [f64; 3], bounds: [f32; 6], dims: [u32; 3]) -> [usize; 3] {
+    let mut out = [0usize; 3];
+    for i in 0..3 {
+        let lo = f64::from(bounds[i * 2]);
+        let hi = f64::from(bounds[i * 2 + 1]);
+        let span = (hi - lo).max(1.0e-12);
+        let t = ((p[i] - lo) / span).clamp(0.0, 0.999_999_9);
+        out[i] = ((t * f64::from(dims[i])).floor() as usize).min(dims[i] as usize - 1);
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn deposit_mode3_record(
+    pos_m: [f64; 3],
+    tick: i64,
+    axis: AxisView<'_>,
+    vals: impl Iterator<Item = f64>,
+    bounds: [f32; 6],
+    dims: [u32; 3],
+    ticks: &[i64],
+    z_slice: u32,
+    time_slice: u32,
+    accs: &mut [EmfSpectralPlaneAccumulator],
+    overwritten: &mut [bool],
+    coverages: &mut [f32],
+) -> Result<(), String> {
+    let Ok(ti) = ticks.binary_search(&tick) else {
+        return Ok(());
+    };
+    if ti != time_slice as usize {
+        return Ok(());
+    }
+    let v = voxel_of_surface_bounds(pos_m, bounds, dims);
+    if v[2] != z_slice as usize {
+        return Ok(());
+    }
+    let xy = v[1] * (dims[0] as usize) + v[0];
+    if !overwritten[xy] {
+        accs[xy] = EmfSpectralPlaneAccumulator::new();
+        overwritten[xy] = true;
+    }
+    deposit_axis_spectrum_bins(&mut accs[xy], axis, vals)?;
+    coverages[xy] = 1.0;
+    Ok(())
+}
+
+fn recover_mode3_multiband_slice(
+    field: &LoadedEmf,
+    z_slice: u32,
+    time_slice: u32,
+    accs: &mut [EmfSpectralPlaneAccumulator],
+    coverages: &mut [f32],
+) -> Result<(), String> {
+    let bytes = field.source_bytes();
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let limits = PortalEmfLimits::default();
+    let Ok(view) = StructuralView::open(bytes, Family::EmfV4Candidate, limits.storage) else {
+        return Ok(());
+    };
+    let [nx, ny, nz, _] = field.dimensions();
+    let dims = [nx, ny, nz];
+    let bounds = field.local_bounds();
+    let sel = field.selection();
+    let ticks = field.time_ticks();
+    let mut overwritten = vec![false; accs.len()];
+
+    if field.display_mode() == 3 {
+        let mut metadata = vec![sem::NodeState::default(); view.blocks().count()];
+        let mut nodes = vec![sem::NodeState::default(); view.entry_count() as usize];
+        let mut reader = ProfileReader::open(
+            &view,
+            &mut Scratch {
+                metadata: &mut metadata,
+                entries: &mut nodes,
+            },
+            limits.profiles,
+            limits.total_payload_work,
+        )
+        .map_err(|err| format!("emf profile reader: {err:?}"))?;
+        for index in 1..=view.entry_count() {
+            let e = view
+                .entry(index)
+                .map_err(|err| format!("emf entry: {err:?}"))?;
+            if e.mode() != 3 {
+                continue;
+            }
+            let chunk = reader
+                .chunk(index)
+                .map_err(|err| format!("emf profile chunk: {err:?}"))?;
+            if chunk.descriptor_id() != sel.descriptor_id
+                || chunk.frame_id() != sel.frame_id
+                || e.stream_id() != sel.stream_id
+            {
+                continue;
+            }
+            let Some(axis) = chunk.spectral_axis() else {
+                continue;
+            };
+            for ri in 0..chunk.record_count() {
+                if let Some(r) = chunk
+                    .spectrum(ri)
+                    .map_err(|err| format!("emf spectrum: {err:?}"))?
+                {
+                    deposit_mode3_record(
+                        r.position_m(),
+                        r.tick(),
+                        axis,
+                        r.values(),
+                        bounds,
+                        dims,
+                        ticks,
+                        z_slice,
+                        time_slice,
+                        accs,
+                        &mut overwritten,
+                        coverages,
+                    )?;
+                }
+            }
+        }
+        return Ok(());
+    }
+
+    for index in 1..=view.entry_count() {
+        let e = view
+            .entry(index)
+            .map_err(|err| format!("emf entry: {err:?}"))?;
+        if (e.mode() != 0x0103 && e.mode() != 3)
+            || e.descriptor_id() != sel.descriptor_id
+            || e.frame_id() != sel.frame_id
+            || e.stream_id() != sel.stream_id
+        {
+            continue;
+        }
+        let Some(desc) = view.blocks().find(|b| b.id() == e.descriptor_id()) else {
+            continue;
+        };
+        let Some(ext_ref) = sem::field(desc, 18) else {
+            continue;
+        };
+        if ext_ref.value().len() < 4 {
+            continue;
+        }
+        let ext_id = u32::from_le_bytes(ext_ref.value()[..4].try_into().unwrap());
+        let Some(ext) = view
+            .blocks()
+            .find(|b| b.id() == ext_id && b.schema_type() == 103)
+        else {
+            continue;
+        };
+        let (Some(axis_f), Some(bins_f)) = (sem::field(ext, 12), sem::field(ext, 19)) else {
+            continue;
+        };
+        if axis_f.value().len() < 4 || bins_f.value().len() < 4 {
+            continue;
+        }
+        let axis_id = u32::from_le_bytes(axis_f.value()[..4].try_into().unwrap());
+        let bins = u32::from_le_bytes(bins_f.value()[..4].try_into().unwrap());
+        let Some(axis_block) = view.blocks().find(|b| b.id() == axis_id) else {
+            continue;
+        };
+        let axis = admit_axis(
+            axis_block,
+            u64::from(bins),
+            SpectrumLimits {
+                samples: 4096,
+                work: limits.projection_work,
+            },
+            &NoResponse,
+        )
+        .map_err(|err| format!("emf spectrum axis admit: {err:?}"))?;
+
+        let validity_mask = if let Some(mask_f) = sem::field(desc, 16) {
+            if mask_f.value().len() >= 4 {
+                let mid = u32::from_le_bytes(mask_f.value()[..4].try_into().unwrap());
+                Some(
+                    view.verify_chunk(mid)
+                        .map_err(|err| format!("emf mask chunk: {err:?}"))?,
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let payload = view
+            .verify_chunk(index)
+            .map_err(|err| format!("emf chunk verify: {err:?}"))?;
+        let stride = e.stride() as usize;
+        let expected_min = 64usize + (((bins as usize) * 8 + 63) & !63);
+        if stride < expected_min {
+            return Err("emf spectrum stride too small".into());
+        }
+        for ri in 0..e.record_count() {
+            if validity_mask.is_some_and(|m| m.get(ri as usize).copied() != Some(1)) {
+                continue;
+            }
+            let off = (ri as usize) * stride;
+            let rec = payload
+                .get(off..off + stride)
+                .ok_or_else(|| "emf spectrum record truncated".to_string())?;
+            let pos_m = [
+                f64::from_le_bytes(rec[0..8].try_into().unwrap()),
+                f64::from_le_bytes(rec[8..16].try_into().unwrap()),
+                f64::from_le_bytes(rec[16..24].try_into().unwrap()),
+            ];
+            let tick = i64::from_le_bytes(rec[24..32].try_into().unwrap());
+            let vals_bytes = &rec[64..64 + (bins as usize) * 8];
+            let vals = vals_bytes
+                .chunks_exact(8)
+                .map(|ch| f64::from_le_bytes(ch.try_into().unwrap()));
+            deposit_mode3_record(
+                pos_m,
+                tick,
+                axis,
+                vals,
+                bounds,
+                dims,
+                ticks,
+                z_slice,
+                time_slice,
+                accs,
+                &mut overwritten,
+                coverages,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1988,6 +2609,132 @@ mod tests {
         let last = corrupt_emf.len() - 1;
         corrupt_emf[last] ^= 0xFF;
         assert!(decode_emf_scientific(&corrupt_emf).is_err());
+    }
+
+    #[test]
+    fn retained_surface_planes_support_lazy_standpoint_projection_and_fail_closed() {
+        let organ_10d = build_sdfb_hollow_organ_10d(
+            "urn:test:organ:leaf",
+            "urn:test:organ:leaf-wall",
+            "urn:test:organ:leaf-lumen",
+        );
+        let organ_sha: [u8; 32] = Sha256::digest(&organ_10d).into();
+        let emf_vis_bytes = build_equal_magnitude_emf_v4([-3.5, -3.5, -3.5], [2.5, 0.0, 0.0], 620.0);
+        let emf_vis = decode_emf_scientific(&emf_vis_bytes).unwrap();
+        let mut reg = EmfCompanionRegistration::identity_metres("outputs/leaf.10d", "outputs/leaf.emf");
+        reg.authored_wavelength_nm = Some(620.0);
+        let bound = BoundLeafEmfCompanion::bind(reg, organ_sha, &emf_vis, 0).unwrap();
+
+        // Visible-only companion retains PAR_VISIBLE and projects lazily for human CIE 1931 & headless,
+        // while failing closed on LWIR/NDVI/Pollinator/Polarimetric queries.
+        let vis_planes = bound.retain_surface_planes(0).unwrap();
+        assert!(vis_planes.band_validity_mask().contains(EmfBandValidityMask::PAR_VISIBLE));
+        assert!(!vis_planes.band_validity_mask().contains(EmfBandValidityMask::LWIR_THERMAL));
+
+        let mut vis_rgba = vec![0u8; 8 * 8 * 4];
+        let written = vis_planes
+            .project_for_standpoint(
+                &EmfObserverStandpoint::HumanPhotopicCie1931 {
+                    target_gamut: DisplayGamut::Srgb,
+                    exposure_ev: 0.0,
+                    illuminant_temp_k: 6504.0,
+                },
+                &mut vis_rgba,
+            )
+            .unwrap();
+        assert_eq!(written, vis_rgba.len());
+        assert_eq!(
+            vis_planes
+                .project_for_standpoint(&EmfObserverStandpoint::HeadlessEmfSensor, &mut [])
+                .unwrap(),
+            0
+        );
+        assert!(matches!(
+            vis_planes.project_for_standpoint(
+                &EmfObserverStandpoint::ThermalLwIrPlanck {
+                    ambient_kelvin: 295.0,
+                    min_k: 280.0,
+                    max_k: 340.0,
+                },
+                &mut vis_rgba,
+            ),
+            Err(StandpointProjectionError::EpistemicAdmission(_))
+        ));
+        assert!(matches!(
+            vis_planes.project_for_standpoint(&EmfObserverStandpoint::MultispectralNdviSwir, &mut vis_rgba),
+            Err(StandpointProjectionError::EpistemicAdmission(_))
+        ));
+
+        // Direct multi-band RetainedEmfSurfacePlanes retains UV/VIS/NIR/SWIR/LWIR/Stokes across lazy switches.
+        let mut acc_healthy = EmfSpectralPlaneAccumulator::new();
+        acc_healthy.accumulate_wavelength_sample(350.0, 0.20);
+        acc_healthy.accumulate_wavelength_sample(540.0, 0.40);
+        acc_healthy.accumulate_wavelength_sample(660.0, 0.08);
+        acc_healthy.accumulate_wavelength_sample(850.0, 0.90);
+        acc_healthy.accumulate_wavelength_sample(1600.0, 0.18);
+        acc_healthy.set_lwir_emissivity_dt(0.97, 2.0);
+        acc_healthy.accumulate_stokes(1.0, 0.6, 0.2);
+
+        let mut acc_stressed = EmfSpectralPlaneAccumulator::new();
+        acc_stressed.accumulate_wavelength_sample(350.0, 0.55);
+        acc_stressed.accumulate_wavelength_sample(540.0, 0.40);
+        acc_stressed.accumulate_wavelength_sample(660.0, 0.25);
+        acc_stressed.accumulate_wavelength_sample(850.0, 0.50);
+        acc_stressed.accumulate_wavelength_sample(1600.0, 0.45);
+        acc_stressed.set_lwir_emissivity_dt(0.95, 11.5);
+        acc_stressed.accumulate_stokes(1.0, -0.3, 0.5);
+
+        let retained_bio = RetainedEmfSurfacePlanes::from_accumulators(
+            2,
+            2,
+            &[acc_healthy, acc_stressed, acc_healthy, acc_stressed],
+            &[1.0; 4],
+            EmfEpistemicSourceClass::ConstitutiveBiophysicalModel,
+        )
+        .unwrap();
+        assert!(retained_bio
+            .band_validity_mask()
+            .contains(EmfBandValidityMask::UV_A | EmfBandValidityMask::NIR_RED_EDGE | EmfBandValidityMask::SWIR_HYDRATION | EmfBandValidityMask::LWIR_THERMAL | EmfBandValidityMask::STOKES_POLARIMETRIC));
+
+        let mut out_bee = vec![0u8; 16];
+        let mut out_ndvi = vec![0u8; 16];
+        let mut out_lwir = vec![0u8; 16];
+        let mut out_pol = vec![0u8; 16];
+        retained_bio
+            .project_for_standpoint(&EmfObserverStandpoint::PollinatorUvBlueGreen { exposure_ev: 0.0 }, &mut out_bee)
+            .unwrap();
+        retained_bio
+            .project_for_standpoint(&EmfObserverStandpoint::MultispectralNdviSwir, &mut out_ndvi)
+            .unwrap();
+        retained_bio
+            .project_for_standpoint(
+                &EmfObserverStandpoint::ThermalLwIrPlanck {
+                    ambient_kelvin: 295.0,
+                    min_k: 290.0,
+                    max_k: 320.0,
+                },
+                &mut out_lwir,
+            )
+            .unwrap();
+        retained_bio
+            .project_for_standpoint(&EmfObserverStandpoint::PolarimetricDoLpAoLp, &mut out_pol)
+            .unwrap();
+        assert_ne!(out_bee[..4], out_bee[4..8]);
+        assert_ne!(out_ndvi[..4], out_ndvi[4..8]);
+        assert_ne!(out_lwir[..4], out_lwir[4..8]);
+        assert_ne!(out_pol[..4], out_pol[4..8]);
+
+        let mut bc3_out = vec![0u8; 16];
+        assert_eq!(
+            retained_bio
+                .project_and_compress_for_standpoint(
+                    &EmfObserverStandpoint::MultispectralNdviSwir,
+                    StandpointCompressionTarget::Bc3RgbaUnorm,
+                    &mut bc3_out,
+                )
+                .unwrap(),
+            16
+        );
     }
 }
 

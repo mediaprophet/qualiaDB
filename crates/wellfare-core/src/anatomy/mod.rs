@@ -38,6 +38,7 @@ mod registry;
 mod scorecard;
 mod systems;
 mod temporal;
+pub mod zero_heap_sentinel;
 
 pub use accumulate::{
     Interaction, InteractionKind, SystemBurden, SystemicImplication, accumulate, interactions,
@@ -117,6 +118,13 @@ pub use systems::{BODY_SYSTEMS, BodySystem, body_system, body_system_by_label};
 pub use temporal::{
     EnvironmentModulator, FactorEvent, Kinetics, RecoveryBand, Timeline, TrajectoryPoint,
     recovery_band,
+};
+pub use zero_heap_sentinel::{
+    AdmixtureConsiderationHit, AdmixtureEdgeQuin, ChromophoreEmfBed, ChromophoreOpticalResponse,
+    ConstitutionQuinSlice, INLINE_TAG_INTEGER, NQUIN48_BYTE_WIDTH, NQuin48, PAYLOAD_MASK_60,
+    PROLOG_SENTINEL_MAX_BYTES, PROLOG_SENTINEL_MAX_QUINS, QualiaQuin, SentinelError,
+    SubjectAdmixtureKnowledgeSlice, ZeroHeapBodyFit, ZeroHeapDyadState,
+    audit_sentinel_slice_budget, decode_inline_i64, encode_inline_i64,
 };
 
 /// Canonical key for a system id (trims surrounding whitespace; identity otherwise). Shared so the

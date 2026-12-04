@@ -31,7 +31,9 @@ pub const ARCHETYPE_REF_RECORD_SIZE: usize = 80;
 /// 32-bit binary format discriminant for [`InstanceOverrideHeader`] (`0x5256_4F49` LE).
 pub const INSTANCE_OVERRIDE_TAG: [u8; 4] = *b"IOVR";
 pub const INSTANCE_OVERRIDE_VERSION: u16 = 1;
+pub const INSTANCE_OVERRIDE_VERSION_V2: u16 = 2;
 pub const INSTANCE_OVERRIDE_HEADER_SIZE: usize = 48;
+pub const PHYSIOLOGICAL_EMF_OVERRIDE_SIZE: usize = 8;
 pub const SSM_INSTANCE_COEFF_SIZE: usize = 8;
 pub const MAX_INSTANCE_SSM_COEFFS: usize = 256;
 
@@ -50,6 +52,7 @@ pub const OVERRIDE_FLAG_SSM_WEIGHTS: u32 = 1 << 3;
 pub const OVERRIDE_FLAG_MATERIAL_VARIANT: u32 = 1 << 4;
 pub const OVERRIDE_FLAG_BATCH_NODES: u32 = 1 << 5;
 pub const OVERRIDE_FLAG_MULTISCALE_STRATA: u32 = 1 << 6;
+pub const OVERRIDE_FLAG_PHYSIOLOGICAL_EMF: u32 = 1 << 7;
 
 /// Cryptographic digest algorithm used in [`ArchetypeRefRecord::digest_alg`].
 #[repr(u8)]
@@ -177,6 +180,134 @@ pub struct InstanceOverrideHeader {
 
 const _: () =
     assert!(core::mem::size_of::<InstanceOverrideHeader>() == INSTANCE_OVERRIDE_HEADER_SIZE);
+
+impl InstanceOverrideHeader {
+    /// True when this `IOVR` header uses version 2 with an inline [`PhysiologicalEmfOverride8`].
+    #[inline]
+    pub const fn has_physiological_override(&self) -> bool {
+        self.version == INSTANCE_OVERRIDE_VERSION_V2
+    }
+
+    /// Decode an `IOVR` payload (v1 or v2), optionally extracting [`PhysiologicalEmfOverride8`].
+    pub fn decode_with_physiology(
+        payload: &[u8],
+        out_coeffs: &mut [SsmInstanceCoeff],
+    ) -> Result<(Self, Option<PhysiologicalEmfOverride8>, usize), ArchetypeRefError> {
+        decode_instance_overrides_with_physiology_into(payload, out_coeffs)
+    }
+}
+
+/// 8-byte physiological state override for an individual botanical or biological instance
+/// (`IOVR` v2 extension or per-instance uniform buffer).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct PhysiologicalEmfOverride8 {
+    pub chlorophyll_scale_unorm16: u16,
+    pub turgor_water_unorm16: u16,
+    pub anthocyanin_scorch_unorm16: u16,
+    pub leaf_temp_offset_centi_k: i16,
+}
+
+const _: () =
+    assert!(core::mem::size_of::<PhysiologicalEmfOverride8>() == PHYSIOLOGICAL_EMF_OVERRIDE_SIZE);
+
+impl Default for PhysiologicalEmfOverride8 {
+    #[inline]
+    fn default() -> Self {
+        Self::neutral()
+    }
+}
+
+impl PhysiologicalEmfOverride8 {
+    /// Neutral identity physiological state (full chlorophyll, full turgor, zero scorch, 0.00 K offset).
+    #[inline]
+    pub const fn neutral() -> Self {
+        Self {
+            chlorophyll_scale_unorm16: u16::MAX,
+            turgor_water_unorm16: u16::MAX,
+            anthocyanin_scorch_unorm16: 0,
+            leaf_temp_offset_centi_k: 0,
+        }
+    }
+
+    #[inline]
+    pub const fn is_neutral(self) -> bool {
+        self.chlorophyll_scale_unorm16 == u16::MAX
+            && self.turgor_water_unorm16 == u16::MAX
+            && self.anthocyanin_scorch_unorm16 == 0
+            && self.leaf_temp_offset_centi_k == 0
+    }
+
+    /// Pack into four raw 16-bit lane words `[chlorophyll, turgor, anthocyanin, temp_bits]`.
+    #[inline]
+    pub const fn to_u16x4(self) -> [u16; 4] {
+        [
+            self.chlorophyll_scale_unorm16,
+            self.turgor_water_unorm16,
+            self.anthocyanin_scorch_unorm16,
+            self.leaf_temp_offset_centi_k as u16,
+        ]
+    }
+
+    /// Unpack from four raw 16-bit lane words `[chlorophyll, turgor, anthocyanin, temp_bits]`.
+    #[inline]
+    pub const fn from_u16x4(raw: [u16; 4]) -> Self {
+        Self {
+            chlorophyll_scale_unorm16: raw[0],
+            turgor_water_unorm16: raw[1],
+            anthocyanin_scorch_unorm16: raw[2],
+            leaf_temp_offset_centi_k: raw[3] as i16,
+        }
+    }
+
+    /// Pack normalized `[0.0, 1.0]` physiological channels and Kelvin temperature offset.
+    #[inline]
+    pub fn from_normalized(
+        chlorophyll_scale: f32,
+        turgor_water: f32,
+        anthocyanin_scorch: f32,
+        leaf_temp_offset_k: f32,
+    ) -> Result<Self, ArchetypeRefError> {
+        if !chlorophyll_scale.is_finite()
+            || !turgor_water.is_finite()
+            || !anthocyanin_scorch.is_finite()
+            || !leaf_temp_offset_k.is_finite()
+        {
+            return Err(ArchetypeRefError::NonFiniteFloat);
+        }
+        let pack_unorm16 = |v: f32| -> u16 { (v.clamp(0.0, 1.0) * 65535.0).round() as u16 };
+        let temp_ck = (leaf_temp_offset_k * 100.0)
+            .round()
+            .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        Ok(Self {
+            chlorophyll_scale_unorm16: pack_unorm16(chlorophyll_scale),
+            turgor_water_unorm16: pack_unorm16(turgor_water),
+            anthocyanin_scorch_unorm16: pack_unorm16(anthocyanin_scorch),
+            leaf_temp_offset_centi_k: temp_ck,
+        })
+    }
+
+    /// Unpack into normalized `[chlorophyll, turgor, anthocyanin, leaf_temp_offset_k]`.
+    #[inline]
+    pub fn to_normalized(self) -> [f32; 4] {
+        [
+            f32::from(self.chlorophyll_scale_unorm16) / 65535.0,
+            f32::from(self.turgor_water_unorm16) / 65535.0,
+            f32::from(self.anthocyanin_scorch_unorm16) / 65535.0,
+            f32::from(self.leaf_temp_offset_centi_k) * 0.01,
+        ]
+    }
+
+    #[inline]
+    pub fn to_le_bytes(self) -> [u8; PHYSIOLOGICAL_EMF_OVERRIDE_SIZE] {
+        bytemuck::cast(self)
+    }
+
+    #[inline]
+    pub fn from_le_bytes(bytes: [u8; PHYSIOLOGICAL_EMF_OVERRIDE_SIZE]) -> Self {
+        bytemuck::pod_read_unaligned(&bytes)
+    }
+}
 
 /// 8-byte POD record supplying an instance's realized coefficient for one `SSM1` PCA shape mode.
 #[repr(C)]
@@ -491,6 +622,146 @@ pub fn decode_instance_overrides_into(
     Ok((header, count))
 }
 
+/// Compute exact byte length for an `IOVR` v1 or v2 (physiological) instance override payload.
+#[inline]
+pub const fn instance_override_v2_encoded_len(
+    coeff_count: usize,
+    has_physiology: bool,
+) -> Option<usize> {
+    if coeff_count > MAX_INSTANCE_SSM_COEFFS {
+        return None;
+    }
+    let phys_bytes = if has_physiology {
+        PHYSIOLOGICAL_EMF_OVERRIDE_SIZE
+    } else {
+        0
+    };
+    Some(INSTANCE_OVERRIDE_HEADER_SIZE + phys_bytes + coeff_count * SSM_INSTANCE_COEFF_SIZE)
+}
+
+/// Encode an `IOVR` v1 (when `physiology` is `None`) or v2 (when `Some`) instance override payload.
+/// Zero heap allocation.
+pub fn encode_instance_overrides_with_physiology(
+    age_days: f32,
+    uniform_scale: f32,
+    local_pga_motor: [f32; 8],
+    physiology: Option<PhysiologicalEmfOverride8>,
+    coeffs: &[SsmInstanceCoeff],
+    out: &mut [u8],
+) -> Result<usize, ArchetypeRefError> {
+    let Some(phys) = physiology else {
+        return encode_instance_overrides(age_days, uniform_scale, local_pga_motor, coeffs, out);
+    };
+    if coeffs.len() > MAX_INSTANCE_SSM_COEFFS {
+        return Err(ArchetypeRefError::CountLimitExceeded {
+            got: coeffs.len(),
+            max: MAX_INSTANCE_SSM_COEFFS,
+        });
+    }
+    if !age_days.is_finite()
+        || !uniform_scale.is_finite()
+        || uniform_scale <= 0.0
+        || local_pga_motor.iter().any(|v| !v.is_finite())
+        || coeffs.iter().any(|c| !c.sigma_weight.is_finite())
+    {
+        return Err(ArchetypeRefError::NonFiniteFloat);
+    }
+    let needed = INSTANCE_OVERRIDE_HEADER_SIZE
+        + PHYSIOLOGICAL_EMF_OVERRIDE_SIZE
+        + coeffs.len() * SSM_INSTANCE_COEFF_SIZE;
+    if out.len() < needed {
+        return Err(ArchetypeRefError::OutputTooSmall {
+            need: needed,
+            have: out.len(),
+        });
+    }
+    let header = InstanceOverrideHeader {
+        magic: INSTANCE_OVERRIDE_TAG,
+        version: INSTANCE_OVERRIDE_VERSION_V2,
+        coeff_count: coeffs.len() as u16,
+        age_days,
+        uniform_scale,
+        local_pga_motor,
+    };
+    out[..INSTANCE_OVERRIDE_HEADER_SIZE].copy_from_slice(bytes_of(&header));
+    let phys_end = INSTANCE_OVERRIDE_HEADER_SIZE + PHYSIOLOGICAL_EMF_OVERRIDE_SIZE;
+    out[INSTANCE_OVERRIDE_HEADER_SIZE..phys_end].copy_from_slice(bytes_of(&phys));
+    let mut cursor = phys_end;
+    for coeff in coeffs {
+        out[cursor..cursor + SSM_INSTANCE_COEFF_SIZE].copy_from_slice(bytes_of(coeff));
+        cursor += SSM_INSTANCE_COEFF_SIZE;
+    }
+    Ok(needed)
+}
+
+/// Decode an `IOVR` v1 or v2 instance override payload into caller-owned `out_coeffs`.
+/// Zero heap allocation.
+pub fn decode_instance_overrides_with_physiology_into(
+    payload: &[u8],
+    out_coeffs: &mut [SsmInstanceCoeff],
+) -> Result<(InstanceOverrideHeader, Option<PhysiologicalEmfOverride8>, usize), ArchetypeRefError> {
+    if payload.len() < INSTANCE_OVERRIDE_HEADER_SIZE {
+        return Err(ArchetypeRefError::PayloadTooShort {
+            need: INSTANCE_OVERRIDE_HEADER_SIZE,
+            have: payload.len(),
+        });
+    }
+    let header: InstanceOverrideHeader =
+        pod_read_unaligned(&payload[..INSTANCE_OVERRIDE_HEADER_SIZE]);
+    if header.magic != INSTANCE_OVERRIDE_TAG {
+        return Err(ArchetypeRefError::BadMagic(header.magic));
+    }
+    if header.version == INSTANCE_OVERRIDE_VERSION {
+        let (hdr, count) = decode_instance_overrides_into(payload, out_coeffs)?;
+        return Ok((hdr, None, count));
+    }
+    if header.version != INSTANCE_OVERRIDE_VERSION_V2 {
+        return Err(ArchetypeRefError::UnsupportedVersion(header.version));
+    }
+    let count = header.coeff_count as usize;
+    if count > MAX_INSTANCE_SSM_COEFFS {
+        return Err(ArchetypeRefError::CountLimitExceeded {
+            got: count,
+            max: MAX_INSTANCE_SSM_COEFFS,
+        });
+    }
+    let expected = INSTANCE_OVERRIDE_HEADER_SIZE
+        + PHYSIOLOGICAL_EMF_OVERRIDE_SIZE
+        + count * SSM_INSTANCE_COEFF_SIZE;
+    if payload.len() != expected {
+        return Err(ArchetypeRefError::LengthMismatch {
+            expected,
+            actual: payload.len(),
+        });
+    }
+    if !header.age_days.is_finite()
+        || !header.uniform_scale.is_finite()
+        || header.uniform_scale <= 0.0
+        || header.local_pga_motor.iter().any(|v| !v.is_finite())
+    {
+        return Err(ArchetypeRefError::NonFiniteFloat);
+    }
+    if out_coeffs.len() < count {
+        return Err(ArchetypeRefError::OutputTooSmall {
+            need: count,
+            have: out_coeffs.len(),
+        });
+    }
+    let phys_start = INSTANCE_OVERRIDE_HEADER_SIZE;
+    let phys_end = phys_start + PHYSIOLOGICAL_EMF_OVERRIDE_SIZE;
+    let phys: PhysiologicalEmfOverride8 = pod_read_unaligned(&payload[phys_start..phys_end]);
+    for i in 0..count {
+        let start = phys_end + i * SSM_INSTANCE_COEFF_SIZE;
+        let coeff: SsmInstanceCoeff =
+            pod_read_unaligned(&payload[start..start + SSM_INSTANCE_COEFF_SIZE]);
+        if !coeff.sigma_weight.is_finite() {
+            return Err(ArchetypeRefError::NonFiniteFloat);
+        }
+        out_coeffs[i] = coeff;
+    }
+    Ok((header, Some(phys), count))
+}
+
 /// Compute exact byte length for an `INST` multi-instance batch payload.
 #[inline]
 pub const fn instance_batch_encoded_len(instance_count: usize) -> Option<usize> {
@@ -681,5 +952,83 @@ mod tests {
         assert_eq!(bhdr.instance_count, 2);
         assert_eq!(decoded_batch[0].entity_id_hash, 1001);
         assert_eq!(decoded_batch[1].proc_seed, 0x1122_3344_5566_7788);
+    }
+
+    #[test]
+    fn physiological_emf_override8_roundtrips_and_packs_normalized() {
+        assert_eq!(core::mem::size_of::<PhysiologicalEmfOverride8>(), 8);
+        let neutral = PhysiologicalEmfOverride8::neutral();
+        assert!(neutral.is_neutral());
+        assert_eq!(neutral, PhysiologicalEmfOverride8::default());
+        assert_eq!(neutral.to_u16x4(), [u16::MAX, u16::MAX, 0, 0]);
+        assert_eq!(
+            PhysiologicalEmfOverride8::from_u16x4(neutral.to_u16x4()),
+            neutral
+        );
+
+        let stressed =
+            PhysiologicalEmfOverride8::from_normalized(0.65, 0.40, 0.25, -3.45).unwrap();
+        assert!(!stressed.is_neutral());
+        let packed_words = stressed.to_u16x4();
+        assert_eq!(PhysiologicalEmfOverride8::from_u16x4(packed_words), stressed);
+        let raw_bytes = stressed.to_le_bytes();
+        assert_eq!(PhysiologicalEmfOverride8::from_le_bytes(raw_bytes), stressed);
+
+        let unpacked = stressed.to_normalized();
+        assert!((unpacked[0] - 0.65).abs() < 1e-4);
+        assert!((unpacked[1] - 0.40).abs() < 1e-4);
+        assert!((unpacked[2] - 0.25).abs() < 1e-4);
+        assert!((unpacked[3] - (-3.45)).abs() < 1e-2);
+    }
+
+    #[test]
+    fn iovr_v2_with_physiological_state_roundtrips_and_v1_stays_compatible() {
+        let coeffs = [SsmInstanceCoeff {
+            mode_id: 2,
+            sigma_weight: 0.5,
+        }];
+        let motor = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let phys = PhysiologicalEmfOverride8::from_normalized(0.8, 0.9, 0.1, 1.25).unwrap();
+
+        let needed_v2 = instance_override_v2_encoded_len(coeffs.len(), true).unwrap();
+        assert_eq!(needed_v2, 48 + 8 + 8);
+        let mut buf = [0u8; 128];
+        let written = encode_instance_overrides_with_physiology(
+            400.0,
+            1.05,
+            motor,
+            Some(phys),
+            &coeffs,
+            &mut buf,
+        )
+        .unwrap();
+        assert_eq!(written, needed_v2);
+
+        let mut out_coeffs = [SsmInstanceCoeff::default(); 2];
+        let (hdr, decoded_phys, count) =
+            InstanceOverrideHeader::decode_with_physiology(&buf[..written], &mut out_coeffs)
+                .unwrap();
+        assert!(hdr.has_physiological_override());
+        assert_eq!(decoded_phys, Some(phys));
+        assert_eq!(count, 1);
+        assert_eq!(out_coeffs[0], coeffs[0]);
+
+        // Ensure v1 encoding via Option::None still emits exact v1 layout.
+        let v1_len = encode_instance_overrides_with_physiology(
+            400.0,
+            1.05,
+            motor,
+            None,
+            &coeffs,
+            &mut buf,
+        )
+        .unwrap();
+        assert_eq!(v1_len, 48 + 8);
+        let (v1_hdr, v1_phys, v1_count) =
+            decode_instance_overrides_with_physiology_into(&buf[..v1_len], &mut out_coeffs)
+                .unwrap();
+        assert!(!v1_hdr.has_physiological_override());
+        assert_eq!(v1_phys, None);
+        assert_eq!(v1_count, 1);
     }
 }

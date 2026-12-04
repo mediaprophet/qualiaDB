@@ -88,14 +88,54 @@ pub use wgpu_renderer::{
 };
 pub use zero_copy_views::{CameraUniform, ModelUniform, Std140Field, Std140Type, TimeUniform};
 
-// Decoupled volumetric/holographic and EMF pipelines from etalon-render
+// Decoupled volumetric/holographic, 5-band, and EMF pipelines from etalon-render
 pub use etalon_render;
 pub use etalon_render::{
+    instance_culling::HorizonTileRecord64,
+    mesh_slab::ResidentAssetEntryGpu,
+    texture_codec::EmfObserverStandpoint,
+    vegetation::{ImpostorInstanceGpu, ImpostorParallaxUniforms},
     EmfFieldCell, EmfPipeline, EmfPipelineDesc, EmfSliceUniform, FrameCameraPod,
     HolographicNodeGpu as EtalonHolographicNodeGpu, ManifoldProjectionPod,
     ObserverStandpointUniform as EtalonObserverStandpointUniform,
     VolumetricPipeline as EtalonVolumetricPipeline, EMF_VOLUMETRIC_WGSL, HOLOGRAPHIC_WGSL,
 };
+
+/// Classifies an adapter's backend, compute/indirect feature flags, and storage
+/// buffer budget into the canonical unified render tier label.
+pub fn classify_render_tier_label(
+    backend: etalon::Backend,
+    features: etalon::Features,
+    max_storage_buffers_per_shader_stage: u32,
+) -> &'static str {
+    if matches!(backend, etalon::Backend::Gl | etalon::Backend::Noop)
+        || max_storage_buffers_per_shader_stage == 0
+    {
+        return "tier-c-webgl2-fallback";
+    }
+    let has_indirect_compute = max_storage_buffers_per_shader_stage >= 4
+        && features.intersects(
+            etalon::Features::MULTI_DRAW_INDIRECT_COUNT
+                | etalon::Features::INDIRECT_FIRST_INSTANCE,
+        );
+    match backend {
+        etalon::Backend::Vulkan | etalon::Backend::Metal | etalon::Backend::Dx12 => {
+            if max_storage_buffers_per_shader_stage >= 4 || has_indirect_compute {
+                "tier-a-compute-indirect"
+            } else {
+                "tier-b-webgpu-base"
+            }
+        }
+        etalon::Backend::BrowserWebGpu => {
+            if has_indirect_compute {
+                "tier-a-compute-indirect"
+            } else {
+                "tier-b-webgpu-base"
+            }
+        }
+        etalon::Backend::Gl | etalon::Backend::Noop => "tier-c-webgl2-fallback",
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -147,6 +187,45 @@ mod tests {
         assert!(!HOLOGRAPHIC_WGSL.is_empty());
         assert_eq!(std::mem::size_of::<FrameCameraPod>(), 160);
         assert_eq!(std::mem::size_of::<ManifoldProjectionPod>(), 48);
+    }
+
+    #[test]
+    fn test_unified_five_band_reexports_and_tier_classification() {
+        assert_eq!(std::mem::size_of::<ResidentAssetEntryGpu>(), 256);
+        assert_eq!(std::mem::size_of::<HorizonTileRecord64>(), 64);
+        assert_eq!(std::mem::size_of::<ImpostorParallaxUniforms>(), 256);
+        assert_eq!(std::mem::size_of::<ImpostorInstanceGpu>(), 64);
+        assert_eq!(
+            EmfObserverStandpoint::MultispectralNdviSwir.required_bands(),
+            etalon_render::emf::EmfBandValidityMask(
+                etalon_render::emf::EmfBandValidityMask::NIR_RED_EDGE.0
+                    | etalon_render::emf::EmfBandValidityMask::SWIR_HYDRATION.0
+            )
+        );
+        assert_eq!(
+            classify_render_tier_label(etalon::Backend::Vulkan, etalon::Features::empty(), 8),
+            "tier-a-compute-indirect"
+        );
+        assert_eq!(
+            classify_render_tier_label(
+                etalon::Backend::BrowserWebGpu,
+                etalon::Features::INDIRECT_FIRST_INSTANCE,
+                4
+            ),
+            "tier-a-compute-indirect"
+        );
+        assert_eq!(
+            classify_render_tier_label(
+                etalon::Backend::BrowserWebGpu,
+                etalon::Features::empty(),
+                4
+            ),
+            "tier-b-webgpu-base"
+        );
+        assert_eq!(
+            classify_render_tier_label(etalon::Backend::Gl, etalon::Features::empty(), 0),
+            "tier-c-webgl2-fallback"
+        );
     }
 
     /// End-to-end headless render: build an offscreen renderer, clear to red,

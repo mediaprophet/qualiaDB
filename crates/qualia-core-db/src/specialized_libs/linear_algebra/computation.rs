@@ -1,6 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+pub use crate::solvers::linear_algebra::gemm::Transpose;
+use crate::solvers::linear_algebra::gemm::{
+    add_f64_scalar, add_f64_simd, axpy_f64_scalar, axpy_f64_simd, dot_f64_scalar, dot_f64_simd,
+    gemm, gemm_cpu_scalar, gemm_cpu_simd, matmul_4x4_f64_scalar, matmul_4x4_f64_simd,
+};
+
 use super::core_types::*;
 use super::optimization::*;
 use super::privacy::*;
@@ -363,29 +369,52 @@ impl ComputationEngine {
     ) -> Result<Vec<f64>, LinearAlgebraError> {
         // Composition boundary: marshal the domain matrices into a caller-owned
         // buffer and call the engine's canonical dynamic GEMM. No inline math here.
+        if operation.left.cols != operation.right.rows {
+            return Err(LinearAlgebraError::InvalidDimensions(
+                "matrix dimensions incompatible for multiplication".to_string(),
+            ));
+        }
         let m = operation.left.rows;
         let n = operation.right.cols;
         let k = operation.left.cols;
+        let out_len = m.checked_mul(n).ok_or_else(|| {
+            LinearAlgebraError::InvalidDimensions(
+                "matrix product dimensions overflow usize".to_string(),
+            )
+        })?;
 
         // C := alpha·A·B + beta·C, row-major. `result` is freshly zeroed, so it is
         // the accumulator C; beta·0 = 0 (this entry point always produces a fresh
-        // product — there is no prior C to accumulate into). Routing here also fixes
-        // the old inline loop, which applied beta to the just-computed product
-        // (yielding alpha·AB·(1+beta) instead of the BLAS alpha·AB + beta·C).
-        let mut result = vec![0.0; m * n];
-        crate::solvers::linear_algebra::gemm::gemm(
-            crate::solvers::linear_algebra::gemm::Transpose::No,
-            crate::solvers::linear_algebra::gemm::Transpose::No,
-            m,
-            n,
-            k,
-            alpha,
-            &operation.left.data,
-            &operation.right.data,
-            beta,
-            &mut result,
-        )
-        .map_err(|_| {
+        // product — there is no prior C to accumulate into).
+        let mut result = vec![0.0; out_len];
+        let status = if self.simd_optimizer.optimization_level == OptimizationLevel::None {
+            gemm_cpu_scalar(
+                Transpose::No,
+                Transpose::No,
+                m,
+                n,
+                k,
+                alpha,
+                &operation.left.data,
+                &operation.right.data,
+                beta,
+                &mut result,
+            )
+        } else {
+            gemm(
+                Transpose::No,
+                Transpose::No,
+                m,
+                n,
+                k,
+                alpha,
+                &operation.left.data,
+                &operation.right.data,
+                beta,
+                &mut result,
+            )
+        };
+        status.map_err(|_| {
             LinearAlgebraError::InvalidDimensions(
                 "matrix dimensions incompatible for multiplication".to_string(),
             )
@@ -580,6 +609,13 @@ impl LoadBalancer {
     }
 }
 
+#[inline]
+fn map_solvers_err(_: crate::solvers::SolversError) -> LinearAlgebraError {
+    LinearAlgebraError::InvalidDimensions(
+        "matrix or vector dimensions incompatible".to_string(),
+    )
+}
+
 impl SIMDOptimizer {
     /// Creates a SIMD optimizer.
     pub fn new() -> Self {
@@ -590,14 +626,43 @@ impl SIMDOptimizer {
         }
     }
 
-    /// Probe the running CPU and populate the SIMD capability set.
+    /// Builder: overrides the optimization level (`OptimizationLevel::None` forces scalar `fp_precise`).
+    pub fn with_optimization_level(mut self, level: OptimizationLevel) -> Self {
+        self.optimization_level = level;
+        self
+    }
+
+    /// Probe the running CPU and populate the SIMD capability set and vectorized kernel registry.
     ///
     /// On `x86_64` this queries SSE2, SSE4.1, SSE4.2, AVX, AVX2, AVX-512 and
     /// FMA via `std::arch::is_x86_feature_detected!` (CPUID at runtime). On
-    /// `aarch64` it reports NEON. On any other architecture the capability set
-    /// is left empty (scalar fallback).
+    /// `aarch64` it reports NEON; on `wasm32` compiled with `+simd128` it reports
+    /// `WASM_SIMD128`. Otherwise scalar fallback (`width 1`) is reported.
     pub fn initialize(&mut self) -> Result<(), LinearAlgebraError> {
         self.simd_capabilities = SIMDCapabilities::detect();
+        let width = self.simd_capabilities.vector_width.max(1);
+        let gain = match self.optimization_level {
+            OptimizationLevel::None => 1.0,
+            _ => match width {
+                512 => 8.0,
+                256 => 4.0,
+                128 => 2.0,
+                _ => 1.0,
+            },
+        };
+        let iset = self.simd_capabilities.supported_instructions.clone();
+        self.vectorized_operations.clear();
+        for op_id in ["gemm_4x4_f64", "matmul_4x4_f64", "dot_f64", "add_f64", "axpy_f64"] {
+            self.vectorized_operations.insert(
+                op_id.to_string(),
+                VectorizedOperation {
+                    operation_id: op_id.to_string(),
+                    vector_width: width,
+                    instruction_set: iset.clone(),
+                    performance_gain: gain,
+                },
+            );
+        }
         Ok(())
     }
 
@@ -615,6 +680,111 @@ impl SIMDOptimizer {
             .iter()
             .any(|i| i == instruction)
     }
+
+    /// Register-blocked `4x4` `f64` zero-heap CPU GEMM: `C := alpha · op(A) · op(B) + beta · C`.
+    pub fn gemm_4x4_f64(
+        &self,
+        transa: Transpose,
+        transb: Transpose,
+        m: usize,
+        n: usize,
+        k: usize,
+        alpha: f64,
+        a: &[f64],
+        b: &[f64],
+        beta: f64,
+        c: &mut [f64],
+    ) -> Result<(), LinearAlgebraError> {
+        let res = if self.optimization_level == OptimizationLevel::None {
+            gemm_cpu_scalar(transa, transb, m, n, k, alpha, a, b, beta, c)
+        } else {
+            gemm_cpu_simd(transa, transb, m, n, k, alpha, a, b, beta, c)
+        };
+        res.map_err(map_solvers_err)
+    }
+
+    /// Convenience non-transposed `4x4`-tiled zero-heap CPU GEMM: `C := alpha · A · B + beta · C`.
+    #[inline]
+    pub fn gemm_f64(
+        &self,
+        m: usize,
+        n: usize,
+        k: usize,
+        alpha: f64,
+        a: &[f64],
+        b: &[f64],
+        beta: f64,
+        c: &mut [f64],
+    ) -> Result<(), LinearAlgebraError> {
+        self.gemm_4x4_f64(Transpose::No, Transpose::No, m, n, k, alpha, a, b, beta, c)
+    }
+
+    /// Stack-only, register-blocked `4x4` `f64` matrix product `A * B` (zero heap allocation).
+    #[inline]
+    pub fn matmul_4x4_f64(&self, a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
+        if self.optimization_level == OptimizationLevel::None {
+            matmul_4x4_f64_scalar(a, b)
+        } else {
+            matmul_4x4_f64_simd(a, b)
+        }
+    }
+
+    /// Zero-heap SIMD inner product `sum_i a[i] * b[i]`.
+    #[inline]
+    pub fn dot_f64(&self, a: &[f64], b: &[f64]) -> Result<f64, LinearAlgebraError> {
+        if a.len() != b.len() {
+            return Err(LinearAlgebraError::InvalidDimensions(
+                "dot_f64 expects equal-length slices".to_string(),
+            ));
+        }
+        Ok(if self.optimization_level == OptimizationLevel::None {
+            dot_f64_scalar(a, b)
+        } else {
+            dot_f64_simd(a, b)
+        })
+    }
+
+    /// Zero-heap SIMD vector addition `out[i] = a[i] + b[i]`.
+    #[inline]
+    pub fn add_f64(
+        &self,
+        a: &[f64],
+        b: &[f64],
+        out: &mut [f64],
+    ) -> Result<(), LinearAlgebraError> {
+        if a.len() != b.len() || a.len() != out.len() {
+            return Err(LinearAlgebraError::InvalidDimensions(
+                "add_f64 expects equal-length slices".to_string(),
+            ));
+        }
+        if self.optimization_level == OptimizationLevel::None {
+            add_f64_scalar(a, b, out);
+        } else {
+            add_f64_simd(a, b, out);
+        }
+        Ok(())
+    }
+
+    /// Zero-heap SIMD BLAS AXPY `y[i] += alpha * x[i]`.
+    #[inline]
+    pub fn axpy_f64(
+        &self,
+        alpha: f64,
+        x: &[f64],
+        y: &mut [f64],
+    ) -> Result<(), LinearAlgebraError> {
+        if x.len() != y.len() {
+            return Err(LinearAlgebraError::InvalidDimensions(
+                "axpy_f64 expects equal-length slices".to_string(),
+            ));
+        }
+        if self.optimization_level == OptimizationLevel::None {
+            axpy_f64_scalar(alpha, x, y);
+        } else {
+            axpy_f64_simd(alpha, x, y);
+        }
+        Ok(())
+    }
 }
 
 impl SIMDCapabilities {
@@ -627,9 +797,10 @@ impl SIMDCapabilities {
     ///
     /// The widest detected vector width and its natural alignment are recorded.
     /// On `x86_64` detection uses `std::arch::is_x86_feature_detected!` (CPUID);
-    /// on `aarch64` it uses `std::arch::is_aarch64_feature_detected!`. On any
-    /// other architecture no SIMD instructions are reported and a scalar
-    /// (width 1, alignment 1) configuration is returned.
+    /// on `aarch64` it uses `std::arch::is_aarch64_feature_detected!`; on `wasm32`
+    /// with `+simd128` it records `WASM_SIMD128` (128-bit). On any other target
+    /// no SIMD instructions are reported and a scalar (width 1, alignment 1)
+    /// configuration is returned.
     pub fn detect() -> Self {
         #[allow(unused_mut)]
         let mut instructions: Vec<SIMDInstruction> = Vec::new();
@@ -686,6 +857,15 @@ impl SIMDCapabilities {
                     vector_width = 128;
                     alignment = 16;
                 }
+            }
+        }
+
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            instructions.push(SIMDInstruction::Custom("WASM_SIMD128".to_string()));
+            if vector_width < 128 {
+                vector_width = 128;
+                alignment = 16;
             }
         }
 
@@ -747,10 +927,22 @@ mod tests {
             );
         }
 
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            assert!(
+                optimizer.has_feature(&SIMDInstruction::Custom("WASM_SIMD128".to_string())),
+                "WASM_SIMD128 should be detected when wasm32 simd128 is enabled"
+            );
+        }
+
         // On architectures without a recognised SIMD baseline we simply verify
         // that detection completed without panicking; an empty capability set
         // is a valid "no SIMD" result.
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            all(target_arch = "wasm32", target_feature = "simd128")
+        )))]
         {
             let _ = optimizer.capabilities();
         }
@@ -913,5 +1105,160 @@ mod tests {
             results.is_empty(),
             "empty task list should yield no results"
         );
+    }
+
+    #[test]
+    fn test_simd_optimizer_initialize_registers_operations() {
+        let mut optimizer = SIMDOptimizer::new();
+        optimizer.initialize().expect("initialize should succeed");
+        for op in [
+            "gemm_4x4_f64",
+            "matmul_4x4_f64",
+            "dot_f64",
+            "add_f64",
+            "axpy_f64",
+        ] {
+            assert!(
+                optimizer.vectorized_operations.contains_key(op),
+                "missing vectorized operation registration for {op}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_simd_optimizer_gemm_4x4_matches_scalar_with_tails() {
+        let simd_opt = SIMDOptimizer::new();
+        let scalar_opt = SIMDOptimizer::new().with_optimization_level(OptimizationLevel::None);
+
+        let transposes = [
+            (Transpose::No, Transpose::No),
+            (Transpose::Yes, Transpose::No),
+            (Transpose::No, Transpose::Yes),
+            (Transpose::Yes, Transpose::Yes),
+        ];
+
+        for &(m, n, k) in &[(1, 1, 1), (3, 5, 7), (4, 4, 4), (7, 9, 11), (12, 13, 15)] {
+            let a: Vec<f64> = (0..m * k)
+                .map(|i| ((i * 7 + 3) % 19) as f64 * 0.25 - 2.0)
+                .collect();
+            let b: Vec<f64> = (0..k * n)
+                .map(|i| ((i * 11 + 1) % 17) as f64 * 0.125 - 1.0)
+                .collect();
+            let c_seed: Vec<f64> = (0..m * n)
+                .map(|i| ((i * 5 + 2) % 13) as f64 * 0.5 - 3.0)
+                .collect();
+
+            for &(ta, tb) in &transposes {
+                for &(alpha, beta) in &[(1.0, 0.0), (-0.75, 1.5)] {
+                    let mut c_simd = if beta == 0.0 {
+                        vec![f64::NAN; m * n]
+                    } else {
+                        c_seed.clone()
+                    };
+                    let mut c_scalar = c_simd.clone();
+
+                    simd_opt
+                        .gemm_4x4_f64(ta, tb, m, n, k, alpha, &a, &b, beta, &mut c_simd)
+                        .unwrap();
+                    scalar_opt
+                        .gemm_4x4_f64(ta, tb, m, n, k, alpha, &a, &b, beta, &mut c_scalar)
+                        .unwrap();
+
+                    for i in 0..(m * n) {
+                        assert!(
+                            (c_simd[i] - c_scalar[i]).abs() < 1e-9,
+                            "({m},{n},{k}) ta={ta:?} tb={tb:?} idx={i}: {} != {}",
+                            c_simd[i],
+                            c_scalar[i]
+                        );
+                    }
+                }
+            }
+        }
+
+        let mut bad_c = [0.0_f64; 3];
+        assert!(matches!(
+            simd_opt.gemm_f64(2, 2, 2, 1.0, &[1.0; 4], &[1.0; 4], 0.0, &mut bad_c),
+            Err(LinearAlgebraError::InvalidDimensions(_))
+        ));
+    }
+
+    #[test]
+    fn test_simd_optimizer_matmul_4x4_matches_scalar() {
+        let simd_opt = SIMDOptimizer::new();
+        let scalar_opt = SIMDOptimizer::new().with_optimization_level(OptimizationLevel::None);
+
+        let a = [
+            [1.5, -0.25, 2.0, 0.5],
+            [-1.0, 3.25, 0.75, -2.0],
+            [0.125, 1.0, -4.5, 1.25],
+            [2.5, -0.75, 1.5, 3.0],
+        ];
+        let b = [
+            [0.5, 1.25, -0.5, 2.0],
+            [3.0, -1.5, 0.25, 0.75],
+            [-0.75, 2.5, 1.5, -1.0],
+            [1.0, 0.5, -2.25, 1.25],
+        ];
+
+        let res_simd = simd_opt.matmul_4x4_f64(&a, &b);
+        let res_scalar = scalar_opt.matmul_4x4_f64(&a, &b);
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(
+                    (res_simd[i][j] - res_scalar[i][j]).abs() < 1e-12,
+                    "4x4[{i}][{j}]: {} != {}",
+                    res_simd[i][j],
+                    res_scalar[i][j]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_simd_optimizer_vector_ops_match_scalar() {
+        let simd_opt = SIMDOptimizer::new();
+        let scalar_opt = SIMDOptimizer::new().with_optimization_level(OptimizationLevel::None);
+
+        for len in [0, 1, 2, 3, 4, 5, 7, 8, 9, 17] {
+            let a: Vec<f64> = (0..len).map(|i| (i as f64) * 0.25 - 1.5).collect();
+            let b: Vec<f64> = (0..len).map(|i| ((i * 3) as f64) * 0.125 + 0.5).collect();
+
+            let d_simd = simd_opt.dot_f64(&a, &b).unwrap();
+            let d_scalar = scalar_opt.dot_f64(&a, &b).unwrap();
+            assert!((d_simd - d_scalar).abs() < 1e-10, "dot len={len}");
+
+            let mut add_simd_out = vec![0.0_f64; len];
+            let mut add_scalar_out = vec![0.0_f64; len];
+            simd_opt.add_f64(&a, &b, &mut add_simd_out).unwrap();
+            scalar_opt.add_f64(&a, &b, &mut add_scalar_out).unwrap();
+            assert_eq!(add_simd_out, add_scalar_out, "add len={len}");
+
+            let mut y_simd = b.clone();
+            let mut y_scalar = b.clone();
+            simd_opt.axpy_f64(-1.75, &a, &mut y_simd).unwrap();
+            scalar_opt.axpy_f64(-1.75, &a, &mut y_scalar).unwrap();
+            for i in 0..len {
+                assert!(
+                    (y_simd[i] - y_scalar[i]).abs() < 1e-12,
+                    "axpy len={len} idx={i}"
+                );
+            }
+        }
+
+        assert!(matches!(
+            simd_opt.dot_f64(&[1.0, 2.0], &[1.0]),
+            Err(LinearAlgebraError::InvalidDimensions(_))
+        ));
+        let mut out = [0.0_f64; 1];
+        assert!(matches!(
+            simd_opt.add_f64(&[1.0, 2.0], &[1.0, 2.0], &mut out),
+            Err(LinearAlgebraError::InvalidDimensions(_))
+        ));
+        let mut y = [0.0_f64; 3];
+        assert!(matches!(
+            simd_opt.axpy_f64(1.0, &[1.0], &mut y),
+            Err(LinearAlgebraError::InvalidDimensions(_))
+        ));
     }
 }

@@ -4,6 +4,8 @@
 //! readers remain compatible with MAT1, MAT2 and MAT3. Texture payloads remain in HMC/asset dependencies.
 //! Materials and submesh ranges are cold-path data encoded with caller buffers and bounded counts.
 
+use bytemuck::{Pod, Zeroable};
+
 pub const MATERIAL_SECTION_VERSION: u16 = 4;
 pub const MATERIAL_SECTION_HEADER_SIZE: usize = 24;
 pub const MATERIAL_RECORD_SIZE: usize = 464;
@@ -14,6 +16,10 @@ pub const MAX_MATERIALS: usize = 4096;
 pub const MAX_SUBMESH_RANGES: usize = 1_048_576;
 pub const MAX_EMISSIVE_FACTOR: f32 = 65_504.0;
 pub const TEXTURE_SAMPLER_RECORD_SIZE: usize = 8;
+pub const MAT4_EMF_COMPANION_HEADER_SIZE: usize = 8;
+pub const MAT4_EMF_COMPANION_BINDING_SIZE: usize = 48;
+pub const MAGIC_MEMF: [u8; 4] = *b"MEMF";
+pub const MAT4_EMF_COMPANION_VERSION: u16 = 1;
 pub(super) const MAGIC: [u8; 4] = *b"MAT4";
 pub(super) const PREVIOUS_MAGIC: [u8; 4] = *b"MAT3";
 pub(super) const PREVIOUS_VERSION: u16 = 3;
@@ -26,11 +32,21 @@ const FLAG_CASTS_SHADOW: u16 = 1 << 1;
 const FLAG_RECEIVES_SHADOW: u16 = 1 << 2;
 const FLAG_PICKABLE: u16 = 1 << 3;
 const FLAG_VERTEX_COLOR_MULTIPLY: u16 = 1 << 4;
+pub const FLAG_MAT4_EMF_COMPANION_BOUND: u16 = 1 << 5;
+pub const FLAG_MAT4_SPECTRAL_BAND_GATED: u16 = 1 << 6;
 const KNOWN_FLAGS: u16 = FLAG_DOUBLE_SIDED
     | FLAG_CASTS_SHADOW
     | FLAG_RECEIVES_SHADOW
     | FLAG_PICKABLE
-    | FLAG_VERTEX_COLOR_MULTIPLY;
+    | FLAG_VERTEX_COLOR_MULTIPLY
+    | FLAG_MAT4_EMF_COMPANION_BOUND
+    | FLAG_MAT4_SPECTRAL_BAND_GATED;
+
+pub const EPISTEMIC_CLASS_EMPIRICAL: u8 = 0;
+pub const EPISTEMIC_CLASS_MODEL_ESTIMATE: u8 = 1;
+pub const EPISTEMIC_CLASS_HYPOTHESIS: u8 = 2;
+pub const EPISTEMIC_CLASS_COUNTERFACTUAL: u8 = 3;
+pub const EPISTEMIC_CLASS_FICTIONAL: u8 = 4;
 
 /// Material shading model. Stylized shading uses the same material and resource contract.
 #[repr(u8)]
@@ -210,7 +226,31 @@ pub struct MaterialRecord {
     pub texture_transforms: [TextureTransform; 6],
     /// Base colour, normal, metallic-roughness, occlusion, emissive, stylized ramp.
     pub texture_samplers: [TextureSampler; 6],
+    /// True when this MAT4 material is bound to an external `.emf` (`Q42EMF64`) companion.
+    pub emf_companion_bound: bool,
+    /// Full 256-bit BLAKE3 digest of the bound `.emf` (`Q42EMF64`) companion volume.
+    pub emf_companion_blake3: [u8; 32],
+    /// EMF Schema 134 epistemic class (`0=Empirical..=4=Fictional`).
+    pub epistemic_class: u8,
+    /// Spectral band validity bitmask inherited from the bound `.emf` companion.
+    pub band_validity_mask: u8,
 }
+
+/// 48-byte POD companion record binding a `MAT4` `material_id` to a `.emf` (`Q42EMF64`)
+/// BLAKE3 digest, epistemic class, and spectral band validity mask.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Pod, Zeroable)]
+pub struct Mat4EmfCompanionBinding {
+    pub material_id: u64,
+    pub emf_companion_blake3: [u8; 32],
+    pub epistemic_class: u8,
+    pub band_validity_mask: u8,
+    pub flags: u16,
+    pub reserved: [u8; 4],
+}
+
+const _: () =
+    assert!(core::mem::size_of::<Mat4EmfCompanionBinding>() == MAT4_EMF_COMPANION_BINDING_SIZE);
 
 impl MaterialRecord {
     /// Compatibility material for legacy static meshes without a material section.
@@ -241,8 +281,83 @@ impl MaterialRecord {
             stylized_ramp_texture: [0; 32],
             texture_transforms: [TextureTransform::IDENTITY; 6],
             texture_samplers: [TextureSampler::GLTF_DEFAULT; 6],
+            emf_companion_bound: false,
+            emf_companion_blake3: [0; 32],
+            epistemic_class: EPISTEMIC_CLASS_EMPIRICAL,
+            band_validity_mask: 0,
         }
     }
+
+    /// Bind a `.emf` (`Q42EMF64`) companion BLAKE3 digest, epistemic class, and band validity mask.
+    #[inline]
+    pub fn bind_emf_companion(
+        &mut self,
+        emf_companion_blake3: [u8; 32],
+        epistemic_class: u8,
+        band_validity_mask: u8,
+    ) {
+        self.emf_companion_bound = true;
+        self.emf_companion_blake3 = emf_companion_blake3;
+        self.epistemic_class = epistemic_class;
+        self.band_validity_mask = band_validity_mask;
+    }
+
+    /// True when an `.emf` companion flag or non-zero BLAKE3 digest is bound to this material.
+    #[inline]
+    pub const fn has_emf_companion(&self) -> bool {
+        self.emf_companion_bound || !is_zero_digest(&self.emf_companion_blake3)
+    }
+
+    /// True when the specified spectral band bit (`0..8`) is valid on this material's companion.
+    #[inline]
+    pub const fn is_spectral_band_valid(&self, band_index: u8) -> bool {
+        band_index < 8 && (self.band_validity_mask & (1u8 << band_index)) != 0
+    }
+
+    /// Export this material's `.emf` companion metadata as a 48-byte [`Mat4EmfCompanionBinding`].
+    #[inline]
+    pub const fn to_emf_companion_binding(&self) -> Option<Mat4EmfCompanionBinding> {
+        if !self.has_emf_companion() {
+            return None;
+        }
+        let mut flags = FLAG_MAT4_EMF_COMPANION_BOUND;
+        if self.band_validity_mask != 0 {
+            flags |= FLAG_MAT4_SPECTRAL_BAND_GATED;
+        }
+        Some(Mat4EmfCompanionBinding {
+            material_id: self.id,
+            emf_companion_blake3: self.emf_companion_blake3,
+            epistemic_class: self.epistemic_class,
+            band_validity_mask: self.band_validity_mask,
+            flags,
+            reserved: [0u8; 4],
+        })
+    }
+
+    /// Apply a decoded [`Mat4EmfCompanionBinding`] when `binding.material_id == self.id`.
+    #[inline]
+    pub fn apply_emf_companion_binding(&mut self, binding: &Mat4EmfCompanionBinding) -> bool {
+        if binding.material_id != self.id {
+            return false;
+        }
+        self.bind_emf_companion(
+            binding.emf_companion_blake3,
+            binding.epistemic_class,
+            binding.band_validity_mask,
+        );
+        true
+    }
+}
+
+const fn is_zero_digest(digest: &[u8; 32]) -> bool {
+    let mut i = 0;
+    while i < 32 {
+        if digest[i] != 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// A contiguous triangle-index interval bound to one stable material identity.
@@ -434,6 +549,83 @@ pub(super) fn validate_records(
     Ok(())
 }
 
+/// Exact encoded byte size for a MAT4 `.emf` companion binding sidecar (`MAGIC_MEMF`).
+pub fn mat4_emf_companion_encoded_len(count: usize) -> Option<usize> {
+    if count > MAX_MATERIALS {
+        return None;
+    }
+    MAT4_EMF_COMPANION_HEADER_SIZE
+        .checked_add(count.checked_mul(MAT4_EMF_COMPANION_BINDING_SIZE)?)
+}
+
+/// Encode MAT4 `.emf` (`Q42EMF64`) companion bindings into caller-owned `out`. Zero heap.
+pub fn encode_mat4_emf_companion_bindings(
+    bindings: &[Mat4EmfCompanionBinding],
+    out: &mut [u8],
+) -> Result<usize, MaterialSectionError> {
+    let needed = mat4_emf_companion_encoded_len(bindings.len())
+        .ok_or(MaterialSectionError::CountLimit)?;
+    if out.len() < needed {
+        return Err(MaterialSectionError::OutputTooSmall {
+            needed,
+            got: out.len(),
+        });
+    }
+    out[..MAT4_EMF_COMPANION_HEADER_SIZE].fill(0);
+    out[..4].copy_from_slice(&MAGIC_MEMF);
+    out[4..6].copy_from_slice(&MAT4_EMF_COMPANION_VERSION.to_le_bytes());
+    out[6..8].copy_from_slice(&(bindings.len() as u16).to_le_bytes());
+
+    let mut offset = MAT4_EMF_COMPANION_HEADER_SIZE;
+    for (index, binding) in bindings.iter().enumerate() {
+        if binding.material_id == 0 || binding.epistemic_class > EPISTEMIC_CLASS_FICTIONAL {
+            return Err(MaterialSectionError::InvalidMaterial { index });
+        }
+        out[offset..offset + MAT4_EMF_COMPANION_BINDING_SIZE]
+            .copy_from_slice(bytemuck::bytes_of(binding));
+        offset += MAT4_EMF_COMPANION_BINDING_SIZE;
+    }
+    Ok(needed)
+}
+
+/// Decode a MAT4 `.emf` companion binding sidecar into caller-owned `out`. Zero heap.
+pub fn decode_mat4_emf_companion_bindings_into(
+    bytes: &[u8],
+    out: &mut [Mat4EmfCompanionBinding],
+) -> Result<usize, MaterialSectionError> {
+    if bytes.len() < MAT4_EMF_COMPANION_HEADER_SIZE || bytes[..4] != MAGIC_MEMF {
+        return Err(MaterialSectionError::Header);
+    }
+    let version = read_u16(bytes, 4);
+    if version != MAT4_EMF_COMPANION_VERSION {
+        return Err(MaterialSectionError::Version(version));
+    }
+    let count = read_u16(bytes, 6) as usize;
+    if count > MAX_MATERIALS {
+        return Err(MaterialSectionError::CountLimit);
+    }
+    let expected = MAT4_EMF_COMPANION_HEADER_SIZE + count * MAT4_EMF_COMPANION_BINDING_SIZE;
+    if bytes.len() != expected {
+        return Err(MaterialSectionError::PayloadLength {
+            expected,
+            got: bytes.len(),
+        });
+    }
+    if out.len() < count {
+        return Err(MaterialSectionError::OutputCountTooSmall);
+    }
+    for (index, dst) in out.iter_mut().take(count).enumerate() {
+        let start = MAT4_EMF_COMPANION_HEADER_SIZE + index * MAT4_EMF_COMPANION_BINDING_SIZE;
+        let binding: Mat4EmfCompanionBinding =
+            bytemuck::pod_read_unaligned(&bytes[start..start + MAT4_EMF_COMPANION_BINDING_SIZE]);
+        if binding.material_id == 0 || binding.epistemic_class > EPISTEMIC_CLASS_FICTIONAL {
+            return Err(MaterialSectionError::InvalidMaterial { index });
+        }
+        *dst = binding;
+    }
+    Ok(count)
+}
+
 /// Serialise the MAT1-compatible 256-byte record: `id`, shading/opacity
 /// tags, the packed flag word, 13 LE `f32` PBR scalars, then six 32-byte
 /// texture digests. `out` must be at least `MATERIAL_V1_RECORD_SIZE`.
@@ -445,7 +637,9 @@ pub(super) fn encode_material(material: &MaterialRecord, out: &mut [u8]) {
         | u16::from(material.casts_shadow) * FLAG_CASTS_SHADOW
         | u16::from(material.receives_shadow) * FLAG_RECEIVES_SHADOW
         | u16::from(material.pickable) * FLAG_PICKABLE
-        | u16::from(material.multiply_vertex_color) * FLAG_VERTEX_COLOR_MULTIPLY;
+        | u16::from(material.multiply_vertex_color) * FLAG_VERTEX_COLOR_MULTIPLY
+        | u16::from(material.has_emf_companion()) * FLAG_MAT4_EMF_COMPANION_BOUND
+        | u16::from(material.band_validity_mask != 0) * FLAG_MAT4_SPECTRAL_BAND_GATED;
     out[10..12].copy_from_slice(&flags.to_le_bytes());
     let mut offset = 12;
     for value in material.base_color.into_iter().chain(material.emissive) {
@@ -523,6 +717,10 @@ pub(super) fn decode_material(
         stylized_ramp_texture: bytes[224..256].try_into().expect("checked record bounds"),
         texture_transforms: [TextureTransform::IDENTITY; 6],
         texture_samplers: [TextureSampler::GLTF_DEFAULT; 6],
+        emf_companion_bound: flags & FLAG_MAT4_EMF_COMPANION_BOUND != 0,
+        emf_companion_blake3: [0; 32],
+        epistemic_class: EPISTEMIC_CLASS_EMPIRICAL,
+        band_validity_mask: 0,
     };
     if record.id == 0 {
         return Err(MaterialSectionError::InvalidMaterial { index });
@@ -566,3 +764,67 @@ fn read_f32(bytes: &[u8], offset: usize) -> f32 {
 #[cfg(test)]
 #[path = "material_section_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod emf_companion_tests {
+    use super::*;
+
+    #[test]
+    fn mat4_emf_companion_binding_flags_and_sidecar_roundtrip() {
+        let mut mat = MaterialRecord::legacy_default();
+        mat.id = 4242;
+        assert!(!mat.has_emf_companion());
+        assert_eq!(mat.to_emf_companion_binding(), None);
+
+        let digest = [0xCD; 32];
+        mat.bind_emf_companion(digest, EPISTEMIC_CLASS_MODEL_ESTIMATE, 0b0001_0111);
+        assert!(mat.has_emf_companion());
+        assert!(mat.is_spectral_band_valid(0));
+        assert!(!mat.is_spectral_band_valid(3));
+        assert!(mat.is_spectral_band_valid(4));
+
+        let binding = mat.to_emf_companion_binding().unwrap();
+        assert_eq!(binding.material_id, 4242);
+        assert_eq!(binding.emf_companion_blake3, digest);
+        assert_eq!(binding.epistemic_class, EPISTEMIC_CLASS_MODEL_ESTIMATE);
+        assert_eq!(binding.band_validity_mask, 0b0001_0111);
+        assert_eq!(
+            binding.flags,
+            FLAG_MAT4_EMF_COMPANION_BOUND | FLAG_MAT4_SPECTRAL_BAND_GATED
+        );
+
+        let sidecar_len = mat4_emf_companion_encoded_len(1).unwrap();
+        let mut sidecar = [0u8; 64];
+        let written = encode_mat4_emf_companion_bindings(&[binding], &mut sidecar).unwrap();
+        assert_eq!(written, sidecar_len);
+
+        let mut decoded_bindings = [Mat4EmfCompanionBinding::zeroed(); 2];
+        let count =
+            decode_mat4_emf_companion_bindings_into(&sidecar[..written], &mut decoded_bindings)
+                .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(decoded_bindings[0], binding);
+
+        // Verify MAT4 encodes the FLAG_MAT4_EMF_COMPANION_BOUND flag cleanly and applies back.
+        let ranges = [SubmeshRange {
+            first_index: 0,
+            index_count: 3,
+            material_id: 4242,
+            semantic_id: 0,
+        }];
+        let mut mat4_bytes = vec![0u8; encoded_len(1, 1).unwrap()];
+        encode_material_section(&[mat], &ranges, 3, &mut mat4_bytes).unwrap();
+        let mut decoded_mats = [MaterialRecord::legacy_default(); 1];
+        let mut decoded_ranges = ranges;
+        decode_material_section_into(&mat4_bytes, 3, &mut decoded_mats, &mut decoded_ranges)
+            .unwrap();
+        assert!(decoded_mats[0].emf_companion_bound);
+        assert!(decoded_mats[0].apply_emf_companion_binding(&decoded_bindings[0]));
+        assert_eq!(decoded_mats[0].emf_companion_blake3, digest);
+        assert_eq!(
+            decoded_mats[0].epistemic_class,
+            EPISTEMIC_CLASS_MODEL_ESTIMATE
+        );
+        assert_eq!(decoded_mats[0].band_validity_mask, 0b0001_0111);
+    }
+}

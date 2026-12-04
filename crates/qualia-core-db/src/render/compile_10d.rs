@@ -1696,6 +1696,204 @@ fn append_holo_addresses_to_existing_10d(
     Ok(out)
 }
 
+/// Validate and attach (or replace) a 64-byte-aligned [`SectionType::ImpostorAtlas`]
+/// (`IMPO` v1 or v2) payload on an existing `.10d` container.
+///
+/// Ensures `ManifoldIdentityV2` (`MID2`) and `FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE` (`HOLO` `0x0306`)
+/// are present via [`upgrade_legacy_10d_to_holographic_v2`] when absent (while preserving
+/// existing `MID2`/`HOLO`/`AREF`/`INST`/`IOVR` payloads verbatim when already present),
+/// aligns the injected `IMPO` section to [`AlignmentTier::Page`] (64 bytes), and reseals
+/// the whole-file CRC-32C.
+pub fn inject_or_replace_impostor_section_10d(
+    container_bytes: &[u8],
+    impo_section_payload: &[u8],
+) -> Result<Vec<u8>, Compile10dError> {
+    use crate::container_10d::header::HEADER_VERSION;
+    use crate::container_10d::impostor_section::{
+        decode_impostor_section, decode_impostor_section_v2, ImpostorPlaneDescriptorV2,
+        IMPOSTOR_SECTION_VERSION, IMPOSTOR_SECTION_VERSION_V2, MAGIC_IMPO, MAX_IMPOSTOR_PLANES_V2,
+    };
+    use crate::container_10d::integrity::check_whole_file_crc32c;
+    use crate::container_10d::{
+        decode_container_manifold_identity, decode_symbolic_rdf_cbor_ld, SectionTableError,
+        TypedFieldRecord, FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE, FIELD_KIND_SYMBOLIC_RDF_CBOR_LD,
+        MANIFOLD_IDENTITY_V2_MAX_FIELDS,
+    };
+    use bytemuck::Zeroable;
+
+    if impo_section_payload.len() < 6 || impo_section_payload[..4] != MAGIC_IMPO {
+        return Err(Compile10dError::ExtraSection { kind: "IMPO header" });
+    }
+    let impo_version = u16::from_le_bytes([impo_section_payload[4], impo_section_payload[5]]);
+    match impo_version {
+        IMPOSTOR_SECTION_VERSION => {
+            let _ = decode_impostor_section(impo_section_payload)
+                .map_err(|_| Compile10dError::ExtraSection { kind: "IMPO v1" })?;
+        }
+        IMPOSTOR_SECTION_VERSION_V2 => {
+            let mut descs = [ImpostorPlaneDescriptorV2::zeroed(); MAX_IMPOSTOR_PLANES_V2];
+            let _ = decode_impostor_section_v2(impo_section_payload, &mut descs)
+                .map_err(|_| Compile10dError::ExtraSection { kind: "IMPO v2" })?;
+        }
+        _ => {
+            return Err(Compile10dError::ExtraSection {
+                kind: "IMPO version",
+            });
+        }
+    }
+
+    let parsed_header =
+        Container10dHeader::parse(container_bytes).map_err(|_| Compile10dError::BadHeader)?;
+    check_whole_file_crc32c(container_bytes).map_err(|_| Compile10dError::BadHeader)?;
+    let descs =
+        parse_section_table(container_bytes, &parsed_header).map_err(Compile10dError::Section)?;
+
+    let has_mid2 = descs
+        .iter()
+        .any(|d| d.typ() == Some(SectionType::ManifoldIdentityV2));
+    let mut existing_domain_id = 1u64;
+    let mut existing_coords = if let Ok(mesh) = decode_10d_mesh(container_bytes) {
+        let c = mesh.centroid();
+        [0.0, 3.0, 2.0, c[0], c[1], c[2], 0.0, 1.0, 1.0, 0.5]
+    } else {
+        [0.0f32; 10]
+    };
+    let mut existing_entity_uri: Option<String> = None;
+    let mut has_holo = false;
+
+    if has_mid2 {
+        let mut scratch = [TypedFieldRecord::default(); MANIFOLD_IDENTITY_V2_MAX_FIELDS];
+        let mut fields = [TypedFieldRecord::default(); MANIFOLD_IDENTITY_V2_MAX_FIELDS];
+        if let Ok((id, count)) = decode_container_manifold_identity(
+            container_bytes,
+            &parsed_header,
+            &[],
+            &mut scratch,
+            &mut fields,
+        ) {
+            existing_domain_id = id.domain_id.max(1);
+            existing_coords = id.coordinates;
+            has_holo = fields[..count]
+                .iter()
+                .any(|f| f.kind == FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE);
+            if !has_holo {
+                if let Some(sidecar_desc) =
+                    descs.iter().find(|d| d.typ() == Some(SectionType::FieldSidecar))
+                {
+                    let s_off = sidecar_desc.byte_offset as usize;
+                    let s_len = sidecar_desc.byte_length as usize;
+                    if let Some(sidecar) = container_bytes.get(s_off..s_off.saturating_add(s_len)) {
+                        for f in &fields[..count] {
+                            if f.kind == FIELD_KIND_SYMBOLIC_RDF_CBOR_LD
+                                && f.payload_section_id == SectionType::FieldSidecar as u32
+                            {
+                                let f_off = f.payload_offset as usize;
+                                let f_len = f.payload_length as usize;
+                                if let Some(c_bytes) =
+                                    sidecar.get(f_off..f_off.saturating_add(f_len))
+                                {
+                                    if let Ok(cbld) = decode_symbolic_rdf_cbor_ld(c_bytes) {
+                                        if cbld.context_iri
+                                            == "https://qualiadb.org/contexts/10d-geometry-v1"
+                                        {
+                                            if let Some(term) = cbld.lexicon.iter().find(|t| {
+                                                t.iri_utf8
+                                                    != "https://qualiadb.org/contexts/10d-geometry-v1"
+                                                    && t.iri_utf8
+                                                        != "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+                                                    && t.iri_utf8
+                                                        != "https://qualiadb.org/ontology/hmc#SpatialAsset"
+                                                    && !t.iri_utf8.ends_with("#provenance")
+                                                    && crate::bundle::semantic_model::valid_iri(
+                                                        &t.iri_utf8,
+                                                    )
+                                            }) {
+                                                existing_entity_uri = Some(term.iri_utf8.clone());
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let upgraded_opt = if has_mid2 && has_holo {
+        None
+    } else {
+        let entity_uri = existing_entity_uri.unwrap_or_else(|| {
+            format!(
+                "urn:qualia:10d:impostor-carrier:{:08x}",
+                crc32c(container_bytes)
+            )
+        });
+        Some(upgrade_legacy_10d_to_holographic_v2(
+            container_bytes,
+            &entity_uri,
+            existing_domain_id,
+            existing_coords,
+        )?)
+    };
+    let base_bytes = upgraded_opt.as_deref().unwrap_or(container_bytes);
+
+    let mut base_header =
+        Container10dHeader::parse(base_bytes).map_err(|_| Compile10dError::BadHeader)?;
+    let base_descs =
+        parse_section_table(base_bytes, &base_header).map_err(Compile10dError::Section)?;
+    base_header.version = base_header.version.max(HEADER_VERSION);
+    base_header.header_crc32c = 0;
+    let mut sections: Vec<SectionInput<'_>> = Vec::with_capacity(base_descs.len() + 1);
+    for d in base_descs {
+        let st = d.typ().ok_or(Compile10dError::BadHeader)?;
+        if st == SectionType::ImpostorAtlas {
+            continue;
+        }
+        let tier = d.tier().ok_or(Compile10dError::BadHeader)?;
+        let start = d.byte_offset as usize;
+        let end = start
+            .checked_add(d.byte_length as usize)
+            .ok_or(Compile10dError::SectionOutOfBounds)?;
+        let payload = base_bytes
+            .get(start..end)
+            .ok_or(Compile10dError::SectionOutOfBounds)?;
+        sections.push(SectionInput {
+            section_type: st,
+            alignment_tier: tier,
+            stride: d.stride,
+            element_count: d.element_count,
+            payload,
+        });
+    }
+    sections.push(SectionInput {
+        section_type: SectionType::ImpostorAtlas,
+        alignment_tier: AlignmentTier::Page,
+        stride: 0,
+        element_count: 0,
+        payload: impo_section_payload,
+    });
+
+    let needed = match encode_container(&base_header, &sections, &mut []) {
+        Err(SectionTableError::OutputBufferTooSmall { needed, .. }) => needed,
+        Err(other) => return Err(Compile10dError::Section(other)),
+        Ok(_) => return Err(Compile10dError::ExtraSection { kind: "IMPO layout" }),
+    };
+    if needed > crate::container_10d::GRAPHICS_ASSET_RING_BYTES {
+        return Err(Compile10dError::ExtraSection {
+            kind: "IMPO exceeds 128 MiB 10D ring",
+        });
+    }
+    let mut out = vec![0u8; needed];
+    let written =
+        encode_container(&base_header, &sections, &mut out).map_err(Compile10dError::Section)?;
+    out.truncate(written);
+    seal_whole_file_crc32c(&mut out);
+    Ok(out)
+}
+
 /// Source-licensing & provenance governance Tier for converted 3D assets and scenes
 /// (`core-ontologies/source-asset-licensing.n3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2757,5 +2955,120 @@ mod tests {
         assert!(fields[..fcount]
             .iter()
             .any(|f| f.kind == FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE));
+    }
+
+    #[test]
+    fn inject_or_replace_impostor_section_preserves_holo_and_64b_alignment() {
+        use crate::container_10d::{
+            decode_container_manifold_identity, encode_impostor_section_v2, ImpostorBlockCodec,
+            ImpostorPlaneInputV2, ImpostorPlaneKind, ImpostorSectionV2Header, TypedFieldRecord,
+            FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE, IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+        };
+        use crate::render::portal_load_10d::{decode_load_10d, LoadedImpostorSection};
+
+        let legacy = compile_mesh_to_10d(&Mesh {
+            positions: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, 1.0, 1.0],
+        })
+        .unwrap();
+
+        let make_impo_v2 = |tag_byte: u8| {
+            let hdr = ImpostorSectionV2Header {
+                crop_wh: [32, 32],
+                grid_dim: 12,
+                view_resolution: 32,
+                sphere_center: [0.5, 0.5, 0.5],
+                sphere_radius: 1.0,
+                emf_companion_blake3: [tag_byte; 32],
+                ..ImpostorSectionV2Header::default()
+            };
+            let plane_bytes = [tag_byte; 64];
+            let planes = [ImpostorPlaneInputV2 {
+                plane_kind: ImpostorPlaneKind::G0DepthCoverage,
+                codec: ImpostorBlockCodec::Bc5RgUnorm,
+                res_scale_num: 1,
+                res_scale_den: 1,
+                plane_split_flags: IMPOSTOR_PLANE_FLAG_SPLIT_16B,
+                uncompressed_len_u32: 64,
+                bytes: &plane_bytes,
+            }];
+            let mut buf = vec![0u8; 512];
+            let len = encode_impostor_section_v2(&hdr, &planes, &mut buf).unwrap();
+            buf.truncate(len);
+            buf
+        };
+
+        // Invalid IMPO payload fails closed
+        assert!(inject_or_replace_impostor_section_10d(&legacy, b"BAD!").is_err());
+
+        // Inject into bare legacy mesh -> auto-upgrades HOLO 0x0306 + aligns IMPO to 64B
+        let impo_a = make_impo_v2(0xA5);
+        let mut with_impo = inject_or_replace_impostor_section_10d(&legacy, &impo_a).unwrap();
+        verify_whole_file_crc32c(&mut with_impo).expect("CRC-32C must verify after injection");
+
+        let hdr_a = Container10dHeader::parse(&with_impo).unwrap();
+        let descs_a = parse_section_table(&with_impo, &hdr_a).unwrap();
+        let impo_desc_a = descs_a
+            .iter()
+            .find(|d| d.typ() == Some(SectionType::ImpostorAtlas))
+            .expect("IMPO section present");
+        assert_eq!(impo_desc_a.byte_offset % 64, 0, "IMPO must be 64B page-aligned");
+
+        let mut scratch = [TypedFieldRecord::default(); 16];
+        let mut fields = [TypedFieldRecord::default(); 16];
+        let (mid2_a, fc_a) = decode_container_manifold_identity(
+            &with_impo,
+            &hdr_a,
+            &[],
+            &mut scratch,
+            &mut fields,
+        )
+        .unwrap();
+        assert!(fields[..fc_a]
+            .iter()
+            .any(|f| f.kind == FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE));
+
+        let loaded_a = decode_load_10d(&with_impo).unwrap();
+        match loaded_a.impostor.as_ref().expect("IMPO decoded") {
+            LoadedImpostorSection::V2 { header, planes } => {
+                assert_eq!(header.emf_companion_blake3, [0xA5; 32]);
+                assert_eq!(planes.len(), 1);
+                assert_eq!(planes[0].bytes.as_slice(), &[0xA5u8; 64]);
+            }
+            other => panic!("expected IMPO v2, got {other:?}"),
+        }
+
+        // Replacing IMPO preserves existing MID2 identity & HOLO verbatim
+        let impo_b = make_impo_v2(0x5B);
+        let mut replaced = inject_or_replace_impostor_section_10d(&with_impo, &impo_b).unwrap();
+        verify_whole_file_crc32c(&mut replaced).expect("CRC-32C must verify after replacement");
+        let hdr_b = Container10dHeader::parse(&replaced).unwrap();
+        let (mid2_b, fc_b) = decode_container_manifold_identity(
+            &replaced,
+            &hdr_b,
+            &[],
+            &mut scratch,
+            &mut fields,
+        )
+        .unwrap();
+        assert_eq!(mid2_a.entity_id, mid2_b.entity_id);
+        assert_eq!(mid2_a.coordinates, mid2_b.coordinates);
+        assert_eq!(fc_a, fc_b);
+
+        let loaded_b = decode_load_10d(&replaced).unwrap();
+        match loaded_b.impostor.as_ref().expect("replaced IMPO decoded") {
+            LoadedImpostorSection::V2 { header, planes } => {
+                assert_eq!(header.emf_companion_blake3, [0x5B; 32]);
+                assert_eq!(planes[0].bytes.as_slice(), &[0x5Bu8; 64]);
+            }
+            other => panic!("expected IMPO v2, got {other:?}"),
+        }
     }
 }

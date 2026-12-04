@@ -5,6 +5,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub use etalon_render::vbd_spatial_filter;
 
+pub mod five_band_substrate;
+pub use five_band_substrate::*;
+
 mod ao;
 mod atmosphere;
 mod gpu_timing;

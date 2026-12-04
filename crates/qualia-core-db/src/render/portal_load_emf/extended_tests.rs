@@ -445,3 +445,211 @@ fn gpu_parity_full_spectrum_slice_evaluation_and_record64() {
     assert!((3.0..4.0).contains(&g.recurrence_frequency));
     assert!(g.stokes_q > 0.0);
 }
+
+#[test]
+fn multiband_mode3_and_mode4_surface_planes_retain_all_bands_and_fail_closed() {
+    use crate::q42::field_envelope::{Family, StructuralView};
+    use crate::render::portal_emf_binding::{
+        DisplayGamut, EmfBandValidityMask, EmfObserverStandpoint, RetainedEmfSurfacePlanes,
+        StandpointCompressionTarget, StandpointProjectionError,
+    };
+    use crate::render::portal_load_emf::admission::{admit_all, AdmittedEmf};
+    use crate::render::portal_load_emf::project::projection_modes::project_extended_surface_planes;
+
+    // 7-point ascending frequency axis: LWIR (10um), SWIR (1600nm), NIR (850nm),
+    // Red (660nm), Green (550nm), Blue (440nm), UV-A (350nm).
+    let freqs_hz = [
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 10_000.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 1_600.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 850.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 660.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 550.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 440.0e-9,
+        VACUUM_SPEED_OF_LIGHT_M_PER_S / 350.0e-9,
+    ];
+    let point_axis = Tb {
+        id: 7,
+        schema: 132,
+        fields: vec![
+            tstr(1, "frequency_hz"),
+            tstr(2, "point_density"),
+            tstr(3, "spectral_irradiance"),
+            tstr(4, "W m^-2 Hz^-1"),
+            tf64_arr(5, &freqs_hz),
+            tstr(6, "explicit"),
+            tstr(8, "none"),
+        ],
+    };
+    let mut blocks = base_blocks(None);
+    blocks.push(point_axis);
+    blocks.push(ext_block(
+        4,
+        0x0103,
+        crate::q42::emf_profiles::SPECTRUM_PROFILE,
+        [1, 1, 1],
+        [1, 1, 1],
+        vec![tref(12, 7), tu32(19, 7)],
+    ));
+    blocks.push(desc_block(5, "spectral_irradiance", "W m^-2 Hz^-1", Some(4), None));
+
+    // Left point (-1,0,0): hydrated green canopy; Right point (+1,0,0): dry/warm/UV-bright flower/stress.
+    let mut payload = Vec::new();
+    payload.extend_from_slice(&rec_mode3(
+        [-1.0, 0.0, 0.0],
+        0,
+        7,
+        &[0.10, 0.15, 0.90, 0.08, 0.42, 0.10, 0.15],
+    ));
+    payload.extend_from_slice(&rec_mode3(
+        [1.0, 0.0, 0.0],
+        0,
+        7,
+        &[0.85, 0.48, 0.45, 0.30, 0.42, 0.12, 0.68],
+    ));
+    let stride = 64 + ((7 * 8 + 63) & !63);
+    let full_bytes = seal_blocks(
+        blocks,
+        vec![entry_ungridded(0x0103, 5, 2, stride as u32, &payload)],
+    );
+
+    // 1. Direct projection via projection_modes::project_extended_surface_planes
+    let limits = PortalEmfLimits::default();
+    let view = StructuralView::open(&full_bytes, Family::EmfV4Candidate, limits.storage).unwrap();
+    let mut work = limits.projection_work;
+    let admitted = admit_all(&view, limits, &mut work).unwrap();
+    let AdmittedEmf::Extended(ext_chunks) = &admitted else {
+        panic!("expected Extended 0x0103 chunks");
+    };
+    let direct_planes =
+        project_extended_surface_planes(ext_chunks, None, 0, 0, limits, &mut work).unwrap();
+    assert!(direct_planes.band_validity_mask().contains(
+        EmfBandValidityMask::UV_A
+            | EmfBandValidityMask::PAR_VISIBLE
+            | EmfBandValidityMask::NIR_RED_EDGE
+            | EmfBandValidityMask::SWIR_HYDRATION
+            | EmfBandValidityMask::LWIR_THERMAL
+    ));
+
+    // 2. LoadedEmf recovery preserves full multi-band bins from source_bytes without cutoff
+    let loaded_full = decode_emf_scientific(&full_bytes).unwrap();
+    let retained_full = RetainedEmfSurfacePlanes::from_loaded_emf(&loaded_full).unwrap();
+    assert_eq!(retained_full.band_validity_mask(), direct_planes.band_validity_mask());
+
+    let n_px = (retained_full.width * retained_full.height) as usize;
+    let mut vis_rgba = vec![0u8; n_px * 4];
+    let mut bee_rgba = vec![0u8; n_px * 4];
+    let mut ndvi_rgba = vec![0u8; n_px * 4];
+    let mut lwir_rgba = vec![0u8; n_px * 4];
+    retained_full
+        .project_for_standpoint(
+            &EmfObserverStandpoint::HumanPhotopicCie1931 {
+                target_gamut: DisplayGamut::DisplayP3,
+                exposure_ev: 0.0,
+                illuminant_temp_k: 6504.0,
+            },
+            &mut vis_rgba,
+        )
+        .unwrap();
+    retained_full
+        .project_for_standpoint(&EmfObserverStandpoint::PollinatorUvBlueGreen { exposure_ev: 0.0 }, &mut bee_rgba)
+        .unwrap();
+    retained_full
+        .project_for_standpoint(&EmfObserverStandpoint::MultispectralNdviSwir, &mut ndvi_rgba)
+        .unwrap();
+    retained_full
+        .project_for_standpoint(
+            &EmfObserverStandpoint::ThermalLwIrPlanck {
+                ambient_kelvin: 295.0,
+                min_k: 285.0,
+                max_k: 335.0,
+            },
+            &mut lwir_rgba,
+        )
+        .unwrap();
+    assert_ne!(vis_rgba, bee_rgba);
+    assert_ne!(ndvi_rgba, lwir_rgba);
+    // No Stokes in Mode 3 -> PolarimetricDoLpAoLp still fails closed.
+    assert!(matches!(
+        retained_full.project_for_standpoint(&EmfObserverStandpoint::PolarimetricDoLpAoLp, &mut vis_rgba),
+        Err(StandpointProjectionError::EpistemicAdmission(_))
+    ));
+    let blocks_x = retained_full.width.div_ceil(4) as usize;
+    let blocks_y = retained_full.height.div_ceil(4) as usize;
+    let mut compressed = vec![0u8; blocks_x * blocks_y * 16];
+    assert_eq!(
+        retained_full
+            .project_and_compress_for_standpoint(
+                &EmfObserverStandpoint::MultispectralNdviSwir,
+                StandpointCompressionTarget::Etc2Rgba8Unorm,
+                &mut compressed,
+            )
+            .unwrap(),
+        compressed.len()
+    );
+
+    // 3. Visible-only 0x0103 source fails closed on UV/NDVI/LWIR/Stokes.
+    let vis_axis = Tb {
+        id: 7,
+        schema: 132,
+        fields: vec![
+            tstr(1, "frequency_hz"),
+            tstr(2, "point_density"),
+            tstr(3, "spectral_irradiance"),
+            tstr(4, "W m^-2 Hz^-1"),
+            tf64_arr(5, &freqs_hz[3..6]),
+            tstr(6, "explicit"),
+            tstr(8, "none"),
+        ],
+    };
+    let mut vis_blocks = base_blocks(None);
+    vis_blocks.push(vis_axis);
+    vis_blocks.push(ext_block(
+        4,
+        0x0103,
+        crate::q42::emf_profiles::SPECTRUM_PROFILE,
+        [1, 1, 1],
+        [1, 1, 1],
+        vec![tref(12, 7), tu32(19, 3)],
+    ));
+    vis_blocks.push(desc_block(5, "spectral_irradiance", "W m^-2 Hz^-1", Some(4), None));
+    let vis_rec = rec_mode3([0.0; 3], 0, 7, &[0.2, 0.7, 0.1]);
+    let vis_bytes = seal_blocks(
+        vis_blocks,
+        vec![entry_ungridded(0x0103, 5, 1, vis_rec.len() as u32, &vis_rec)],
+    );
+    let vis_retained =
+        RetainedEmfSurfacePlanes::from_loaded_emf(&decode_emf_scientific(&vis_bytes).unwrap()).unwrap();
+    assert_eq!(vis_retained.band_validity_mask(), EmfBandValidityMask::VIS_ONLY);
+    assert!(vis_retained
+        .project_for_standpoint(&EmfObserverStandpoint::MultispectralNdviSwir, &mut [0u8; 4])
+        .is_err());
+
+    // 4. Mode 0x0104 Mueller preserves STOKES_POLARIMETRIC for PolarimetricDoLpAoLp.
+    let mut b4 = base_blocks(None);
+    b4.push(pol_block(6, "sr^-1"));
+    b4.push(ev_block(7, false));
+    b4.push(ext_block(
+        4,
+        0x0104,
+        "mueller_scattering_v1",
+        [1, 1, 1],
+        [1, 1, 1],
+        vec![tref(16, 6), tref(17, 7)],
+    ));
+    b4.push(desc_block(5, "mueller_matrix", "sr^-1", Some(4), None));
+    let p4 = rec_mode4_mueller([0.0; 3], freqs_hz[4], [10.0, 6.0, -4.0, 0.0]);
+    let m4_bytes = seal_blocks(b4, vec![entry_ungridded(0x0104, 5, 1, 256, &p4)]);
+    let m4_retained =
+        RetainedEmfSurfacePlanes::from_loaded_emf(&decode_emf_scientific(&m4_bytes).unwrap()).unwrap();
+    assert!(m4_retained
+        .band_validity_mask()
+        .contains(EmfBandValidityMask::STOKES_POLARIMETRIC | EmfBandValidityMask::PAR_VISIBLE));
+    let mut pol_out = [0u8; 4];
+    assert_eq!(
+        m4_retained
+            .project_for_standpoint(&EmfObserverStandpoint::PolarimetricDoLpAoLp, &mut pol_out)
+            .unwrap(),
+        4
+    );
+    assert!(pol_out[3] == 255);
+}
