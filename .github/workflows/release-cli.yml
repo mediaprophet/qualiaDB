@@ -116,10 +116,19 @@ jobs:
     steps:
       - name: Install Debian bookworm build dependencies
         run: |
+          if [ "${{ matrix.arch }}" = "armhf" ]; then
+            dpkg --add-architecture armhf
+          fi
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config \
+            ca-certificates curl git build-essential pkg-config cmake \
             libssl-dev binutils file dpkg-dev ${{ matrix.extra_apt }}
+          if [ "${{ matrix.arch }}" = "armhf" ]; then
+            apt-get install -y --no-install-recommends \
+              gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+              libc6-dev-armhf-cross libc6-dev:armhf \
+              libssl-dev:armhf zlib1g-dev:armhf
+          fi
 
       - uses: actions/checkout@v5
 
@@ -137,6 +146,11 @@ jobs:
       - name: Build qualia-cli (Debian native, no gpu-native-dx12)
         env:
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+          AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH_armv7_unknown_linux_gnueabihf: /usr/lib/arm-linux-gnueabihf/pkgconfig
         run: |
           cargo build -p qualia-cli --profile ${{ matrix.cargo_profile }} \
             --no-default-features --features ${{ matrix.features }} \
@@ -153,11 +167,15 @@ jobs:
           BIN="target-debian-profiles/${{ matrix.rust_target }}/${{ matrix.cargo_profile }}/qualia-cli"
           VERSION="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           VERSION="${VERSION#v}"
+          PKG_NAME="qualia-cli"
+          if [ "${{ matrix.cargo_profile }}" = "webizen-iot-headless" ]; then
+            PKG_NAME="qualia-cli-iot-headless"
+          fi
           mkdir -p dist
           bash qap-compiler/packaging/debian/build-deb.sh \
             --profile ${{ matrix.verify_profile }} \
             --arch ${{ matrix.arch }} \
-            --pkg-name qualia-cli \
+            --pkg-name "$PKG_NAME" \
             --version "$VERSION" \
             --bin "$BIN" \
             --out-dir dist
