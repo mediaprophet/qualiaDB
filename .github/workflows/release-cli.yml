@@ -146,6 +146,7 @@ jobs:
       - name: Build qualia-cli (Debian native, no gpu-native-dx12)
         env:
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUSTFLAGS: "--cfg=io_uring_skip_arch_check"
           CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
           CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
           AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
