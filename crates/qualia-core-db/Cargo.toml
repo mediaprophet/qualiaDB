@@ -122,6 +122,12 @@ zk-culling = [
 # Post-quantum KEM encapsulation + fixed-size serialization shim
 pq-kem = ["thiserror"]
 
+# Alternative-assumption PQC families (M3 / PQC-7): FN-DSA (Falcon), HQC (code-based KEM), Stateful HBS (LMS)
+pqc-fndsa = ["dep:fn-dsa"]
+pqc-hqc = ["dep:hqc-kem"]
+pqc-stateful-hbs = []
+pqc-alt = ["pqc-fndsa", "pqc-hqc", "pqc-stateful-hbs"]
+
 # Exact packed homomorphic arithmetic for the linear-algebra privacy engine.
 # Large BFV keys/ciphertexts remain outside the NQuin ABI.
 privacy-he = ["dep:fhe", "dep:fhe-traits", "dep:rand09"]
@@ -225,6 +231,8 @@ fips205 = { version = "0.4", default-features = false, features = [
     "slh_dsa_shake_256f",
     "default-rng"
 ] }
+fn-dsa = { version = "0.4.0", optional = true }
+hqc-kem = { version = "0.1.0-rc.0", default-features = false, features = ["kgen", "ecap", "dcap", "alloc"], optional = true }
 quick-xml = "0.41"
 png = "0.17"
 jpeg-decoder = "0.3"
@@ -458,6 +466,10 @@ harness = false
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 etalon-inference = { workspace = true, features = ["native-accelerate"] }
+
+[[test]]
+name = "pqc_e2e"
+path = "tests/pqc_e2e/mod.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(anvil_n3_bind)'] }

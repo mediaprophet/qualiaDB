@@ -17,6 +17,7 @@ use core::fmt;
 pub mod circuit;
 pub mod filter;
 pub mod merkle;
+pub mod trait_impl;
 pub mod verifier;
 
 #[cfg(test)]
@@ -31,6 +32,7 @@ pub use merkle::{
     compute_policy_leaf, enforce_hash2, hash2, MerkleProof, PolicyMerkleTree, MAX_MERKLE_LEAVES,
     MERKLE_DEPTH, POSEIDON_FULL_ROUNDS, POSEIDON_PARTIAL_ROUNDS, POSEIDON_WIDTH,
 };
+pub use trait_impl::Groth16ZkBackend;
 pub use verifier::{prove_access, DeonticCrs, ZkAccessVerifier};
 
 /// Errors produced by the deontic ZK-culling engine.

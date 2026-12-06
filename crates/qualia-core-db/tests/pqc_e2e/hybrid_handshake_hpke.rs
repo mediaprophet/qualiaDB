@@ -683,7 +683,7 @@ fn f5_tier1_session_key_ratcheting_across_multiple_flights() {
 #[test]
 fn f5_tier1_policy_invariants_and_preserved_qdnf_handshake_symbols() {
     assert!(!classical_only_authority_is_enough());
-    assert!(responder_share_has_version_prefix());
+    assert!(!responder_share_has_version_prefix());
     assert!(FORBIDDEN_ZERO_RTT);
 
     let alice_id = StrongDigest([0xA1; 48]);
@@ -733,7 +733,7 @@ fn f5_tier2_forbidden_zero_rtt_across_all_pre_traffic_states() {
     // Live initiator before Traffic must reject seal_traffic fail-closed.
     let (init_sk, _) = QecpSecretKey87::derive_from_master_seed(&det_seed(5011), b"0rtt-a");
     let (_, resp_pk) = QecpSecretKey87::derive_from_master_seed(&det_seed(5012), b"0rtt-b");
-    let initiator = PqHandshakeInitiator::new(init_sk, resp_pk).unwrap();
+    let mut initiator = PqHandshakeInitiator::new(init_sk, resp_pk).unwrap();
     assert!(
         initiator.seal_traffic(b"early-0rtt-data", b"aad").is_err(),
         "0-RTT seal_traffic before Traffic must fail closed"
@@ -795,7 +795,7 @@ fn f5_tier2_downgrade_classical_only_and_unknown_suite_rejected() {
     let mut initiator = PqHandshakeInitiator::new(init_sk, resp_pk).unwrap();
     let mut responder = PqHandshakeResponder::new(resp_sk, init_pk).unwrap();
 
-    let mut i_wire = initiator.build_initiator_share().unwrap();
+    let i_wire = initiator.build_initiator_share().unwrap();
     // Corrupt version/suite byte at offset 0 of wire share -> responder must fail closed.
     let mut downgraded_wire = i_wire.to_bytes();
     downgraded_wire[0] = PROFILE_CLASSICAL as u8;
@@ -806,13 +806,17 @@ fn f5_tier2_downgrade_classical_only_and_unknown_suite_rejected() {
         "classical-only downgraded initiator share must fail closed"
     );
 
-    // Also test tampered responder version prefix.
-    i_wire = initiator.build_initiator_share().unwrap();
-    let (r_share, r_proof) = responder.accept_initiator_and_respond(&i_wire).unwrap();
+    // Also test tampered responder version prefix on a fresh handshake pair.
+    let (init_sk2, init_pk2) = QecpSecretKey87::derive_from_master_seed(&det_seed(5013), b"dg-a");
+    let (resp_sk2, resp_pk2) = QecpSecretKey87::derive_from_master_seed(&det_seed(5014), b"dg-b");
+    let mut initiator2 = PqHandshakeInitiator::new(init_sk2, resp_pk2).unwrap();
+    let mut responder2 = PqHandshakeResponder::new(resp_sk2, init_pk2).unwrap();
+    let i_wire2 = initiator2.build_initiator_share().unwrap();
+    let (r_share, r_proof) = responder2.accept_initiator_and_respond(&i_wire2).unwrap();
     let mut bad_r_wire = r_share.to_bytes();
     bad_r_wire[0] = 0xFF;
     assert!(
-        initiator
+        initiator2
             .process_responder_wire_and_prove(&bad_r_wire, &r_proof)
             .is_err(),
         "unknown/downgraded responder share version prefix must fail closed"

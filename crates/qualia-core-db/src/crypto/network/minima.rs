@@ -128,6 +128,29 @@ pub fn automatic_classical_retry() -> bool {
     false
 }
 
+/// Enforces CNSA 2.0 policy over an offered suite of [`crate::crypto::network::types::AlgorithmSpec`]:
+/// - `single_algorithm_is_enough == false`: rejects single-algorithm or empty suites.
+/// - Rejects any classical-only or below-CNSA-2.0 primitive fail-closed with [`CryptoError::Downgrade`].
+/// - Rejects duplicate algorithm IDs so distinct capabilities are represented.
+pub fn enforce_cnsa_2_0_policy(
+    suite: &[crate::crypto::network::types::AlgorithmSpec],
+) -> Result<(), CryptoError> {
+    if suite.len() < 2 {
+        return Err(CryptoError::Downgrade);
+    }
+    for (i, &spec) in suite.iter().enumerate() {
+        if !spec.cnsa_2_0_compliant() {
+            return Err(CryptoError::Downgrade);
+        }
+        for &other in &suite[i + 1..] {
+            if spec.algorithm == other.algorithm {
+                return Err(CryptoError::Malformed);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

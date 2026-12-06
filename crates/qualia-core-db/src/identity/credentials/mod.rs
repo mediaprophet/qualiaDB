@@ -15,6 +15,11 @@ use serde::{Deserialize, Serialize};
 use crate::crypto::fiduciary_crypto::{FiduciaryCrypto, MlDsaSignature};
 
 pub mod codecs;
+pub mod pq_di;
+
+pub use pq_di::{
+    sign_slh_dsa_archival_2026, verify_slh_dsa_archival_2026, PqDataIntegrityRuntime, PqProofSuite,
+};
 
 /// Error types for Verifiable Credentials.
 #[derive(Debug, Clone, PartialEq)]

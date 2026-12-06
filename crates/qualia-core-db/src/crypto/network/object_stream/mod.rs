@@ -18,7 +18,9 @@ pub use segment::{ObjectScope, encode_leaf_aad, encode_segment_info, leaf_nonce}
 #[cfg(any(test, not(target_arch = "wasm32")))]
 pub use segment::{derive_segment, open_leaf_raw, seal_leaf_raw};
 pub use types::*;
-pub use wrap::{Wrap, WrapContext, encode_wrap};
+pub use wrap::{
+    encode_wrap, unwrap_multi_recipient_pq, wrap_multi_recipient_pq, Wrap, WrapContext,
+};
 #[cfg(any(test, not(target_arch = "wasm32")))]
 pub use wrap::{open_master_raw, seal_master_raw};
 #[cfg(test)]

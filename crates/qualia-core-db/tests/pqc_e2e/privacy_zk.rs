@@ -471,8 +471,14 @@ fn f12_t2_sd_duplicate_indices_oob_index_and_nonexistent_claim_rejected() {
             bbs_plus::create_proof(&pk, &gens, &sig, &msgs, &[0, 0], nonce),
             Err(bbs_plus::BbsError::InvalidDisclosureSet)
         );
+        // Preserved BBS+ create_proof canonicalizes unsorted inputs to sorted order, while
+        // validate_structure rejects any unsorted disclosed_indices on the wire fail-closed.
+        let mut normalized = bbs_plus::create_proof(&pk, &gens, &sig, &msgs, &[1, 0], nonce)
+            .expect("create_proof canonicalizes distinct unsorted indices");
+        assert_eq!(normalized.disclosed_indices, vec![0, 1]);
+        normalized.disclosed_indices = vec![1, 0];
         assert_eq!(
-            bbs_plus::create_proof(&pk, &gens, &sig, &msgs, &[1, 0], nonce),
+            normalized.validate_structure(),
             Err(bbs_plus::BbsError::InvalidDisclosureSet)
         );
         assert_eq!(
@@ -610,13 +616,14 @@ fn f12_t2_zk_tampered_public_inputs_corrupted_proof_and_vk_backend_mismatch() {
     );
 
     // Corrupted / truncated / empty proof bytes
-    assert_ne!(pq_backend.verify(&pq_vk, &stmt, &[]), Ok(true));
+    assert_ne!(pq_backend.verify(&pq_vk, &stmt, &Vec::new()), Ok(true));
     assert_ne!(
-        pq_backend.verify(&pq_vk, &stmt, &proof[..proof.len() / 2]),
+        pq_backend.verify(&pq_vk, &stmt, &proof[..proof.len() / 2].to_vec()),
         Ok(true)
     );
     let mut flipped = proof.clone();
-    flipped[flipped.len() / 2] ^= 0xFF;
+    let mid = flipped.len() / 2;
+    flipped[mid] ^= 0xFF;
     assert_ne!(pq_backend.verify(&pq_vk, &stmt, &flipped), Ok(true));
 
     // Predicate proof bound to exact public threshold / bounds
@@ -718,7 +725,7 @@ fn f12_t2_preserved_bbs_plus_and_zk_culling_tamper_and_uninit_verifier_fail_clos
         current_time: 500,
         required_sensitivity: 0,
     };
-    assert_ne!(pq_backend.verify(&vk, &stmt, &[0xFF; 64]), Ok(true));
+    assert_ne!(pq_backend.verify(&vk, &stmt, &vec![0xFF; 64]), Ok(true));
 
     // 2. Preserved BBS+ and Arkworks Groth16 fail-closed checks
     #[cfg(feature = "zk-culling")]

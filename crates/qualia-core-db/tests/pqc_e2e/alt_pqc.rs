@@ -593,7 +593,9 @@ pub mod hqc_tests {
 pub mod stateful_hbs_tests {
     use super::{assert_redacted_debug, det_bytes, det_seed};
     #[cfg(not(target_arch = "wasm32"))]
-    use super::{ensure_external_vectors_available, hex_decode, load_acvp_pair};
+    use super::{ensure_external_vectors_available, load_acvp_pair};
+    #[cfg(not(target_arch = "wasm32"))]
+    use crate::hex_decode;
     use qualia_core_db::crypto::network::errors::CryptoError;
     #[cfg(not(target_arch = "wasm32"))]
     use qualia_core_db::crypto::network::stateful_hbs::FileMonotonicLeafStore;

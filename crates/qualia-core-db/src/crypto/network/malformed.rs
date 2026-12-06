@@ -59,22 +59,23 @@ pub fn reject_unknown_critical(critical_tag: u16) -> Result<(), CryptoError> {
     }
 }
 
+/// Constant-time check returning `true` iff every byte in `bytes` is `0`.
+/// Never short-circuits on the first non-zero byte.
 #[inline]
-fn is_all_zero(bytes: &[u8]) -> bool {
+pub fn is_all_zero_ct(bytes: &[u8]) -> bool {
+    let mut acc = 0u8;
     let mut i = 0usize;
     while i < bytes.len() {
-        if bytes[i] != 0 {
-            return false;
-        }
+        acc |= bytes[i];
         i += 1;
     }
-    true
+    bool::from(subtle::ConstantTimeEq::ct_eq(&acc, &0u8))
 }
 
 /// Signature stripping: all-zero ML-DSA or Ed25519 half is Unauthorized.
 #[inline]
 pub fn reject_stripped_dual(proof: &DualProof) -> Result<(), CryptoError> {
-    if is_all_zero(&proof.mldsa_sig) || is_all_zero(&proof.ed25519_sig) {
+    if is_all_zero_ct(&proof.mldsa_sig) || is_all_zero_ct(&proof.ed25519_sig) {
         Err(CryptoError::Unauthorized)
     } else {
         Ok(())
@@ -84,7 +85,7 @@ pub fn reject_stripped_dual(proof: &DualProof) -> Result<(), CryptoError> {
 /// All-zero DH peer public. Same outcome as [`crate::crypto::network::x25519::X25519Secret`].
 #[inline]
 pub fn reject_all_zero_dh(peer_pk: &[u8; 32]) -> Result<(), CryptoError> {
-    if is_all_zero(peer_pk) {
+    if is_all_zero_ct(peer_pk) {
         Err(CryptoError::CryptoFailure)
     } else {
         Ok(())

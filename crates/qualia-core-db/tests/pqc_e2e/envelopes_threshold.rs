@@ -258,7 +258,11 @@ fn f10_t1_preserved_bounded_cose_pair_binding_and_verify() {
             purpose: b"publication",
             audience: b"public",
         };
-        let now_unix = 1_765_000_000_u64;
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 1;
         let clock = || now_unix;
         let control = SigningControl::new(7).expect("SigningControl");
         let req = PairedSigningRequest {
@@ -369,7 +373,7 @@ fn f10_t1_preserved_vc_runtime_and_bbs_credential_runtime() {
 
 #[test]
 fn f10_t1_deterministic_cbor_ld_codec_canonical_and_signature_bound() {
-    let mut cred_a = sample_credential("cbor-ld");
+    let cred_a = sample_credential("cbor-ld");
     let mut cred_b = cred_a.clone();
 
     // Re-insert subject claims in reversed insertion order to prove canonical key sorting.
@@ -531,7 +535,8 @@ fn f10_t2_cose_hpke_tampered_ct_enc_and_wrong_recipient_rejected() {
 
     // Flip encapsulated key byte
     let mut bad_enc = envelope.clone();
-    bad_enc[bad_enc.len().min(64) / 2] ^= 0x01;
+    let flip_idx = bad_enc.len().min(64) / 2;
+    bad_enc[flip_idx] ^= 0x01;
     assert!(PqCoseHpkeEnvelope::open(&bad_enc, &sk_r, aad).is_err());
 
     // Flip AEAD ciphertext/tag byte
@@ -731,7 +736,7 @@ fn f11_t1_threshold_2of3_and_3of5_policy_share_commitments_and_quorum_verify() {
         for share in &shares {
             assert_redacted_debug(&format!("{share:?}"), &det_seed(seed_tag));
             assert!(
-                group_pk.verify_share_commitment(share.commitment()),
+                group_pk.verify_share_commitment(&share.commitment()),
                 "Feldman/verifiable share commitment must verify against group pk"
             );
         }
@@ -1158,7 +1163,7 @@ fn f11_t2_suspended_queue_32_slot_capacity_and_expired_or_oob_delegation_rejecte
     ));
 
     let mut tampered = grant.clone();
-    tampered.cryptographic_proof[0] ^= 0x01;
+    tampered.proof.mldsa87_sig[0] ^= 0x01;
     assert!(!CrdtResolver::verify_delegation_pq(
         &tampered,
         &pk,

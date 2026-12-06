@@ -1,11 +1,21 @@
 //! X25519 adapter. Rejects the all-zero shared secret.
 
+use core::fmt;
+use subtle::ConstantTimeEq;
 use x25519_dalek::{PublicKey, StaticSecret};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use super::errors::CryptoError;
+use super::hybrid_kem::reject_weak_x25519_point;
 
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct X25519Secret([u8; 32]);
+
+impl fmt::Debug for X25519Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("X25519Secret([REDACTED])")
+    }
+}
 
 impl X25519Secret {
     /// Wraps a raw X25519 secret.
@@ -22,21 +32,16 @@ impl X25519Secret {
         PublicKey::from(&self.secret()).to_bytes()
     }
 
-    /// X25519 DH with `peer`; fails closed on low-order point.
+    /// X25519 DH with `peer`; fails closed in constant time on low-order or all-zero output.
     pub fn diffie_hellman(&self, peer: &[u8; 32]) -> Result<[u8; 32], CryptoError> {
-        let peer = PublicKey::from(*peer);
-        let shared = self.secret().diffie_hellman(&peer);
+        reject_weak_x25519_point(peer)?;
+        let peer_pk = PublicKey::from(*peer);
+        let shared = self.secret().diffie_hellman(&peer_pk);
         let bytes = shared.to_bytes();
-        if bytes.iter().all(|&b| b == 0) {
+        if bool::from(bytes.ct_eq(&[0u8; 32])) {
             return Err(CryptoError::CryptoFailure);
         }
         Ok(bytes)
-    }
-}
-
-impl Drop for X25519Secret {
-    fn drop(&mut self) {
-        self.0.zeroize();
     }
 }
 

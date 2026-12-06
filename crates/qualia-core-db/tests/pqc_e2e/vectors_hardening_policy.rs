@@ -216,9 +216,9 @@ fn tier1_fixtures() -> &'static Tier1HotFixtures {
             .expect("deterministic QECP87 sign");
 
         let xwing_seed = det_seed(0xF14_0002);
-        let (_x_sk, x_pk) = XWingSecretKey::from_seed(&xwing_seed);
-        let eseed = det_seed(0xF14_0003);
-        let (ct, ss) = x_pk.encapsulate_deterministic(&eseed);
+        let (_x_sk, x_pk) = XWingSecretKey::from_seed(&xwing_seed).unwrap();
+        let eseed: [u8; 64] = det_bytes(0xF14_0003, 64).try_into().unwrap();
+        let (ct, ss) = x_pk.encapsulate_deterministic(&eseed).unwrap();
         let kem_ref = QecpKemRef::from_xwing_exchange(7, &x_pk, &ct, &ss, 1_765_000_000);
 
         let claim_digest = det_seed(0xF14_0004);
@@ -659,9 +659,9 @@ fn f13_t1_acvp_xwing_and_wycheproof_pqc_valid_vectors() {
             let tc_id = test["tcId"].as_u64().unwrap();
             let exp = exp_tests[&tc_id];
             let seed: [u8; 32] = hex_decode(test["seed"].as_str().unwrap()).try_into().unwrap();
-            let (sk, pk) = XWingSecretKey::from_seed(&seed);
+            let (sk, pk) = XWingSecretKey::from_seed(&seed).unwrap();
             assert_eq!(pk.as_bytes(), hex_decode(exp["pk"].as_str().unwrap()).as_slice());
-            assert_eq!(sk.as_seed_bytes(), hex_decode(exp["dk"].as_str().unwrap()).as_slice());
+            assert_eq!(sk.seed_bytes(), hex_decode(exp["dk"].as_str().unwrap()).as_slice());
         }
     }
 
@@ -676,18 +676,18 @@ fn f13_t1_acvp_xwing_and_wycheproof_pqc_valid_vectors() {
             let exp = exp_tests[&tc_id];
             match func {
                 "encapsulation" => {
-                    let pk = XWingPublicKey::from_slice(&hex_decode(test["pk"].as_str().unwrap()))
+                    let pk = XWingPublicKey::from_bytes(&hex_decode(test["pk"].as_str().unwrap()))
                         .expect("valid X-Wing pk");
                     let eseed: [u8; 64] =
                         hex_decode(test["eseed"].as_str().unwrap()).try_into().unwrap();
-                    let (ct, ss) = pk.encapsulate_deterministic_64(&eseed);
+                    let (ct, ss) = pk.encapsulate_deterministic(&eseed).unwrap();
                     assert_eq!(ct.as_bytes(), hex_decode(exp["ct"].as_str().unwrap()).as_slice());
                     assert_eq!(ss.as_bytes(), hex_decode(exp["ss"].as_str().unwrap()).as_slice());
                 }
                 "decapsulation" => {
                     let dk: [u8; 32] = hex_decode(test["dk"].as_str().unwrap()).try_into().unwrap();
-                    let (sk, _) = XWingSecretKey::from_seed(&dk);
-                    let ct = XWingCiphertext::from_slice(&hex_decode(test["ct"].as_str().unwrap()))
+                    let (sk, _) = XWingSecretKey::from_seed(&dk).unwrap();
+                    let ct = XWingCiphertext::from_bytes(&hex_decode(test["ct"].as_str().unwrap()))
                         .expect("valid X-Wing ct");
                     let ss = sk.decapsulate(&ct).expect("X-Wing decaps");
                     assert_eq!(ss.as_bytes(), hex_decode(exp["ss"].as_str().unwrap()).as_slice());
@@ -780,17 +780,18 @@ fn f13_t1_acvp_xwing_and_wycheproof_pqc_valid_vectors() {
                 let enc = hex_decode(t["enc"].as_str().unwrap());
                 let ct = hex_decode(t["ct"].as_str().unwrap());
                 let pt = hex_decode(t["pt"].as_str().unwrap());
+                let sk_key = hpke_kem
+                    .secret_from_seed_or_bytes(&sk_r)
+                    .expect("Valid Wycheproof HPKE sk");
                 let got = hpke_pq::open(
-                    HpkeMode::Base,
                     hpke_kem,
                     kdf,
                     aead,
-                    &sk_r,
+                    &sk_key,
                     &enc,
                     &info,
                     &aad,
                     &ct,
-                    None,
                 )
                 .expect("Valid Wycheproof HPKE decrypt");
                 assert_eq!(got, pt);
@@ -966,7 +967,7 @@ fn f13_t1_wycheproof_hkdf_and_aead_valid_vectors() {
             if iv_b.len() != 12 || tag_b.len() != 16 {
                 continue;
             }
-            let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::try_from(key_b.as_slice()).unwrap());
+            let cipher = Aes256Gcm::new(&Key::<Aes256Gcm>::try_from(key_b.as_slice()).unwrap());
             let nonce = Nonce::try_from(iv_b.as_slice()).unwrap();
             let tag = Tag::try_from(tag_b.as_slice()).unwrap();
             match t["result"].as_str().unwrap() {
@@ -1078,18 +1079,22 @@ fn f13_t2_wycheproof_x25519_and_hpke_low_order_acceptable_override_rejected() {
                 let aad = hex_decode(t["aad"].as_str().unwrap());
                 let enc = hex_decode(t["enc"].as_str().unwrap());
                 let ct = hex_decode(t["ct"].as_str().unwrap());
+                let x25519_ok = if enc.len() == 32 && sk_r.len() == 32 {
+                    let enc_arr: [u8; 32] = enc.as_slice().try_into().unwrap();
+                    let sk_arr: [u8; 32] = sk_r.as_slice().try_into().unwrap();
+                    reject_weak_x25519_point(&enc_arr)
+                        .and_then(|()| X25519Secret::from_bytes(sk_arr).diffie_hellman(&enc_arr))
+                        .and_then(|_| {
+                            // Even for non-weak points with invalid tag/ct, PQ-HPKE rejects classical-only sk/enc
+                            let sk = HpkeKem::XWing.secret_from_seed_or_bytes(&sk_r)?;
+                            hpke_pq::open(HpkeKem::XWing, kdf, aead, &sk, &enc, &info, &aad, &ct)
+                        })
+                        .is_ok()
+                } else {
+                    false
+                };
                 assert!(
-                    hpke_pq::open_x25519_rejected_or_verified(
-                        HpkeMode::Base,
-                        kdf,
-                        aead,
-                        &sk_r,
-                        &enc,
-                        &info,
-                        &aad,
-                        &ct,
-                    )
-                    .is_err(),
+                    !x25519_ok,
                     "Weak/invalid hpke_x25519 tcId={} flags={flags:?} must fail closed",
                     t["tcId"]
                 );
@@ -1357,8 +1362,9 @@ fn f14_t1_nquin_layout_and_topological_sidecar_handles() {
     assert_ne!(q_proof.object & (1u64 << 63), 0);
     assert_eq!(q_proof.subject & (1u64 << 63), 0);
 
-    let (_x_sk, x_pk) = XWingSecretKey::from_seed(&det_seed(0xF14_11));
-    let (x_ct, x_ss) = x_pk.encapsulate_deterministic(&det_seed(0xF14_12));
+    let (_x_sk, x_pk) = XWingSecretKey::from_seed(&det_seed(0xF14_11)).unwrap();
+    let eseed12: [u8; 64] = det_bytes(0xF14_12, 64).try_into().unwrap();
+    let (x_ct, x_ss) = x_pk.encapsulate_deterministic(&eseed12).unwrap();
     let kref = QecpKemRef::from_xwing_exchange(100, &x_pk, &x_ct, &x_ss, 1_765_000_124);
     let q_kem = kref.to_nquin(0x42_0002);
     assert!(q_kem.verify_ecc_parity());
@@ -1406,7 +1412,7 @@ fn f14_t1_zeroize_clears_secret_material_across_pqc_containers() {
     let (mut mldsa_sk, _) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa87, &det_seed(0xF14_22));
     mldsa_sk.zeroize();
 
-    let (mut x_sk, _) = XWingSecretKey::from_seed(&det_seed(0xF14_23));
+    let (mut x_sk, _) = XWingSecretKey::from_seed(&det_seed(0xF14_23)).unwrap();
     x_sk.zeroize();
 
     let mut q = make_test_quin(1, 2, 3, 4, 5);
@@ -1451,27 +1457,35 @@ fn f14_t1_redacted_debug_never_leaks_secret_bytes() {
     assert_redacted_debug(&format!("{slh_sk:?}"), &slh_raw);
 
     let x_seed = det_seed(0xF14_39);
-    let (x_sk, x_pk) = XWingSecretKey::from_seed(&x_seed);
+    let (x_sk, x_pk) = XWingSecretKey::from_seed(&x_seed).unwrap();
     assert_redacted_debug(&format!("{x_sk:?}"), &x_seed);
-    let (_x_ct, x_ss) = x_pk.encapsulate_deterministic(&det_seed(0xF14_3A));
+    let eseed3a: [u8; 64] = det_bytes(0xF14_3A, 64).try_into().unwrap();
+    let (_x_ct, x_ss) = x_pk.encapsulate_deterministic(&eseed3a).unwrap();
     assert_redacted_debug(&format!("{x_ss:?}"), x_ss.as_bytes());
 
-    let (c_sk, c_pk) = Cnsa2HybridKem::keygen_from_seed(&det_seed(0xF14_3B));
+    let (c_sk, c_pk) = Cnsa2HybridKem::keygen_from_seed(&det_seed(0xF14_3B)).unwrap();
     assert_redacted_debug(&format!("{c_sk:?}"), &det_seed(0xF14_3B));
-    let (_c_ct, c_ss) = Cnsa2HybridKem::encapsulate_deterministic(&c_pk, &det_seed(0xF14_3C));
+    let eseed3c: [u8; 64] = det_bytes(0xF14_3C, 64).try_into().unwrap();
+    let (_c_ct, c_ss) = Cnsa2HybridKem::encapsulate_deterministic(&c_pk, &eseed3c).unwrap();
     assert_redacted_debug(&format!("{c_ss:?}"), c_ss.as_bytes());
 
-    let (_enc, hpke_ctx) = hpke_pq::setup_base_sender(
+    let hpke_pk = HpkeKem::XWing.public_from_bytes(x_pk.as_bytes()).unwrap();
+    let (_enc, hpke_ctx) = hpke_pq::setup_sender(
         HpkeKem::XWing,
         HpkeKdf::HkdfSha384,
         HpkeAead::ChaCha20Poly1305,
-        x_pk.as_bytes(),
+        &hpke_pk,
         b"hpke-redacted",
     )
     .unwrap();
     assert_redacted_debug(&format!("{hpke_ctx:?}"), x_ss.as_bytes());
 
-    let share = ThresholdShare::from_secret_bytes(1, det_seed(0xF14_3D));
+    let (_gpk, shares) = qualia_core_db::crypto::network::threshold_pq::ThresholdDealer::deal_from_seed(
+        &qualia_core_db::crypto::network::threshold_pq::ThresholdCustodyPolicy::new(2, 3, 1).unwrap(),
+        &det_seed(0xF14_3D),
+    )
+    .unwrap();
+    let share = &shares[0];
     assert_redacted_debug(&format!("{share:?}"), &det_seed(0xF14_3D));
 
     #[cfg(feature = "pq-kem")]
@@ -1860,6 +1874,12 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
         ml_dsa_65: &ml1_pk,
         ed25519: &ed1_pk,
     };
+    let key_ids1 = keys1.key_ids();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 1;
     let h1: PinHandle = auth
         .install_pin(
             &admin,
@@ -1869,17 +1889,17 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
                 keys: keys1,
                 purpose: b"publication",
                 audience: b"reader",
-                not_before_unix: 10,
-                expires_unix: 1_000,
+                not_before_unix: now,
+                expires_unix: now + 1_000,
             },
-            10,
+            now,
         )
         .unwrap();
 
     let desc = [0x42u8; 48];
     let binding = cose::Binding {
         descriptor_digest: &desc,
-        key_ids: keys1.key_ids(),
+        key_ids: key_ids1,
         controller_epoch: 1,
         purpose: b"publication",
         audience: b"reader",
@@ -1888,11 +1908,11 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
         epoch: epoch1,
         cell_epoch: 5,
         authority_generation: 7,
-        deadline_unix: 900,
+        deadline_unix: now + 900,
         revoked: false,
     };
-    let ctrl = SigningControl::new(1).unwrap();
-    let clock = || 10u64;
+    let ctrl = SigningControl::new(7).unwrap();
+    let clock = || now;
     let cap = lib
         .begin_paired_signing(
             PairedSigningRequest {
@@ -1921,11 +1941,11 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
             AuthoritySource::LocalPin(h1),
             &wire[..n],
             &binding,
-            10,
+            now,
             &mut ws,
         )
         .unwrap();
-    assert_eq!(auth.recheck(&receipt, &desc, 10), Ok(()));
+    assert_eq!(auth.recheck(&receipt, &desc, now), Ok(()));
 
     let op = auth
         .begin_key_operation(
@@ -1935,13 +1955,13 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
                 grant: &grant,
                 current_provider_generation: 7,
                 cell_epoch: 5,
-                deadline_unix: 800,
+                deadline_unix: now + 800,
             },
-            10,
+            now,
         )
         .unwrap();
     let comp = auth
-        .complete_key_operation(&op, &grant, 7, 5, 11)
+        .complete_key_operation(&op, &grant, 7, 5, now + 1)
         .unwrap();
     assert_eq!(comp.principal(), principal);
     assert_eq!(comp.descriptor_digest(), &desc);
@@ -1965,10 +1985,10 @@ fn f15_t1_pin_authority_bootstrap_request_completion_and_rotation() {
                 keys: keys2,
                 purpose: b"publication",
                 audience: b"reader",
-                not_before_unix: 12,
-                expires_unix: 2_000,
+                not_before_unix: now + 2,
+                expires_unix: now + 2_000,
             },
-            12,
+            now + 2,
         )
         .unwrap();
     assert!(h2.generation().0 > h1.generation().0);

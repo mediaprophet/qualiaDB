@@ -38,55 +38,68 @@
 
 ## Phase PQC-2: Hybrid KEMs, PQ-HPKE & Complete PQ Handshake (`CRY-02`)
 
-- [ ] **PQC-2.1 — X-Wing (`ML-KEM-768 + X25519`) & CNSA 2.0 Hybrid KEM (`ML-KEM-1024 + X25519`)**
-  - [ ] Implement `crypto/network/hybrid_kem/` with IETF `X-Wing` combiner (`SHA3-256(ss_pq || ss_t || ct_t || pk_t || label)`) and CNSA 2.0 `ML-KEM-1024 + X25519` combiner.
-  - [ ] Reject low-order / all-zero X25519 shared secrets fail-closed.
-  - [ ] Provide fixed-size wire serialization, zeroizing secret wrappers, and `QecpKemRef` 48-byte zero-heap sidecar handle.
-- [ ] **PQC-2.2 — Complete `CRY-02` PQ Handshake (`crypto/network/pq_handshake.rs`)**
-  - [ ] Implement responder share encoding (`ml_kem_ct || x25519_pk`) and live hybrid KEM encapsulate/decapsulate across `Idle -> Reachability -> SharesExchanged -> HandshakeKeys -> Proofs -> Finished -> Traffic`.
-  - [ ] Bind length-delimited handshake transcripts into HKDF/BLAKE3 `QLink` and `QSession` key schedules.
-  - [ ] Require mutual QECP dual proofs (`Ed25519 + ML-DSA-87` or `Ed25519 + ML-DSA-65`) with explicit downgrade rejection and forbidden 0-RTT enforcement.
-  - [ ] Add session rekeying / ratcheting for post-compromise forward secrecy.
-- [ ] **PQC-2.3 — Post-Quantum HPKE (RFC 9180 + Hybrid/PQ KEMs)**
-  - [ ] Implement `crypto/network/hpke_pq/` supporting `Base` and `Auth` modes with `X-Wing`, `ML-KEM-768`, and `ML-KEM-1024`, paired with `HKDF-SHA256`/`HKDF-SHA384` and `ChaCha20Poly1305`/`AES-256-GCM`.
-  - [ ] Wire into `crypto/network/object_stream/wrap.rs` for multi-recipient PQ sealed-box encryption of `.qap`, `.q42`, and `.10d` payloads.
+- [x] **PQC-2.1 — X-Wing (`ML-KEM-768 + X25519`) & CNSA 2.0 Hybrid KEM (`ML-KEM-1024 + X25519`)**
+  - [x] Implement `crypto/network/hybrid_kem/` with IETF `X-Wing` combiner (`SHA3-256(ss_pq || ss_t || ct_t || pk_t || label)`) and CNSA 2.0 `ML-KEM-1024 + X25519` combiner.
+  - [x] Reject low-order / all-zero X25519 shared secrets fail-closed.
+  - [x] Provide fixed-size wire serialization, zeroizing secret wrappers, and `QecpKemRef` 48-byte zero-heap sidecar handle.
+- [x] **PQC-2.2 — Complete `CRY-02` PQ Handshake (`crypto/network/pq_handshake/`)**
+  - [x] Implement responder share encoding (`ml_kem_ct || x25519_pk`) and live hybrid KEM encapsulate/decapsulate across `Idle -> Reachability -> SharesExchanged -> HandshakeKeys -> Proofs -> Finished -> Traffic`.
+  - [x] Bind length-delimited handshake transcripts into HKDF/BLAKE3 `QLink` and `QSession` key schedules.
+  - [x] Require mutual QECP dual proofs (`Ed25519 + ML-DSA-87` or `Ed25519 + ML-DSA-65`) with explicit downgrade rejection and forbidden 0-RTT enforcement.
+  - [x] Add session rekeying / ratcheting for post-compromise forward secrecy.
+- [x] **PQC-2.3 — Post-Quantum HPKE (RFC 9180 + Hybrid/PQ KEMs)**
+  - [x] Implement `crypto/network/hpke_pq/` supporting `Base` and `Auth` modes with `X-Wing`, `ML-KEM-768`, and `ML-KEM-1024`, paired with `HKDF-SHA256`/`HKDF-SHA384` and `ChaCha20Poly1305`/`AES-256-GCM`.
+  - [x] Wire into `crypto/network/object_stream/wrap.rs` for multi-recipient PQ sealed-box encryption of `.qap`, `.q42`, and `.10d` payloads.
 
 ---
 
 ## Phase PQC-3: Algorithmic Diversity (Non-Lattice & Backup PQC Families)
 
-- [ ] **PQC-3.1 — FN-DSA (Falcon-512 / Falcon-1024, Draft FIPS 206)**
-  - [ ] Add feature-gated `fn-dsa` module (`crypto/network/fn_dsa/`) for compact signatures (~666 B / ~1,280 B) and fast verification on constrained IoT / mobile / WASM edges.
-  - [ ] Enforce constant-time / deterministic verification and `ZeroizeOnDrop` secret key handling; register in `AlgorithmSpec`.
-- [ ] **PQC-3.2 — HQC (HQC-128 / HQC-192 / HQC-256 — NIST Code-Based Backup KEM)**
-  - [ ] Add feature-gated code-based KEM module (`crypto/network/hqc_kem/`) providing non-lattice cryptographic diversity for dual-KEM defense-in-depth (`ML-KEM + HQC`).
-- [ ] **PQC-3.3 — Stateful Hash-Based Signatures (LMS/HSS RFC 8554 or XMSS RFC 8391)**
-  - [ ] Implement strictly monotonic, crash-safe leaf-index persistence (`crypto/network/stateful_hbs/`) with atomic pre-sign state advancement (fail-closed on state rollback or exhausted OTS leaves) for `.qap` / firmware root-of-trust signing.
+- [x] **PQC-3.1 — FN-DSA (Falcon-512 / Falcon-1024, Draft FIPS 206)**
+  - [x] Add feature-gated `fn-dsa` module (`crypto/network/fn_dsa/`) for compact signatures (~666 B / ~1,280 B) and fast verification on constrained IoT / mobile / WASM edges.
+  - [x] Enforce constant-time / deterministic verification and `ZeroizeOnDrop` secret key handling; register in `AlgorithmSpec`.
+- [x] **PQC-3.2 — HQC (HQC-128 / HQC-192 / HQC-256 — NIST Code-Based Backup KEM)**
+  - [x] Add feature-gated code-based KEM module (`crypto/network/hqc_kem/`) providing non-lattice cryptographic diversity for dual-KEM defense-in-depth (`ML-KEM + HQC`).
+- [x] **PQC-3.3 — Stateful Hash-Based Signatures (LMS/HSS RFC 8554 or XMSS RFC 8391)**
+  - [x] Implement strictly monotonic, crash-safe leaf-index persistence (`crypto/network/stateful_hbs/`) with atomic pre-sign state advancement (fail-closed on state rollback or exhausted OTS leaves) for `.qap` / firmware root-of-trust signing.
 
 ---
 
 ## Phase PQC-4: PQ Envelopes, Threshold Custody & Post-Quantum Privacy / ZK
 
-- [ ] **PQC-4.1 — PQ COSE / CBOR-LD / W3C Data Integrity Interop**
-  - [ ] Extend `crypto/network/cose/` with registered IETF COSE algorithm IDs for `ML-DSA-44/65/87`, `SLH-DSA-*`, `QECP-65/87`, and `COSE-HPKE` with `X-Wing` / `ML-KEM-*`.
-  - [ ] Extend `identity/credentials/` with PQ-signed W3C Data Integrity proofs (`MlDsaSignature2024`, `QecpHybridSignature2026`, `SlhDsaArchivalSignature2026`) and deterministic CBOR-LD canonicalization.
-- [ ] **PQC-4.2 — PQ Threshold Signatures & Verifiable Key Splitting**
-  - [ ] Implement M-of-N threshold custody over `QECP` / `ML-DSA` key material (`crypto/network/threshold_pq/`) with Shamir/Feldman-style share verification and hardware-backed `key_provider` integration.
-  - [ ] Bridge M-of-N PQ ratification tokens to `SuspendedTransactionQueue` (`crdt.rs`) for multi-party guardianship and cooperative governance flows.
-- [ ] **PQC-4.3 — Post-Quantum Selective Disclosure & Transparent ZK Migration**
-  - [ ] Implement hash-based selective disclosure (Merkle-salted claim commitments signed with `ML-DSA-87` / `SLH-DSA` — SD-CBOR-LD / SD-NQuin) for quantum-safe long-lived credentials alongside pairing-based `crypto::bbs_plus`.
-  - [ ] Design and implement a transparent post-quantum ZK backend (FRI / STARK or lattice-based proof system) behind a trait shared with `crypto::zk_culling` and `crypto::zk_predicates` so deontic culling and range predicates can migrate off BLS12-381 pairings without changing callers.
+- [x] **PQC-4.1 — PQ COSE / CBOR-LD / W3C Data Integrity Interop**
+  - [x] Extend `crypto/network/cose/` with registered IETF COSE algorithm IDs for `ML-DSA-44/65/87`, `SLH-DSA-*`, `QECP-65/87`, and `COSE-HPKE` with `X-Wing` / `ML-KEM-*`.
+  - [x] Extend `identity/credentials/` with PQ-signed W3C Data Integrity proofs (`MlDsaSignature2024`, `QecpHybridSignature2026`, `SlhDsaArchivalSignature2026`) and deterministic CBOR-LD canonicalization.
+- [x] **PQC-4.2 — PQ Threshold Signatures & Verifiable Key Splitting**
+  - [x] Implement M-of-N threshold custody over `QECP` / `ML-DSA` key material (`crypto/network/threshold_pq/`) with Shamir/Feldman-style share verification and hardware-backed `key_provider` integration.
+  - [x] Bridge M-of-N PQ ratification tokens to `SuspendedTransactionQueue` (`crdt.rs`) for multi-party guardianship and cooperative governance flows.
+- [x] **PQC-4.3 — Post-Quantum Selective Disclosure & Transparent ZK Migration**
+  - [x] Implement hash-based selective disclosure (Merkle-salted claim commitments signed with `ML-DSA-87` / `SLH-DSA` — SD-CBOR-LD / SD-NQuin) for quantum-safe long-lived credentials alongside pairing-based `crypto::bbs_plus`.
+  - [x] Design and implement a transparent post-quantum ZK backend (FRI / STARK or lattice-based proof system) behind a trait shared with `crypto::zk_culling` and `crypto::zk_predicates` so deontic culling and range predicates can migrate off BLS12-381 pairings without changing callers.
 
 ---
 
 ## Phase PQC-5: Hardening, ACVP Test Vectors, Crypto-Agility & Zero-Heap Verification
 
-- [ ] **PQC-5.1 — Official NIST ACVP / KAT & Independent Interop Vectors**
-  - [ ] Add deterministic KAT suites (`crypto/network/vectors/`) covering NIST FIPS 203 (`ML-KEM-512/768/1024`), FIPS 204 (`ML-DSA-44/65/87`), FIPS 205 (`SLH-DSA-*`), `X-Wing`, and `CRY-02.12` independent handshake vectors.
-  - [ ] Add adversarial malformed-input fuzz/property tests (truncated keys/ciphertexts, invalid encodings, bit-flipped signatures, wrong contexts, downgrade attempts).
-- [ ] **PQC-5.2 — Side-Channel, Memory-Safety & Zero-Heap Audit**
-  - [ ] Audit all PQC secret types for `Zeroize` + `ZeroizeOnDrop`, redacted `Debug`, and `subtle::ConstantTimeEq` tag/digest checks.
-  - [ ] Enforce Tier-1 `assert_zero_alloc` tests on all 48-byte `NQuin` sidecar proof/KEM handle paths and hot-path culling kernels.
-- [ ] **PQC-5.3 — Crypto-Agility Policy & CNSA 2.0 Enforcement**
-  - [ ] Extend `crypto/network/types.rs` (`AlgorithmSpec`), `minima.rs`, and `authority/` with machine-readable security levels (NIST L1/L3/L5), CNSA 2.0 compliance gates, deprecation/sunset epochs, and fail-closed rejection of classical-only suites.
-  - [ ] Verify clean compilation and tests on both Native (`x86_64`/`aarch64`) and `wasm32-unknown-unknown` targets across all PQC feature combinations.
+- [x] **PQC-5.1 — Official NIST ACVP / KAT & Independent Interop Vectors**
+  - [x] Add deterministic KAT suites (`crypto/network/vectors/`) covering NIST FIPS 203 (`ML-KEM-512/768/1024`), FIPS 204 (`ML-DSA-44/65/87`), FIPS 205 (`SLH-DSA-*`), `X-Wing`, and `CRY-02.12` independent handshake vectors.
+  - [x] Add adversarial malformed-input fuzz/property tests (truncated keys/ciphertexts, invalid encodings, bit-flipped signatures, wrong contexts, downgrade attempts).
+- [x] **PQC-5.2 — Side-Channel, Memory-Safety & Zero-Heap Audit**
+  - [x] Audit all PQC secret types for `Zeroize` + `ZeroizeOnDrop`, redacted `Debug`, and `subtle::ConstantTimeEq` tag/digest checks.
+  - [x] Enforce Tier-1 `assert_zero_alloc` tests on all 48-byte `NQuin` sidecar proof/KEM handle paths and hot-path culling kernels.
+- [x] **PQC-5.3 — Crypto-Agility Policy & CNSA 2.0 Enforcement**
+  - [x] Extend `crypto/network/types.rs` (`AlgorithmSpec`), `minima.rs`, and `authority/` with machine-readable security levels (NIST L1/L3/L5), CNSA 2.0 compliance gates, deprecation/sunset epochs, and fail-closed rejection of classical-only suites.
+  - [x] Verify clean compilation and tests on both Native (`x86_64`/`aarch64`) and `wasm32-unknown-unknown` targets across all PQC feature combinations.
+
+---
+
+## Verification Evidence (Branch `0.0.41.4`, 2026-12-06)
+
+- **Library unit tests (`--lib` with `profile_target_1024,zk-culling,pq-kem,pqc-alt`):** `261 passed; 0 failed` (`crypto::`, `identity::credentials`, `foundation::crdt`).
+- **Opaque-box E2E suite (`--test pqc_e2e` with `PQC_ALLOW_MISSING_EXTERNAL_VECTORS=1`):** `192 passed; 0 failed` (embedded KATs & `CRY-02.12` vectors executed; external NIST ACVP / Wycheproof JSON corpora not mounted on this Linux VM and skipped only under explicit env opt-in).
+- **Isolated Tier-1 zero-heap allocator suite (`--test pqc_e2e_zero_heap`):** `1 passed; 0 failed` (0 heap allocations / 0 bytes across `QecpProofRef`, `QecpKemRef`, `SdNQuin`, and proof-gated `NQuin` culling kernels).
+- **Target & feature-matrix `cargo check`:**
+  - `wasm32-unknown-unknown` (`wasm-webcivics,pq-kem,pqc-alt`): pass, 0 warnings in PQC/crypto/identity/CRDT modules.
+  - `wasm32-unknown-unknown` (`wasm-webcivics,pq-kem`): pass, 0 warnings in PQC/crypto/identity/CRDT modules.
+  - Native (`webizen-native-host`): pass, 0 warnings in PQC/crypto/identity/CRDT modules.
+

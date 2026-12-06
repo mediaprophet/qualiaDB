@@ -12,7 +12,13 @@ pub mod dual_sign;
 pub mod ed25519;
 pub mod entropy;
 pub mod errors;
+#[cfg(feature = "pqc-fndsa")]
+pub mod fn_dsa;
 pub mod hardware;
+pub mod hpke_pq;
+#[cfg(feature = "pqc-hqc")]
+pub mod hqc_kem;
+pub mod hybrid_kem;
 pub mod kdf;
 pub mod kem;
 pub mod key_provider;
@@ -26,6 +32,9 @@ pub mod rotation;
 pub mod secret_lease;
 pub mod share_encoding;
 pub mod slh_dsa;
+#[cfg(feature = "pqc-stateful-hbs")]
+pub mod stateful_hbs;
+pub mod threshold_pq;
 pub mod transcript;
 pub mod types;
 #[cfg(test)]

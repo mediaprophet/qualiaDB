@@ -49,16 +49,15 @@ impl QecpPublicKey87 {
 }
 
 /// Paired CNSA 2.0 `ML-DSA-87 + Ed25519` secret material (`4,928` bytes).
+#[derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct QecpSecretKey87 {
     pub mldsa87_sk: [u8; ML_DSA_87_SK_LEN],
     pub ed25519_seed: [u8; 32],
 }
 
-impl Drop for QecpSecretKey87 {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.mldsa87_sk.zeroize();
-        self.ed25519_seed.zeroize();
+impl core::fmt::Debug for QecpSecretKey87 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("QecpSecretKey87([REDACTED])")
     }
 }
 

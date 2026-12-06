@@ -356,3 +356,22 @@ pub fn keygen_from_kat_seeds(
 ) -> Result<(SlhDsaSecretKey, SlhDsaPublicKey), CryptoError> {
     keygen_with_seeds(variant, sk_seed, sk_prf, pk_seed)
 }
+
+/// Derives a deterministic FIPS 205 keypair from a 32-byte master seed using BLAKE3 XOF.
+pub fn keygen_from_master_seed(
+    variant: SlhDsaVariant,
+    seed: &[u8; 32],
+) -> Result<(SlhDsaSecretKey, SlhDsaPublicKey), CryptoError> {
+    let n = variant.n();
+    let mut expanded = Zeroizing::new([0u8; 96]); // max 3 * 32 = 96 bytes
+    let mut hasher = blake3::Hasher::new_derive_key("qualia:slh-dsa:master-seed-v1");
+    hasher.update(&[variant as u8]);
+    hasher.update(seed);
+    hasher.finalize_xof().fill(&mut expanded[..3 * n]);
+    keygen_with_seeds(
+        variant,
+        &expanded[..n],
+        &expanded[n..2 * n],
+        &expanded[2 * n..3 * n],
+    )
+}

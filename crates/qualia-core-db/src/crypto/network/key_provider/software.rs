@@ -35,6 +35,25 @@ impl SoftwareBackend {
         X25519Secret::from_bytes(*secret).public()
     }
 
+    /// Grant-gated M-of-N PQ threshold share signing (checks revocation, purpose, controller, expiry, and generation).
+    pub fn sign_threshold_share(
+        grant: &ProviderGrant,
+        share: &crate::crypto::network::threshold_pq::ThresholdShareSecret,
+        proposal: &[u8],
+        context: &[u8],
+        now_unix: u64,
+        controller: u64,
+        authority_generation: u64,
+    ) -> Result<crate::crypto::network::threshold_pq::ThresholdPartialSig, CryptoError> {
+        grant.authorize(
+            KeyPurpose::ControllerSign,
+            controller,
+            now_unix,
+            authority_generation,
+        )?;
+        share.sign_partial(proposal, context)
+    }
+
     /// Always `PlatformUnsupported` — software backend refuses hardware ops.
     pub fn hardware_sign() -> Result<(), CryptoError> {
         super::hardware::HardwareBackend::sign()

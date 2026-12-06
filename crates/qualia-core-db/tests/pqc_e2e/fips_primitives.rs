@@ -312,9 +312,9 @@ fn f1_t1_ml_kem_zeroize_and_redacted_debug() {
     let mut sk768 = MlKem768Secret::from_bytes([0xB2u8; ML_KEM_768_SK_LEN]);
     let mut sk1024 = MlKem1024Secret::from_bytes([0xC3u8; ML_KEM_1024_SK_LEN]);
 
-    assert_redacted_debug(&sk512, &[0xA1u8; 32]);
-    assert_redacted_debug(&sk768, &[0xB2u8; 32]);
-    assert_redacted_debug(&sk1024, &[0xC3u8; 32]);
+    assert_redacted_debug(&format!("{sk512:?}"), &[0xA1u8; 32]);
+    assert_redacted_debug(&format!("{sk768:?}"), &[0xB2u8; 32]);
+    assert_redacted_debug(&format!("{sk1024:?}"), &[0xC3u8; 32]);
 
     sk512.zeroize();
     sk768.zeroize();
@@ -322,8 +322,8 @@ fn f1_t1_ml_kem_zeroize_and_redacted_debug() {
 
     let (sk_var, pk_var) = kem::keygen_from_seed(MlKemVariant::MlKem768, &det_seed(130), &det_seed(131)).unwrap();
     let (mut ss_var, _ct_var) = kem::encapsulate_variant(&pk_var).unwrap();
-    assert_redacted_debug(&sk_var, sk_var.as_bytes());
-    assert_redacted_debug(&ss_var, ss_var.as_bytes());
+    assert_redacted_debug(&format!("{sk_var:?}"), sk_var.as_bytes());
+    assert_redacted_debug(&format!("{ss_var:?}"), ss_var.as_bytes());
     let mut sk_var = sk_var;
     sk_var.zeroize();
     assert!(sk_var.as_bytes().iter().all(|&b| b == 0));
@@ -334,8 +334,8 @@ fn f1_t1_ml_kem_zeroize_and_redacted_debug() {
     {
         let (pk, mut sk) = pq_kem_shim::generate_kyber768_keypair().unwrap();
         let (mut ss, _ct) = pq_kem_shim::encapsulate(&pk).unwrap();
-        assert_redacted_debug(&sk, sk.as_bytes());
-        assert_redacted_debug(&ss, &ss.0);
+        assert_redacted_debug(&format!("{sk:?}"), sk.as_bytes());
+        assert_redacted_debug(&format!("{ss:?}"), &ss.0);
         sk.zeroize();
         ss.zeroize();
         assert!(sk.as_bytes().iter().all(|&b| b == 0));
@@ -574,7 +574,7 @@ fn f1_t2_ml_kem_distinct_seeds_produce_distinct_outputs_never_zero() {
         MlKemVariant::MlKem1024,
     ] {
         let (sk_a, pk_a) = kem::keygen_from_seed(variant, &d1, &z1).unwrap();
-        let (sk_b, pk_b) = kem::keygen_from_seed(variant, &d2, &z1).unwrap();
+        let (_sk_b, pk_b) = kem::keygen_from_seed(variant, &d2, &z1).unwrap();
         let (sk_c, pk_c) = kem::keygen_from_seed(variant, &d1, &z2).unwrap();
         assert_ne!(pk_a.as_bytes(), pk_b.as_bytes());
         assert_ne!(sk_a.as_bytes(), sk_c.as_bytes());
@@ -629,13 +629,13 @@ fn f2_t1_ml_dsa_all_variants_keygen_sign_verify_roundtrip() {
         assert_eq!(pk.as_bytes().len(), exp_pk);
         assert_eq!(sk.as_bytes().len(), exp_sk);
 
-        let sig_hedged = mldsa::sign_with_context(variant, &sk, &msg, ctx).expect("hedged sign");
+        let sig_hedged = mldsa::sign_variant_with_context(variant, &sk, &msg, ctx).expect("hedged sign");
         assert_eq!(sig_hedged.as_bytes().len(), exp_sig);
-        mldsa::verify_with_context(variant, &pk, &msg, ctx, &sig_hedged).expect("hedged verify");
+        mldsa::verify_variant_with_context(variant, &pk, &msg, ctx, &sig_hedged).expect("hedged verify");
 
         let sig_det = mldsa::sign_deterministic_with_context(variant, &sk, &msg, ctx).expect("det sign");
         assert_eq!(sig_det.as_bytes().len(), exp_sig);
-        mldsa::verify_with_context(variant, &pk, &msg, ctx, &sig_det).expect("det verify");
+        mldsa::verify_variant_with_context(variant, &pk, &msg, ctx, &sig_det).expect("det verify");
     }
 }
 
@@ -679,7 +679,7 @@ fn f2_t1_ml_dsa_context_strings_empty_standard_and_255_max() {
         let (sk, pk) = mldsa::keygen_from_seed_variant(variant, &det_seed(220)).unwrap();
         for ctx in [b"".as_slice(), b"qualia-ctx".as_slice(), max_ctx.as_slice()] {
             let sig = mldsa::sign_deterministic_with_context(variant, &sk, msg, ctx).unwrap();
-            mldsa::verify_with_context(variant, &pk, msg, ctx, &sig).unwrap();
+            mldsa::verify_variant_with_context(variant, &pk, msg, ctx, &sig).unwrap();
 
             let ph_sig =
                 mldsa::sign_prehash_deterministic(variant, HashMlDsaAlg::Sha256, &sk, msg, ctx)
@@ -705,11 +705,11 @@ fn f2_t1_ml_dsa_deterministic_vs_hedged_and_acvp_fips204() {
         let det2 = mldsa::sign_deterministic_with_context(variant, &sk, msg, ctx).unwrap();
         assert_eq!(det1.as_bytes(), det2.as_bytes());
 
-        let hedged1 = mldsa::sign_with_context(variant, &sk, msg, ctx).unwrap();
-        let hedged2 = mldsa::sign_with_context(variant, &sk, msg, ctx).unwrap();
+        let hedged1 = mldsa::sign_variant_with_context(variant, &sk, msg, ctx).unwrap();
+        let hedged2 = mldsa::sign_variant_with_context(variant, &sk, msg, ctx).unwrap();
         assert_ne!(hedged1.as_bytes(), hedged2.as_bytes());
-        mldsa::verify_with_context(variant, &pk, msg, ctx, &hedged1).unwrap();
-        mldsa::verify_with_context(variant, &pk, msg, ctx, &hedged2).unwrap();
+        mldsa::verify_variant_with_context(variant, &pk, msg, ctx, &hedged1).unwrap();
+        mldsa::verify_variant_with_context(variant, &pk, msg, ctx, &hedged2).unwrap();
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -793,7 +793,7 @@ fn f2_t1_ml_dsa_deterministic_vs_hedged_and_acvp_fips204() {
                 let res = MlDsaPublicKey::from_bytes(variant, &pk_raw).and_then(|pk| {
                     let sig = MlDsaSignature::from_bytes(variant, &sig_raw)?;
                     if pre_hash == "pure" {
-                        mldsa::verify_with_context(variant, &pk, &msg_raw, &ctx_raw, &sig)
+                        mldsa::verify_variant_with_context(variant, &pk, &msg_raw, &ctx_raw, &sig)
                     } else if let Some(alg) = tc["hashAlg"].as_str().and_then(parse_acvp_hash_alg_mldsa) {
                         mldsa::verify_prehash(variant, alg, &pk, &msg_raw, &ctx_raw, &sig)
                     } else {
@@ -834,7 +834,7 @@ fn f2_t1_ml_dsa_preserved_legacy_exports_and_secret_zeroize_debug() {
         MlDsaVariant::MlDsa87,
     ] {
         let (mut sk, _pk) = mldsa::keygen_from_seed_variant(variant, &det_seed(241)).unwrap();
-        assert_redacted_debug(&sk, sk.as_bytes());
+        assert_redacted_debug(&format!("{sk:?}"), sk.as_bytes());
         sk.zeroize();
         assert!(sk.as_bytes().iter().all(|&b| b == 0));
     }
@@ -853,9 +853,9 @@ fn f2_t2_ml_dsa_context_256_bytes_rejected_fail_closed() {
         let (sk, pk) = mldsa::keygen_from_seed_variant(variant, &det_seed(250)).unwrap();
         let valid_sig = mldsa::sign_deterministic_with_context(variant, &sk, b"msg", &valid_ctx).unwrap();
 
-        assert!(mldsa::sign_with_context(variant, &sk, b"msg", &over_ctx).is_err());
+        assert!(mldsa::sign_variant_with_context(variant, &sk, b"msg", &over_ctx).is_err());
         assert!(mldsa::sign_deterministic_with_context(variant, &sk, b"msg", &over_ctx).is_err());
-        assert!(mldsa::verify_with_context(variant, &pk, b"msg", &over_ctx, &valid_sig).is_err());
+        assert!(mldsa::verify_variant_with_context(variant, &pk, b"msg", &over_ctx, &valid_sig).is_err());
 
         let valid_ph = mldsa::sign_prehash_deterministic(variant, HashMlDsaAlg::Sha256, &sk, b"msg", &valid_ctx).unwrap();
         assert!(mldsa::sign_prehash(variant, HashMlDsaAlg::Sha256, &sk, b"msg", &over_ctx).is_err());
@@ -869,8 +869,8 @@ fn f2_t2_ml_dsa_context_mismatch_and_hash_oid_confusion_rejected() {
     let msg = b"domain-and-oid-separation";
 
     let pure_sig = mldsa::sign_deterministic_with_context(MlDsaVariant::MlDsa65, &sk, msg, b"ctx-a").unwrap();
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"ctx-b", &pure_sig).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"", &pure_sig).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"ctx-b", &pure_sig).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"", &pure_sig).is_err());
     assert!(mldsa::verify_prehash(MlDsaVariant::MlDsa65, HashMlDsaAlg::Sha256, &pk, msg, b"ctx-a", &pure_sig).is_err());
 
     let ph_sha256 =
@@ -879,7 +879,7 @@ fn f2_t2_ml_dsa_context_mismatch_and_hash_oid_confusion_rejected() {
     assert!(mldsa::verify_prehash(MlDsaVariant::MlDsa65, HashMlDsaAlg::Sha512, &pk, msg, b"ctx-a", &ph_sha256).is_err());
     assert!(mldsa::verify_prehash(MlDsaVariant::MlDsa65, HashMlDsaAlg::Shake256, &pk, msg, b"ctx-a", &ph_sha256).is_err());
     assert!(mldsa::verify_prehash(MlDsaVariant::MlDsa65, HashMlDsaAlg::Sha256, &pk, msg, b"ctx-b", &ph_sha256).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"ctx-a", &ph_sha256).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk, msg, b"ctx-a", &ph_sha256).is_err());
 }
 
 #[test]
@@ -896,13 +896,13 @@ fn f2_t2_ml_dsa_tampered_msg_sig_truncated_and_trailing_bytes_rejected() {
 
         let mut bad_msg = msg.to_vec();
         bad_msg[3] ^= 0x01;
-        assert!(mldsa::verify_with_context(variant, &pk, &bad_msg, b"ctx", &sig).is_err());
+        assert!(mldsa::verify_variant_with_context(variant, &pk, &bad_msg, b"ctx", &sig).is_err());
 
         let sig_raw = sig.as_bytes();
         let mut bad_sig_bytes = sig_raw.to_vec();
         bad_sig_bytes[sig_len / 2] ^= 0x80;
         if let Ok(bad_sig) = MlDsaSignature::from_bytes(variant, &bad_sig_bytes) {
-            assert!(mldsa::verify_with_context(variant, &pk, msg, b"ctx", &bad_sig).is_err());
+            assert!(mldsa::verify_variant_with_context(variant, &pk, msg, b"ctx", &bad_sig).is_err());
         }
 
         assert!(MlDsaSignature::from_bytes(variant, &[]).is_err());
@@ -931,11 +931,11 @@ fn f2_t2_ml_dsa_wrong_pk_and_cross_variant_rejection() {
     let sig65 = mldsa::sign_deterministic_with_context(MlDsaVariant::MlDsa65, &sk65, b"x", b"c").unwrap();
     let sig87 = mldsa::sign_deterministic_with_context(MlDsaVariant::MlDsa87, &sk87, b"x", b"c").unwrap();
 
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk65_other, b"x", b"c", &sig65).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa44, &pk65, b"x", b"c", &sig44).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk87, b"x", b"c", &sig65).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa87, &pk44, b"x", b"c", &sig87).is_err());
-    assert!(mldsa::verify_with_context(MlDsaVariant::MlDsa65, &pk65, b"x", b"c", &sig44).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk65_other, b"x", b"c", &sig65).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa44, &pk65, b"x", b"c", &sig44).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk87, b"x", b"c", &sig65).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa87, &pk44, b"x", b"c", &sig87).is_err());
+    assert!(mldsa::verify_variant_with_context(MlDsaVariant::MlDsa65, &pk65, b"x", b"c", &sig44).is_err());
 }
 
 #[test]
@@ -948,10 +948,10 @@ fn f2_t2_ml_dsa_empty_and_64kib_message_plus_wycheproof_invalid() {
     ] {
         let (sk, pk) = mldsa::keygen_from_seed_variant(variant, &det_seed(291)).unwrap();
         let sig_empty = mldsa::sign_deterministic_with_context(variant, &sk, b"", b"").unwrap();
-        mldsa::verify_with_context(variant, &pk, b"", b"", &sig_empty).unwrap();
+        mldsa::verify_variant_with_context(variant, &pk, b"", b"", &sig_empty).unwrap();
 
         let sig_big = mldsa::sign_deterministic_with_context(variant, &sk, &big_msg, b"64k").unwrap();
-        mldsa::verify_with_context(variant, &pk, &big_msg, b"64k", &sig_big).unwrap();
+        mldsa::verify_variant_with_context(variant, &pk, &big_msg, b"64k", &sig_big).unwrap();
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -977,7 +977,7 @@ fn f2_t2_ml_dsa_empty_and_64kib_message_plus_wycheproof_invalid() {
                     let ok = MlDsaPublicKey::from_bytes(variant, &pk_raw)
                         .and_then(|pk| {
                             let sig = MlDsaSignature::from_bytes(variant, &sig_raw)?;
-                            mldsa::verify_with_context(variant, &pk, &msg, &ctx, &sig)
+                            mldsa::verify_variant_with_context(variant, &pk, &msg, &ctx, &sig)
                         })
                         .is_ok();
                     assert!(!ok, "Wycheproof invalid sig accepted in {file} tc={}", tc["tcId"]);
@@ -1170,7 +1170,7 @@ fn f3_t1_slh_dsa_archival_root_profile_lifecycle_and_zeroize() {
     let sig = ArchivalRootProfile::sign(&sk, &manifest_digest, b"qar-v1-archive").expect("archival sign");
     ArchivalRootProfile::verify(&pk, &manifest_digest, b"qar-v1-archive", &sig).expect("archival verify");
 
-    assert_redacted_debug(&sk, sk.as_bytes());
+    assert_redacted_debug(&format!("{sk:?}"), sk.as_bytes());
     sk.zeroize();
     assert!(sk.as_bytes().iter().all(|&b| b == 0));
 }

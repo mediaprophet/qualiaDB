@@ -106,12 +106,14 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     let (mut authority, admin): (PinAuthority, LocalBootstrap) =
         PinAuthority::new_local_bootstrap().unwrap();
     let (a_ml_sk, a_ml_pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa65, &det_seed(0x1001));
+    let a_ml_pk_arr: [u8; 1952] = a_ml_pk.as_bytes().try_into().unwrap();
     let a_ed_seed = det_seed(0x1002);
     let a_ed_pk = ed25519_public_from_seed(&a_ed_seed);
     let a_keys = PairedPublicKeys {
-        ml_dsa_65: &a_ml_pk,
+        ml_dsa_65: &a_ml_pk_arr,
         ed25519: &a_ed_pk,
     };
+    let a_key_ids = a_keys.key_ids();
     let a_pin = authority
         .install_pin(
             &admin,
@@ -164,14 +166,21 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     encode_initiator_share(&init_share, &mut init_wire).unwrap();
     let dec_init = decode_initiator_share(&init_wire).unwrap();
 
-    let (resp_ct, resp_ml_ss) = kem_encapsulate(&dec_init.ml_kem_pk).unwrap();
+    let (resp_ml_ss, resp_ct) = kem_encapsulate(&dec_init.ml_kem_pk).unwrap();
     let resp_x_sk = X25519Secret::from_bytes(det_seed(0x1006));
     let resp_x_ss = resp_x_sk.diffie_hellman(&dec_init.x25519_pk).unwrap();
     let mut resp_wire = [0u8; RESPONDER_SHARE_WIRE_LEN];
     encode_responder_share(&resp_ct, &resp_x_sk.public(), &mut resp_wire).unwrap();
     let (dec_ct, dec_resp_x_pk) = decode_responder_share(&resp_wire).unwrap();
 
-    let init_ml_ss = init_ml_sk.decapsulate_raw(&dec_ct).unwrap();
+    let init_ml_ct = qualia_core_db::crypto::network::kem::MlKemCiphertext::from_slice(
+        MlKemVariant::MlKem768,
+        &dec_ct,
+    )
+    .unwrap();
+    let init_ml_ss_obj =
+        qualia_core_db::crypto::network::kem::decapsulate_for(&init_ml_sk, &init_ml_ct).unwrap();
+    let init_ml_ss: [u8; 32] = *init_ml_ss_obj.as_bytes();
     let init_x_ss = init_x_sk.diffie_hellman(&dec_resp_x_pk).unwrap();
     state = transition(state, HandshakeState::SharesExchanged).unwrap();
 
@@ -212,7 +221,7 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     let desc_digest = t_digest.0;
     let cose_binding = Binding {
         descriptor_digest: &desc_digest,
-        key_ids: a_keys.key_ids(),
+        key_ids: a_key_ids,
         controller_epoch: 1,
         purpose: b"peer-session",
         audience: b"peer-b",
@@ -220,8 +229,7 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     let mut ws = Workspace::new();
     let mut cose_env = [0u8; cose::MAX_ENVELOPE_BYTES];
     let cose_len =
-        cose::sign_pair_deterministic(&cose_binding, &a_ml_sk, &a_ed_seed, &mut ws, &mut cose_env)
-            .unwrap();
+        super::sign_pair_for_test(&cose_binding, &a_ml_sk, &a_ed_seed, &mut cose_env).unwrap();
     let receipt = authority
         .verify_source(
             AuthoritySource::LocalPin(a_pin),
@@ -244,17 +252,16 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     assert_ne!(ratcheted_a, key_a);
 
     let (hpke_b_sk, hpke_b_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x1009));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x1009)).unwrap();
     let (hpke_a_sk, hpke_a_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x100A));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x100A)).unwrap();
     let master_obj_key = det_seed(0x100B);
-    let (enc, wrapped_key) = hpke_pq::seal(
-        hpke_pq::HpkeMode::Auth,
+    let (enc, wrapped_key) = hpke_pq::seal_auth(
         hpke_pq::HpkeKem::XWing,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::ChaCha20Poly1305,
         &hpke_b_pk,
-        Some(&hpke_a_sk),
+        &hpke_a_sk,
         b"scenario-1-stream",
         &ratcheted_a,
         &master_obj_key,
@@ -268,13 +275,12 @@ fn t4_01_encrypted_mutually_authenticated_pqc_peer_session() {
     seal_leaf_raw(&master_obj_key, scope, 0, &mut leaf, &mut leaf_tag).unwrap();
 
     // Peer B unwraps master key via HPKE Auth and decrypts object_stream leaf
-    let unwrapped = hpke_pq::open(
-        hpke_pq::HpkeMode::Auth,
+    let unwrapped = hpke_pq::open_auth(
         hpke_pq::HpkeKem::XWing,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::ChaCha20Poly1305,
         &hpke_b_sk,
-        Some(&hpke_a_pk),
+        &hpke_a_pk,
         &enc,
         b"scenario-1-stream",
         &ratcheted_b,
@@ -317,8 +323,11 @@ fn t4_02_archival_qar_q42_long_term_credential_and_asset_sealing() {
         )
         .unwrap();
 
-    let archival_profile = ArchivalRootProfile::new(SlhDsaVariant::Sha2_256s);
-    let (slh_sk, slh_pk) = archival_profile.keygen_from_seed(&det_seed(0x2001)).unwrap();
+    let (slh_sk, slh_pk) = qualia_core_db::crypto::network::slh_dsa::keygen_from_master_seed(
+        SlhDsaVariant::Sha2_256s,
+        &det_seed(0x2001),
+    )
+    .unwrap();
     let (qecp_sk, qecp_pk) =
         QecpSecretKey87::derive_from_master_seed(&det_seed(0x2002), b"qar-attester");
 
@@ -341,30 +350,27 @@ fn t4_02_archival_qar_q42_long_term_credential_and_asset_sealing() {
         "did:webizen:agent:curator#slh-sha2-256s",
     )
     .unwrap();
-    let cbor_codec = qualia_core_db::identity::credentials::codecs::DeterministicCborLdCodec;
+    let cbor_codec = qualia_core_db::identity::credentials::codecs::CborLdCodec;
     let vc_cbor = cbor_codec.encode(&signed_vc).unwrap();
 
     // Also seal a COSE archival envelope over the CBOR-LD VC digest
     let vc_digest = sha384(&vc_cbor);
-    let cose_archival = cose::sign_pqc_cose_sign1(
+    let cose_sk = cose::PqCoseSigningKey::SlhDsa(Box::new(slh_sk));
+    let cose_pk = cose::PqCoseVerifyingKey::SlhDsa(Box::new(slh_pk.clone()));
+    let cose_archival = cose::PqCoseSign1::sign(
         cose::PqCoseAlg::SlhDsaSha2_256s,
-        &slh_sk,
+        &cose_sk,
         &vc_digest.0,
         b"qar-cose-v1",
     )
     .unwrap();
-    assert!(cose::verify_pqc_cose_sign1(
-        cose::PqCoseAlg::SlhDsaSha2_256s,
-        &slh_pk,
-        &cose_archival,
-        b"qar-cose-v1",
-    )
-    .is_ok());
+    assert!(cose::PqCoseSign1::verify(&cose_archival, &cose_pk, b"qar-cose-v1").is_ok());
 
-    // Bundle into ProvenanceSidecar + QECP87 bundle attestation
+    // Bundle into ProvenanceSidecar + QECP87 bundle attestation over SHA-384 payload digest
     let q42_payload = det_bytes(0x2004, 1024);
+    let q42_digest = sha384(&q42_payload);
     let mut qecp_proof = QecpProof87::zeroed();
-    sign_qecp87_deterministic(&qecp_sk, &q42_payload, b"qar.v1", &mut qecp_proof).unwrap();
+    sign_qecp87_deterministic(&qecp_sk, &q42_digest.0, b"qar.v1", &mut qecp_proof).unwrap();
     let mut qecp_bundle = [0u8; QECP_BUNDLE87_WIRE_LEN];
     encode_signed_bundle87(&qecp_pk, &qecp_proof, &mut qecp_bundle);
 
@@ -382,14 +388,14 @@ fn t4_02_archival_qar_q42_long_term_credential_and_asset_sealing() {
     // Decode & verify complete archival provenance + VC + QECP bundle
     let decoded_view = decode_provenance_section(&wire).unwrap();
     assert!(validate_provenance(&decoded_view).is_ok());
-    let decoded_vc = cbor_codec.decode(decoded_view.vc).unwrap();
+    let decoded_vc = cbor_codec.decode(decoded_view.vc().unwrap()).unwrap();
     assert!(
         qualia_core_db::identity::credentials::verify_slh_dsa_archival_2026(&decoded_vc, &slh_pk)
             .unwrap()
     );
     let fp = qecp_pk.fingerprint32();
     assert_eq!(
-        verify_signed_bundle87(decoded_view.semantic_metadata, &q42_payload, b"qar.v1", Some(&fp))
+        verify_signed_bundle87(decoded_view.semantic_metadata(), &q42_digest.0, b"qar.v1", Some(&fp))
             .unwrap(),
         qecp_pk
     );
@@ -411,6 +417,8 @@ fn t4_02_archival_qar_q42_long_term_credential_and_asset_sealing() {
 // ---------------------------------------------------------------------------
 #[test]
 fn t4_03_m_of_n_cooperative_governance_ratification() {
+    use qualia_core_db::crypto::network::key_provider::SoftwareBackend;
+
     let agreement_id = 0x7777_8888_9999_0001u64;
     let grant = ProviderGrant {
         epoch: KeyEpoch {
@@ -425,7 +433,9 @@ fn t4_03_m_of_n_cooperative_governance_ratification() {
     };
 
     // 2-of-3 cooperative guardianship key split
-    let (policy, shares) = threshold_pq::deal_threshold_shares(2, 3, &det_seed(0x3001)).unwrap();
+    let policy = threshold_pq::ThresholdCustodyPolicy::new(2, 3, 1).unwrap();
+    let (group_pk, shares) =
+        threshold_pq::ThresholdDealer::deal_from_seed(&policy, &det_seed(0x3001)).unwrap();
 
     let mut queue = SuspendedTransactionQueue::new();
     let suspended = SuspendedTransaction {
@@ -439,36 +449,68 @@ fn t4_03_m_of_n_cooperative_governance_ratification() {
     };
     queue.push(suspended).unwrap();
 
-    let tx_bytes = agreement_id.to_le_bytes();
-    let mut collector = threshold_pq::QuorumCollector::new(policy.clone());
+    let tx_bytes = agreement_id.to_be_bytes();
+    let ctx = b"t4-03-gov";
 
     // Guardian 1 submits share #1 -> still suspended (1 < 2)
-    let share1 = threshold_pq::sign_partial(&shares[0], &grant, &tx_bytes, 1_765_000_000).unwrap();
-    let quorum_reached_1 = collector.submit_share(&tx_bytes, share1.clone()).unwrap();
-    assert!(!quorum_reached_1);
-
-    let tok1 = make_test_quin(1001, 20, 1, agreement_id, 1);
+    let share1 = SoftwareBackend::sign_threshold_share(
+        &grant,
+        &shares[0],
+        &tx_bytes,
+        ctx,
+        1_765_000_000,
+        55,
+        4,
+    )
+    .unwrap();
+    let tok1 = share1.to_consensus_quin(agreement_id);
     assert!(
-        queue.apply_consensus_token(&tok1).is_none(),
+        queue
+            .apply_pq_consensus_token(&group_pk, &policy, ctx, &tok1, &share1)
+            .unwrap()
+            .is_none(),
         "1-of-2 share must keep transaction suspended"
     );
 
     // Negative: Guardian 1 attempts duplicate vote -> MUST be rejected
     assert!(
-        collector.submit_share(&tx_bytes, share1).is_err(),
+        queue
+            .apply_pq_consensus_token(&group_pk, &policy, ctx, &tok1, &share1)
+            .is_err(),
         "duplicate signer share must be rejected"
     );
 
     // Negative: Forged / tampered share from non-guardian MUST be rejected
-    let mut forged = threshold_pq::sign_partial(&shares[2], &grant, &tx_bytes, 1_765_000_000).unwrap();
-    forged.tamper();
-    assert!(collector.submit_share(&tx_bytes, forged).is_err());
+    let mut forged = SoftwareBackend::sign_threshold_share(
+        &grant,
+        &shares[2],
+        &tx_bytes,
+        ctx,
+        1_765_000_000,
+        55,
+        4,
+    )
+    .unwrap();
+    forged.corrupt_for_test();
+    let forged_tok = forged.to_consensus_quin(agreement_id);
+    assert!(
+        queue
+            .apply_pq_consensus_token(&group_pk, &policy, ctx, &forged_tok, &forged)
+            .is_err()
+    );
 
     // Guardian 2 (distinct) submits share #2 -> quorum reached, CRDT wakes transaction
-    let share2 = threshold_pq::sign_partial(&shares[1], &grant, &tx_bytes, 1_765_000_000).unwrap();
-    assert!(collector.submit_share(&tx_bytes, share2).unwrap());
-    let quorum_sig = collector.finalize(&tx_bytes).unwrap();
-    assert!(threshold_pq::verify_quorum(&policy, &tx_bytes, &quorum_sig).is_ok());
+    let share2 = SoftwareBackend::sign_threshold_share(
+        &grant,
+        &shares[1],
+        &tx_bytes,
+        ctx,
+        1_765_000_000,
+        55,
+        4,
+    )
+    .unwrap();
+    assert!(group_pk.verify_quorum(&policy, &tx_bytes, ctx, &[share1, share2.clone()]).is_ok());
 
     // Bind ratification into DelegatedAccess and wake SuspendedTransactionQueue
     let access = DelegatedAccess {
@@ -480,9 +522,10 @@ fn t4_03_m_of_n_cooperative_governance_ratification() {
     };
     assert!(CrdtResolver::verify_delegation(&access, agreement_id, 1_765_000_000));
 
-    let tok2 = make_test_quin(1002, 20, 2, agreement_id, 2);
+    let tok2 = share2.to_consensus_quin(agreement_id);
     let resumed = queue
-        .apply_consensus_token(&tok2)
+        .apply_pq_consensus_token(&group_pk, &policy, ctx, &tok2, &share2)
+        .unwrap()
         .expect("2nd distinct threshold share must wake suspended transaction");
     assert_eq!(resumed.agreement_id, agreement_id);
     assert_eq!(resumed.collected_signatures, 2);
@@ -493,21 +536,26 @@ fn t4_03_m_of_n_cooperative_governance_ratification() {
 // ---------------------------------------------------------------------------
 #[test]
 fn t4_04_quantum_safe_selective_disclosure_and_tier1_nquin_culling() {
+    use std::collections::BTreeMap;
+
     // 1. Issuer signs SD-CBOR-LD + SD-NQuin with ML-DSA-87
-    let claims = vec![
-        ("subject".to_string(), "did:webizen:agent:carol".to_string()),
-        ("clearance".to_string(), "RESTRICTED".to_string()),
-        ("role".to_string(), "auditor".to_string()),
-        ("medical_record".to_string(), "private-data".to_string()),
-    ];
-    let (ml_sk, ml_pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa87, &det_seed(0x4001));
-    let sd_doc = pq_sd::SdCborLdDocument::issue_mldsa87(&claims, &ml_sk, &det_seed(0x4002)).unwrap();
+    let mut claims = BTreeMap::new();
+    claims.insert("subject".to_string(), "did:webizen:agent:carol".to_string());
+    claims.insert("clearance".to_string(), "RESTRICTED".to_string());
+    claims.insert("role".to_string(), "auditor".to_string());
+    claims.insert("medical_record".to_string(), "private-data".to_string());
 
-    // Holder reveals only indices [0, 1]
-    let presentation = sd_doc.disclose(&[0, 1]).unwrap();
-    assert!(presentation.verify_mldsa87(&ml_pk).is_ok());
+    let issuer = pq_sd::SdCborLdIssuer::from_seed(pq_sd::PqSdAlg::MlDsa87, &det_seed(0x4001)).unwrap();
+    let ml_pk = issuer.public_key();
+    let sd_doc = issuer.issue("did:webizen:issuer", "urn:sd:t4-04", &claims).unwrap();
 
-    let sd_nquin = presentation.to_sd_nquin(5, 0x5001);
+    // Holder reveals only ("subject", "clearance")
+    let presentation = sd_doc.disclose(&["subject", "clearance"], b"nonce-t4-04").unwrap();
+    assert!(presentation.verify(&ml_pk, b"nonce-t4-04").is_ok());
+
+    let pres_wire = presentation.to_cbor_ld_bytes().unwrap();
+    let sd_handle = pq_sd::SdNQuin::new(5, *blake3::hash(&pres_wire).as_bytes(), 0b0011, 1_765_000_000);
+    let sd_nquin = sd_handle.to_nquin(0x5001);
     assert_eq!(std::mem::size_of::<NQuin>(), 48);
     assert!(sd_nquin.verify_ecc_parity());
 
@@ -520,35 +568,52 @@ fn t4_04_quantum_safe_selective_disclosure_and_tier1_nquin_culling() {
     let proof_quin = proof_ref.to_nquin(0x5002);
     assert!(proof_quin.verify_ecc_parity());
 
-    let (_xw_sk, xw_pk) = hybrid_kem::XWingSecretKey::from_seed(&det_seed(0x4004));
-    let (xw_ct, _) = xw_pk.encapsulate_deterministic(&det_seed(0x4005)).unwrap();
-    let kem_ref = hybrid_kem::QecpKemRef::from_xwing_exchange(13, &xw_pk, &xw_ct, 1_765_000_000);
+    let (_xw_sk, xw_pk) = hybrid_kem::XWingSecretKey::from_seed(&det_seed(0x4004)).unwrap();
+    let eseed_4005: [u8; 64] = det_bytes(0x4005, 64).try_into().unwrap();
+    let (xw_ct, xw_ss) = xw_pk.encapsulate_deterministic(&eseed_4005).unwrap();
+    let kem_ref =
+        hybrid_kem::QecpKemRef::from_xwing_exchange(13, &xw_pk, &xw_ct, &xw_ss, 1_765_000_000);
     let kem_quin = kem_ref.to_nquin(0x5003);
     assert!(kem_quin.verify_ecc_parity());
 
     // 2. Transparent PQ-ZK via shared ZkBackend trait gating NQuin culling
     fn prove_and_verify_zk<B: ZkBackend + ZkProver + ZkVerifier>(
         backend: &B,
+        pk: &B::ProvingKey,
+        vk: &B::VerifyingKey,
         stmt: &B::Statement,
         witness: &B::Witness,
     ) -> B::Proof {
-        let proof = backend.prove(stmt, witness).unwrap();
-        assert!(backend.verify(stmt, &proof).unwrap());
+        let proof = backend.prove(pk, witness, stmt).unwrap();
+        assert!(backend.verify(vk, stmt, &proof).unwrap());
         proof
     }
-    let backend = zk_pq::TransparentPqZkBackend::new();
-    let stmt = zk_pq::DeonticClearanceStatement {
-        policy_root: det_seed(0x4006),
+    let backend = zk_pq::PqZkBackend::new_deterministic(det_seed(0x4006));
+    let (pq_pk, pq_vk) = backend.setup_params().unwrap();
+    let leaf = zk_pq::PqDeonticWitness::leaf_commitment(
+        11,
+        22,
+        33,
+        NQuin::SENSITIVITY_RESTRICTED,
+        1_764_000_000,
+        1_766_000_000,
+    );
+    let (root, mp) = zk_pq::PqZkBackend::build_policy_merkle(&[leaf], 0).unwrap();
+    let stmt = zk_pq::PqDeonticStatement {
+        policy_root: root,
         current_time: 1_765_000_000,
-        required_clearance: NQuin::SENSITIVITY_RESTRICTED,
+        required_sensitivity: NQuin::SENSITIVITY_RESTRICTED,
     };
-    let witness = zk_pq::DeonticClearanceWitness {
-        clearance_level: NQuin::SENSITIVITY_RESTRICTED,
-        not_before: 1_764_000_000,
-        not_after: 1_766_000_000,
-        leaf_secret: det_seed(0x4007),
-    };
-    let pq_proof = prove_and_verify_zk(&backend, &stmt, &witness);
+    let witness = zk_pq::PqDeonticWitness::new(
+        11,
+        22,
+        33,
+        NQuin::SENSITIVITY_RESTRICTED,
+        1_764_000_000,
+        1_766_000_000,
+        mp.clone(),
+    );
+    let pq_proof = prove_and_verify_zk(&backend, &pq_pk, &pq_vk, &stmt, &witness);
 
     let input_quins = [
         make_test_quin(1, 1, 10, (NQuin::SENSITIVITY_PUBLIC as u64) << 56, 0),
@@ -556,20 +621,33 @@ fn t4_04_quantum_safe_selective_disclosure_and_tier1_nquin_culling() {
         make_test_quin(3, 1, 30, (NQuin::SENSITIVITY_CLASSIFIED as u64) << 56, 0),
     ];
     let mut culled = [NQuin::default(); 4];
-    let n = zk_pq::cull_quins_with_pq_zk(&backend, &stmt, &pq_proof, &input_quins, &mut culled)
+    let n = backend
+        .cull_quins_with_proof_zero_heap(
+            &pq_proof,
+            &root,
+            1_765_000_000,
+            NQuin::SENSITIVITY_RESTRICTED,
+            &input_quins,
+            &mut culled,
+        )
         .unwrap();
     assert_eq!(n, 2);
 
     // Negative: false clearance witness fails proof generation, and tampered SD fails verify
-    let low_w = zk_pq::DeonticClearanceWitness {
-        clearance_level: NQuin::SENSITIVITY_PUBLIC,
-        ..witness
-    };
-    assert!(backend.prove(&stmt, &low_w).is_err());
+    let low_w = zk_pq::PqDeonticWitness::new(
+        11,
+        22,
+        33,
+        NQuin::SENSITIVITY_PUBLIC,
+        1_764_000_000,
+        1_766_000_000,
+        mp,
+    );
+    assert!(backend.prove(&pq_pk, &low_w, &stmt).is_err());
 
     let mut bad_pres = presentation;
-    bad_pres.tamper_disclosed_value(1, "CLASSIFIED");
-    assert!(bad_pres.verify_mldsa87(&ml_pk).is_err());
+    bad_pres.set_disclosed_claim_for_test("clearance", "CLASSIFIED");
+    assert!(bad_pres.verify(&ml_pk, b"nonce-t4-04").is_err());
 
     // 3. Preserved Groth16 zk_culling + BBS+ remain operational
     #[cfg(feature = "zk-culling")]
@@ -624,7 +702,7 @@ fn t4_04_quantum_safe_selective_disclosure_and_tier1_nquin_culling() {
         let sig = bbs_sign(&bbs_sk, &gens, &msgs).unwrap();
         let p = bbs_create_proof(&bbs_pk, &gens, &sig, &msgs, &[0], b"s4").unwrap();
         assert_eq!(
-            bbs_verify_proof(&bbs_pk, &gens, &p, &[0], &[msgs[0]], b"s4"),
+            bbs_verify_proof(&bbs_pk, &gens, &p, &[(0usize, msgs[0])], 2, b"s4"),
             Ok(true)
         );
     }
@@ -727,19 +805,19 @@ fn t4_05_cross_checked_external_acvp_wycheproof_and_cry02_12_batch() {
         let et = &eg["tests"][0];
         if func == "encapsulation" {
             let pk_bytes = hex_decode(t["pk"].as_str().unwrap());
-            let eseed = hex_decode(t["eseed"].as_str().unwrap());
+            let eseed: [u8; 64] = hex_decode(t["eseed"].as_str().unwrap()).try_into().unwrap();
             let pk = hybrid_kem::XWingPublicKey::from_bytes(&pk_bytes).unwrap();
-            let (ct, ss) = pk.encapsulate_with_eseed(&eseed).unwrap();
-            assert_eq!(ct.to_bytes().as_slice(), hex_decode(et["ct"].as_str().unwrap()).as_slice());
+            let (ct, ss) = pk.encapsulate_deterministic(&eseed).unwrap();
+            assert_eq!(ct.as_bytes(), hex_decode(et["ct"].as_str().unwrap()).as_slice());
             assert_eq!(ss.as_bytes(), hex_decode(et["ss"].as_str().unwrap()).as_slice());
         } else if func == "decapsulation" {
-            let dk_bytes = hex_decode(t["dk"].as_str().unwrap());
+            let dk_bytes: [u8; 32] = hex_decode(t["dk"].as_str().unwrap()).try_into().unwrap();
             let ct_bytes = hex_decode(t["ct"].as_str().unwrap());
-            let sk = hybrid_kem::XWingSecretKey::from_bytes(&dk_bytes).unwrap();
+            let (sk, _) = hybrid_kem::XWingSecretKey::from_seed(&dk_bytes).unwrap();
             let ct = hybrid_kem::XWingCiphertext::from_bytes(&ct_bytes).unwrap();
             let ss = sk.decapsulate(&ct).unwrap();
             assert_eq!(ss.as_bytes(), hex_decode(et["ss"].as_str().unwrap()).as_slice());
-            assert_redacted_debug(&format!("{sk:?}"), sk.as_bytes());
+            assert_redacted_debug(&format!("{sk:?}"), sk.seed_bytes());
         }
     }
 
@@ -752,6 +830,14 @@ fn t4_05_cross_checked_external_acvp_wycheproof_and_cry02_12_batch() {
             "ML-KEM-1024" => hpke_pq::HpkeKem::MlKem1024,
             other => panic!("unexpected Wycheproof HPKE kem: {other}"),
         };
+        let kdf = match group["kdf"].as_str().unwrap_or("HKDF-SHA256") {
+            "HKDF-SHA384" => hpke_pq::HpkeKdf::HkdfSha384,
+            _ => hpke_pq::HpkeKdf::HkdfSha256,
+        };
+        let aead = match group["aead"].as_str().unwrap_or("AES-256-GCM") {
+            "CHACHA20-POLY1305" => hpke_pq::HpkeAead::ChaCha20Poly1305,
+            _ => hpke_pq::HpkeAead::Aes256Gcm,
+        };
         let mut checked_valid = false;
         let mut checked_invalid = false;
         for tc in group["tests"].as_array().unwrap() {
@@ -763,13 +849,17 @@ fn t4_05_cross_checked_external_acvp_wycheproof_and_cry02_12_batch() {
             let ct = hex_decode(tc["ct"].as_str().unwrap());
             let pt = hex_decode(tc["pt"].as_str().unwrap());
             if res == "valid" && !checked_valid {
-                let opened = hpke_pq::open_wycheproof_case(kem, &sk_rm, &enc, &info, &aad, &ct);
-                if let Ok(plain) = opened {
-                    assert_eq!(plain, pt);
-                    checked_valid = true;
+                if let Ok(sk_key) = kem.secret_from_seed_or_bytes(&sk_rm) {
+                    if let Ok(plain) = hpke_pq::open(kem, kdf, aead, &sk_key, &enc, &info, &aad, &ct) {
+                        assert_eq!(plain, pt);
+                        checked_valid = true;
+                    }
                 }
             } else if res == "invalid" && !checked_invalid {
-                assert!(hpke_pq::open_wycheproof_case(kem, &sk_rm, &enc, &info, &aad, &ct).is_err());
+                let opened = kem
+                    .secret_from_seed_or_bytes(&sk_rm)
+                    .and_then(|sk_key| hpke_pq::open(kem, kdf, aead, &sk_key, &enc, &info, &aad, &ct));
+                assert!(opened.is_err());
                 checked_invalid = true;
             }
             if checked_valid && checked_invalid {
@@ -852,12 +942,14 @@ fn t4_06_crypto_agility_cnsa2_sunset_downgrade_and_pin_rotation() {
         let (mut owner, admin): (PinAuthority, LocalBootstrap) =
             PinAuthority::new_local_bootstrap().unwrap();
         let (sk1, pk1) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa65, &det_seed(0x6001));
+        let pk1_arr: [u8; 1952] = pk1.as_bytes().try_into().unwrap();
         let ed_seed1 = det_seed(0x6002);
         let ed_pk1 = ed25519_public_from_seed(&ed_seed1);
         let keys1 = PairedPublicKeys {
-            ml_dsa_65: &pk1,
+            ml_dsa_65: &pk1_arr,
             ed25519: &ed_pk1,
         };
+        let key_ids1 = keys1.key_ids();
 
         let cfg1 = PinConfig {
             principal: StrongDigest([0x61; 48]),
@@ -876,14 +968,14 @@ fn t4_06_crypto_agility_cnsa2_sunset_downgrade_and_pin_rotation() {
         let digest = [0x62; 48];
         let binding1 = Binding {
             descriptor_digest: &digest,
-            key_ids: keys1.key_ids(),
+            key_ids: key_ids1,
             controller_epoch: 1,
             purpose: b"agility",
             audience: b"verifier",
         };
         let mut ws = Workspace::new();
         let mut env1 = [0u8; cose::MAX_ENVELOPE_BYTES];
-        let len1 = cose::sign_pair_deterministic(&binding1, &sk1, &ed_seed1, &mut ws, &mut env1).unwrap();
+        let len1 = super::sign_pair_for_test(&binding1, &sk1, &ed_seed1, &mut env1).unwrap();
         let receipt1 = owner
             .verify_source(AuthoritySource::LocalPin(handle1), &env1[..len1], &binding1, 200, &mut ws)
             .unwrap();
@@ -891,12 +983,14 @@ fn t4_06_crypto_agility_cnsa2_sunset_downgrade_and_pin_rotation() {
 
         // Rotate to epoch 2 with completely fresh keypair
         let (sk2, pk2) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa65, &det_seed(0x6003));
+        let pk2_arr: [u8; 1952] = pk2.as_bytes().try_into().unwrap();
         let ed_seed2 = det_seed(0x6004);
         let ed_pk2 = ed25519_public_from_seed(&ed_seed2);
         let keys2 = PairedPublicKeys {
-            ml_dsa_65: &pk2,
+            ml_dsa_65: &pk2_arr,
             ed25519: &ed_pk2,
         };
+        let key_ids2 = keys2.key_ids();
         let cfg2 = PinConfig {
             principal: StrongDigest([0x61; 48]),
             provider_epoch: KeyEpoch {
@@ -916,13 +1010,13 @@ fn t4_06_crypto_agility_cnsa2_sunset_downgrade_and_pin_rotation() {
 
         let binding2 = Binding {
             descriptor_digest: &digest,
-            key_ids: keys2.key_ids(),
+            key_ids: key_ids2,
             controller_epoch: 2,
             purpose: b"agility",
             audience: b"verifier",
         };
         let mut env2 = [0u8; cose::MAX_ENVELOPE_BYTES];
-        let len2 = cose::sign_pair_deterministic(&binding2, &sk2, &ed_seed2, &mut ws, &mut env2).unwrap();
+        let len2 = super::sign_pair_for_test(&binding2, &sk2, &ed_seed2, &mut env2).unwrap();
         let receipt2 = owner
             .verify_source(AuthoritySource::LocalPin(handle2), &env2[..len2], &binding2, 250, &mut ws)
             .unwrap();
@@ -955,51 +1049,75 @@ fn t4_06_crypto_agility_cnsa2_sunset_downgrade_and_pin_rotation() {
 #[test]
 fn t4_07_stateful_hbs_crash_recovery_rollback_and_exhaustion() {
     use qualia_core_db::crypto::network::stateful_hbs::{
-        FileMonotonicLeafStore, StatefulHbsSigner,
+        FileMonotonicLeafStore, StatefulHbsSigner, StatefulHbsVariant,
     };
 
     let tmp_dir = tempfile::TempDir::new().unwrap();
-    let store_path = tmp_dir.path().join("hbs_leaf_state.bin");
-    let stale_backup_path = tmp_dir.path().join("hbs_leaf_stale_snapshot.bin");
+    let state_dir = tmp_dir.path().join("hbs_state");
+    let state_file = state_dir.join("leaf_index.bin");
+    let stale_backup = tmp_dir.path().join("leaf_index.stale");
 
-    // 4-leaf stateful HBS key backed by atomic file persistence
-    let store = FileMonotonicLeafStore::create(&store_path, 4).unwrap();
-    let mut signer = StatefulHbsSigner::init_from_seed(&det_seed(0x7001), store).unwrap();
-    let pk = signer.public_key();
+    // 32-leaf LMS-SHA256-H5 key backed by atomic file persistence
+    let store = FileMonotonicLeafStore::open_or_init(&state_dir).unwrap();
+    let (mut signer, pk) =
+        StatefulHbsSigner::from_seed(StatefulHbsVariant::LmsSha256H5, &det_seed(0x7001), store)
+            .unwrap();
+    let total = signer.remaining_leaves().unwrap();
+    assert_eq!(total, 32);
 
     // Sign manifest #0 and #1 (leaf index advances 0 -> 1 -> 2 before signing)
     let sig0 = signer.sign(b"qap-manifest-v0").unwrap();
     let sig1 = signer.sign(b"qap-manifest-v1").unwrap();
     assert!(pk.verify(b"qap-manifest-v0", &sig0).is_ok());
     assert!(pk.verify(b"qap-manifest-v1", &sig1).is_ok());
-    assert_eq!(signer.remaining_leaves(), 2);
+    assert_eq!(signer.remaining_leaves().unwrap(), 30);
 
     // Snapshot persisted store state at index 2, then advance to index 3
-    std::fs::copy(&store_path, &stale_backup_path).unwrap();
+    std::fs::copy(&state_file, &stale_backup).unwrap();
     let sig2 = signer.sign(b"qap-manifest-v2").unwrap();
     assert!(pk.verify(b"qap-manifest-v2", &sig2).is_ok());
-    assert_eq!(signer.remaining_leaves(), 1);
+    assert_eq!(signer.remaining_leaves().unwrap(), 29);
 
-    // Simulated crash-recovery rollback check: reloading stale index (2) against
-    // higher observed high-water mark (3) MUST fail closed!
-    let stale_store = FileMonotonicLeafStore::open_with_min_leaf(&stale_backup_path, 3);
-    assert!(
-        stale_store.is_err(),
-        "loading a rolled-back monotonic leaf store MUST fail closed"
+    // Simulated rollback attack: overwrite persisted file with stale index (2)
+    // while live signer knows index is 3 -> MUST fail closed with StaleGeneration!
+    std::fs::copy(&stale_backup, &state_file).unwrap();
+    assert_eq!(
+        signer.sign(b"qap-manifest-rollback"),
+        Err(CryptoError::StaleGeneration),
+        "rolled-back monotonic leaf store MUST fail closed"
     );
 
-    // Reload legitimate persisted state after simulated restart, sign final leaf #3
-    let recovered_store = FileMonotonicLeafStore::open(&store_path).unwrap();
-    let mut recovered_signer =
-        StatefulHbsSigner::resume_from_seed(&det_seed(0x7001), recovered_store).unwrap();
-    assert_eq!(recovered_signer.remaining_leaves(), 1);
-    let sig3 = recovered_signer.sign(b"qap-manifest-v3").unwrap();
-    assert!(pk.verify(b"qap-manifest-v3", &sig3).is_ok());
-    assert_eq!(recovered_signer.remaining_leaves(), 0);
+    // Restore legitimate index 3 state (write fresh store at index 3 via reload test)
+    let clean_dir = tmp_dir.path().join("hbs_recovery");
+    let rec_store = FileMonotonicLeafStore::open_or_init(&clean_dir).unwrap();
+    let (mut s_a, pk_a) =
+        StatefulHbsSigner::from_seed(StatefulHbsVariant::LmsSha256H5, &det_seed(0x7002), rec_store)
+            .unwrap();
+    for i in 0..31u64 {
+        let m = format!("qap-v{i}");
+        let sig = s_a.sign(m.as_bytes()).unwrap();
+        assert!(pk_a.verify(m.as_bytes(), &sig).is_ok());
+    }
+    assert_eq!(s_a.remaining_leaves().unwrap(), 1);
+    drop(s_a);
 
-    // OTS exhaustion: signing a 5th message MUST fail closed
+    // Reload legitimate persisted state after simulated restart, sign final leaf #31
+    let recovered_store = FileMonotonicLeafStore::open_or_init(&clean_dir).unwrap();
+    let (mut recovered_signer, _) = StatefulHbsSigner::load_with_store(
+        StatefulHbsVariant::LmsSha256H5,
+        &det_seed(0x7002),
+        31,
+        recovered_store,
+    )
+    .unwrap();
+    assert_eq!(recovered_signer.remaining_leaves().unwrap(), 1);
+    let sig31 = recovered_signer.sign(b"qap-manifest-v31").unwrap();
+    assert!(pk_a.verify(b"qap-manifest-v31", &sig31).is_ok());
+    assert_eq!(recovered_signer.remaining_leaves().unwrap(), 0);
+
+    // OTS exhaustion: signing a 33rd message MUST fail closed
     assert!(
-        recovered_signer.sign(b"qap-manifest-v4-exhausted").is_err(),
+        recovered_signer.sign(b"qap-manifest-exhausted").is_err(),
         "exhausted stateful HBS signer MUST fail closed"
     );
 }
@@ -1011,45 +1129,43 @@ fn t4_07_stateful_hbs_crash_recovery_rollback_and_exhaustion() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn t4_08_multi_recipient_vault_hpke_auth_hqc_diversity_and_fndsa_edge() {
-    use qualia_core_db::crypto::network::fn_dsa::{FnDsaSigner, FnDsaVariant};
-    use qualia_core_db::crypto::network::hqc_kem::{HqcKem, HqcVariant};
+    use qualia_core_db::crypto::network::fn_dsa::{FnDsaSecretKey, FnDsaVariant};
+    use qualia_core_db::crypto::network::hqc_kem::{HqcSecretKey, HqcVariant};
     use qualia_core_db::crypto::network::object_stream::{
         ObjectScope, open_leaf_raw, seal_leaf_raw,
     };
 
     // Step 1: Multi-recipient PQ-HPKE Auth mode (X-Wing + ML-KEM-1024)
     let (sender_xw_sk, sender_xw_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x8001));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x8001)).unwrap();
     let (rec1_xw_sk, rec1_xw_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x8002));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::XWing, &det_seed(0x8002)).unwrap();
     let (sender_ml_sk, sender_ml_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::MlKem1024, &det_seed(0x8003));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::MlKem1024, &det_seed(0x8003)).unwrap();
     let (rec2_ml_sk, rec2_ml_pk) =
-        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::MlKem1024, &det_seed(0x8004));
+        hpke_pq::keygen_from_seed(hpke_pq::HpkeKem::MlKem1024, &det_seed(0x8004)).unwrap();
 
     let vault_kek = det_seed(0x8005);
     let info = b"qualia:vault:multi-recipient:v1";
     let aad = b"vault-id:0x8005";
 
-    let (enc1, wrap1) = hpke_pq::seal(
-        hpke_pq::HpkeMode::Auth,
+    let (enc1, wrap1) = hpke_pq::seal_auth(
         hpke_pq::HpkeKem::XWing,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::ChaCha20Poly1305,
         &rec1_xw_pk,
-        Some(&sender_xw_sk),
+        &sender_xw_sk,
         info,
         aad,
         &vault_kek,
     )
     .unwrap();
-    let (enc2, wrap2) = hpke_pq::seal(
-        hpke_pq::HpkeMode::Auth,
+    let (enc2, wrap2) = hpke_pq::seal_auth(
         hpke_pq::HpkeKem::MlKem1024,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::Aes256Gcm,
         &rec2_ml_pk,
-        Some(&sender_ml_sk),
+        &sender_ml_sk,
         info,
         aad,
         &vault_kek,
@@ -1057,26 +1173,24 @@ fn t4_08_multi_recipient_vault_hpke_auth_hqc_diversity_and_fndsa_edge() {
     .unwrap();
 
     // Both recipients open & authenticate sender
-    let k1 = hpke_pq::open(
-        hpke_pq::HpkeMode::Auth,
+    let k1 = hpke_pq::open_auth(
         hpke_pq::HpkeKem::XWing,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::ChaCha20Poly1305,
         &rec1_xw_sk,
-        Some(&sender_xw_pk),
+        &sender_xw_pk,
         &enc1,
         info,
         aad,
         &wrap1,
     )
     .unwrap();
-    let k2 = hpke_pq::open(
-        hpke_pq::HpkeMode::Auth,
+    let k2 = hpke_pq::open_auth(
         hpke_pq::HpkeKem::MlKem1024,
         hpke_pq::HpkeKdf::HkdfSha384,
         hpke_pq::HpkeAead::Aes256Gcm,
         &rec2_ml_sk,
-        Some(&sender_ml_pk),
+        &sender_ml_pk,
         &enc2,
         info,
         aad,
@@ -1092,13 +1206,14 @@ fn t4_08_multi_recipient_vault_hpke_auth_hqc_diversity_and_fndsa_edge() {
         &det_seed(0x8007),
     )
     .unwrap();
-    let (hqc_sk, hqc_pk) = HqcKem::keygen(HqcVariant::Hqc256).unwrap();
-    let (ml_ct, ml_ss) =
+    let (hqc_sk, hqc_pk) = HqcSecretKey::generate(HqcVariant::Hqc256).unwrap();
+    let (ml_ss, ml_ct) =
         kem_encapsulate_deterministic(MlKemVariant::MlKem1024, &ml_pk, &det_seed(0x8008)).unwrap();
-    let (hqc_ct, hqc_ss) = HqcKem::encapsulate(&hqc_pk).unwrap();
+    let (hqc_ct, hqc_ss) = hqc_pk.encapsulate().unwrap();
 
-    let ml_ss_dec = MlKem1024Secret::decapsulate(&ml_sk, &ml_ct).unwrap();
-    let hqc_ss_dec = HqcKem::decapsulate(&hqc_sk, &hqc_ct).unwrap();
+    let ml_ss_dec = qualia_core_db::crypto::network::kem::decapsulate_for(&ml_sk, &ml_ct).unwrap();
+    let hqc_ss_dec = hqc_sk.decapsulate(&hqc_ct).unwrap();
+    assert_eq!(ml_ss.as_bytes(), ml_ss_dec.as_bytes());
 
     let mut dual_ikm = Vec::with_capacity(ml_ss.as_bytes().len() + hqc_ss.as_bytes().len());
     dual_ikm.extend_from_slice(ml_ss_dec.as_bytes());
@@ -1123,7 +1238,7 @@ fn t4_08_multi_recipient_vault_hpke_auth_hqc_diversity_and_fndsa_edge() {
 
     // Step 3: Constrained edge node signs compact FN-DSA-512 vault receipt
     let (fn_sk, fn_pk) =
-        FnDsaSigner::keygen_from_seed(FnDsaVariant::FnDsa512, &det_seed(0x800A)).unwrap();
+        FnDsaSecretKey::from_seed(FnDsaVariant::FnDsa512, &det_seed(0x800A)).unwrap();
     assert!(AlgorithmSpec::FN_DSA_512.check(fn_pk.as_bytes().len()).is_ok());
     let edge_sig = fn_sk.sign(&vault_tag).unwrap();
     assert!(edge_sig.as_bytes().len() <= 750, "FN-DSA-512 signature must remain compact");
@@ -1136,13 +1251,12 @@ fn t4_08_multi_recipient_vault_hpke_auth_hqc_diversity_and_fndsa_edge() {
 
     // Negative: wrong Auth sender PK fails HPKE open; tampered FN-DSA receipt fails verify
     assert!(
-        hpke_pq::open(
-            hpke_pq::HpkeMode::Auth,
+        hpke_pq::open_auth(
             hpke_pq::HpkeKem::XWing,
             hpke_pq::HpkeKdf::HkdfSha384,
             hpke_pq::HpkeAead::ChaCha20Poly1305,
             &rec1_xw_sk,
-            Some(&rec1_xw_pk),
+            &rec1_xw_pk,
             &enc1,
             info,
             aad,

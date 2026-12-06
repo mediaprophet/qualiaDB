@@ -183,3 +183,49 @@ pub fn make_test_quin(
     );
     quin
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(dead_code)]
+pub fn sign_pair_for_test(
+    binding: &qualia_core_db::crypto::network::cose::Binding<'_>,
+    ml_sk: &qualia_core_db::crypto::network::mldsa::MlDsaSecretKey,
+    ed_seed: &[u8; 32],
+    out: &mut [u8],
+) -> Result<usize, qualia_core_db::crypto::network::errors::CryptoError> {
+    use ed25519_dalek::{Signer, SigningKey};
+    use qualia_core_db::crypto::network::cose::{
+        encode_binding, encode_pair, sig_structure_into, PairSignatures, ED25519,
+        MAX_BINDING_BYTES, MAX_SIG_STRUCTURE_BYTES, ML_DSA_65,
+    };
+    use qualia_core_db::crypto::network::mldsa;
+    use qualia_core_db::crypto::network::types::ML_DSA_65_SIG_LEN;
+
+    let mut payload = [0u8; MAX_BINDING_BYTES];
+    let n = encode_binding(binding, &mut payload)?;
+    let mut sig_struct = [0u8; MAX_SIG_STRUCTURE_BYTES];
+    let ml_len = sig_structure_into(
+        ML_DSA_65,
+        &binding.key_ids.ml_dsa_65,
+        &payload[..n],
+        &mut sig_struct,
+    )?;
+    let ml_sig = mldsa::sign_deterministic(ml_sk, &sig_struct[..ml_len], b"")?;
+    let mut ml_arr = [0u8; ML_DSA_65_SIG_LEN];
+    ml_arr.copy_from_slice(ml_sig.as_bytes());
+
+    let ed_len = sig_structure_into(
+        ED25519,
+        &binding.key_ids.ed25519,
+        &payload[..n],
+        &mut sig_struct,
+    )?;
+    let ed_arr = SigningKey::from_bytes(ed_seed)
+        .sign(&sig_struct[..ed_len])
+        .to_bytes();
+
+    let sigs = PairSignatures {
+        ml_dsa_65: ml_arr,
+        ed25519: ed_arr,
+    };
+    encode_pair(&payload[..n], &sigs, out)
+}

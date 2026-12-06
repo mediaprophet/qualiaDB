@@ -84,6 +84,22 @@ impl HardwareBackend {
         hardware::aead_encrypt(key, nonce, aad, buffer, tag_out)
     }
 
+    /// Hardware-enclave M-of-N PQ threshold share signing.
+    /// Fails closed with `PlatformUnsupported` when no hardware enclave exists (never falls back to software).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sign_threshold_share(
+        grant: &ProviderGrant,
+        share: &crate::crypto::network::threshold_pq::ThresholdShareSecret,
+        proposal: &[u8],
+        context: &[u8],
+        now_unix: u64,
+        controller: u64,
+        authority_generation: u64,
+    ) -> Result<crate::crypto::network::threshold_pq::ThresholdPartialSig, CryptoError> {
+        let _ = (grant, share, proposal, context, now_unix, controller, authority_generation);
+        Err(CryptoError::PlatformUnsupported)
+    }
+
     /// AEAD-decrypts `buffer` in place, verifying `tag`; `PlatformUnsupported`/tag-failure errors fail closed.
     pub fn aead_decrypt(
         key: &[u8; AEAD_KEY_LEN],
