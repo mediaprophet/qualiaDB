@@ -7,6 +7,9 @@ pub const X25519_LEN: usize = 32;
 pub const AEAD_KEY_LEN: usize = 32;
 pub const AEAD_NONCE_LEN: usize = 12;
 pub const AEAD_TAG_LEN: usize = 16;
+pub const ML_KEM_512_PK_LEN: usize = 800;
+pub const ML_KEM_512_SK_LEN: usize = 1632;
+pub const ML_KEM_512_CT_LEN: usize = 768;
 pub const ML_KEM_768_PK_LEN: usize = 1184;
 pub const ML_KEM_768_SK_LEN: usize = 2400;
 pub const ML_KEM_768_CT_LEN: usize = 1088;
@@ -14,12 +17,27 @@ pub const ML_KEM_1024_PK_LEN: usize = 1568;
 pub const ML_KEM_1024_SK_LEN: usize = 3168;
 pub const ML_KEM_1024_CT_LEN: usize = 1568;
 pub const ML_KEM_SS_LEN: usize = 32;
+pub const ML_DSA_44_PK_LEN: usize = 1312;
+pub const ML_DSA_44_SK_LEN: usize = 2560;
+pub const ML_DSA_44_SIG_LEN: usize = 2420;
 pub const ML_DSA_65_PK_LEN: usize = 1952;
 pub const ML_DSA_65_SK_LEN: usize = 4032;
 pub const ML_DSA_65_SIG_LEN: usize = 3309;
 pub const ML_DSA_87_PK_LEN: usize = 2592;
 pub const ML_DSA_87_SK_LEN: usize = 4896;
 pub const ML_DSA_87_SIG_LEN: usize = 4627;
+pub const SLH_DSA_128_PK_LEN: usize = 32;
+pub const SLH_DSA_128_SK_LEN: usize = 64;
+pub const SLH_DSA_192_PK_LEN: usize = 48;
+pub const SLH_DSA_192_SK_LEN: usize = 96;
+pub const SLH_DSA_256_PK_LEN: usize = 64;
+pub const SLH_DSA_256_SK_LEN: usize = 128;
+pub const SLH_DSA_128S_SIG_LEN: usize = 7856;
+pub const SLH_DSA_128F_SIG_LEN: usize = 17088;
+pub const SLH_DSA_192S_SIG_LEN: usize = 16224;
+pub const SLH_DSA_192F_SIG_LEN: usize = 35664;
+pub const SLH_DSA_256S_SIG_LEN: usize = 29792;
+pub const SLH_DSA_256F_SIG_LEN: usize = 49856;
 pub const ED25519_PK_LEN: usize = 32;
 pub const ED25519_SK_LEN: usize = 32;
 pub const ED25519_SIG_LEN: usize = 64;
@@ -73,6 +91,62 @@ impl AlgorithmSpec {
         algorithm: 8,
         length: ML_DSA_87_PK_LEN as u16,
     };
+    pub const ML_KEM_512: Self = Self {
+        algorithm: 9,
+        length: ML_KEM_512_PK_LEN as u16,
+    };
+    pub const ML_DSA_44: Self = Self {
+        algorithm: 10,
+        length: ML_DSA_44_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_128S: Self = Self {
+        algorithm: 11,
+        length: SLH_DSA_128_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_128F: Self = Self {
+        algorithm: 12,
+        length: SLH_DSA_128_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_192S: Self = Self {
+        algorithm: 13,
+        length: SLH_DSA_192_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_192F: Self = Self {
+        algorithm: 14,
+        length: SLH_DSA_192_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_256S: Self = Self {
+        algorithm: 15,
+        length: SLH_DSA_256_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHA2_256F: Self = Self {
+        algorithm: 16,
+        length: SLH_DSA_256_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_128S: Self = Self {
+        algorithm: 17,
+        length: SLH_DSA_128_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_128F: Self = Self {
+        algorithm: 18,
+        length: SLH_DSA_128_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_192S: Self = Self {
+        algorithm: 19,
+        length: SLH_DSA_192_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_192F: Self = Self {
+        algorithm: 20,
+        length: SLH_DSA_192_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_256S: Self = Self {
+        algorithm: 21,
+        length: SLH_DSA_256_PK_LEN as u16,
+    };
+    pub const SLH_DSA_SHAKE_256F: Self = Self {
+        algorithm: 22,
+        length: SLH_DSA_256_PK_LEN as u16,
+    };
 
     /// Asserts `actual_len` equals the declared length; `Range` error otherwise.
     pub fn check(self, actual_len: usize) -> Result<(), QdnfError> {
@@ -90,4 +164,80 @@ pub struct KeyEpoch {
     pub purpose: KeyPurpose,
     pub epoch: u64,
     pub controller: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn algorithm_spec_checks_expected_lengths_and_rejects_mismatches() {
+        let specs: &[(AlgorithmSpec, usize)] = &[
+            (AlgorithmSpec::SHA384, SHA384_LEN),
+            (AlgorithmSpec::X25519, X25519_LEN),
+            (AlgorithmSpec::ML_KEM_512, ML_KEM_512_PK_LEN),
+            (AlgorithmSpec::ML_KEM_768, ML_KEM_768_PK_LEN),
+            (AlgorithmSpec::ML_KEM_1024, ML_KEM_1024_PK_LEN),
+            (AlgorithmSpec::ML_DSA_44, ML_DSA_44_PK_LEN),
+            (AlgorithmSpec::ML_DSA_65, ML_DSA_65_PK_LEN),
+            (AlgorithmSpec::ML_DSA_87, ML_DSA_87_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_128S, SLH_DSA_128_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_128F, SLH_DSA_128_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_192S, SLH_DSA_192_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_192F, SLH_DSA_192_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_256S, SLH_DSA_256_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHA2_256F, SLH_DSA_256_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_128S, SLH_DSA_128_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_128F, SLH_DSA_128_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_192S, SLH_DSA_192_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_192F, SLH_DSA_192_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_256S, SLH_DSA_256_PK_LEN),
+            (AlgorithmSpec::SLH_DSA_SHAKE_256F, SLH_DSA_256_PK_LEN),
+        ];
+
+        for (i, &(spec, expected_len)) in specs.iter().enumerate() {
+            assert_eq!(spec.check(expected_len), Ok(()));
+            assert_eq!(spec.check(expected_len.saturating_sub(1)), Err(QdnfError::Range));
+            assert_eq!(spec.check(expected_len + 1), Err(QdnfError::Range));
+            for &(other, _) in &specs[i + 1..] {
+                assert_ne!(
+                    spec.algorithm, other.algorithm,
+                    "duplicate AlgorithmSpec id: {}",
+                    spec.algorithm
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fips_length_constants_match_upstream_crates() {
+        assert_eq!(ML_KEM_512_PK_LEN, fips203::ml_kem_512::EK_LEN);
+        assert_eq!(ML_KEM_512_SK_LEN, fips203::ml_kem_512::DK_LEN);
+        assert_eq!(ML_KEM_512_CT_LEN, fips203::ml_kem_512::CT_LEN);
+
+        assert_eq!(ML_DSA_44_PK_LEN, fips204::ml_dsa_44::PK_LEN);
+        assert_eq!(ML_DSA_44_SK_LEN, fips204::ml_dsa_44::SK_LEN);
+        assert_eq!(ML_DSA_44_SIG_LEN, fips204::ml_dsa_44::SIG_LEN);
+
+        assert_eq!(SLH_DSA_128_PK_LEN, fips205::slh_dsa_sha2_128s::PK_LEN);
+        assert_eq!(SLH_DSA_128_SK_LEN, fips205::slh_dsa_sha2_128s::SK_LEN);
+        assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_sha2_128s::SIG_LEN);
+        assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_sha2_128f::SIG_LEN);
+        assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_shake_128s::SIG_LEN);
+        assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_shake_128f::SIG_LEN);
+
+        assert_eq!(SLH_DSA_192_PK_LEN, fips205::slh_dsa_sha2_192s::PK_LEN);
+        assert_eq!(SLH_DSA_192_SK_LEN, fips205::slh_dsa_sha2_192s::SK_LEN);
+        assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_sha2_192s::SIG_LEN);
+        assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_sha2_192f::SIG_LEN);
+        assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_shake_192s::SIG_LEN);
+        assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_shake_192f::SIG_LEN);
+
+        assert_eq!(SLH_DSA_256_PK_LEN, fips205::slh_dsa_sha2_256s::PK_LEN);
+        assert_eq!(SLH_DSA_256_SK_LEN, fips205::slh_dsa_sha2_256s::SK_LEN);
+        assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_sha2_256s::SIG_LEN);
+        assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_sha2_256f::SIG_LEN);
+        assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_shake_256s::SIG_LEN);
+        assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_shake_256f::SIG_LEN);
+    }
 }

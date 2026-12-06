@@ -19,12 +19,13 @@ pub mod key_provider;
 pub mod malformed;
 pub mod minima;
 pub mod mldsa;
-pub mod mldsa87;
+pub use mldsa::mldsa87;
 pub mod pq_handshake;
 pub mod qecp;
 pub mod rotation;
 pub mod secret_lease;
 pub mod share_encoding;
+pub mod slh_dsa;
 pub mod transcript;
 pub mod types;
 #[cfg(test)]

@@ -170,6 +170,7 @@ futures-channel = "0.3"
 tempfile = { workspace = true }
 futures-intrusive = { version = "0.5", default-features = false, features = ["alloc"] }
 zeroize = { version = "1.9.1", features = ["zeroize_derive"] }
+subtle = { version = "2.6", default-features = false }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 mikktspace = { version = "0.3.0", default-features = false, features = ["glam"] }
@@ -202,14 +203,28 @@ x25519-dalek = { version = "3", default-features = false, features = ["static_se
 hkdf = { version = "0.13", default-features = false }
 hmac = { workspace = true, default-features = false }
 blake3 = { workspace = true, default-features = false }
-fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "ml-dsa-87", "default-rng"] }
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "default-rng"] }
 fips203 = { version = "0.4", default-features = false, features = [
     "ml-kem-512",
     "ml-kem-768",
     "ml-kem-1024",
     "default-rng"
 ] }
-fips205 = { version = "0.4", default-features = false, features = ["slh_dsa_sha2_256s", "default-rng"] }
+fips205 = { version = "0.4", default-features = false, features = [
+    "slh_dsa_sha2_128s",
+    "slh_dsa_sha2_128f",
+    "slh_dsa_sha2_192s",
+    "slh_dsa_sha2_192f",
+    "slh_dsa_sha2_256s",
+    "slh_dsa_sha2_256f",
+    "slh_dsa_shake_128s",
+    "slh_dsa_shake_128f",
+    "slh_dsa_shake_192s",
+    "slh_dsa_shake_192f",
+    "slh_dsa_shake_256s",
+    "slh_dsa_shake_256f",
+    "default-rng"
+] }
 quick-xml = "0.41"
 png = "0.17"
 jpeg-decoder = "0.3"

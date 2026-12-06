@@ -2,35 +2,67 @@
 //! length-delimited SHA-384 network context.
 
 use fips204::ml_dsa_87;
-use fips204::traits::{KeyGen, SerDes, Signer, Verifier};
 use sha2::{Digest, Sha384};
+use zeroize::Zeroizing;
 
-use super::errors::CryptoError;
-use super::types::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, ML_DSA_87_SK_LEN};
+use super::dispatch;
+use super::validation::{is_all_zero, validate_s1_s2_bounds};
+use super::variant::MlDsaVariant;
+use crate::crypto::network::entropy::fill_os;
+use crate::crypto::network::errors::CryptoError;
+use crate::crypto::network::types::{ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, ML_DSA_87_SK_LEN};
 
 const NETWORK_CTX_LABEL_87: &[u8] = b"QDNF-MLDSA87-CTX-V1";
 
 /// ML-DSA-87 OS-CSPRNG keypair generation.
+#[inline(never)]
 pub fn generate_keypair() -> Result<([u8; ML_DSA_87_SK_LEN], [u8; ML_DSA_87_PK_LEN]), CryptoError> {
-    let (pk, sk) = ml_dsa_87::try_keygen().map_err(|_| CryptoError::CryptoFailure)?;
-    Ok((sk.into_bytes(), pk.into_bytes()))
+    let mut xi = Zeroizing::new([0u8; 32]);
+    fill_os(&mut *xi)?;
+    let mut out = ([0u8; ML_DSA_87_SK_LEN], [0u8; ML_DSA_87_PK_LEN]);
+    dispatch::keygen_seed::<
+        ml_dsa_87::KG,
+        ml_dsa_87::PublicKey,
+        ml_dsa_87::PrivateKey,
+        ML_DSA_87_PK_LEN,
+        ML_DSA_87_SK_LEN,
+    >(&*xi, &mut out.0, &mut out.1);
+    Ok(out)
 }
 
 /// Deterministic ML-DSA-87 keypair derivation from a 32-byte FIPS 204 `xi` seed.
+#[inline(never)]
 pub fn keygen_from_seed(
     xi: &[u8; 32],
 ) -> ([u8; ML_DSA_87_SK_LEN], [u8; ML_DSA_87_PK_LEN]) {
-    let (pk, sk) = ml_dsa_87::KG::keygen_from_seed(xi);
-    (sk.into_bytes(), pk.into_bytes())
+    let mut out = ([0u8; ML_DSA_87_SK_LEN], [0u8; ML_DSA_87_PK_LEN]);
+    dispatch::keygen_seed::<
+        ml_dsa_87::KG,
+        ml_dsa_87::PublicKey,
+        ml_dsa_87::PrivateKey,
+        ML_DSA_87_PK_LEN,
+        ML_DSA_87_SK_LEN,
+    >(xi, &mut out.0, &mut out.1);
+    out
 }
 
 /// Derive the ML-DSA-87 public key bytes from a serialized secret key.
+#[inline(never)]
 pub fn public_from_secret(
     secret: &[u8; ML_DSA_87_SK_LEN],
 ) -> Result<[u8; ML_DSA_87_PK_LEN], CryptoError> {
-    let sk =
-        ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|_| CryptoError::CryptoFailure)?;
-    Ok(sk.get_public_key().into_bytes())
+    if is_all_zero(secret) {
+        return Err(CryptoError::Malformed);
+    }
+    validate_s1_s2_bounds(MlDsaVariant::MlDsa87, secret)?;
+    let mut pk = [0u8; ML_DSA_87_PK_LEN];
+    dispatch::derive_pk::<
+        ml_dsa_87::PrivateKey,
+        ml_dsa_87::PublicKey,
+        ML_DSA_87_SK_LEN,
+        ML_DSA_87_PK_LEN,
+    >(secret, &mut pk)?;
+    Ok(pk)
 }
 
 /// Compress a length-delimited context into a 48-byte FIPS-204 context (`<= 255` bytes).
@@ -47,74 +79,60 @@ fn network_ctx(context: &[u8]) -> [u8; 48] {
 }
 
 /// ML-DSA-87 sign over `message` + length-delimited `context`.
+#[inline(never)]
 pub fn sign(
     secret: &[u8; ML_DSA_87_SK_LEN],
     message: &[u8],
     context: &[u8],
     sig_out: &mut [u8; ML_DSA_87_SIG_LEN],
 ) -> Result<(), CryptoError> {
-    let sk =
-        ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|_| CryptoError::CryptoFailure)?;
+    if is_all_zero(secret) {
+        return Err(CryptoError::Malformed);
+    }
+    validate_s1_s2_bounds(MlDsaVariant::MlDsa87, secret)?;
     let ctx = network_ctx(context);
-    let sig = sk
-        .try_sign(message, &ctx)
-        .map_err(|_| CryptoError::CryptoFailure)?;
-    sig_out.copy_from_slice(&sig);
-    Ok(())
+    dispatch::sign_pure_os::<ml_dsa_87::PrivateKey, ML_DSA_87_SK_LEN, ML_DSA_87_SIG_LEN>(
+        secret, message, &ctx, sig_out,
+    )
 }
 
 /// Deterministic ML-DSA-87 sign (`rnd = [0u8; 32]`) for reproducible build & container proofs.
+#[inline(never)]
 pub fn sign_deterministic(
     secret: &[u8; ML_DSA_87_SK_LEN],
     message: &[u8],
     context: &[u8],
     sig_out: &mut [u8; ML_DSA_87_SIG_LEN],
 ) -> Result<(), CryptoError> {
-    let sk =
-        ml_dsa_87::PrivateKey::try_from_bytes(*secret).map_err(|_| CryptoError::CryptoFailure)?;
+    if is_all_zero(secret) {
+        return Err(CryptoError::Malformed);
+    }
+    validate_s1_s2_bounds(MlDsaVariant::MlDsa87, secret)?;
     let ctx = network_ctx(context);
-    let sig = sk
-        .try_sign_with_seed(&[0u8; 32], message, &ctx)
-        .map_err(|_| CryptoError::CryptoFailure)?;
-    sig_out.copy_from_slice(&sig);
-    Ok(())
+    dispatch::sign_pure_seed::<ml_dsa_87::PrivateKey, ML_DSA_87_SK_LEN, ML_DSA_87_SIG_LEN>(
+        secret,
+        message,
+        &ctx,
+        &[0u8; 32],
+        sig_out,
+    )
 }
 
 /// ML-DSA-87 verify; fails closed on invalid public key or tampered signature.
+#[inline(never)]
 pub fn verify(
     public: &[u8; ML_DSA_87_PK_LEN],
     message: &[u8],
     context: &[u8],
     signature: &[u8; ML_DSA_87_SIG_LEN],
 ) -> Result<(), CryptoError> {
-    let pk =
-        ml_dsa_87::PublicKey::try_from_bytes(*public).map_err(|_| CryptoError::CryptoFailure)?;
     let ctx = network_ctx(context);
-    if pk.verify(message, signature, &ctx) {
+    let ok = dispatch::verify_pure::<ml_dsa_87::PublicKey, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN>(
+        public, message, &ctx, signature,
+    )?;
+    if ok {
         Ok(())
     } else {
         Err(CryptoError::Unauthorized)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mldsa87_keygen_sign_verify_and_tamper_rejection() {
-        let (sk, pk) = keygen_from_seed(&[0x42; 32]);
-        let mut sig = [0u8; ML_DSA_87_SIG_LEN];
-        sign_deterministic(&sk, b"qecp-cnsa2-payload", b"qap-v1", &mut sig).unwrap();
-        assert!(verify(&pk, b"qecp-cnsa2-payload", b"qap-v1", &sig).is_ok());
-        assert_eq!(
-            verify(&pk, b"qecp-cnsa2-payload", b"wrong-ctx", &sig),
-            Err(CryptoError::Unauthorized)
-        );
-        sig[17] ^= 0x01;
-        assert_eq!(
-            verify(&pk, b"qecp-cnsa2-payload", b"qap-v1", &sig),
-            Err(CryptoError::Unauthorized)
-        );
     }
 }

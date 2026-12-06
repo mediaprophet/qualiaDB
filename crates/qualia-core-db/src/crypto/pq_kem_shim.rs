@@ -4,204 +4,248 @@
 /// wrappers compatible with the NQuin zero-heap discipline.
 
 #[cfg(feature = "pq-kem")]
+use core::fmt;
+#[cfg(feature = "pq-kem")]
 use fips203::traits::{Decaps, Encaps, KeyGen, SerDes};
+#[cfg(feature = "pq-kem")]
+use subtle::{Choice, ConstantTimeEq};
+#[cfg(feature = "pq-kem")]
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
+/// KEM variant identifier (canonical FIPS 203 ML-KEM parameter sets).
+#[cfg(feature = "pq-kem")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KemVariant {
+    MlKem512,
+    MlKem768,
+    MlKem1024,
+}
+
+#[cfg(feature = "pq-kem")]
+impl KemVariant {
+    #[allow(non_upper_case_globals)]
+    #[deprecated(note = "use KemVariant::MlKem512")]
+    pub const Kyber512: Self = Self::MlKem512;
+
+    #[allow(non_upper_case_globals)]
+    #[deprecated(note = "use KemVariant::MlKem768")]
+    pub const Kyber768: Self = Self::MlKem768;
+
+    #[allow(non_upper_case_globals)]
+    #[deprecated(note = "use KemVariant::MlKem1024")]
+    pub const Kyber1024: Self = Self::MlKem1024;
+}
+
+#[cfg(feature = "pq-kem")]
+fn copy_fixed<const N: usize>(bytes: &[u8]) -> Result<[u8; N], KemError> {
+    if bytes.len() != N {
+        return Err(KemError::InvalidLength {
+            expected: N,
+            actual: bytes.len(),
+        });
+    }
+    let mut arr = [0u8; N];
+    arr.copy_from_slice(bytes);
+    Ok(arr)
+}
 
 /// Fixed-size KEM ciphertext variants.
 #[cfg(feature = "pq-kem")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KemCiphertext {
-    Kyber512([u8; 768]),
-    Kyber768([u8; 1088]),
-    Kyber1024([u8; 1568]),
+    MlKem512([u8; 768]),
+    MlKem768([u8; 1088]),
+    MlKem1024([u8; 1568]),
 }
 
 #[cfg(feature = "pq-kem")]
 impl KemCiphertext {
+    #[deprecated(note = "use KemCiphertext::MlKem512")]
+    pub fn kyber512(bytes: [u8; 768]) -> Self {
+        Self::MlKem512(bytes)
+    }
+
+    #[deprecated(note = "use KemCiphertext::MlKem768")]
+    pub fn kyber768(bytes: [u8; 1088]) -> Self {
+        Self::MlKem768(bytes)
+    }
+
+    #[deprecated(note = "use KemCiphertext::MlKem1024")]
+    pub fn kyber1024(bytes: [u8; 1568]) -> Self {
+        Self::MlKem1024(bytes)
+    }
+
     /// The underlying ciphertext bytes (768/1088/1568 B by variant).
     pub fn as_bytes(&self) -> &[u8] {
         match self {
-            KemCiphertext::Kyber512(bytes) => bytes,
-            KemCiphertext::Kyber768(bytes) => bytes,
-            KemCiphertext::Kyber1024(bytes) => bytes,
+            Self::MlKem512(bytes) => bytes,
+            Self::MlKem768(bytes) => bytes,
+            Self::MlKem1024(bytes) => bytes,
         }
     }
 
-    /// Copy `bytes` into the variant's fixed-size ciphertext array;
-    /// `InvalidLength` when the length doesn't match the variant.
+    /// Copy `bytes` into the variant's fixed-size ciphertext array.
     pub fn from_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
         match variant {
-            KemVariant::Kyber512 => {
-                if bytes.len() != 768 {
-                    return Err(KemError::InvalidLength {
-                        expected: 768,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 768];
-                arr.copy_from_slice(bytes);
-                Ok(KemCiphertext::Kyber512(arr))
-            }
-            KemVariant::Kyber768 => {
-                if bytes.len() != 1088 {
-                    return Err(KemError::InvalidLength {
-                        expected: 1088,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 1088];
-                arr.copy_from_slice(bytes);
-                Ok(KemCiphertext::Kyber768(arr))
-            }
-            KemVariant::Kyber1024 => {
-                if bytes.len() != 1568 {
-                    return Err(KemError::InvalidLength {
-                        expected: 1568,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 1568];
-                arr.copy_from_slice(bytes);
-                Ok(KemCiphertext::Kyber1024(arr))
-            }
+            KemVariant::MlKem512 => copy_fixed::<768>(bytes).map(Self::MlKem512),
+            KemVariant::MlKem768 => copy_fixed::<1088>(bytes).map(Self::MlKem768),
+            KemVariant::MlKem1024 => copy_fixed::<1568>(bytes).map(Self::MlKem1024),
         }
     }
-}
-
-/// KEM variant identifier.
-#[cfg(feature = "pq-kem")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KemVariant {
-    Kyber512,
-    Kyber768,
-    Kyber1024,
 }
 
 /// Fixed-size KEM public key variants.
 #[cfg(feature = "pq-kem")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KemPublicKey {
-    Kyber512([u8; 800]),
-    Kyber768([u8; 1184]),
-    Kyber1024([u8; 1568]),
+    MlKem512([u8; 800]),
+    MlKem768([u8; 1184]),
+    MlKem1024([u8; 1568]),
 }
 
 #[cfg(feature = "pq-kem")]
 impl KemPublicKey {
+    #[deprecated(note = "use KemPublicKey::MlKem512")]
+    pub fn kyber512(bytes: [u8; 800]) -> Self {
+        Self::MlKem512(bytes)
+    }
+
+    #[deprecated(note = "use KemPublicKey::MlKem768")]
+    pub fn kyber768(bytes: [u8; 1184]) -> Self {
+        Self::MlKem768(bytes)
+    }
+
+    #[deprecated(note = "use KemPublicKey::MlKem1024")]
+    pub fn kyber1024(bytes: [u8; 1568]) -> Self {
+        Self::MlKem1024(bytes)
+    }
+
     /// The underlying public-key bytes (800/1184/1568 B by variant).
     pub fn as_bytes(&self) -> &[u8] {
         match self {
-            KemPublicKey::Kyber512(bytes) => bytes,
-            KemPublicKey::Kyber768(bytes) => bytes,
-            KemPublicKey::Kyber1024(bytes) => bytes,
+            Self::MlKem512(bytes) => bytes,
+            Self::MlKem768(bytes) => bytes,
+            Self::MlKem1024(bytes) => bytes,
         }
     }
 
-    /// Copy `bytes` into the variant's fixed-size public-key array;
-    /// `InvalidLength` when the length doesn't match the variant.
+    /// Copy `bytes` into the variant's fixed-size public-key array.
     pub fn from_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
         match variant {
-            KemVariant::Kyber512 => {
-                if bytes.len() != 800 {
-                    return Err(KemError::InvalidLength {
-                        expected: 800,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 800];
-                arr.copy_from_slice(bytes);
-                Ok(KemPublicKey::Kyber512(arr))
-            }
-            KemVariant::Kyber768 => {
-                if bytes.len() != 1184 {
-                    return Err(KemError::InvalidLength {
-                        expected: 1184,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 1184];
-                arr.copy_from_slice(bytes);
-                Ok(KemPublicKey::Kyber768(arr))
-            }
-            KemVariant::Kyber1024 => {
-                if bytes.len() != 1568 {
-                    return Err(KemError::InvalidLength {
-                        expected: 1568,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 1568];
-                arr.copy_from_slice(bytes);
-                Ok(KemPublicKey::Kyber1024(arr))
-            }
+            KemVariant::MlKem512 => copy_fixed::<800>(bytes).map(Self::MlKem512),
+            KemVariant::MlKem768 => copy_fixed::<1184>(bytes).map(Self::MlKem768),
+            KemVariant::MlKem1024 => copy_fixed::<1568>(bytes).map(Self::MlKem1024),
         }
     }
 }
 
-/// Fixed-size KEM secret key variants.
+/// Fixed-size KEM secret key variants (zeroized on drop; redacted `Debug`).
 #[cfg(feature = "pq-kem")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub enum KemSecretKey {
-    Kyber512([u8; 1632]),
-    Kyber768([u8; 2400]),
-    Kyber1024([u8; 3168]),
+    MlKem512([u8; 1632]),
+    MlKem768([u8; 2400]),
+    MlKem1024([u8; 3168]),
 }
+
+#[cfg(feature = "pq-kem")]
+impl fmt::Debug for KemSecretKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let variant = match self {
+            Self::MlKem512(_) => "MlKem512",
+            Self::MlKem768(_) => "MlKem768",
+            Self::MlKem1024(_) => "MlKem1024",
+        };
+        f.debug_tuple("KemSecretKey").field(&variant).field(&"[REDACTED]").finish()
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl ConstantTimeEq for KemSecretKey {
+    fn ct_eq(&self, other: &Self) -> Choice {
+        match (self, other) {
+            (Self::MlKem512(a), Self::MlKem512(b)) => a.ct_eq(b),
+            (Self::MlKem768(a), Self::MlKem768(b)) => a.ct_eq(b),
+            (Self::MlKem1024(a), Self::MlKem1024(b)) => a.ct_eq(b),
+            _ => Choice::from(0u8),
+        }
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl PartialEq for KemSecretKey {
+    fn eq(&self, other: &Self) -> bool {
+        bool::from(self.ct_eq(other))
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl Eq for KemSecretKey {}
 
 #[cfg(feature = "pq-kem")]
 impl KemSecretKey {
+    #[deprecated(note = "use KemSecretKey::MlKem512")]
+    pub fn kyber512(bytes: [u8; 1632]) -> Self {
+        Self::MlKem512(bytes)
+    }
+
+    #[deprecated(note = "use KemSecretKey::MlKem768")]
+    pub fn kyber768(bytes: [u8; 2400]) -> Self {
+        Self::MlKem768(bytes)
+    }
+
+    #[deprecated(note = "use KemSecretKey::MlKem1024")]
+    pub fn kyber1024(bytes: [u8; 3168]) -> Self {
+        Self::MlKem1024(bytes)
+    }
+
     /// The underlying secret-key bytes (1632/2400/3168 B by variant).
     pub fn as_bytes(&self) -> &[u8] {
         match self {
-            KemSecretKey::Kyber512(bytes) => bytes,
-            KemSecretKey::Kyber768(bytes) => bytes,
-            KemSecretKey::Kyber1024(bytes) => bytes,
+            Self::MlKem512(bytes) => bytes,
+            Self::MlKem768(bytes) => bytes,
+            Self::MlKem1024(bytes) => bytes,
         }
     }
 
-    /// Copy `bytes` into the variant's fixed-size secret-key array;
-    /// `InvalidLength` when the length doesn't match the variant.
+    /// Copy `bytes` into the variant's fixed-size secret-key array.
     pub fn from_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
         match variant {
-            KemVariant::Kyber512 => {
-                if bytes.len() != 1632 {
-                    return Err(KemError::InvalidLength {
-                        expected: 1632,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 1632];
-                arr.copy_from_slice(bytes);
-                Ok(KemSecretKey::Kyber512(arr))
-            }
-            KemVariant::Kyber768 => {
-                if bytes.len() != 2400 {
-                    return Err(KemError::InvalidLength {
-                        expected: 2400,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 2400];
-                arr.copy_from_slice(bytes);
-                Ok(KemSecretKey::Kyber768(arr))
-            }
-            KemVariant::Kyber1024 => {
-                if bytes.len() != 3168 {
-                    return Err(KemError::InvalidLength {
-                        expected: 3168,
-                        actual: bytes.len(),
-                    });
-                }
-                let mut arr = [0u8; 3168];
-                arr.copy_from_slice(bytes);
-                Ok(KemSecretKey::Kyber1024(arr))
-            }
+            KemVariant::MlKem512 => copy_fixed::<1632>(bytes).map(Self::MlKem512),
+            KemVariant::MlKem768 => copy_fixed::<2400>(bytes).map(Self::MlKem768),
+            KemVariant::MlKem1024 => copy_fixed::<3168>(bytes).map(Self::MlKem1024),
         }
     }
 }
 
-/// Fixed-size shared secret (ML-KEM SSK_LEN = 32 for all parameter sets).
+/// Fixed-size shared secret (ML-KEM SSK_LEN = 32; zeroized on drop, constant-time eq).
 #[cfg(feature = "pq-kem")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct KemSharedSecret(pub [u8; 32]);
+
+#[cfg(feature = "pq-kem")]
+impl fmt::Debug for KemSharedSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("KemSharedSecret([REDACTED])")
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl ConstantTimeEq for KemSharedSecret {
+    fn ct_eq(&self, other: &Self) -> Choice {
+        self.0.ct_eq(&other.0)
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl PartialEq for KemSharedSecret {
+    fn eq(&self, other: &Self) -> bool {
+        bool::from(self.ct_eq(other))
+    }
+}
+
+#[cfg(feature = "pq-kem")]
+impl Eq for KemSharedSecret {}
 
 /// KEM-specific errors.
 #[cfg(feature = "pq-kem")]
@@ -220,109 +264,122 @@ pub enum KemError {
 /// Post-quantum serialization trait.
 #[cfg(feature = "pq-kem")]
 pub trait PostQuantumSerialize {
-    /// Fixed bytes.
     fn to_fixed_bytes(&self) -> &[u8];
-    /// From fixed bytes.
     fn from_fixed_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError>
     where
         Self: Sized;
 }
 
 #[cfg(feature = "pq-kem")]
-impl PostQuantumSerialize for KemCiphertext {
-    /// Fixed bytes.
-    fn to_fixed_bytes(&self) -> &[u8] {
-        self.as_bytes()
-    }
+macro_rules! impl_pq_serialize {
+    ($ty:ty) => {
+        impl PostQuantumSerialize for $ty {
+            fn to_fixed_bytes(&self) -> &[u8] {
+                self.as_bytes()
+            }
 
-    /// From fixed bytes.
-    fn from_fixed_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
-        Self::from_bytes(variant, bytes)
-    }
+            fn from_fixed_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
+                Self::from_bytes(variant, bytes)
+            }
+        }
+    };
 }
 
 #[cfg(feature = "pq-kem")]
-impl PostQuantumSerialize for KemPublicKey {
-    /// Fixed bytes.
-    fn to_fixed_bytes(&self) -> &[u8] {
-        self.as_bytes()
-    }
+impl_pq_serialize!(KemCiphertext);
+#[cfg(feature = "pq-kem")]
+impl_pq_serialize!(KemPublicKey);
+#[cfg(feature = "pq-kem")]
+impl_pq_serialize!(KemSecretKey);
 
-    /// From fixed bytes.
-    fn from_fixed_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
-        Self::from_bytes(variant, bytes)
+#[cfg(feature = "pq-kem")]
+fn op_err(e: &'static str) -> KemError {
+    KemError::OperationFailed(e.to_string())
+}
+
+/// Generate a keypair for any [`KemVariant`] (ML-KEM-512/768/1024).
+#[cfg(feature = "pq-kem")]
+pub fn generate_keypair(variant: KemVariant) -> Result<(KemPublicKey, KemSecretKey), KemError> {
+    macro_rules! gen_arm {
+        ($m:ident, $v:ident) => {{
+            let (ek, dk) = fips203::$m::KG::try_keygen().map_err(op_err)?;
+            Ok((KemPublicKey::$v(ek.into_bytes()), KemSecretKey::$v(dk.into_bytes())))
+        }};
+    }
+    match variant {
+        KemVariant::MlKem512 => gen_arm!(ml_kem_512, MlKem512),
+        KemVariant::MlKem768 => gen_arm!(ml_kem_768, MlKem768),
+        KemVariant::MlKem1024 => gen_arm!(ml_kem_1024, MlKem1024),
     }
 }
 
+/// Generate an ML-KEM-768 keypair.
 #[cfg(feature = "pq-kem")]
-impl PostQuantumSerialize for KemSecretKey {
-    /// Fixed bytes.
-    fn to_fixed_bytes(&self) -> &[u8] {
-        self.as_bytes()
-    }
-
-    /// From fixed bytes.
-    fn from_fixed_bytes(variant: KemVariant, bytes: &[u8]) -> Result<Self, KemError> {
-        Self::from_bytes(variant, bytes)
-    }
+pub fn generate_ml_kem_768_keypair() -> Result<(KemPublicKey, KemSecretKey), KemError> {
+    generate_keypair(KemVariant::MlKem768)
 }
 
-/// Generate an ML-KEM-768 keypair (Kyber768).
+/// Deprecated compatibility alias for [`generate_ml_kem_768_keypair`].
 #[cfg(feature = "pq-kem")]
+#[deprecated(note = "use generate_ml_kem_768_keypair")]
 pub fn generate_kyber768_keypair() -> Result<(KemPublicKey, KemSecretKey), KemError> {
-    use fips203::ml_kem_768;
-    let (ek, dk) =
-        ml_kem_768::KG::try_keygen().map_err(|e| KemError::OperationFailed(e.to_string()))?;
-    let ek_bytes = ek.into_bytes();
-    let dk_bytes = dk.into_bytes();
-    Ok((
-        KemPublicKey::Kyber768(ek_bytes),
-        KemSecretKey::Kyber768(dk_bytes),
-    ))
+    generate_ml_kem_768_keypair()
+}
+
+/// Deterministic FIPS 203 `ML-KEM.KeyGen_internal(d, z)` entry point.
+#[cfg(feature = "pq-kem")]
+pub fn keygen_from_seed(
+    variant: KemVariant,
+    d: &[u8; 32],
+    z: &[u8; 32],
+) -> Result<(KemPublicKey, KemSecretKey), KemError> {
+    macro_rules! seed_arm {
+        ($m:ident, $v:ident) => {{
+            let (ek, dk) = fips203::$m::KG::keygen_from_seed(*d, *z);
+            Ok((KemPublicKey::$v(ek.into_bytes()), KemSecretKey::$v(dk.into_bytes())))
+        }};
+    }
+    match variant {
+        KemVariant::MlKem512 => seed_arm!(ml_kem_512, MlKem512),
+        KemVariant::MlKem768 => seed_arm!(ml_kem_768, MlKem768),
+        KemVariant::MlKem1024 => seed_arm!(ml_kem_1024, MlKem1024),
+    }
 }
 
 /// Encapsulate a shared secret against a public key.
 #[cfg(feature = "pq-kem")]
-pub fn encapsulate(
-    public_key: &KemPublicKey,
-) -> Result<(KemSharedSecret, KemCiphertext), KemError> {
+pub fn encapsulate(public_key: &KemPublicKey) -> Result<(KemSharedSecret, KemCiphertext), KemError> {
+    macro_rules! enc_arm {
+        ($m:ident, $v:ident, $pk:expr) => {{
+            let ek = fips203::$m::EncapsKey::try_from_bytes(*$pk).map_err(op_err)?;
+            let (ssk, ct) = ek.try_encaps().map_err(op_err)?;
+            Ok((KemSharedSecret(ssk.into_bytes()), KemCiphertext::$v(ct.into_bytes())))
+        }};
+    }
     match public_key {
-        KemPublicKey::Kyber512(pk_bytes) => {
-            use fips203::ml_kem_512;
-            let ek = ml_kem_512::EncapsKey::try_from_bytes(*pk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let (ssk, ct) = ek
-                .try_encaps()
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok((
-                KemSharedSecret(ssk.into_bytes()),
-                KemCiphertext::Kyber512(ct.into_bytes()),
-            ))
-        }
-        KemPublicKey::Kyber768(pk_bytes) => {
-            use fips203::ml_kem_768;
-            let ek = ml_kem_768::EncapsKey::try_from_bytes(*pk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let (ssk, ct) = ek
-                .try_encaps()
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok((
-                KemSharedSecret(ssk.into_bytes()),
-                KemCiphertext::Kyber768(ct.into_bytes()),
-            ))
-        }
-        KemPublicKey::Kyber1024(pk_bytes) => {
-            use fips203::ml_kem_1024;
-            let ek = ml_kem_1024::EncapsKey::try_from_bytes(*pk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let (ssk, ct) = ek
-                .try_encaps()
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok((
-                KemSharedSecret(ssk.into_bytes()),
-                KemCiphertext::Kyber1024(ct.into_bytes()),
-            ))
-        }
+        KemPublicKey::MlKem512(pk) => enc_arm!(ml_kem_512, MlKem512, pk),
+        KemPublicKey::MlKem768(pk) => enc_arm!(ml_kem_768, MlKem768, pk),
+        KemPublicKey::MlKem1024(pk) => enc_arm!(ml_kem_1024, MlKem1024, pk),
+    }
+}
+
+/// Deterministic FIPS 203 `ML-KEM.Encaps_internal(ek, m)` entry point.
+#[cfg(feature = "pq-kem")]
+pub fn encapsulate_from_seed(
+    public_key: &KemPublicKey,
+    m: &[u8; 32],
+) -> Result<(KemSharedSecret, KemCiphertext), KemError> {
+    macro_rules! enc_seed_arm {
+        ($m:ident, $v:ident, $pk:expr) => {{
+            let ek = fips203::$m::EncapsKey::try_from_bytes(*$pk).map_err(op_err)?;
+            let (ssk, ct) = ek.encaps_from_seed(m);
+            Ok((KemSharedSecret(ssk.into_bytes()), KemCiphertext::$v(ct.into_bytes())))
+        }};
+    }
+    match public_key {
+        KemPublicKey::MlKem512(pk) => enc_seed_arm!(ml_kem_512, MlKem512, pk),
+        KemPublicKey::MlKem768(pk) => enc_seed_arm!(ml_kem_768, MlKem768, pk),
+        KemPublicKey::MlKem1024(pk) => enc_seed_arm!(ml_kem_1024, MlKem1024, pk),
     }
 }
 
@@ -332,40 +389,18 @@ pub fn decapsulate(
     secret_key: &KemSecretKey,
     ciphertext: &KemCiphertext,
 ) -> Result<KemSharedSecret, KemError> {
+    macro_rules! dec_arm {
+        ($m:ident, $sk:expr, $ct:expr) => {{
+            let dk = fips203::$m::DecapsKey::try_from_bytes(*$sk).map_err(op_err)?;
+            let ct = fips203::$m::CipherText::try_from_bytes(*$ct).map_err(op_err)?;
+            let ssk = dk.try_decaps(&ct).map_err(op_err)?;
+            Ok(KemSharedSecret(ssk.into_bytes()))
+        }};
+    }
     match (secret_key, ciphertext) {
-        (KemSecretKey::Kyber512(sk_bytes), KemCiphertext::Kyber512(ct_bytes)) => {
-            use fips203::ml_kem_512;
-            let dk = ml_kem_512::DecapsKey::try_from_bytes(*sk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ct = ml_kem_512::CipherText::try_from_bytes(*ct_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ssk = dk
-                .try_decaps(&ct)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok(KemSharedSecret(ssk.into_bytes()))
-        }
-        (KemSecretKey::Kyber768(sk_bytes), KemCiphertext::Kyber768(ct_bytes)) => {
-            use fips203::ml_kem_768;
-            let dk = ml_kem_768::DecapsKey::try_from_bytes(*sk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ct = ml_kem_768::CipherText::try_from_bytes(*ct_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ssk = dk
-                .try_decaps(&ct)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok(KemSharedSecret(ssk.into_bytes()))
-        }
-        (KemSecretKey::Kyber1024(sk_bytes), KemCiphertext::Kyber1024(ct_bytes)) => {
-            use fips203::ml_kem_1024;
-            let dk = ml_kem_1024::DecapsKey::try_from_bytes(*sk_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ct = ml_kem_1024::CipherText::try_from_bytes(*ct_bytes)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            let ssk = dk
-                .try_decaps(&ct)
-                .map_err(|e| KemError::OperationFailed(e.to_string()))?;
-            Ok(KemSharedSecret(ssk.into_bytes()))
-        }
+        (KemSecretKey::MlKem512(sk), KemCiphertext::MlKem512(ct)) => dec_arm!(ml_kem_512, sk, ct),
+        (KemSecretKey::MlKem768(sk), KemCiphertext::MlKem768(ct)) => dec_arm!(ml_kem_768, sk, ct),
+        (KemSecretKey::MlKem1024(sk), KemCiphertext::MlKem1024(ct)) => dec_arm!(ml_kem_1024, sk, ct),
         _ => Err(KemError::InvalidVariant),
     }
 }
@@ -378,29 +413,80 @@ mod tests {
     #[test]
     fn test_kem_ciphertext_roundtrip() {
         let data = vec![42u8; 768];
-        let ciphertext = KemCiphertext::from_bytes(KemVariant::Kyber512, &data).unwrap();
+        let ciphertext = KemCiphertext::from_bytes(KemVariant::MlKem512, &data).unwrap();
         assert_eq!(ciphertext.as_bytes(), &data[..]);
     }
 
     #[test]
     fn test_kem_public_key_roundtrip() {
         let data = vec![99u8; 800];
-        let pubkey = KemPublicKey::from_bytes(KemVariant::Kyber512, &data).unwrap();
+        let pubkey = KemPublicKey::from_bytes(KemVariant::MlKem512, &data).unwrap();
         assert_eq!(pubkey.as_bytes(), &data[..]);
     }
 
     #[test]
     fn test_invalid_length() {
         let data = vec![42u8; 100];
-        let result = KemCiphertext::from_bytes(KemVariant::Kyber512, &data);
-        assert!(result.is_err());
+        assert!(KemCiphertext::from_bytes(KemVariant::MlKem512, &data).is_err());
     }
 
     #[test]
-    fn test_kyber768_encaps_decaps_roundtrip() {
-        let (pk, sk) = generate_kyber768_keypair().unwrap();
-        let (ssk_enc, ct) = encapsulate(&pk).unwrap();
-        let ssk_dec = decapsulate(&sk, &ct).unwrap();
-        assert_eq!(ssk_enc.0, ssk_dec.0);
+    #[allow(deprecated)]
+    fn test_mlkem_all_variants_and_kyber_compat_roundtrip() {
+        assert_eq!(KemVariant::MlKem512, KemVariant::Kyber512);
+        assert_eq!(KemVariant::MlKem768, KemVariant::Kyber768);
+        assert_eq!(KemVariant::MlKem1024, KemVariant::Kyber1024);
+
+        let (pk768, sk768) = generate_kyber768_keypair().unwrap();
+        let (ssk_enc, ct768) = encapsulate(&pk768).unwrap();
+        let ssk_dec = decapsulate(&sk768, &ct768).unwrap();
+        assert_eq!(ssk_enc, ssk_dec);
+
+        for variant in [
+            KemVariant::MlKem512,
+            KemVariant::MlKem768,
+            KemVariant::MlKem1024,
+        ] {
+            let (pk, sk) = generate_keypair(variant).unwrap();
+            let (ss1, ct) = encapsulate(&pk).unwrap();
+            let ss2 = decapsulate(&sk, &ct).unwrap();
+            assert_eq!(ss1, ss2);
+        }
+    }
+
+    #[test]
+    fn test_deterministic_kats_redacted_debug_ct_eq_and_zeroize() {
+        let d = [0x12u8; 32];
+        let z = [0x34u8; 32];
+        let m = [0x56u8; 32];
+        for variant in [
+            KemVariant::MlKem512,
+            KemVariant::MlKem768,
+            KemVariant::MlKem1024,
+        ] {
+            let (pk1, mut sk1) = keygen_from_seed(variant, &d, &z).unwrap();
+            let (pk2, sk2) = keygen_from_seed(variant, &d, &z).unwrap();
+            assert_eq!(pk1, pk2);
+            assert!(bool::from(sk1.ct_eq(&sk2)));
+
+            let (mut ss1, ct1) = encapsulate_from_seed(&pk1, &m).unwrap();
+            let (ss2, ct2) = encapsulate_from_seed(&pk2, &m).unwrap();
+            assert_eq!(ct1, ct2);
+            assert!(bool::from(ss1.ct_eq(&ss2)));
+            assert_eq!(ss1, ss2);
+            assert_eq!(ss1, decapsulate(&sk1, &ct1).unwrap());
+
+            let sk_hex = hex::encode(&sk1.as_bytes()[..16]);
+            let ss_hex = hex::encode(&ss1.0[..16]);
+            assert!(format!("{sk1:?}").contains("REDACTED"));
+            assert!(format!("{ss1:?}").contains("REDACTED"));
+            assert!(!format!("{sk1:?}").contains(&sk_hex));
+            assert!(!format!("{ss1:?}").contains(&ss_hex));
+
+            sk1.zeroize();
+            ss1.zeroize();
+            assert!(sk1.as_bytes().iter().all(|&b| b == 0));
+            assert_eq!(ss1.0, [0u8; 32]);
+        }
     }
 }

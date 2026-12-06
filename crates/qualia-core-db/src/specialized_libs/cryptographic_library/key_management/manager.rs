@@ -226,11 +226,27 @@ impl KeyStorage {
         match key.key_algorithm {
             KeyAlgorithm::MLDSA
             | KeyAlgorithm::MLDSA87
+            | KeyAlgorithm::MlDsa44
             | KeyAlgorithm::QECP
-            | KeyAlgorithm::SPHINCS => Ok("mldsa".to_string()),
-            KeyAlgorithm::Kyber | KeyAlgorithm::MLKEM1024 | KeyAlgorithm::X25519 => {
-                Ok("keyexchange".to_string())
-            }
+            | KeyAlgorithm::SPHINCS
+            | KeyAlgorithm::SlhDsaSha2_128s
+            | KeyAlgorithm::SlhDsaSha2_128f
+            | KeyAlgorithm::SlhDsaSha2_192s
+            | KeyAlgorithm::SlhDsaSha2_192f
+            | KeyAlgorithm::SlhDsaSha2_256s
+            | KeyAlgorithm::SlhDsaSha2_256f
+            | KeyAlgorithm::SlhDsaShake128s
+            | KeyAlgorithm::SlhDsaShake128f
+            | KeyAlgorithm::SlhDsaShake192s
+            | KeyAlgorithm::SlhDsaShake192f
+            | KeyAlgorithm::SlhDsaShake256s
+            | KeyAlgorithm::SlhDsaShake256f => Ok("mldsa".to_string()),
+            KeyAlgorithm::Kyber
+            | KeyAlgorithm::MLKEM1024
+            | KeyAlgorithm::MlKem512
+            | KeyAlgorithm::MlKem768
+            | KeyAlgorithm::MlKem1024
+            | KeyAlgorithm::X25519 => Ok("keyexchange".to_string()),
             KeyAlgorithm::AES | KeyAlgorithm::ChaCha20 => Ok("symmetric".to_string()),
             _ => Ok("traditional".to_string()),
         }

@@ -1,10 +1,17 @@
 // ── Deontic Access Circuit (arkworks) ──────────────────────────────────────
-/// Groth16 circuit for zero-knowledge proof verification.
+//! Groth16 circuit for zero-knowledge proof verification.
+//!
+//! Retains the legacy 2-input [`DeonticAccessCircuit`] / [`ZkAccessVerifier`] API used by
+//! `specialized_libs::cryptographic_library::proofs` while adding key-loading methods and
+//! re-exporting the full Merkle + temporal-window + clearance ZK-culling engine from
+//! [`crate::crypto::zk_culling`].
 
 #[cfg(feature = "zk-culling")]
 use ark_bls12_381::{Bls12_381, Fr};
 #[cfg(feature = "zk-culling")]
-use ark_groth16::{Groth16, Proof, ProvingKey, VerifyingKey};
+use ark_groth16::{
+    prepare_verifying_key, Groth16, PreparedVerifyingKey, Proof, ProvingKey, VerifyingKey,
+};
 #[cfg(feature = "zk-culling")]
 use ark_relations::gr1cs::{
     ConstraintSynthesizer, ConstraintSystemRef, LinearCombination, SynthesisError, Variable,
@@ -13,6 +20,15 @@ use ark_relations::gr1cs::{
 use ark_serialize::CanonicalDeserialize;
 #[cfg(feature = "zk-culling")]
 use ark_snark::SNARK;
+
+#[cfg(feature = "zk-culling")]
+pub use crate::crypto::zk_culling::{
+    compute_policy_leaf, cull_quins_by_clearance, cull_quins_public_only, cull_quins_with_zk_proof,
+    hash2, prove_access, quin_sensitivity, DeonticAccessCircuit as FullDeonticAccessCircuit,
+    DeonticAccessWitness, DeonticCrs, MerkleProof, PolicyMerkleTree,
+    ZkAccessVerifier as ZkCullingVerifier, ZkCullingError, MAX_MERKLE_LEAVES, MERKLE_DEPTH,
+    SENSITIVITY_CLASSIFIED, SENSITIVITY_PUBLIC, SENSITIVITY_RESTRICTED,
+};
 
 #[cfg(feature = "zk-culling")]
 #[derive(Clone)]
@@ -44,19 +60,14 @@ impl ConstraintSynthesizer<Fr> for DeonticAccessCircuit {
                 .ok_or(SynthesisError::AssignmentMissing)
         })?;
 
-        // Access constraint: the prover's secret (did, role, action) must sum to the
-        // public `policy_root` — i.e. they hold a credential authorised under the
-        // committed policy. (Simplified additive commitment; Merkle-set membership is
-        // a future hardening, not faked here.)
+        // Legacy additive access commitment retained for existing `deontic_access` callers;
+        // full Merkle inclusion + temporal window + clearance range checks live in
+        // `crate::crypto::zk_culling::DeonticAccessCircuit` (`FullDeonticAccessCircuit`).
         cs.enforce_r1cs_constraint(
             || LinearCombination::from(did_var) + role_var + action_var,
             || LinearCombination::from(Variable::One),
             || LinearCombination::from(root_var),
         )?;
-        // `temporal_constraint` is bound as a public input (the verifier checks the
-        // proof was generated for this exact timestamp), but range enforcement
-        // (notBefore <= t <= notAfter) is a documented PendingImplementation. We do
-        // NOT fake it with a tautological `t * 1 = t` constraint that enforces nothing.
         let _ = time_var;
         Ok(())
     }
@@ -64,7 +75,7 @@ impl ConstraintSynthesizer<Fr> for DeonticAccessCircuit {
 
 #[cfg(feature = "zk-culling")]
 pub struct ZkAccessVerifier {
-    verifying_key: Option<VerifyingKey<Bls12_381>>,
+    prepared_vk: Option<PreparedVerifyingKey<Bls12_381>>,
 }
 
 #[cfg(feature = "zk-culling")]
@@ -72,9 +83,31 @@ impl ZkAccessVerifier {
     /// Create a verifier with no key loaded — verification fails closed
     /// until a verifying key is attached.
     pub fn new() -> Self {
+        Self { prepared_vk: None }
+    }
+
+    /// Create a verifier from a Groth16 verifying key, precomputing its prepared verifying key.
+    pub fn from_verifying_key(vk: VerifyingKey<Bls12_381>) -> Self {
         Self {
-            verifying_key: None,
+            prepared_vk: Some(prepare_verifying_key(&vk)),
         }
+    }
+
+    /// Load or replace the verifying key on this verifier.
+    pub fn load_verifying_key(&mut self, vk: VerifyingKey<Bls12_381>) {
+        self.prepared_vk = Some(prepare_verifying_key(&vk));
+    }
+
+    /// Deserialize a verifying key from canonical compressed (or uncompressed legacy) bytes.
+    pub fn from_verifying_key_bytes(
+        bytes: &[u8],
+    ) -> Result<Self, crate::fiduciary_crypto::MlDsaError> {
+        let vk = VerifyingKey::<Bls12_381>::deserialize_compressed(bytes)
+            .or_else(|_| VerifyingKey::<Bls12_381>::deserialize_uncompressed(bytes))
+            .map_err(|e| {
+                crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(e.to_string())
+            })?;
+        Ok(Self::from_verifying_key(vk))
     }
 
     /// Verify a Groth16 proof (uncompressed bytes) against `public_inputs`.
@@ -85,14 +118,24 @@ impl ZkAccessVerifier {
         proof: &[u8],
         public_inputs: &[Fr],
     ) -> Result<bool, crate::fiduciary_crypto::MlDsaError> {
-        if let Some(ref vk) = self.verifying_key {
+        if let Some(ref pvk) = self.prepared_vk {
+            if pvk.vk.gamma_abc_g1.len() != public_inputs.len() + 1 {
+                return Err(
+                    crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(format!(
+                        "Expected {} public inputs, got {}",
+                        pvk.vk.gamma_abc_g1.len().saturating_sub(1),
+                        public_inputs.len()
+                    )),
+                );
+            }
             let parsed_proof =
                 Proof::<Bls12_381>::deserialize_uncompressed(&mut &*proof).map_err(|e| {
                     crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(e.to_string())
                 })?;
-            Groth16::<Bls12_381>::verify(vk, public_inputs, &parsed_proof).map_err(|e| {
-                crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(e.to_string())
-            })
+            Groth16::<Bls12_381>::verify_with_processed_vk(pvk, public_inputs, &parsed_proof)
+                .map_err(|e| {
+                    crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(e.to_string())
+                })
         } else {
             Err(
                 crate::fiduciary_crypto::MlDsaError::SignatureVerificationFailed(
@@ -131,6 +174,7 @@ pub fn generate_deontic_crs() -> Result<(ProvingKey<Bls12_381>, VerifyingKey<Bls
 #[cfg(feature = "zk-culling")]
 mod tests {
     use super::*;
+    use ark_serialize::CanonicalSerialize;
 
     #[test]
     fn test_circuit_setup() {
@@ -171,5 +215,29 @@ mod tests {
                 .unwrap(),
             "the proof must NOT verify against a falsified policy_root"
         );
+
+        // Legacy ZkAccessVerifier key-loading & fail-closed checks.
+        let mut proof_bytes = Vec::new();
+        proof.serialize_uncompressed(&mut proof_bytes).unwrap();
+
+        let mut verifier = ZkAccessVerifier::new();
+        assert!(verifier
+            .verify_access(&proof_bytes, &[policy_root, temporal])
+            .is_err());
+
+        verifier.load_verifying_key(vk.clone());
+        assert!(verifier
+            .verify_access(&proof_bytes, &[policy_root, temporal])
+            .unwrap());
+        assert!(!verifier
+            .verify_access(&proof_bytes, &[policy_root + Fr::from(1u64), temporal])
+            .unwrap());
+
+        let mut vk_bytes = Vec::new();
+        vk.serialize_compressed(&mut vk_bytes).unwrap();
+        let bytes_verifier = ZkAccessVerifier::from_verifying_key_bytes(&vk_bytes).unwrap();
+        assert!(bytes_verifier
+            .verify_access(&proof_bytes, &[policy_root, temporal])
+            .unwrap());
     }
 }

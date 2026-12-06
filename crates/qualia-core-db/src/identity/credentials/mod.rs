@@ -70,7 +70,15 @@ pub struct Proof {
     pub proof_value: MlDsaSignature,
 }
 
-/// Selective-disclosure interface (BBS-style); not yet implemented.
+/// Selective-disclosure interface for Verifiable Credentials.
+///
+/// Note: [`VcRuntime`]'s implementation is an issuer-key ML-DSA-65 re-signing
+/// fallback that commits hidden attributes into `_hiddenFieldsDigest` and
+/// requires the issuer's signing key. True holder-side, unlinkable
+/// zero-knowledge selective disclosure (without the issuer's secret key) is
+/// provided by [`BbsCredentialRuntime`], [`BbsSignedCredential`], and
+/// [`BbsSelectivePresentation`] backed by [`crate::crypto::bbs_plus`] when the
+/// `zk-culling` feature is enabled.
 pub trait SelectiveDisclosure {
     /// Generates a selective presentation.
     fn generate_selective_presentation(
@@ -492,6 +500,380 @@ fn evaluate_credential_predicate(
     Ok(subject.contains_key(pred))
 }
 
+#[cfg(feature = "zk-culling")]
+mod bbs_credentials {
+    use std::collections::BTreeMap;
+
+    use ark_bls12_381::Fr;
+    use serde::{Deserialize, Serialize};
+
+    use super::{Credential, VcError};
+    use crate::crypto::bbs_plus::{
+        self, message_to_fr, BbsPublicKey, BbsSecretKey, BbsSelectiveDisclosureProof,
+        BbsSignature, PublicGenerators,
+    };
+
+    const BBS_CLAIM_PREFIX: &[u8] = b"QUALIADB-VC-BBS-CLAIM-V1";
+    const BBS_CRED_ID_PREFIX: &[u8] = b"QUALIADB-VC-BBS-ID-V1";
+    const BBS_ENVELOPE_PREFIX: &[u8] = b"QUALIADB-VC-BBS-ENVELOPE-V1";
+
+    /// W3C Verifiable Credential signed with a real BBS+ pairing signature over BLS12-381.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct BbsSignedCredential {
+        pub credential: Credential,
+        /// Canonically sorted `credentialSubject` claim keys corresponding to indices `0..claim_order.len()`.
+        pub claim_order: Vec<String>,
+        /// Compressed 112-byte [`BbsSignature`].
+        pub signature_bytes: Vec<u8>,
+        /// Compressed 96-byte issuer [`BbsPublicKey`].
+        pub issuer_public_key_bytes: Vec<u8>,
+    }
+
+    /// Unlinkable BBS+ selective-disclosure presentation produced by a holder
+    /// **without** access to the issuer's secret key.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct BbsSelectivePresentation {
+        #[serde(rename = "@context")]
+        pub context: Vec<String>,
+        #[serde(rename = "type")]
+        pub types: Vec<String>,
+        pub issuer: String,
+        #[serde(rename = "issuanceDate")]
+        pub issuance_date: String,
+        /// Canonically sorted `credentialSubject` claim keys committed in the credential.
+        pub claim_order: Vec<String>,
+        /// Disclosed claims only; hidden claims and `credential.id` are omitted.
+        pub disclosed_claims: BTreeMap<String, String>,
+        /// Verifier-supplied challenge nonce bound into the Fiat-Shamir transcript.
+        pub nonce: Vec<u8>,
+        /// Compressed [`BbsSelectiveDisclosureProof`] bytes.
+        pub proof_bytes: Vec<u8>,
+    }
+
+    fn encode_len_prefixed_str(buf: &mut Vec<u8>, s: &str) {
+        buf.extend_from_slice(&(s.len() as u64).to_le_bytes());
+        buf.extend_from_slice(s.as_bytes());
+    }
+
+    fn claim_to_fr(key: &str, value: &str) -> Fr {
+        let mut buf = Vec::with_capacity(BBS_CLAIM_PREFIX.len() + 16 + key.len() + value.len());
+        buf.extend_from_slice(BBS_CLAIM_PREFIX);
+        encode_len_prefixed_str(&mut buf, key);
+        encode_len_prefixed_str(&mut buf, value);
+        message_to_fr(&buf)
+    }
+
+    fn credential_id_to_fr(id: &str) -> Fr {
+        let mut buf = Vec::with_capacity(BBS_CRED_ID_PREFIX.len() + 8 + id.len());
+        buf.extend_from_slice(BBS_CRED_ID_PREFIX);
+        encode_len_prefixed_str(&mut buf, id);
+        message_to_fr(&buf)
+    }
+
+    fn envelope_to_fr(
+        context: &[String],
+        types: &[String],
+        issuer: &str,
+        issuance_date: &str,
+        claim_order: &[String],
+    ) -> Fr {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(BBS_ENVELOPE_PREFIX);
+        buf.extend_from_slice(&(context.len() as u64).to_le_bytes());
+        for ctx in context {
+            encode_len_prefixed_str(&mut buf, ctx);
+        }
+        buf.extend_from_slice(&(types.len() as u64).to_le_bytes());
+        for ty in types {
+            encode_len_prefixed_str(&mut buf, ty);
+        }
+        encode_len_prefixed_str(&mut buf, issuer);
+        encode_len_prefixed_str(&mut buf, issuance_date);
+        buf.extend_from_slice(&(claim_order.len() as u64).to_le_bytes());
+        for key in claim_order {
+            encode_len_prefixed_str(&mut buf, key);
+        }
+        message_to_fr(&buf)
+    }
+
+    fn build_credential_messages(credential: &Credential) -> (Vec<String>, Vec<Fr>) {
+        let mut sorted: Vec<(&String, &String)> = credential.credential_subject.iter().collect();
+        sorted.sort_by(|(ka, _), (kb, _)| ka.cmp(kb));
+
+        let mut claim_order = Vec::with_capacity(sorted.len());
+        let mut messages = Vec::with_capacity(sorted.len() + 2);
+        for (k, v) in sorted {
+            claim_order.push(k.clone());
+            messages.push(claim_to_fr(k, v));
+        }
+        messages.push(credential_id_to_fr(&credential.id));
+        messages.push(envelope_to_fr(
+            &credential.context,
+            &credential.types,
+            &credential.issuer,
+            &credential.issuance_date,
+            &claim_order,
+        ));
+        (claim_order, messages)
+    }
+
+    fn verify_strict_sorted_unique(keys: &[String]) -> Result<(), VcError> {
+        for pair in keys.windows(2) {
+            if pair[0] >= pair[1] {
+                return Err(VcError::VerificationFailed);
+            }
+        }
+        Ok(())
+    }
+
+    fn map_bbs_err(err: bbs_plus::BbsError) -> VcError {
+        match err {
+            bbs_plus::BbsError::VerificationFailed => VcError::VerificationFailed,
+            other => VcError::CryptoError(other.to_string()),
+        }
+    }
+
+    impl BbsSignedCredential {
+        /// Create an unlinkable holder-side selective-disclosure presentation using ONLY the
+        /// issuer's public key (no issuer secret key).
+        pub fn create_selective_presentation(
+            &self,
+            issuer_pk: &BbsPublicKey,
+            disclosed_fields: &[String],
+            nonce: &[u8],
+        ) -> Result<BbsSelectivePresentation, VcError> {
+            BbsCredentialRuntime::holder_selective_presentation(
+                issuer_pk,
+                self,
+                disclosed_fields,
+                nonce,
+            )
+        }
+    }
+
+    /// Issuer & verifier runtime for real BBS+ credentials and holder-side unlinkable
+    /// selective-disclosure presentations over BLS12-381.
+    pub struct BbsCredentialRuntime {
+        secret_key: BbsSecretKey,
+        public_key: BbsPublicKey,
+    }
+
+    impl Default for BbsCredentialRuntime {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl BbsCredentialRuntime {
+        /// Create a runtime with a freshly generated BLS12-381 BBS+ issuer keypair.
+        pub fn new() -> Self {
+            let (secret_key, public_key) = bbs_plus::generate_keypair();
+            Self {
+                secret_key,
+                public_key,
+            }
+        }
+
+        /// Construct from an existing issuer keypair, validating the public key matches `secret_key`.
+        pub fn from_keypair(
+            secret_key: BbsSecretKey,
+            public_key: BbsPublicKey,
+        ) -> Result<Self, VcError> {
+            public_key.validate().map_err(map_bbs_err)?;
+            if secret_key.public_key() != public_key {
+                return Err(VcError::CryptoError(
+                    "BBS+ secret key does not match public key".to_string(),
+                ));
+            }
+            Ok(Self {
+                secret_key,
+                public_key,
+            })
+        }
+
+        /// Return the issuer's BBS+ public verification key.
+        pub fn public_key(&self) -> &BbsPublicKey {
+            &self.public_key
+        }
+
+        /// Issue a BBS+ signed credential over canonically sorted `credentialSubject` claims
+        /// plus credential ID and envelope metadata.
+        pub fn issue(&self, mut credential: Credential) -> Result<BbsSignedCredential, VcError> {
+            credential.proof = None;
+            let (claim_order, messages) = build_credential_messages(&credential);
+            let gens = PublicGenerators::derive(messages.len()).map_err(map_bbs_err)?;
+            let sig = bbs_plus::sign(&self.secret_key, &gens, &messages).map_err(map_bbs_err)?;
+            let signature_bytes = sig.to_bytes().map_err(map_bbs_err)?;
+            let issuer_public_key_bytes = self.public_key.to_bytes().map_err(map_bbs_err)?;
+
+            Ok(BbsSignedCredential {
+                credential,
+                claim_order,
+                signature_bytes,
+                issuer_public_key_bytes,
+            })
+        }
+
+        /// Verify a [`BbsSignedCredential`] against this runtime's issuer public key (fail-closed).
+        pub fn verify_credential(&self, signed: &BbsSignedCredential) -> Result<bool, VcError> {
+            Self::verify_credential_with_key(&self.public_key, signed)
+        }
+
+        /// Verify a [`BbsSignedCredential`] against an explicit issuer [`BbsPublicKey`] (fail-closed).
+        pub fn verify_credential_with_key(
+            issuer_pk: &BbsPublicKey,
+            signed: &BbsSignedCredential,
+        ) -> Result<bool, VcError> {
+            issuer_pk.validate().map_err(map_bbs_err)?;
+            let expected_pk_bytes = issuer_pk.to_bytes().map_err(map_bbs_err)?;
+            if signed.issuer_public_key_bytes != expected_pk_bytes {
+                return Err(VcError::VerificationFailed);
+            }
+            verify_strict_sorted_unique(&signed.claim_order)?;
+
+            let (recomputed_order, messages) = build_credential_messages(&signed.credential);
+            if recomputed_order != signed.claim_order {
+                return Err(VcError::VerificationFailed);
+            }
+
+            let gens = PublicGenerators::derive(messages.len()).map_err(map_bbs_err)?;
+            let sig = BbsSignature::from_bytes(&signed.signature_bytes).map_err(map_bbs_err)?;
+            let ok = bbs_plus::verify(issuer_pk, &gens, &sig, &messages).map_err(map_bbs_err)?;
+            if !ok {
+                return Err(VcError::VerificationFailed);
+            }
+            Ok(true)
+        }
+
+        /// Holder-side unlinkable selective disclosure using ONLY the issuer's public key
+        /// (never accesses any issuer secret key).
+        pub fn holder_selective_presentation(
+            issuer_pk: &BbsPublicKey,
+            signed: &BbsSignedCredential,
+            disclosed_fields: &[String],
+            nonce: &[u8],
+        ) -> Result<BbsSelectivePresentation, VcError> {
+            Self::verify_credential_with_key(issuer_pk, signed)?;
+
+            let (_, messages) = build_credential_messages(&signed.credential);
+            let total_messages = messages.len();
+            let envelope_idx = signed.claim_order.len() + 1;
+
+            let mut disclosed_claims = BTreeMap::new();
+            let mut disclosed_indices = Vec::with_capacity(disclosed_fields.len() + 1);
+
+            for field in disclosed_fields {
+                let idx = signed
+                    .claim_order
+                    .binary_search(field)
+                    .map_err(|_| VcError::VerificationFailed)?;
+                let val = signed
+                    .credential
+                    .credential_subject
+                    .get(field)
+                    .ok_or(VcError::VerificationFailed)?;
+                if disclosed_claims.insert(field.clone(), val.clone()).is_none() {
+                    disclosed_indices.push(idx);
+                }
+            }
+            disclosed_indices.push(envelope_idx);
+
+            let gens = PublicGenerators::derive(total_messages).map_err(map_bbs_err)?;
+            let sig = BbsSignature::from_bytes(&signed.signature_bytes).map_err(map_bbs_err)?;
+            let proof =
+                bbs_plus::create_proof(issuer_pk, &gens, &sig, &messages, &disclosed_indices, nonce)
+                    .map_err(map_bbs_err)?;
+            let proof_bytes = proof.to_bytes().map_err(map_bbs_err)?;
+
+            Ok(BbsSelectivePresentation {
+                context: signed.credential.context.clone(),
+                types: signed.credential.types.clone(),
+                issuer: signed.credential.issuer.clone(),
+                issuance_date: signed.credential.issuance_date.clone(),
+                claim_order: signed.claim_order.clone(),
+                disclosed_claims,
+                nonce: nonce.to_vec(),
+                proof_bytes,
+            })
+        }
+
+        /// Verify a [`BbsSelectivePresentation`] against this runtime's issuer public key (fail-closed).
+        pub fn verify_selective_presentation(
+            &self,
+            presentation: &BbsSelectivePresentation,
+            expected_nonce: &[u8],
+        ) -> Result<bool, VcError> {
+            Self::verify_selective_presentation_with_key(
+                &self.public_key,
+                presentation,
+                expected_nonce,
+            )
+        }
+
+        /// Verify a [`BbsSelectivePresentation`] against an explicit issuer [`BbsPublicKey`] (fail-closed).
+        pub fn verify_selective_presentation_with_key(
+            issuer_pk: &BbsPublicKey,
+            presentation: &BbsSelectivePresentation,
+            expected_nonce: &[u8],
+        ) -> Result<bool, VcError> {
+            issuer_pk.validate().map_err(map_bbs_err)?;
+            if presentation.nonce != expected_nonce {
+                return Err(VcError::VerificationFailed);
+            }
+            verify_strict_sorted_unique(&presentation.claim_order)?;
+
+            let total_messages = presentation
+                .claim_order
+                .len()
+                .checked_add(2)
+                .ok_or(VcError::VerificationFailed)?;
+            let envelope_idx = presentation.claim_order.len() + 1;
+
+            let mut disclosed_messages =
+                Vec::with_capacity(presentation.disclosed_claims.len() + 1);
+            for (key, value) in &presentation.disclosed_claims {
+                let idx = presentation
+                    .claim_order
+                    .binary_search(key)
+                    .map_err(|_| VcError::VerificationFailed)?;
+                disclosed_messages.push((idx, claim_to_fr(key, value)));
+            }
+            let envelope_fr = envelope_to_fr(
+                &presentation.context,
+                &presentation.types,
+                &presentation.issuer,
+                &presentation.issuance_date,
+                &presentation.claim_order,
+            );
+            disclosed_messages.push((envelope_idx, envelope_fr));
+
+            let gens = PublicGenerators::derive(total_messages).map_err(map_bbs_err)?;
+            let proof =
+                BbsSelectiveDisclosureProof::from_bytes(&presentation.proof_bytes)
+                    .map_err(map_bbs_err)?;
+
+            let ok = bbs_plus::verify_proof(
+                issuer_pk,
+                &gens,
+                &proof,
+                &disclosed_messages,
+                total_messages,
+                expected_nonce,
+            )
+            .map_err(map_bbs_err)?;
+            if !ok {
+                return Err(VcError::VerificationFailed);
+            }
+            Ok(true)
+        }
+    }
+}
+
+#[cfg(feature = "zk-culling")]
+pub use bbs_credentials::{
+    BbsCredentialRuntime, BbsSelectivePresentation, BbsSignedCredential,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -625,5 +1007,170 @@ mod tests {
 
         runtime.revoke_credential(cred_id);
         assert_eq!(runtime.check_status(cred_id), Ok(StatusResult::Revoked));
+    }
+
+    #[cfg(feature = "zk-culling")]
+    #[test]
+    fn bbs_plus_issue_holder_disclose_without_sk_and_verify() {
+        let issuer = BbsCredentialRuntime::new();
+        let issuer_pk = *issuer.public_key();
+        let signed = issuer.issue(test_credential()).expect("bbs issue");
+
+        assert_eq!(issuer.verify_credential(&signed), Ok(true));
+        assert_eq!(
+            BbsCredentialRuntime::verify_credential_with_key(&issuer_pk, &signed),
+            Ok(true)
+        );
+
+        // Holder creates presentation WITHOUT issuer secret key.
+        let nonce_a = b"verifier-challenge-1";
+        let pres_a = BbsCredentialRuntime::holder_selective_presentation(
+            &issuer_pk,
+            &signed,
+            &["degree".to_string()],
+            nonce_a,
+        )
+        .expect("holder selective presentation A");
+
+        assert_eq!(pres_a.disclosed_claims.len(), 1);
+        assert_eq!(
+            pres_a.disclosed_claims.get("degree").map(String::as_str),
+            Some("Bachelor of Science and Arts")
+        );
+        assert!(!pres_a.disclosed_claims.contains_key("age"));
+        assert!(!pres_a.disclosed_claims.contains_key("gpa"));
+        assert!(!pres_a.disclosed_claims.contains_key("id"));
+
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &pres_a,
+                nonce_a
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            issuer.verify_selective_presentation(&pres_a, nonce_a),
+            Ok(true)
+        );
+
+        // Unlinkability: second presentation with same disclosed field & nonce yields distinct proof bytes.
+        let pres_b = signed
+            .create_selective_presentation(&issuer_pk, &["degree".to_string()], nonce_a)
+            .expect("holder selective presentation B");
+        assert_ne!(pres_a.proof_bytes, pres_b.proof_bytes);
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &pres_b,
+                nonce_a
+            ),
+            Ok(true)
+        );
+
+        // Disclosing zero subject fields still verifies issuer envelope proof.
+        let pres_none = signed
+            .create_selective_presentation(&issuer_pk, &[], nonce_a)
+            .expect("zero-claim disclosure");
+        assert!(pres_none.disclosed_claims.is_empty());
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &pres_none,
+                nonce_a
+            ),
+            Ok(true)
+        );
+    }
+
+    #[cfg(feature = "zk-culling")]
+    #[test]
+    fn bbs_plus_credential_tampering_and_wrong_inputs_fail_closed() {
+        let issuer = BbsCredentialRuntime::new();
+        let other_issuer = BbsCredentialRuntime::new();
+        let issuer_pk = *issuer.public_key();
+        let signed = issuer.issue(test_credential()).expect("bbs issue");
+
+        // Tampered credential subject fails credential verification.
+        let mut tampered_cred = signed.clone();
+        tampered_cred
+            .credential
+            .credential_subject
+            .insert("gpa".to_string(), "4.00".to_string());
+        assert_eq!(
+            BbsCredentialRuntime::verify_credential_with_key(&issuer_pk, &tampered_cred),
+            Err(VcError::VerificationFailed)
+        );
+
+        // Requesting nonexistent field fails closed.
+        assert_eq!(
+            signed.create_selective_presentation(
+                &issuer_pk,
+                &["nonexistent".to_string()],
+                b"nonce"
+            ),
+            Err(VcError::VerificationFailed)
+        );
+
+        let nonce = b"nonce-check";
+        let pres = signed
+            .create_selective_presentation(&issuer_pk, &["degree".to_string()], nonce)
+            .expect("presentation");
+
+        // Wrong nonce fails closed.
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &pres,
+                b"wrong-nonce"
+            ),
+            Err(VcError::VerificationFailed)
+        );
+
+        // Wrong issuer key fails closed.
+        assert_eq!(
+            other_issuer.verify_selective_presentation(&pres, nonce),
+            Err(VcError::VerificationFailed)
+        );
+
+        // Tampered disclosed claim fails closed.
+        let mut tampered_claim = pres.clone();
+        tampered_claim
+            .disclosed_claims
+            .insert("degree".to_string(), "Doctor of Philosophy".to_string());
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &tampered_claim,
+                nonce
+            ),
+            Err(VcError::VerificationFailed)
+        );
+
+        // Tampered issuer envelope metadata fails closed.
+        let mut tampered_issuer = pres.clone();
+        tampered_issuer.issuer = "https://forged.example/issuer".to_string();
+        assert_eq!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &tampered_issuer,
+                nonce
+            ),
+            Err(VcError::VerificationFailed)
+        );
+
+        // Forged claim injected into disclosed_claims fails closed.
+        let mut injected_claim = pres.clone();
+        injected_claim
+            .disclosed_claims
+            .insert("age".to_string(), "24".to_string());
+        assert!(matches!(
+            BbsCredentialRuntime::verify_selective_presentation_with_key(
+                &issuer_pk,
+                &injected_claim,
+                nonce
+            ),
+            Err(VcError::VerificationFailed) | Err(VcError::CryptoError(_))
+        ));
     }
 }

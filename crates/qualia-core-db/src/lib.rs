@@ -535,6 +535,8 @@ pub mod zns_storage;
 // --- crypto/ category (reorg) ---
 pub mod crypto;
 #[cfg(feature = "zk-culling")]
+pub use crypto::bbs_plus;
+#[cfg(feature = "zk-culling")]
 pub use crypto::deontic_circuit;
 pub use crypto::fiduciary_crypto;
 #[cfg(feature = "pq-kem")]
@@ -543,6 +545,8 @@ pub use crypto::pq_kem_shim;
 #[cfg(feature = "sanctuary-crypto")]
 pub use crypto::sanctuary_crypto;
 pub use crypto::verifiable_credential;
+#[cfg(feature = "zk-culling")]
+pub use crypto::zk_culling;
 pub use crypto::zk_proofs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod csd_storage;
