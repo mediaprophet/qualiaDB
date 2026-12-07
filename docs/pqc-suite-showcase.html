@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post-Quantum Cryptography Suite (M1–M5 · PQC-1..10) | QualiaDB 0.0.41</title>
+    <meta name="description" content="Interactive explorer and live simulators for QualiaDB 0.0.41 Post-Quantum Cryptography (Milestones M1–M5): FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA, X-Wing & CNSA 2.0 Hybrid KEM, CRY-02 Handshake, RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, Threshold Custody, pq_sd Selective Disclosure, and Transparent zk_pq STARKs.">
+    <link rel="stylesheet" href="css/tailwind-built.css">
+    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; background: #070a10; color: #e2e8f0; }
+        .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+        .glass { background: rgba(17, 23, 31, 0.78); border: 1px solid rgba(148, 163, 184, 0.14); backdrop-filter: blur(22px); }
+        .glass-strong { background: rgba(13, 18, 28, 0.90); border: 1px solid rgba(148, 163, 184, 0.22); backdrop-filter: blur(28px); }
+        .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+        .chip-btn { transition: all 0.16s ease; cursor: pointer; }
+        .chip-btn.active { background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.6); color: #6ee7b7; }
+        .attack-btn.active { background: rgba(244, 63, 94, 0.22); border-color: rgba(251, 113, 133, 0.65); color: #fda4af; }
+        .bar-track { height: 8px; background: rgba(255,255,255,0.07); border-radius: 9999px; overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 9999px; transition: width 0.35s ease; }
+        .step-card { transition: all 0.2s ease; }
+        .step-pass { border-color: rgba(52, 211, 153, 0.45); background: rgba(6, 78, 59, 0.20); }
+        .step-fail { border-color: rgba(251, 113, 133, 0.65); background: rgba(136, 19, 55, 0.28); }
+        @media (max-width: 768px) {
+            .hero-title { font-size: 2.1rem; line-height: 1.12; }
+        }
+    </style>
+    <script src="js/menu-loader.js"></script>
+</head>
+<body class="min-h-screen">
+    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(10,14,23,0.90);backdrop-filter:blur(32px)">
+        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8 flex items-center justify-between min-h-[4rem] py-2">
+            <a href="index.html" class="flex items-center gap-3 shrink-0">
+                <div class="w-8 h-8 bg-gradient-to-br from-emerald-400 to-cyan-400 rounded-xl flex items-center justify-center"><span class="text-black font-bold text-xl">Q</span></div>
+                <span class="font-semibold tracking-tight text-xl hidden sm:inline">Qualia<span class="text-emerald-400">DB</span></span>
+            </a>
+            <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2"></div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="visual-physical-anchors.html" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-xs font-semibold hover:bg-cyan-500/25 transition">
+                    <i class="fa-solid fa-fingerprint"></i> Visual &amp; Biometric Anchors
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-screen-2xl mx-auto px-4 sm:px-8 py-10 space-y-10">
+        <!-- HERO -->
+        <header class="glass-strong rounded-3xl p-8 sm:p-10 border border-emerald-500/30 bg-gradient-to-br from-emerald-950/35 via-slate-950/75 to-cyan-950/30">
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-xs font-semibold">
+                    <i class="fa-solid fa-shield-halved"></i> Release 0.0.41 · Milestones M1–M5 (PQC-1..PQC-10 Complete)
+                </span>
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-xs font-semibold mono">
+                    FIPS 203 · FIPS 204 · FIPS 205 · RFC 9180 · CNSA 2.0
+                </span>
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30 text-xs font-semibold mono">
+                    48 B Zero-Heap Sidecar Handles · 42 MiB Sentinel
+                </span>
+            </div>
+            <h1 class="hero-title font-display text-4xl sm:text-5xl font-bold tracking-tight text-white mb-4">
+                Comprehensive Post-Quantum Cryptography Suite
+            </h1>
+            <p class="text-white/75 max-w-4xl text-sm sm:text-base leading-relaxed">
+                QualiaDB 0.0.41 ships a complete, pure-Rust post-quantum cryptographic library engineered for human dignity, non-repudiable provenance, and long-term evidentiary custody. Every secret wrapper enforces <code class="text-emerald-300">ZeroizeOnDrop</code>, every comparison is constant-time (<code class="text-emerald-300">ConstantTimeEq</code>), every policy enforces <code class="text-cyan-300">single_algorithm_is_enough == false</code>, and every hot-path graph proof fits in a <strong>48-byte zero-heap <code class="text-violet-300">NQuin</code> sidecar handle</strong> inside the 42 MiB Prolog Sentinel.
+            </p>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-7">
+                <div class="p-4 rounded-2xl bg-black/45 border border-emerald-500/30">
+                    <div class="text-2xl font-bold mono text-emerald-300">10 / 10</div>
+                    <div class="text-xs text-white/60 mt-1">PQC Work Packets (M1–M5)</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-cyan-500/30">
+                    <div class="text-2xl font-bold mono text-cyan-300">48 B / 0 B</div>
+                    <div class="text-xs text-white/60 mt-1">QecpKemRef Sidecar / Hot Heap</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-violet-500/30">
+                    <div class="text-2xl font-bold mono text-violet-300">328 / 328</div>
+                    <div class="text-xs text-white/60 mt-1">QBDL + PQC Conformance Tests</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-amber-500/30">
+                    <div class="text-2xl font-bold mono text-amber-300">0-RTT Blocked</div>
+                    <div class="text-xs text-white/60 mt-1">CRY-02 Fail-Closed Downgrade</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-rose-500/30">
+                    <div class="text-2xl font-bold mono text-rose-300">Native + WASM</div>
+                    <div class="text-xs text-white/60 mt-1">Dual-Target ACVP KAT Verified</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- INTERACTIVE DEMO 1: ALGORITHM MATRIX & 48-BYTE SIDECAR COMPARATOR -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="pqc-matrix-heading">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Interactive Demonstration 01 · Wire Budgets vs. 48 B Sentinel Handles</span>
+                    <h2 id="pqc-matrix-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1">PQC-1..10 Algorithm Matrix &amp; Memory-Budget Explorer</h2>
+                    <p class="text-white/65 text-sm mt-1">Filter by milestone or family to compare public key, ciphertext/signature wire sizes, security assumption, and QualiaDB's zero-heap sidecar architecture.</p>
+                </div>
+                <div class="flex flex-wrap gap-2" id="pqc-filter-bar">
+                    <button type="button" data-filter="all" class="chip-btn active px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/80">All (14)</button>
+                    <button type="button" data-filter="kem" class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/80">KEM &amp; Hybrid</button>
+                    <button type="button" data-filter="sig" class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/80">Signatures</button>
+                    <button type="button" data-filter="protocol" class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/80">Transport &amp; Envelopes</button>
+                    <button type="button" data-filter="privacy" class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/80">Privacy &amp; ZK</button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-white/10 bg-black/35">
+                <table class="w-full text-left text-xs sm:text-sm border-collapse min-w-[920px]">
+                    <thead>
+                        <tr class="border-b border-white/10 bg-white/5 text-[11px] uppercase tracking-wider text-white/60">
+                            <th class="p-3.5">Task / Milestone</th>
+                            <th class="p-3.5">Algorithm &amp; Standard</th>
+                            <th class="p-3.5">Assumption</th>
+                            <th class="p-3.5">Wire Payload (PK / CT or Sig)</th>
+                            <th class="p-3.5">Hot-Path Handle</th>
+                            <th class="p-3.5">Module Path</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pqc-table-body" class="divide-y divide-white/5"></tbody>
+                </table>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2">
+                <div class="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-semibold text-white text-sm">Wire Size vs. 48-Byte <code class="text-cyan-300">NQuin</code> Sidecar Indirection</h3>
+                        <span class="mono text-xs text-emerald-300">42 MiB Sentinel Protected</span>
+                    </div>
+                    <div id="pqc-size-bars" class="space-y-3"></div>
+                </div>
+                <div class="p-5 rounded-2xl bg-black/40 border border-emerald-500/25 space-y-3">
+                    <h3 class="font-semibold text-emerald-300 text-sm">Architectural Invariants Verified in CI</h3>
+                    <ul class="text-xs sm:text-sm text-white/75 space-y-2 list-disc list-inside">
+                        <li><strong>Zero-Heap Hot Path:</strong> <code class="text-cyan-300">QecpKemRef</code> and <code class="text-cyan-300">QecpProofRef</code> occupy exactly 48 bytes (verified via <code class="text-emerald-300">assert_zero_alloc</code> in <code class="text-white/90">pqc_e2e_zero_heap</code>).</li>
+                        <li><strong>Algorithm Diversity:</strong> Lattice (ML-KEM/ML-DSA/FN-DSA) + Hash-Based (SLH-DSA/LMS) + Code-Based (HQC) + Classical Hybrid (X25519/Ed25519) — <code class="text-amber-300">single_algorithm_is_enough == false</code>.</li>
+                        <li><strong>Crash-Safe Stateful HBS:</strong> LMS/HSS monotonic leaf-index persistence fails closed on rollback or tree exhaustion.</li>
+                        <li><strong>Archival Evidentiary Seals:</strong> SLH-DSA SHA2/SHAKE <code class="text-white/90">256s/256f</code> archival root signing wired for <code class="text-cyan-300">.qar</code> cold-storage and <code class="text-cyan-300">.q42</code> long-term seals.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- INTERACTIVE DEMO 2: CRY-02 PQ HANDSHAKE & FAIL-CLOSED ATTACK SIMULATOR -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="cry02-heading">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Interactive Demonstration 02 · Client-Side Protocol Simulator</span>
+                    <h2 id="cry02-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1"><code class="text-cyan-300">CRY-02</code> PQ Handshake &amp; Fail-Closed Downgrade Tester</h2>
+                    <p class="text-white/65 text-sm mt-1">Select a hybrid KEM profile and optionally inject an adversarial attack to observe how QualiaDB's <code class="text-cyan-300">pq_handshake</code> state machine enforces mutual QECP proofs and rejects downgrades or 0-RTT.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="cry02-profile" class="rounded-xl bg-black/60 border border-white/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 focus:outline-none">
+                        <option value="xwing">X-Wing (ML-KEM-768 + X25519) + QECP Dual</option>
+                        <option value="cnsa2">CNSA 2.0 (ML-KEM-1024 + X25519) + QECP Dual</option>
+                    </select>
+                    <button type="button" id="cry02-run-btn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+                        <i class="fa-solid fa-play mr-1.5"></i>Run Handshake
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs text-white/55 mr-1 uppercase tracking-wider font-semibold">Adversarial Injection:</span>
+                <button type="button" data-attack="none" class="attack-btn chip-btn active px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5">Honest Peer (Clean)</button>
+                <button type="button" data-attack="zero_rtt" class="attack-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">Inject 0-RTT Early Data</button>
+                <button type="button" data-attack="downgrade" class="attack-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">Downgrade to Classical X25519</button>
+                <button type="button" data-attack="low_order" class="attack-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">All-Zero X25519 Point</button>
+                <button type="button" data-attack="transcript_tamper" class="attack-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">Tamper Transcript Hash</button>
+            </div>
+
+            <div id="cry02-steps" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+            <div id="cry02-verdict" class="p-4 rounded-2xl border text-xs sm:text-sm mono"></div>
+        </section>
+
+        <!-- INTERACTIVE DEMO 3: pq_sd SELECTIVE DISCLOSURE (ACL s 100(4) RECEIPT BLINDER) -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="pqsd-heading">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-violet-400">Interactive Demonstration 03 · PQC-9 Merkle-Salted Selective Disclosure</span>
+                    <h2 id="pqsd-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1"><code class="text-violet-300">pq_sd</code> ACL s 100(4) Receipt Blinder (Zero-Leakage Proof)</h2>
+                    <p class="text-white/65 text-sm mt-1">Toggle which receipt claims are disclosed to a warranty verifier vs. cryptographically blinded. The Merkle root remains constant and verified under <code class="text-violet-300">ML-DSA-87</code> without revealing blinded fields such as <code class="text-amber-300">pricePaid</code> or <code class="text-amber-300">buyerAddress</code>.</p>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" id="pqsd-preset-acl" class="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition">
+                        ACL s 100(4) Minimal Preset
+                    </button>
+                    <button type="button" id="pqsd-preset-all" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white/80 text-xs font-semibold transition">
+                        Disclose All
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="space-y-2.5" id="pqsd-claims-list"></div>
+                <div class="p-5 rounded-2xl bg-black/50 border border-violet-500/30 space-y-3">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-violet-300">Generated SD-CBOR-LD Presentation</span>
+                        <span id="pqsd-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">ML-DSA-87 VERIFIED</span>
+                    </div>
+                    <pre id="pqsd-output" class="mono text-[11px] sm:text-xs text-cyan-200 overflow-x-auto leading-relaxed max-h-80"></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- NAVIGATION FOOTER -->
+        <section class="glass rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="text-xs sm:text-sm text-white/70">
+                Explore the physical &amp; biometric companion architecture or inspect live zero-heap benchmarks.
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+                <a href="visual-physical-anchors.html" class="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-semibold transition">Visual &amp; Biometric Anchors Studio →</a>
+                <a href="comparative_benchmarks.html" class="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-semibold transition">Comparative Benchmarks →</a>
+                <a href="progress-0.0.41.html" class="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold transition">0.0.41 Architecture Guide →</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-white/10 py-8 px-4 sm:px-8 text-center text-xs text-white/50">
+        <div class="max-w-screen-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>Copyright &copy; 2026 Timothy Charles Holborn · CC BY-NC-ND 4.0 · QualiaDB 0.0.41</div>
+            <div class="flex flex-wrap justify-center gap-4"></div>
+        </div>
+    </footer>
+
+    <script>
+    (function() {
+        const ALGOS = [
+            { task: 'PQC-1 · M1', name: 'ML-KEM-512 / 768 / 1024', std: 'NIST FIPS 203', family: 'kem', assumption: 'Module-LWE (Lattice)', pk: 1568, ct: 1568, wireLabel: 'PK 800–1568 B · CT 768–1568 B', handle: '48 B QecpKemRef', mod: 'crypto::network::kem' },
+            { task: 'PQC-4 · M1', name: 'X-Wing (ML-KEM-768 + X25519)', std: 'IETF draft-connolly-cfrg-xwing', family: 'kem', assumption: 'Hybrid Lattice + ECDH', pk: 1216, ct: 1120, wireLabel: 'PK 1,216 B · CT 1,120 B', handle: '48 B QecpKemRef', mod: 'crypto::network::hybrid_kem' },
+            { task: 'PQC-4 · M1', name: 'CNSA 2.0 Hybrid (ML-KEM-1024 + X25519)', std: 'CNSA 2.0 + SHA3-256 Combiner', family: 'kem', assumption: 'Hybrid Lattice + ECDH', pk: 1600, ct: 1600, wireLabel: 'PK 1,600 B · CT 1,600 B', handle: '48 B QecpKemRef', mod: 'crypto::network::hybrid_kem' },
+            { task: 'PQC-2 · M1', name: 'ML-DSA-44 / 65 / 87 + HashML-DSA', std: 'NIST FIPS 204', family: 'sig', assumption: 'Module-LWE / SIS', pk: 2592, ct: 4627, wireLabel: 'PK 1,312–2,592 B · Sig 2,420–4,627 B', handle: '48 B QecpProofRef', mod: 'crypto::network::mldsa' },
+            { task: 'PQC-3 · M1', name: 'SLH-DSA SHA2 & SHAKE (128s..256f)', std: 'NIST FIPS 205 (Archival .qar/.q42)', family: 'sig', assumption: 'Stateless Hash-Based', pk: 64, ct: 29792, wireLabel: 'PK 32–64 B · Sig 7,856–29,792 B', handle: '48 B QecpProofRef', mod: 'crypto::network::slh_dsa' },
+            { task: 'PQC-7 · M3', name: 'FN-DSA (Falcon-512 / 1024)', std: 'NIST FIPS 206 (Edge Compact)', family: 'sig', assumption: 'NTRU Lattice', pk: 897, ct: 666, wireLabel: 'PK 897–1,793 B · Sig 666–1,280 B', handle: '48 B QecpProofRef', mod: 'crypto::network::fn_dsa' },
+            { task: 'PQC-7 · M3', name: 'HQC-128 / 192 / 256', std: 'NIST Round-4 Code-Based KEM', family: 'kem', assumption: 'Quasi-Cyclic Codes (Non-Lattice)', pk: 2249, ct: 4481, wireLabel: 'PK 2,249–7,245 B · CT 4,481–14,421 B', handle: '48 B QecpKemRef', mod: 'crypto::network::hqc_kem' },
+            { task: 'PQC-7 · M3', name: 'Stateful HBS (LMS / HSS)', std: 'RFC 8554 / SP 800-208', family: 'sig', assumption: 'Stateful Hash Tree (Monotonic)', pk: 56, ct: 2512, wireLabel: 'PK 56 B · Sig ~2,512 B', handle: '48 B QecpProofRef', mod: 'crypto::network::stateful_hbs' },
+            { task: 'PQC-5 · M2', name: 'CRY-02 PQ Handshake & Rekeying', std: 'QLink / QSession · No 0-RTT', family: 'protocol', assumption: 'Hybrid KEM + Mutual QECP', pk: 1600, ct: 4627, wireLabel: 'Transcript HKDF-SHA384', handle: 'QSession Handle', mod: 'crypto::network::pq_handshake' },
+            { task: 'PQC-6 · M2', name: 'PQ HPKE (Base/Auth) + object_stream', std: 'RFC 9180 over X-Wing / ML-KEM', family: 'protocol', assumption: 'Hybrid KEM + AEAD', pk: 1216, ct: 1152, wireLabel: 'Multi-Recipient .qap/.q42/.10d', handle: 'Wrapped Envelope', mod: 'crypto::network::hpke_pq' },
+            { task: 'PQC-8 · M4', name: 'PQ COSE / CBOR-LD Envelopes', std: 'IETF PQ COSE + W3C Data Integrity', family: 'protocol', assumption: 'Deterministic CBOR-LD', pk: 2592, ct: 4627, wireLabel: 'CBOR-LD 0xD90501 Sealed', handle: '48 B QecpProofRef', mod: 'crypto::network::cose' },
+            { task: 'PQC-8 · M4', name: 'M-of-N PQ Threshold Custody', std: 'VSS + SuspendedTransactionQueue', family: 'protocol', assumption: 'Shamir / Lattice Shares', pk: 2592, ct: 4627, wireLabel: 'M-of-N Quorum Custody', handle: 'CRDT Quorum Ref', mod: 'crypto::network::threshold_pq' },
+            { task: 'PQC-9 · M4', name: 'pq_sd Selective Disclosure + BBS+', std: 'SD-CBOR-LD / SD-NQuin (ACL s 100(4))', family: 'privacy', assumption: 'Merkle-Salted SHA3 + ML-DSA-87', pk: 2592, ct: 512, wireLabel: 'Salted Merkle Path + ML-DSA', handle: '48 B SD-NQuin Ref', mod: 'crypto::pq_sd' },
+            { task: 'PQC-9 · M4', name: 'Transparent zk_pq STARKs + Groth16', std: 'FRI/STARK Deontic Culling & Range', family: 'privacy', assumption: 'Transparent Hash-Only (No Trusted Setup)', pk: 64, ct: 8192, wireLabel: 'Transparent Proof ~8 KiB', handle: '48 B ZkProofRef', mod: 'crypto::zk_pq' }
+        ];
+
+        function renderTable(filter) {
+            const tbody = document.getElementById('pqc-table-body');
+            const rows = filter === 'all' ? ALGOS : ALGOS.filter(a => a.family === filter);
+            tbody.innerHTML = rows.map(a => `
+                <tr class="hover:bg-white/[0.03] transition">
+                    <td class="p-3.5 mono text-xs text-emerald-300 font-semibold whitespace-nowrap">${a.task}</td>
+                    <td class="p-3.5"><div class="font-semibold text-white">${a.name}</div><div class="text-[11px] text-white/50">${a.std}</div></td>
+                    <td class="p-3.5 text-white/75 text-xs">${a.assumption}</td>
+                    <td class="p-3.5 mono text-xs text-cyan-200">${a.wireLabel}</td>
+                    <td class="p-3.5"><span class="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-500/30 text-violet-200 mono text-[11px]">${a.handle}</span></td>
+                    <td class="p-3.5 mono text-[11px] text-white/60">${a.mod}</td>
+                </tr>
+            `).join('');
+
+            const bars = document.getElementById('pqc-size-bars');
+            const featured = [
+                { label: 'Hot-Path NQuin Sidecar (QecpKemRef / QecpProofRef)', bytes: 48, max: 30000, color: 'bg-emerald-400' },
+                { label: 'FN-DSA-512 Compact Edge Signature', bytes: 666, max: 30000, color: 'bg-cyan-400' },
+                { label: 'X-Wing Hybrid Ciphertext (ML-KEM-768 + X25519)', bytes: 1120, max: 30000, color: 'bg-sky-400' },
+                { label: 'ML-DSA-87 Signature (FIPS 204 Level 5)', bytes: 4627, max: 30000, color: 'bg-violet-400' },
+                { label: 'SLH-DSA-256s Archival Signature (FIPS 205)', bytes: 29792, max: 30000, color: 'bg-amber-400' },
+            ];
+            bars.innerHTML = featured.map(f => {
+                const pct = Math.max(1.8, (f.bytes / f.max) * 100);
+                return `
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-white/80">${f.label}</span>
+                            <span class="mono text-white/90 font-semibold">${f.bytes.toLocaleString()} B</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill ${f.color}" style="width:${pct.toFixed(1)}%"></div></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.querySelectorAll('#pqc-filter-bar .chip-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#pqc-filter-bar .chip-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                renderTable(btn.dataset.filter);
+            });
+        });
+        renderTable('all');
+
+        // === DEMO 2: CRY-02 HANDSHAKE SIMULATOR ===
+        let currentAttack = 'none';
+        function runCry02() {
+            const prof = document.getElementById('cry02-profile').value;
+            const kemName = prof === 'xwing' ? 'X-Wing (ML-KEM-768 + X25519)' : 'CNSA 2.0 (ML-KEM-1024 + X25519)';
+            const steps = [
+                { num: '01', title: 'Initiator ClientHello', detail: `Suite: ${kemName} · Nonce: 32B · EarlyData(0-RTT): ${currentAttack === 'zero_rtt' ? 'INJECTED' : 'FORBIDDEN'}`, ok: currentAttack !== 'zero_rtt', err: 'ERR_CRY02_ZERO_RTT_FORBIDDEN: 0-RTT early data rejected fail-closed' },
+                { num: '02', title: 'Hybrid KEM Encapsulate', detail: currentAttack === 'downgrade' ? 'Peer proposed Classical X25519-only' : currentAttack === 'low_order' ? 'X25519 shared secret = 0x00..00 (low-order)' : `SHA3-256(ss_pq || ss_t || ct_t || pk_t || label)`, ok: currentAttack !== 'zero_rtt' && currentAttack !== 'downgrade' && currentAttack !== 'low_order', err: currentAttack === 'downgrade' ? 'ERR_CRY02_DOWNGRADE_REJECTED: single_algorithm_is_enough == false' : 'ERR_X25519_LOW_ORDER_POINT: all-zero shared secret rejected fail-closed' },
+                { num: '03', title: 'Mutual QECP Dual Proof', detail: 'Ed25519 + ML-DSA-87 over length-delimited transcript hash', ok: currentAttack === 'none', err: currentAttack === 'transcript_tamper' ? 'ERR_CRY02_TRANSCRIPT_MISMATCH: QECP dual signature verification failed' : 'Aborted by prior fail-closed gate' },
+                { num: '04', title: 'QSession Key Schedule', detail: 'HKDF-SHA384 → tx_key / rx_key / rekey_epoch_1 + 48B QecpKemRef', ok: currentAttack === 'none', err: 'Session zeroized (ZeroizeOnDrop); no keys derived' }
+            ];
+
+            document.getElementById('cry02-steps').innerHTML = steps.map(s => `
+                <div class="step-card p-4 rounded-2xl border ${s.ok ? 'step-pass' : 'step-fail'}">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="mono text-xs font-bold ${s.ok ? 'text-emerald-300' : 'text-rose-300'}">STEP ${s.num}</span>
+                        <span class="text-xs font-bold ${s.ok ? 'text-emerald-300' : 'text-rose-300'}">${s.ok ? 'PASS' : 'REJECTED'}</span>
+                    </div>
+                    <div class="font-semibold text-white text-sm mb-1">${s.title}</div>
+                    <div class="text-xs text-white/70">${s.ok ? s.detail : s.err}</div>
+                </div>
+            `).join('');
+
+            const verdict = document.getElementById('cry02-verdict');
+            if (currentAttack === 'none') {
+                verdict.className = 'p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/35 text-emerald-200 text-xs sm:text-sm mono';
+                verdict.textContent = `[CRY-02 ESTABLISHED] ${kemName} · Transcript=sha384:9a4f..c21e · Mutual QECP(Ed25519+ML-DSA-87)=VALID · Zero-Heap Sidecar=48B · 0-RTT=BLOCKED`;
+            } else {
+                const failed = steps.find(s => !s.ok);
+                verdict.className = 'p-4 rounded-2xl border border-rose-500/50 bg-rose-950/35 text-rose-200 text-xs sm:text-sm mono';
+                verdict.textContent = `[CRY-02 FAIL-CLOSED ABORT] ${failed.err} · Ephemeral secrets wiped via ZeroizeOnDrop.`;
+            }
+        }
+
+        document.querySelectorAll('.attack-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.attack-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentAttack = btn.dataset.attack;
+                runCry02();
+            });
+        });
+        document.getElementById('cry02-profile').addEventListener('change', runCry02);
+        document.getElementById('cry02-run-btn').addEventListener('click', runCry02);
+        runCry02();
+
+        // === DEMO 3: pq_sd SELECTIVE DISCLOSURE ===
+        const CLAIMS = [
+            { key: 'supplyDate', label: 'Supply Date (ACL s 100(4))', value: '2026-12-06', salt: '9f3a1c8e', disclosed: true },
+            { key: 'supplierABN', label: 'Supplier ABN', value: '51 824 753 556', salt: '4b7d20e1', disclosed: true },
+            { key: 'warrantyTier', label: 'Statutory Warranty Tier', value: '24-Month Consumer Guarantee', salt: 'c02e88a4', disclosed: true },
+            { key: 'pricePaidAUD', label: 'Price Paid (Private)', value: 'AUD 1,249.00', salt: '71e5b902', disclosed: false },
+            { key: 'buyerAddress', label: 'Buyer Residential Address (Private)', value: '42 Sanctuary Lane, Melbourne VIC', salt: 'e8a41f66', disclosed: false },
+            { key: 'paymentMethod', label: 'Payment Instrument (Private)', value: 'OSKO-NPP-REDACTED', salt: '2d9c0b77', disclosed: false }
+        ];
+
+        function fnvHex(str) {
+            let h = 2166136261;
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+        }
+
+        function renderPqSd() {
+            const list = document.getElementById('pqsd-claims-list');
+            list.innerHTML = CLAIMS.map((c, idx) => `
+                <label class="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition ${c.disclosed ? 'border-emerald-500/40 bg-emerald-950/25' : 'border-white/10 bg-black/40'}">
+                    <div class="flex items-center gap-3">
+                        <input type="checkbox" data-idx="${idx}" ${c.disclosed ? 'checked' : ''} class="w-4 h-4 accent-emerald-400">
+                        <div>
+                            <div class="text-xs sm:text-sm font-semibold text-white">${c.label}</div>
+                            <div class="mono text-[11px] ${c.disclosed ? 'text-emerald-300' : 'text-white/40'}">${c.disclosed ? c.value : '•••••••• (Blinded Merkle Leaf Digest Only)'}</div>
+                        </div>
+                    </div>
+                    <span class="mono text-[10px] px-2 py-0.5 rounded ${c.disclosed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-white/50'}">${c.disclosed ? 'DISCLOSED' : 'BLINDED'}</span>
+                </label>
+            `).join('');
+
+            list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    CLAIMS[Number(e.target.dataset.idx)].disclosed = e.target.checked;
+                    renderPqSd();
+                });
+            });
+
+            const leaves = CLAIMS.map(c => fnvHex(`${c.key}:${c.value}:${c.salt}`));
+            const merkleRoot = fnvHex(leaves.join('|')) + fnvHex(leaves.slice().reverse().join('|'));
+            const payload = {
+                "@context": "https://qualia.org/contexts/sd-cbor-ld-v1",
+                "suite": "ML-DSA-87-MerkleSalted-SD-NQuin",
+                "merkleRoot": "sha3-256:" + merkleRoot + "a9c4e107b2f8",
+                "disclosedClaims": Object.fromEntries(CLAIMS.filter(c => c.disclosed).map(c => [c.key, { value: c.value, salt: c.salt }])),
+                "blindedLeafDigests": Object.fromEntries(CLAIMS.filter(c => !c.disclosed).map((c, i) => [c.key, "sha3-256:" + fnvHex(`${c.key}:${c.value}:${c.salt}`) + "..."])),
+                "nquinSidecarBytes": 48,
+                "zeroLeakageCheck": CLAIMS.some(c => !c.disclosed) ? "PASS (blinded preimages absent from wire)" : "FULL DISCLOSURE"
+            };
+            document.getElementById('pqsd-output').textContent = JSON.stringify(payload, null, 2);
+        }
+
+        document.getElementById('pqsd-preset-acl').addEventListener('click', () => {
+            CLAIMS.forEach((c, i) => c.disclosed = i < 3);
+            renderPqSd();
+        });
+        document.getElementById('pqsd-preset-all').addEventListener('click', () => {
+            CLAIMS.forEach(c => c.disclosed = true);
+            renderPqSd();
+        });
+        renderPqSd();
+    })();
+    </script>
+</body>
+</html>

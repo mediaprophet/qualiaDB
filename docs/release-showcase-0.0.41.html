@@ -47,9 +47,21 @@
         <label>Experience<select id="demo-type"><option value="all">All experiences</option><option value="browser">Browser demo</option><option value="native">Native workflow</option><option value="guide">Architecture guide</option></select></label>
         <button type="reset" class="reset-button">Reset</button>
       </form>
-      <div class="results-line"><p id="demo-count" role="status" aria-live="polite" aria-atomic="true">13 destinations · 9 capability tracks</p><span>Local-first · Zero cloud accounts required</span></div>
+      <div class="results-line"><p id="demo-count" role="status" aria-live="polite" aria-atomic="true">15 destinations · 9 capability tracks</p><span>Local-first · Zero cloud accounts required</span></div>
       <noscript><p class="notice">All destinations are shown below. Enable JavaScript to search and filter this navigator; demo pages have their own runtime requirements.</p></noscript>
       <div class="demo-grid">
+        <article class="demo-card" data-capability="logic" data-type="browser">
+          <div class="card-top"><span class="track">02 / Post-Quantum Cryptography</span><span class="type browser">Interactive showcase</span></div>
+          <h3>Post-Quantum Cryptography Suite (M1–M5 · PQC-1..10)</h3><p>Explore all 14+ pure-Rust PQC primitives (FIPS 203/204/205, X-Wing, CNSA 2.0, RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, Threshold Custody, <code>pq_sd</code>, <code>zk_pq</code> STARKs), test <code>CRY-02</code> fail-closed downgrade attacks, and blind ACL s 100(4) receipts.</p>
+          <dl><dt>Try this</dt><dd>Inject 0-RTT or classical downgrade attacks in the <code>CRY-02</code> simulator, or toggle private receipt fields in the <code>pq_sd</code> selective-disclosure blinder.</dd><dt>What it demonstrates</dt><dd>48-byte zero-heap <code>QecpKemRef</code> / <code>QecpProofRef</code> sidecar handles inside the 42 MiB Sentinel and 328/328 QBDL + PQC conformance.</dd><dt>Requirements</dt><dd>Pure offline client-side interactive simulator; zero external accounts.</dd></dl>
+          <a class="card-link" href="pqc-suite-showcase.html">Open PQC Suite Showcase <span aria-hidden="true">↗</span></a>
+        </article>
+        <article class="demo-card" data-capability="spatial" data-type="browser">
+          <div class="card-top"><span class="track">04 / Visual, Physical &amp; Biometric Anchors</span><span class="type browser">Interactive studio</span></div>
+          <h3>Visual, Physical (S1–S6), Biometric (BioSeal) &amp; EMF Anchor Studio</h3><p>Paint scratches across a 16&times;16 <code>CA-Polar(256,112)</code> lattice up to 120/256 erasures, test polymer fail-closed gates on <code>S1–S6</code> 3D carriers, validate SHACL Natural-Order Jurisprudence, and step the &lt; 30 ms Live Photon-Loop &amp; 6-Stage Custody FSM.</p>
+          <dl><dt>Try this</dt><dd>Drag across the polar canvas to scratch 120/256 symbols or select Carbon-Black ASA to watch <code>S3</code> AirCode reject fail-closed while <code>S2/S4/S5/S6</code> stay active.</dd><dt>What it demonstrates</dt><dd><code>#![no_std]</code> 6.03 KiB SCL-8 decoding, 0 B heap 12-bit <code>KAnonShardView</code> (<em>k</em> &ge; 1,024), cancelable LWE <code>BioSeal</code>, and 12/12 <code>WP-ANCHOR</code> packets.</dd><dt>Requirements</dt><dd>Pure offline client-side Canvas &amp; JS laboratory.</dd></dl>
+          <a class="card-link" href="visual-physical-anchors.html">Open Visual &amp; Biometric Anchor Studio <span aria-hidden="true">↗</span></a>
+        </article>
         <article class="demo-card" data-capability="data" data-type="browser">
           <div class="card-top"><span class="track">01 / Semantic data &amp; .q42 v4</span><span class="type browser">Interactive showcase</span></div>
           <h3>EMF v4, QAC v1 &amp; DICOM Preservation Observatory</h3><p>Inspect the 128-byte envelope &amp; directory wire framing, step 3D Yee FDTD &amp; Cloude polarimetry, visualize ACN/SN3D Ambisonics &amp; BS.1770-5 loudness, and reconstruct DICOM sinograms.</p>
@@ -111,8 +123,8 @@
           <a class="card-link" href="assets-showcase.html">Open Asset Streaming Showcase <span aria-hidden="true">↗</span></a>
         </article>
         <article class="demo-card" data-capability="studio" data-type="guide">
-          <div class="card-top"><span class="track">06 / Hypermedia &amp; Synth</span><span class="type guide">400 Morphisms</span></div>
-          <h3>Hypermedia 400-Morphism Studio &amp; Synth</h3><p>Deterministic VibeScript-callable production across 69 ontological categories and 400 morphisms (1,200 <code>NQuin48</code> triples), including <code>AuthorSdfBrickCutaway</code>, <code>AuthorSkl2SemanticMotion</code>, and <code>calibrate_biological_subject</code>.</p>
+          <div class="card-top"><span class="track">06 / Hypermedia &amp; Synth</span><span class="type guide">1,186 Morphisms</span></div>
+          <h3>Hypermedia 1,186-Morphism Studio &amp; Synth</h3><p>Deterministic VibeScript-callable production across 84 ontological categories and 1,186 morphisms (3,558 <code>NQuin48</code> triples, 1,186/1,186 explicit <code>ParamSpec</code>, 63 QUDT v3.5.3 units), including <code>AuthorSdfBrickCutaway</code>, <code>AuthorSkl2SemanticMotion</code>, <code>S1–S6</code> physical anchor carriers, and <code>calibrate_biological_subject</code>.</p>
           <a class="card-link" href="hypermedia-studio.html">Open Hypermedia Studio <span aria-hidden="true">↗</span></a>
         </article>
         <article class="demo-card" data-capability="sensing" data-type="browser">

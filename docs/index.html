@@ -146,15 +146,15 @@
                         <i class="fa-brands fa-debian"></i>
                         <span>Debian .deb / WSL2 .wsl / IoT (6 Profiles)</span>
                     </a>
-                    <a href="https://github.com/mediaprophet/qualiaDB/releases/download/v0.0.40/Webizen_0.0.40_x64-setup.exe"
+                    <a href="https://github.com/mediaprophet/qualiaDB/releases/tag/v0.0.41.12" target="_blank"
                        class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition shadow-lg shadow-emerald-900/30">
                         <i class="fa-brands fa-windows"></i>
-                        <span>Windows (.exe)</span>
+                        <span>v0.0.41.12 Release</span>
                     </a>
-                    <a href="https://github.com/mediaprophet/qualiaDB/releases/download/v0.0.40/Webizen_0.0.40_aarch64.dmg"
+                    <a href="pqc-suite-showcase.html"
                        class="px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition shadow-lg shadow-violet-900/30">
-                        <i class="fa-brands fa-apple"></i>
-                        <span>macOS (.dmg)</span>
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>PQC Suite (M1–M5)</span>
                     </a>
                     <a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank"
                        class="px-4 py-2.5 border border-white/20 hover:bg-white/10 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition">
@@ -202,7 +202,7 @@
                         </div>
                         <h3 class="font-semibold text-lg text-white mb-2">Application &amp; VibeScript Developers</h3>
                         <p class="text-white/70 text-sm mb-4">
-                            Write checked VibeScript cells, compile SPARQL/N3/SHACL rules into Webizen bytecode, and integrate with the 29-crate Rust API and JSON-RPC 2.0 MCP server.
+                            Write checked VibeScript cells, compile SPARQL/N3/SHACL rules into Webizen bytecode, and integrate with the 31-crate Rust API and JSON-RPC 2.0 MCP server.
                         </p>
                     </div>
                     <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
@@ -325,6 +325,39 @@
                     </div>
                     <p class="text-white/80 text-sm leading-relaxed">
                         Explore how <code>qualiaDB</code> (semantic graph &amp; governance), <code>etalon</code> (GPU, physics &amp; tensor execution), and <code>vibe-script</code> (checked language &amp; editor tooling) compose into a unified, verified ecosystem.
+                    </p>
+                </a>
+
+                <!-- Pillar PQC: Comprehensive Post-Quantum Cryptography Suite (M1-M5) -->
+                <a href="pqc-suite-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/45 bg-gradient-to-br from-emerald-950/45 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-emerald-300">Post-Quantum Cryptography (M1–M5)</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">PQC-1..10</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        Full FIPS 203 (<code>ML-KEM-512/768/1024</code>), FIPS 204 (<code>ML-DSA</code> + <code>HashML-DSA</code>), FIPS 205 (<code>SLH-DSA</code>), X-Wing &amp; CNSA 2.0 Hybrid KEM, <code>CRY-02</code> PQ Handshake (no 0-RTT), RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, <code>pq_sd</code> selective disclosure, and transparent <code>zk_pq</code> STARKs — with 48-byte zero-heap sidecar handles.
+                    </p>
+                </a>
+
+                <!-- Pillar Anchors: Visual, Physical (S1-S6), Biometric (BioSeal) & EMF Anchors -->
+                <a href="visual-physical-anchors.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/45 bg-gradient-to-br from-cyan-950/45 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-cyan-300">Visual, Physical &amp; Biometric Anchors</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">v0.5.1 · WP-00..11</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        <code>#![no_std]</code> <code>CA-Polar(256,112)</code> SCL-8 (<code>6.03 KiB</code> stack, <code>120/256</code> scratch erasures), <code>S1–S6</code> 3D-printed carriers, <code>mmap</code> 12-bit <code>KAnonShardView</code> (<em>k</em> &ge; 1,024, 0 B heap), cancelable LWE <code>BioSeal</code>, &lt; 30 ms Live Photon-Loop anti-deepfake shield, and SHACL Natural-Order Jurisprudence.
+                    </p>
+                </a>
+
+                <!-- Pillar Benchmarks: Dec 2026 Comparative & Zero-Heap Benchmarks -->
+                <a href="comparative_benchmarks.html" class="feature-card glass-strong rounded-3xl p-6 block border border-amber-500/45 bg-gradient-to-br from-amber-950/40 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-amber-300">Comparative &amp; Zero-Heap Benchmarks</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">DEC 2026 TELEMETRY</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        Schema.org 30.0 <code>.q42</code>: <strong>2.65 ms</strong> ingest, <strong>7.11 MB</strong> RSS, <strong>23 ns</strong> point p50, <strong>33 ns</strong> two-hop p50 (12.3&times; faster &amp; 7.5&times; leaner than Oxigraph), plus WordNet 3.1, Platform Suite, and zero-heap PQC/Polar-256 microbenchmarks.
                     </p>
                 </a>
 
@@ -475,8 +508,8 @@
                 </a>
 
                 <a href="hypermedia-studio.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Hypermedia Studio (400 Morphisms)</div>
-                    <p class="text-white/70 text-sm">69-category / 400-morphism (1,200 NQuin48 triples) Synth &amp; Hypermedia catalog including SDFB cutaways, SKL2 motion, and biological calibration.</p>
+                    <div class="font-semibold text-xl mb-2">Hypermedia Studio (1,186 Morphisms)</div>
+                    <p class="text-white/70 text-sm">84-category / 1,186-morphism (3,558 NQuin48 triples, 63 QUDT v3.5.3 units) Synth &amp; Hypermedia catalog including SDFB cutaways, SKL2 motion, S1–S6 anchor carriers, and biological calibration.</p>
                 </a>
 
                 <a href="domains-solvers.html" class="feature-card glass-strong rounded-3xl p-6 block">
@@ -486,7 +519,7 @@
 
                 <a href="api.html" class="feature-card glass-strong rounded-3xl p-6 block">
                     <div class="font-semibold text-xl mb-2">Rust API Reference</div>
-                    <p class="text-white/70 text-sm">Complete <code>rustdoc</code> documentation across the 29-crate workspace: Core DB, Webizen VM, Etalon GPU bridges, Geospatial, Simulation, and MCP.</p>
+                    <p class="text-white/70 text-sm">Complete <code>rustdoc</code> documentation across the 31-crate workspace: Core DB, Webizen VM, Etalon GPU bridges, Geospatial, Simulation, and MCP.</p>
                 </a>
 
                 <a href="progress-0.0.40.html" class="feature-card glass-strong rounded-3xl p-6 block border border-white/10 hover:border-emerald-500/30">

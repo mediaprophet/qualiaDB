@@ -30,7 +30,7 @@
   <main class="q-wrap max-w-6xl mx-auto px-6 pt-14 pb-24">
     <section class="q-card p-7 mb-8" aria-labelledby="migration-release-target">
       <h2 id="migration-release-target" class="text-2xl font-semibold mb-3">0.0.41: Tri-Source Modular Creative &amp; Scientific Ecosystem</h2>
-      <p class="text-white/70 mb-3">Release <strong>0.0.41</strong> unites semantic data, local intelligence, checked authoring, 10D spatial worlds, and scientific computing across three focused repositories: <code>qualiaDB</code> (semantic graph, governance, and 29-crate habitat workspace), <code>etalon</code> (pure-Rust GPU, physics, and signal accelerator stack), and <code>vibe-script</code> (language and editor tooling).</p>
+      <p class="text-white/70 mb-3">Release <strong>0.0.41</strong> unites semantic data, post-quantum cryptography (M1–M5), physical &amp; biometric anchors (v0.5.1), local intelligence, checked authoring, 10D spatial worlds, and scientific computing across focused repositories: <code>qualiaDB</code> (semantic graph, PQC, governance, and 31-crate habitat workspace, tagged <code>v0.0.41.12</code>), <code>etalon</code> (pure-Rust GPU, physics, and signal accelerator stack, <code>v0.0.41.6</code>), <code>hypermedia-production</code> (<code>v0.0.41.9</code>, 1,186 morphisms), <code>synth</code> (<code>v0.0.41.24</code>), and <code>vibe-script</code>.</p>
       <p class="text-white/70 mb-3"><a class="q-link" href="release-showcase-0.0.41.html">Explore 0.0.41 Demos &amp; Showcases</a> · <a class="q-link" href="progress-0.0.41.html#ecosystem">Tri-Source Repository Boundaries</a> · <a class="q-link" href="progress-0.0.41.html">0.0.41 Release Overview &amp; Architecture Guide</a></p>
       <p class="text-white/70">Detailed subsystem ownership tables and verification records are available in the <a class="q-link" href="progress-0.0.41.html#migration-closeout">0.0.41 Tri-Source Architecture &amp; Qualification Summary</a>.</p>
     </section>
@@ -54,7 +54,7 @@
       They share one deterministic 48-byte <code>NQuin</code> CRDT engine.
     </p>
     <p class="text-sm text-white/45 mb-12">
-      Binaries and installers ship from GitHub Actions (<a class="q-link" href="https://github.com/mediaprophet/qualiaDB/releases/tag/v0.0.40">latest tagged binary assets</a> ·
+      Binaries and installers ship from GitHub Actions (<a class="q-link" href="https://github.com/mediaprophet/qualiaDB/releases/tag/v0.0.41.12">latest v0.0.41.12 release</a> ·
       <a class="q-link" href="https://github.com/mediaprophet/qualiaDB/releases">all releases</a>)
     </p>
 
@@ -158,6 +158,36 @@
               </td>
               <td class="p-3.5 align-top text-white/70">
                 <code class="q-mono">USRI</code> and 64-byte <code class="q-mono">CB-USRI</code> descriptors, exact Lorentz boosts, IAU 2006/2000B <code class="q-mono">ICRS → ITRS</code> frame transforms, flat &Lambda;CDM Gauss–Kronrod <em>G</em><sub>7</sub>/<em>K</em><sub>15</sub> comoving distances, <code class="q-mono">Container10D</code>, <code class="q-mono">M64</code>, <code class="q-mono">EMF64</code>, and Semantic QEM mesh simplification.
+              </td>
+              <td class="p-3.5 align-top">
+                <span class="inline-block px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Verified</span>
+              </td>
+            </tr>
+            <tr class="hover:bg-white/[0.02]">
+              <td class="p-3.5 align-top">
+                <strong class="text-emerald-300 block font-medium">Post-Quantum Cryptography (M1–M5)</strong>
+                <span class="text-xs text-white/45 font-mono">qualia-core-db (PQC-1..PQC-10)</span>
+              </td>
+              <td class="p-3.5 align-top font-medium text-white/90">
+                FIPS 203/204/205, X-Wing, CRY-02, pq_sd &amp; zk_pq
+              </td>
+              <td class="p-3.5 align-top text-white/70">
+                Full <code class="q-mono">ML-KEM-512/768/1024</code>, <code class="q-mono">ML-DSA</code> + <code class="q-mono">HashML-DSA</code>, <code class="q-mono">SLH-DSA</code>, X-Wing &amp; CNSA 2.0 Hybrid KEM, <code class="q-mono">CRY-02</code> PQ Handshake (no 0-RTT), RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, Threshold Custody, <code class="q-mono">pq_sd</code>, and transparent <code class="q-mono">zk_pq</code> STARKs (48 B sidecar, 328/328 QBDL+PQC tests). <a class="q-link" href="pqc-suite-showcase.html">Interactive Showcase →</a>
+              </td>
+              <td class="p-3.5 align-top">
+                <span class="inline-block px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Verified</span>
+              </td>
+            </tr>
+            <tr class="hover:bg-white/[0.02]">
+              <td class="p-3.5 align-top">
+                <strong class="text-cyan-300 block font-medium">Visual, Physical &amp; Biometric Anchors</strong>
+                <span class="text-xs text-white/45 font-mono">qualiaDB · etalon · hypermedia · poet · wellfair · webizen-host · license (WP-ANCHOR-00..11)</span>
+              </td>
+              <td class="p-3.5 align-top font-medium text-white/90">
+                CA-Polar(256,112), S1–S6 Carriers, BioSeal &amp; Live Photon Loop
+              </td>
+              <td class="p-3.5 align-top text-white/70">
+                <code class="q-mono">#![no_std]</code> SCL-8 decoder (6.03 KiB stack, 120/256 scratch erasures, 45% fountain recovery), <code class="q-mono">S1–S6</code> 3D carriers, 0 B heap <code class="q-mono">KAnonShardView</code> (<em>k</em> &ge; 1,024), 5 Naga-validated <code class="q-mono">EmfCellRecord64</code> shaders, cancelable LWE <code class="q-mono">BioSeal</code>, &lt; 30 ms anti-deepfake loop, 6-stage Custody FSM, <code class="q-mono">.qar</code> archiver, and Two-Pathway <code class="q-mono">PC-PAYDOWN-1.0</code>. <a class="q-link" href="visual-physical-anchors.html">Interactive Studio →</a>
               </td>
               <td class="p-3.5 align-top">
                 <span class="inline-block px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Verified</span>

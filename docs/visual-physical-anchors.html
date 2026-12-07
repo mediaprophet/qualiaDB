@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual, Physical, Biometric &amp; EMF Anchor Studio (v0.5.1) | QualiaDB 0.0.41</title>
+    <meta name="description" content="Interactive laboratory for QualiaDB & Webizen Human-Centric Visual, Physical (S1–S6), Biometric (BioSeal), Anti-Deepfake (< 30 ms Live Photon Loop), Custody FSM, and EMF Anchor Architecture (WP-ANCHOR-00..11).">
+    <link rel="stylesheet" href="css/tailwind-built.css">
+    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; background: #070a10; color: #e2e8f0; }
+        .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+        .glass { background: rgba(17, 23, 31, 0.78); border: 1px solid rgba(148, 163, 184, 0.14); backdrop-filter: blur(22px); }
+        .glass-strong { background: rgba(13, 18, 28, 0.90); border: 1px solid rgba(148, 163, 184, 0.22); backdrop-filter: blur(28px); }
+        .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+        #polar-canvas { cursor: crosshair; touch-action: none; border-radius: 16px; border: 1px solid rgba(56, 189, 248, 0.35); background: #05080f; }
+        .btn-chip { transition: all 0.15s ease; cursor: pointer; }
+        .btn-chip.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.65); color: #7dd3fc; }
+        .fsm-node { transition: all 0.2s ease; cursor: pointer; }
+        .fsm-node.active { background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.7); color: #6ee7b7; transform: translateY(-2px); }
+        @media (max-width: 768px) {
+            .hero-title { font-size: 2rem; line-height: 1.15; }
+        }
+    </style>
+    <script src="js/menu-loader.js"></script>
+</head>
+<body class="min-h-screen">
+    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(10,14,23,0.90);backdrop-filter:blur(32px)">
+        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8 flex items-center justify-between min-h-[4rem] py-2">
+            <a href="index.html" class="flex items-center gap-3 shrink-0">
+                <div class="w-8 h-8 bg-gradient-to-br from-cyan-400 to-emerald-400 rounded-xl flex items-center justify-center"><span class="text-black font-bold text-xl">Q</span></div>
+                <span class="font-semibold tracking-tight text-xl hidden sm:inline">Qualia<span class="text-cyan-400">DB</span></span>
+            </a>
+            <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2"></div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="pqc-suite-showcase.html" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold hover:bg-emerald-500/25 transition">
+                    <i class="fa-solid fa-shield-halved"></i> PQC Suite (M1–M5)
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-screen-2xl mx-auto px-4 sm:px-8 py-10 space-y-10">
+        <!-- HERO -->
+        <header class="glass-strong rounded-3xl p-8 sm:p-10 border border-cyan-500/30 bg-gradient-to-br from-cyan-950/35 via-slate-950/75 to-violet-950/30">
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 text-xs font-semibold">
+                    <i class="fa-solid fa-fingerprint"></i> Specification v0.5.1 · WP-ANCHOR-00..11 (12 / 12 Complete Across 7 Repos)
+                </span>
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold mono">
+                    #![no_std] CA-Polar(256,112) · 6.03 KiB Stack
+                </span>
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-semibold mono">
+                    KAnonShardView (k &ge; 1,024 · 0 B Heap)
+                </span>
+            </div>
+            <h1 class="hero-title font-display text-4xl sm:text-5xl font-bold tracking-tight text-white mb-4">
+                Visual, Physical, Biometric &amp; EMF Anchor Studio
+            </h1>
+            <p class="text-white/75 max-w-4xl text-sm sm:text-base leading-relaxed">
+                A human-centric bridge between physical artifacts, 3D-printed carriers (<code class="text-cyan-300">S1–S6</code>), printed archival documents, and biological dignity. Anchors decode offline in <code class="text-emerald-300">#![no_std]</code> with <strong>6.03 KiB stack</strong>, survive <strong>120/256 scratch erasures</strong> and <strong>55% surface loss</strong> via fountain tiling, resolve via zero-heap 12-bit <code class="text-amber-300">KAnonShardView</code> shards (<span class="mono">k &ge; 1,024</span>), and enforce strict SHACL Natural-Order Jurisprudence (<code class="text-rose-300">bio:NaturalPerson &cap; owl:Thing = &empty;</code>).
+            </p>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-7">
+                <div class="p-4 rounded-2xl bg-black/45 border border-cyan-500/30">
+                    <div class="text-2xl font-bold mono text-cyan-300">120 / 256</div>
+                    <div class="text-xs text-white/60 mt-1">Scratch Erasures Recovered</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-emerald-500/30">
+                    <div class="text-2xl font-bold mono text-emerald-300">6.03 KiB</div>
+                    <div class="text-xs text-white/60 mt-1">#![no_std] SCL-8 Decoder Stack</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-violet-500/30">
+                    <div class="text-2xl font-bold mono text-violet-300">S1 – S6</div>
+                    <div class="text-xs text-white/60 mt-1">3D Carriers · 0.0 &micro;m Face Guard</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-amber-500/30">
+                    <div class="text-2xl font-bold mono text-amber-300">&lt; 30 ms</div>
+                    <div class="text-xs text-white/60 mt-1">Live Photon-Loop Anti-Deepfake</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-black/45 border border-rose-500/30">
+                    <div class="text-2xl font-bold mono text-rose-300">5 Shaders</div>
+                    <div class="text-xs text-white/60 mt-1">Naga-Validated EmfCellRecord64</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- LAB 1: INTERACTIVE CA-POLAR(256, 112) SCRATCH-ERASURE & FOUNTAIN CANVAS -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="polar-lab-heading">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Interactive Lab 01 · WP-ANCHOR-01 &amp; WP-ANCHOR-04</span>
+                    <h2 id="polar-lab-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1"><code class="text-cyan-300">CA-Polar(256, 112)</code> Scratch-Erasure &amp; Fountain Tiling Simulator</h2>
+                    <p class="text-white/65 text-sm mt-1">Click and drag across the 16&times;16 (256-symbol) toroidal anchor lattice to paint scratches or gouges. Huber <code class="text-cyan-300">LLR = 0.0</code> clamping + SCL-8 list decoding recovers <code class="text-emerald-300">Anchor92</code> up to <strong>120/256</strong> erased slots (or <strong>45% intact</strong> with fountain tiling).</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="polar-reset" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white">Clean Lattice</button>
+                    <button type="button" id="polar-gouge-100" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-semibold text-amber-200">Scratch 100/256</button>
+                    <button type="button" id="polar-gouge-120" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-semibold text-cyan-200">Max 120/256</button>
+                    <button type="button" id="polar-fountain" class="px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-xs font-semibold text-violet-200">Tear 55% (Fountain)</button>
+                    <button type="button" id="polar-overload" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs font-semibold text-rose-200">Destroy 145/256</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div class="lg:col-span-5 flex flex-col items-center">
+                    <canvas id="polar-canvas" width="352" height="352" class="w-full max-w-[352px] aspect-square"></canvas>
+                    <div class="text-[11px] text-white/50 mt-2 mono">Cyan = intact codebit (+LLR) · Rose = scratched/erased (Huber LLR = 0.0)</div>
+                </div>
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <div class="p-3.5 rounded-2xl bg-black/45 border border-white/10">
+                            <div class="text-[11px] text-white/50 uppercase">Erased Slots</div>
+                            <div id="polar-erased" class="text-xl font-bold mono text-white mt-0.5">0 / 256</div>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-black/45 border border-white/10">
+                            <div class="text-[11px] text-white/50 uppercase">Intact Surface</div>
+                            <div id="polar-intact" class="text-xl font-bold mono text-emerald-300 mt-0.5">100.0%</div>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-black/45 border border-white/10">
+                            <div class="text-[11px] text-white/50 uppercase">SCL-8 Stack / Heap</div>
+                            <div class="text-xl font-bold mono text-cyan-300 mt-0.5">6.03 KiB / 0 B</div>
+                        </div>
+                    </div>
+
+                    <div id="polar-status-box" class="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span id="polar-verdict-title" class="font-bold text-sm text-emerald-300">DECODE SUCCESS — CRC-16/CCITT + Anchor92 VERIFIED</span>
+                            <span id="polar-mode-tag" class="mono text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200">SINGLE-TILE SCL-8</span>
+                        </div>
+                        <div id="polar-decoded-json" class="mono text-xs text-cyan-200 whitespace-pre-wrap leading-relaxed"></div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-black/40 border border-white/10 text-xs text-white/70 space-y-1.5">
+                        <div><strong class="text-amber-300">KAnonShardView (WP-ANCHOR-04):</strong> The 12-bit shard prefix (<code class="mono text-amber-200">0xA42</code>) indexes a zero-heap <code class="mono">mmap</code> shard with <span class="mono">k &ge; 1,024</span> anonymity set — resolving the physical anchor locally without leaking which individual item was scanned to any remote server.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- LAB 2: 3D-PRINTED PHYSICAL CARRIERS (S1-S6) & MATERIAL FAIL-CLOSED GATE -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="carriers-heading">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-violet-400">Interactive Lab 02 · WP-ANCHOR-02 &amp; WP-ANCHOR-03</span>
+                    <h2 id="carriers-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1">3D-Printed Carriers (<code class="text-violet-300">S1–S6</code>) &amp; Polymer Fail-Closed Matrix</h2>
+                    <p class="text-white/65 text-sm mt-1">Select a fabrication polymer and structural guard policy to evaluate carrier compatibility, <code class="text-cyan-300">ProtectedFaceMask</code> (<span class="mono">0.0 &micro;m</span> displacement on mating surfaces), and <code class="text-emerald-300">FEMC &lt; 0.25</code> fatigue exclusion.</p>
+                </div>
+                <div class="flex flex-wrap gap-2" id="polymer-bar">
+                    <button type="button" data-poly="pla" class="btn-chip active px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5">Natural PLA (Translucent)</button>
+                    <button type="button" data-poly="asa_cb" class="btn-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">Carbon-Black ASA (Opaque)</button>
+                    <button type="button" data-poly="petg" class="btn-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">UV-Stabilized PETG</button>
+                    <button type="button" data-poly="peek" class="btn-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white/75">PEEK High-Load</button>
+                </div>
+            </div>
+
+            <div id="carriers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- LAB 3: SHACL NATURAL-ORDER JURISPRUDENCE & BIOSEAL GATE -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="shacl-heading">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-rose-400">Interactive Lab 03 · WP-ANCHOR-00 &amp; WP-ANCHOR-07</span>
+                <h2 id="shacl-heading" class="text-2xl sm:text-3xl font-bold text-white mt-1">SHACL Natural-Order Jurisprudence &amp; Cancelable LWE <code class="text-rose-300">BioSeal</code> Gate</h2>
+                <p class="text-white/65 text-sm mt-1">QualiaDB enforces a mathematical separation between natural persons (<code class="text-emerald-300">bio:NaturalPerson</code>) and commercial property (<code class="text-rose-300">owl:Thing</code>). Toggle any violation below to test the fail-closed SHACL gate (<code class="mono">biometric-anchor-jurisprudence.n3</code>).</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="space-y-3" id="shacl-toggles"></div>
+                <div id="shacl-result-card" class="p-5 rounded-2xl border space-y-3"></div>
+            </div>
+        </section>
+
+        <!-- LAB 4: < 30 MS LIVE PHOTON LOOP & 6-STAGE CUSTODY FSM + 72H NFC CAPSULE -->
+        <section class="glass rounded-3xl p-6 sm:p-8 space-y-6" aria-labelledby="custody-heading">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Live Photon Loop -->
+                <div class="space-y-4">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Interactive Lab 04A · WP-ANCHOR-08 (Etalon)</span>
+                        <h2 id="custody-heading" class="text-2xl font-bold text-white mt-1">&lt; 30 ms Live Photon-Loop Anti-Deepfake Shield</h2>
+                        <p class="text-white/65 text-xs sm:text-sm mt-1">Etalon emits randomized screen-color challenges and measures facial specular/rPPG reflection latency. Real-time deepfake pipelines exceed the 30 ms physical envelope.</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-black/45 border border-white/10 space-y-3">
+                        <div class="flex justify-between text-xs">
+                            <label for="photon-latency" class="text-white/80 font-semibold">Measured Specular Response Latency</label>
+                            <span id="photon-latency-val" class="mono font-bold text-emerald-300">18 ms</span>
+                        </div>
+                        <input id="photon-latency" type="range" min="8" max="65" value="18" class="w-full accent-cyan-400">
+                        <label class="flex items-center gap-2.5 text-xs text-white/80 cursor-pointer pt-1">
+                            <input id="photon-duress" type="checkbox" class="w-4 h-4 accent-rose-500">
+                            <span>Trigger Silent Duress Cadence (Emergency Custodian Signal)</span>
+                        </label>
+                    </div>
+                    <div id="photon-verdict" class="p-4 rounded-2xl border mono text-xs leading-relaxed"></div>
+                </div>
+
+                <!-- 6-Stage Custody FSM & 72h TEE NFC Capsule -->
+                <div class="space-y-4">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Interactive Lab 04B · WP-ANCHOR-09 &amp; WP-ANCHOR-10</span>
+                        <h2 class="text-2xl font-bold text-white mt-1">6-Stage Custody FSM &amp; 72h TEE NFC Child Capsule</h2>
+                        <p class="text-white/65 text-xs sm:text-sm mt-1">Step through the custody lifecycle (<code class="text-emerald-300">qualia-core-db</code> + <code class="text-cyan-300">.qar</code> bitemporal archive + Two-Pathway <code class="text-amber-300">PC-PAYDOWN-1.0</code>).</p>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="fsm-stages"></div>
+                    <div id="fsm-detail" class="p-4 rounded-2xl bg-black/45 border border-emerald-500/30 text-xs text-white/80 leading-relaxed"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- NAVIGATION FOOTER -->
+        <section class="glass rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="text-xs sm:text-sm text-white/70">
+                Continue exploring the Post-Quantum Cryptography library or verified zero-heap benchmarks.
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+                <a href="pqc-suite-showcase.html" class="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold transition">PQC Suite Showcase (M1–M5) →</a>
+                <a href="comparative_benchmarks.html" class="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-semibold transition">Comparative Benchmarks →</a>
+                <a href="hypermedia-studio.html" class="px-4 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition">Hypermedia 1,186-Morphism Studio →</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-white/10 py-8 px-4 sm:px-8 text-center text-xs text-white/50">
+        <div class="max-w-screen-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>Copyright &copy; 2026 Timothy Charles Holborn · CC BY-NC-ND 4.0 · QualiaDB 0.0.41</div>
+            <div class="flex flex-wrap justify-center gap-4"></div>
+        </div>
+    </footer>
+
+    <script>
+    (function() {
+        // === LAB 1: CA-POLAR(256, 112) CANVAS ===
+        const canvas = document.getElementById('polar-canvas');
+        const ctx = canvas.getContext('2d');
+        const N = 16;
+        const CELL = canvas.width / N;
+        const bits = new Uint8Array(256);
+        const erased = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) bits[i] = ((i * 73 + 19) ^ (i >> 2)) & 1;
+
+        function drawPolar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let erasedCount = 0;
+            for (let y = 0; y < N; y++) {
+                for (let x = 0; x < N; x++) {
+                    const idx = y * N + x;
+                    const px = x * CELL;
+                    const py = y * CELL;
+                    if (erased[idx]) {
+                        erasedCount++;
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.72)';
+                        ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+                        ctx.strokeStyle = 'rgba(255, 228, 230, 0.5)';
+                        ctx.beginPath();
+                        ctx.moveTo(px + 4, py + 4);
+                        ctx.lineTo(px + CELL - 4, py + CELL - 4);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = bits[idx] ? 'rgba(34, 211, 238, 0.85)' : 'rgba(15, 23, 42, 0.95)';
+                        ctx.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+                        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+                        ctx.strokeRect(px + 1, py + 1, CELL - 2, CELL - 2);
+                    }
+                }
+            }
+            const intactPct = ((256 - erasedCount) / 256) * 100;
+            document.getElementById('polar-erased').textContent = `${erasedCount} / 256`;
+            document.getElementById('polar-intact').textContent = `${intactPct.toFixed(1)}%`;
+
+            const box = document.getElementById('polar-status-box');
+            const title = document.getElementById('polar-verdict-title');
+            const tag = document.getElementById('polar-mode-tag');
+            const out = document.getElementById('polar-decoded-json');
+
+            if (erasedCount <= 120) {
+                box.className = 'p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 space-y-2';
+                title.className = 'font-bold text-sm text-emerald-300';
+                title.textContent = 'DECODE SUCCESS — CRC-16/CCITT + Anchor92 VERIFIED';
+                tag.className = 'mono text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200';
+                tag.textContent = 'SINGLE-TILE SCL-8';
+                out.textContent = JSON.stringify({
+                    status: 'RECOVERED_EXACT',
+                    erasedSlots: erasedCount,
+                    huberClampedLLR: 0.0,
+                    anchor92: 'q42a:0x9f4c2b81e70d3a5519c4b02e',
+                    kAnonShard12Bit: '0xA42 (k >= 1,024 · 0 B heap mmap)',
+                    crc16Ccitt: '0x8F2D (MATCH)'
+                }, null, 2);
+            } else if (erasedCount <= 141) {
+                box.className = 'p-4 rounded-2xl border border-violet-500/45 bg-violet-950/30 space-y-2';
+                title.className = 'font-bold text-sm text-violet-300';
+                title.textContent = 'FOUNTAIN TILING RECOVERY — 45% INTACT SURFACE RECONSTRUCTED';
+                tag.className = 'mono text-[11px] px-2 py-0.5 rounded bg-violet-500/20 text-violet-200';
+                tag.textContent = 'MULTI-TILE FOUNTAIN';
+                out.textContent = JSON.stringify({
+                    status: 'RECOVERED_VIA_FOUNTAIN_TILING',
+                    erasedSlots: erasedCount,
+                    intactPercent: Number(intactPct.toFixed(1)),
+                    fountainSlicesCombined: 3,
+                    anchor92: 'q42a:0x9f4c2b81e70d3a5519c4b02e',
+                    kAnonShard12Bit: '0xA42 (k >= 1,024 · 0 B heap mmap)'
+                }, null, 2);
+            } else {
+                box.className = 'p-4 rounded-2xl border border-rose-500/50 bg-rose-950/35 space-y-2';
+                title.className = 'font-bold text-sm text-rose-300';
+                title.textContent = 'FAIL-CLOSED: ERASURE CEILING EXCEEDED (> 55% DESTROYED)';
+                tag.className = 'mono text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-200';
+                tag.textContent = 'NO FALSE POSITIVE';
+                out.textContent = JSON.stringify({
+                    status: 'REJECTED_FAIL_CLOSED',
+                    erasedSlots: erasedCount,
+                    reason: 'Remaining intact codebits below 45% fountain threshold; CRC-16/CCITT rejected.',
+                    fallback: 'Query companion S4/S5/S6 carrier or .qar archival witness'
+                }, null, 2);
+            }
+        }
+
+        let painting = false;
+        function scratchAt(ev) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+            const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+            const x = Math.floor(((clientX - rect.left) / rect.width) * N);
+            const y = Math.floor(((clientY - rect.top) / rect.height) * N);
+            if (x >= 0 && x < N && y >= 0 && y < N) {
+                erased[y * N + x] = 1;
+                if (x + 1 < N) erased[y * N + (x + 1)] = 1;
+                drawPolar();
+            }
+        }
+        canvas.addEventListener('pointerdown', (e) => { painting = true; scratchAt(e); });
+        window.addEventListener('pointerup', () => { painting = false; });
+        canvas.addEventListener('pointermove', (e) => { if (painting) scratchAt(e); });
+
+        function applyPreset(count) {
+            erased.fill(0);
+            for (let i = 0; i < count; i++) erased[i] = 1;
+            drawPolar();
+        }
+        document.getElementById('polar-reset').addEventListener('click', () => applyPreset(0));
+        document.getElementById('polar-gouge-100').addEventListener('click', () => applyPreset(100));
+        document.getElementById('polar-gouge-120').addEventListener('click', () => applyPreset(120));
+        document.getElementById('polar-fountain').addEventListener('click', () => applyPreset(140));
+        document.getElementById('polar-overload').addEventListener('click', () => applyPreset(145));
+        drawPolar();
+
+        // === LAB 2: 3D-PRINTED CARRIERS (S1-S6) ===
+        const CARRIERS = [
+            { id: 'S1', name: 'Dual-Color Flush Inset', mech: '0.0 µm mating-face displacement; flush multi-extruder optical contrast', okFor: ['pla', 'asa_cb', 'petg', 'peek'] },
+            { id: 'S2', name: 'Optical Relief ("Maker\'s Sundial Crest")', mech: 'Raking-light shadow micro-relief; readable under severe paint/wear', okFor: ['pla', 'asa_cb', 'petg', 'peek'] },
+            { id: 'S3', name: 'Subsurface AirCode', mech: 'Sub-surface optical scattering cavities (requires translucent polymer)', okFor: ['pla', 'petg'] },
+            { id: 'S4', name: 'Polarimetric Micro-Bead Lattice', mech: 'Anisotropic surface micro-facets decoded via Etalon Stokes/Mueller WGSL', okFor: ['pla', 'asa_cb', 'petg', 'peek'] },
+            { id: 'S5', name: 'Acoustic / Ultrasonic Cavity', mech: 'Internal Helmholtz resonance chambers verified via QAC v1 sweep', okFor: ['pla', 'asa_cb', 'petg', 'peek'] },
+            { id: 'S6', name: 'Embedded NFC / Multi-Band Tag', mech: 'Epoch-locked cryptographic NFC capsule with 72h TEE lock option', okFor: ['pla', 'asa_cb', 'petg', 'peek'] }
+        ];
+
+        function renderCarriers(poly) {
+            document.getElementById('carriers-grid').innerHTML = CARRIERS.map(c => {
+                const ok = c.okFor.includes(poly);
+                return `
+                    <div class="p-4 rounded-2xl border ${ok ? 'border-emerald-500/35 bg-emerald-950/20' : 'border-rose-500/50 bg-rose-950/30'} space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="mono text-xs font-bold ${ok ? 'text-cyan-300' : 'text-rose-300'}">${c.id} · ${c.name}</span>
+                            <span class="mono text-[10px] px-2 py-0.5 rounded font-bold ${ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/25 text-rose-200'}">${ok ? 'ADMITTED' : 'REJECTED FAIL-CLOSED'}</span>
+                        </div>
+                        <p class="text-xs text-white/70">${c.mech}</p>
+                        <div class="mono text-[11px] ${ok ? 'text-white/55' : 'text-rose-200'}">
+                            ${ok ? 'ProtectedFaceMask = 0.0 µm · FEMC < 0.25 PASS' : 'ERR_OPAQUE_POLYMER: Carbon-black / opaque resin blocks subsurface scattering; use S2/S4/S5/S6.'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        document.querySelectorAll('#polymer-bar .btn-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#polymer-bar .btn-chip').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                renderCarriers(btn.dataset.poly);
+            });
+        });
+        renderCarriers('pla');
+
+        // === LAB 3: SHACL NATURAL-ORDER JURISPRUDENCE ===
+        const RULES = [
+            { id: 'disjoint', label: 'Assert bio:NaturalPerson disjoint from owl:Thing (Chattel Firewall)', okVal: true, checked: true, err: 'SHACL_VIOLATION_NATURAL_ORDER: Human personhood cannot be typed as owl:Thing commercial property.' },
+            { id: 'no_vendor', label: 'No third-party vendorIssuer over biometric enrollment', okVal: true, checked: true, err: 'SHACL_VIOLATION_VENDOR_ISSUER: Biometric BioSeal must be self-enrolled in personal Sanctuary without vendor issuer authority.' },
+            { id: 'no_raw_export', label: 'rawTemplateExportPermitted == false (Cancelable LWE Only)', okVal: true, checked: true, err: 'SHACL_VIOLATION_RAW_BIOMETRIC_EXPORT: Raw biometric templates must never leave local Sanctuary TEE; only cancelable LWE BioSeal projections allowed.' },
+            { id: 'human_custodian', label: 'Explicit Natural-Person Custodian DID bound to anchor', okVal: true, checked: true, err: 'SHACL_VIOLATION_MISSING_CUSTODIAN: Every physical/biometric anchor requires an accountable natural-person steward.' }
+        ];
+
+        function renderShacl() {
+            const box = document.getElementById('shacl-toggles');
+            box.innerHTML = RULES.map((r, i) => `
+                <label class="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer ${r.checked ? 'border-emerald-500/35 bg-emerald-950/20' : 'border-rose-500/50 bg-rose-950/30'}">
+                    <div class="flex items-center gap-3">
+                        <input type="checkbox" data-i="${i}" ${r.checked ? 'checked' : ''} class="w-4 h-4 accent-emerald-400">
+                        <span class="text-xs sm:text-sm text-white/85">${r.label}</span>
+                    </div>
+                    <span class="mono text-[10px] px-2 py-0.5 rounded font-bold ${r.checked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/25 text-rose-200'}">${r.checked ? 'COMPLIANT' : 'VIOLATED'}</span>
+                </label>
+            `).join('');
+            box.querySelectorAll('input').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    RULES[Number(e.target.dataset.i)].checked = e.target.checked;
+                    renderShacl();
+                });
+            });
+
+            const violations = RULES.filter(r => !r.checked);
+            const res = document.getElementById('shacl-result-card');
+            if (violations.length === 0) {
+                res.className = 'p-5 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 space-y-2';
+                res.innerHTML = `
+                    <div class="font-bold text-emerald-300 text-sm"><i class="fa-solid fa-circle-check mr-2"></i>SHACL NATURAL-ORDER GATE: ADMITTED</div>
+                    <p class="text-xs text-white/75">All 4 invariants from <code class="mono text-emerald-200">biometric-anchor-jurisprudence.n3</code> satisfied. Cancelable LWE <code class="mono text-cyan-200">BioSeal</code> enrolled strictly inside personal Sanctuary with zero raw template egress.</p>
+                `;
+            } else {
+                res.className = 'p-5 rounded-2xl border border-rose-500/55 bg-rose-950/35 space-y-2';
+                res.innerHTML = `
+                    <div class="font-bold text-rose-300 text-sm"><i class="fa-solid fa-ban mr-2"></i>SHACL GATE: REJECTED FAIL-CLOSED (${violations.length} VIOLATION${violations.length > 1 ? 'S' : ''})</div>
+                    <ul class="mono text-[11px] text-rose-200 space-y-1.5 list-disc list-inside">
+                        ${violations.map(v => `<li>${v.err}</li>`).join('')}
+                    </ul>
+                `;
+            }
+        }
+        renderShacl();
+
+        // === LAB 4A: LIVE PHOTON LOOP ===
+        function renderPhoton() {
+            const ms = Number(document.getElementById('photon-latency').value);
+            const duress = document.getElementById('photon-duress').checked;
+            document.getElementById('photon-latency-val').textContent = `${ms} ms`;
+            const v = document.getElementById('photon-verdict');
+            if (duress) {
+                v.className = 'p-4 rounded-2xl border border-amber-500/50 bg-amber-950/35 text-amber-200 mono text-xs leading-relaxed';
+                v.textContent = `[SILENT DURESS DETECTED] Specular=${ms} ms · Coercion blink cadence matched -> Issuing covert Sanctuary custodian alert while displaying benign UI decoy.`;
+            } else if (ms < 30) {
+                v.className = 'p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 text-emerald-200 mono text-xs leading-relaxed';
+                v.textContent = `[LIVE HUMAN VERIFIED] Specular reflection latency=${ms} ms (< 30 ms physical envelope) · Etalon photon_loop challenge matched · Real-time deepfake synthesis ruled out.`;
+            } else {
+                v.className = 'p-4 rounded-2xl border border-rose-500/55 bg-rose-950/35 text-rose-200 mono text-xs leading-relaxed';
+                v.textContent = `[DEEPFAKE / REPLAY REJECTED] Specular latency=${ms} ms (>= 30 ms threshold) · Frame-buffer synthesis lag detected -> Session authentication halted fail-closed.`;
+            }
+        }
+        document.getElementById('photon-latency').addEventListener('input', renderPhoton);
+        document.getElementById('photon-duress').addEventListener('change', renderPhoton);
+        renderPhoton();
+
+        // === LAB 4B: 6-STAGE CUSTODY FSM ===
+        const STAGES = [
+            { name: '1. Enrolled', desc: 'Anchor92 minted locally; CA-Polar(256,112) sealed to S1–S6 carrier or document; K-Anon 12-bit shard registered.' },
+            { name: '2. ActiveCustody', desc: 'Bound to natural-person custodian DID via AnchorDataboxBridge; epoch-locked NFC child capsules enforce 72h TEE lock on loss/separation.' },
+            { name: '3. Transferred', desc: 'Bilateral QECP (Ed25519 + ML-DSA-87) custody handoff recorded; prior custodian retains read-only historical provenance.' },
+            { name: '4. Escrowed', desc: 'M-of-N PQ threshold custody holds anchor under SuspendedTransactionQueue until statutory or cooperative obligation discharges.' },
+            { name: '5. Archived (.qar)', desc: 'Superseded payload pruned from 42 MiB Sentinel hot runtime into 64-byte aligned .qar bitemporal cold archive (Evidence Act ss 48/69/146).' },
+            { name: '6. Revoked', desc: 'Cryptographic revocation witness published to shard; cancelable LWE BioSeal epoch rotated with zero historical linkability.' }
+        ];
+        let activeStage = 0;
+        function renderFsm() {
+            document.getElementById('fsm-stages').innerHTML = STAGES.map((s, i) => `
+                <button type="button" data-stage="${i}" class="fsm-node p-2.5 rounded-xl border text-xs font-semibold text-left ${i === activeStage ? 'active' : 'border-white/15 bg-black/40 text-white/75'}">${s.name}</button>
+            `).join('');
+            document.getElementById('fsm-detail').innerHTML = `<strong class="text-emerald-300">${STAGES[activeStage].name}:</strong> ${STAGES[activeStage].desc}`;
+            document.querySelectorAll('#fsm-stages .fsm-node').forEach(b => {
+                b.addEventListener('click', () => { activeStage = Number(b.dataset.stage); renderFsm(); });
+            });
+        }
+        renderFsm();
+    })();
+    </script>
+</body>
+</html>

@@ -41,6 +41,20 @@
       "group": "Core"
     },
     {
+      "label": "PQC Suite (M1–M5)",
+      "href": "pqc-suite-showcase.html",
+      "icon": "fa-shield-halved",
+      "highlight": true,
+      "group": "Core"
+    },
+    {
+      "label": "Visual & Biometric Anchors",
+      "href": "visual-physical-anchors.html",
+      "icon": "fa-fingerprint",
+      "highlight": true,
+      "group": "Core"
+    },
+    {
       "label": "Asset Repos & Portal Stream (53)",
       "href": "assets-showcase.html",
       "icon": "fa-boxes-stacked",
@@ -48,7 +62,7 @@
       "group": "Core"
     },
     {
-      "label": "Hypermedia Studio (400)",
+      "label": "Hypermedia Studio (1,186)",
       "href": "hypermedia-studio.html",
       "icon": "fa-cubes",
       "group": "Studio"
@@ -270,6 +284,13 @@
       "label": "Benchmark Hub",
       "href": "benchmark.html",
       "icon": "fa-gauge-high",
+      "group": "Benchmarks",
+      "highlight": true
+    },
+    {
+      "label": "Comparative Benchmarks",
+      "href": "comparative_benchmarks.html",
+      "icon": "fa-chart-bar",
       "group": "Benchmarks",
       "highlight": true
     },

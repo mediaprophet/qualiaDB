@@ -225,6 +225,9 @@
             <button type="button" id="view-btn-platform" class="view-tab rounded-2xl px-5 py-2 text-sm font-semibold bg-white/5 border border-white/10 text-slate-400 hover:text-white">
                 <i class="fa-solid fa-microchip mr-2"></i>Platform suite (CI)
             </button>
+            <button type="button" id="view-btn-pqc-anchors" class="view-tab rounded-2xl px-5 py-2 text-sm font-semibold bg-white/5 border border-white/10 text-slate-400 hover:text-white">
+                <i class="fa-solid fa-shield-halved mr-2"></i>Zero-Heap PQC &amp; Anchors
+            </button>
             <a href="benchmark.html" class="rounded-2xl px-5 py-2 text-sm font-medium bg-white/5 border border-white/10 text-slate-400 hover:text-white">
                 <i class="fa-solid fa-gauge-high mr-2"></i>Live benchmark hub
             </a>
@@ -370,6 +373,84 @@
                 <div class="font-semibold mb-2">Reproduce platform suite</div>
                 <code class="text-sm font-mono text-emerald-300">cargo run --release -p qualia-cli -- bench --suite full</code>
                 <p class="text-xs text-slate-500 mt-2">Writes <code>docs/llm_benchmark_results.json</code> — commit after CI run for Pages.</p>
+            </div>
+        </div>
+
+        <div id="view-pqc-anchors" class="hidden space-y-8">
+            <div class="px-1">
+                <div class="section-label tracking-[1px]">ZERO-HEAP PQC · PHYSICAL ANCHORS · DEC 2026 TELEMETRY</div>
+                <div class="text-[27px] font-semibold tracking-[-0.6px] mt-1">Post-Quantum, Polar-256, K-Anon &amp; Schema.org 30.0 Verified Metrics</div>
+                <p class="text-slate-400 text-sm mt-2 max-w-4xl">Measured across the Dec 2026 CI runs (<code class="text-amber-300">comparative_benchmark_results.schemaorg-30-current-https.json</code>, <code class="text-amber-300">llm_benchmark_results.json</code>, <code class="text-emerald-300">pqc_e2e_zero_heap</code>, <code class="text-cyan-300">qbdl-stream-conformance</code>, and <code class="text-violet-300">WP-ANCHOR-00..11</code>).</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="glass-strong rounded-3xl p-6 border border-emerald-500/35">
+                    <div class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Schema.org 30.0 (.q42)</div>
+                    <div class="text-3xl font-bold font-mono text-white mt-2">2.65 ms</div>
+                    <div class="text-xs text-slate-400 mt-1">Ingest 22,100 triples · 7.11 MB RSS · 23 ns point p50 (12.3&times; faster &amp; 7.5&times; leaner than Oxigraph)</div>
+                </div>
+                <div class="glass-strong rounded-3xl p-6 border border-cyan-500/35">
+                    <div class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">CA-Polar(256, 112) SCL-8</div>
+                    <div class="text-3xl font-bold font-mono text-white mt-2">6.03 KiB</div>
+                    <div class="text-xs text-slate-400 mt-1">#![no_std] stack · 0 B heap · 120/256 scratch erasures · 45% fountain recovery</div>
+                </div>
+                <div class="glass-strong rounded-3xl p-6 border border-violet-500/35">
+                    <div class="text-xs uppercase tracking-wider text-violet-400 font-semibold">PQC M1–M5 Sidecar</div>
+                    <div class="text-3xl font-bold font-mono text-white mt-2">48 B / 0 B</div>
+                    <div class="text-xs text-slate-400 mt-1">QecpKemRef &amp; QecpProofRef inside 42 MiB Sentinel · 328/328 QBDL + PQC conformance tests</div>
+                </div>
+                <div class="glass-strong rounded-3xl p-6 border border-amber-500/35">
+                    <div class="text-xs uppercase tracking-wider text-amber-400 font-semibold">K-Anon Shard &amp; Photon Loop</div>
+                    <div class="text-3xl font-bold font-mono text-white mt-2">k &ge; 1,024</div>
+                    <div class="text-xs text-slate-400 mt-1">0 B heap mmap KAnonShardView lookup · &lt; 30 ms Etalon live specular anti-deepfake gate</div>
+                </div>
+            </div>
+
+            <div class="glass-strong overflow-hidden rounded-3xl border border-slate-700">
+                <div class="overflow-x-auto">
+                    <table class="data-table w-full min-w-[900px]">
+                        <thead class="bg-[#0f1623]">
+                            <tr>
+                                <th class="text-left">Subsystem / Benchmark</th>
+                                <th class="text-left">Verified Result</th>
+                                <th class="text-left">Memory / Heap Gate</th>
+                                <th class="text-left">Evidence &amp; Interactive Surface</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800 text-sm">
+                            <tr class="engine-row">
+                                <td class="font-semibold text-emerald-300">Schema.org 30.0 (.q42 SuperBlock)</td>
+                                <td class="font-mono text-white">2.653 ms ingest · 23 ns point · 33 ns 2-hop</td>
+                                <td class="font-mono text-emerald-300">7.11 MB RSS · 1.037 MB file</td>
+                                <td><a href="?profile=schemaorg-30-current-https" class="text-cyan-300 underline">Load Schema.org 30.0 Profile</a></td>
+                            </tr>
+                            <tr class="engine-row">
+                                <td class="font-semibold text-cyan-300">Platform Suite (qualia-cli bench)</td>
+                                <td class="font-mono text-white">160 ns point · 450 ns 2-hop · 19.16 &micro;s cyclic</td>
+                                <td class="font-mono text-cyan-300">&plusmn;30 ns jitter · 42k quins/s + SHACL</td>
+                                <td><a href="?view=platform" class="text-cyan-300 underline">Open Platform Suite (CI)</a></td>
+                            </tr>
+                            <tr class="engine-row">
+                                <td class="font-semibold text-violet-300">PQC M1–M5 (FIPS 203/204/205, X-Wing, CRY-02)</td>
+                                <td class="font-mono text-white">10/10 packets · 328/328 QBDL+PQC tests</td>
+                                <td class="font-mono text-violet-300">48 B NQuin sidecar · 0 B hot-path heap</td>
+                                <td><a href="pqc-suite-showcase.html" class="text-cyan-300 underline">PQC Suite Showcase</a></td>
+                            </tr>
+                            <tr class="engine-row">
+                                <td class="font-semibold text-amber-300">CA-Polar(256, 112) &amp; KAnonShardView</td>
+                                <td class="font-mono text-white">120/256 scratch erasures · 45% fountain</td>
+                                <td class="font-mono text-amber-300">6.03 KiB stack · 0 B heap mmap</td>
+                                <td><a href="visual-physical-anchors.html" class="text-cyan-300 underline">Visual &amp; Biometric Anchor Studio</a></td>
+                            </tr>
+                            <tr class="engine-row">
+                                <td class="font-semibold text-rose-300">1,186-Morphism Hypermedia &amp; Synth Catalog</td>
+                                <td class="font-mono text-white">1,186 morphisms · 84 categories · 3,558 NQuin48</td>
+                                <td class="font-mono text-rose-300">1,186/1,186 ParamSpec · 63 QUDT units</td>
+                                <td><a href="hypermedia-studio.html" class="text-cyan-300 underline">Hypermedia Studio</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -1028,16 +1109,20 @@
             activeView = view;
             const graph = document.getElementById('view-graph');
             const platform = document.getElementById('view-platform');
+            const pqcAnchors = document.getElementById('view-pqc-anchors');
             const btnGraph = document.getElementById('view-btn-graph');
             const btnPlatform = document.getElementById('view-btn-platform');
+            const btnPqcAnchors = document.getElementById('view-btn-pqc-anchors');
             if (graph) graph.classList.toggle('hidden', view !== 'graph');
             if (platform) platform.classList.toggle('hidden', view !== 'platform');
+            if (pqcAnchors) pqcAnchors.classList.toggle('hidden', view !== 'pqc-anchors');
             const activeCls = 'bg-blue-600/30 border border-blue-500/50 text-blue-200';
             const idleCls = 'bg-white/5 border border-white/10 text-slate-400 hover:text-white';
             if (btnGraph) btnGraph.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'graph' ? activeCls : idleCls}`;
             if (btnPlatform) btnPlatform.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'platform' ? activeCls : idleCls}`;
+            if (btnPqcAnchors) btnPqcAnchors.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'pqc-anchors' ? activeCls : idleCls}`;
             const url = new URL(window.location.href);
-            if (view === 'platform') url.searchParams.set('view', 'platform');
+            if (view === 'platform' || view === 'pqc-anchors') url.searchParams.set('view', view);
             else url.searchParams.delete('view');
             window.history.replaceState({}, '', url);
             if (view === 'platform') loadPlatformSuite();
@@ -1066,11 +1151,12 @@
         async function boot() {
             syncProfileFromUrl();
             const urlView = new URL(window.location.href).searchParams.get('view');
-            if (urlView === 'platform') setView('platform');
+            if (urlView === 'platform' || urlView === 'pqc-anchors') setView(urlView);
 
             document.getElementById('dataset-profile-select')?.addEventListener('change', loadData);
             document.getElementById('view-btn-graph')?.addEventListener('click', () => setView('graph'));
             document.getElementById('view-btn-platform')?.addEventListener('click', () => setView('platform'));
+            document.getElementById('view-btn-pqc-anchors')?.addEventListener('click', () => setView('pqc-anchors'));
 
             try {
                 await loadData();
