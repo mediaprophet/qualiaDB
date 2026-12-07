@@ -34,23 +34,25 @@ pub mod crypto_types;
 pub use crypto_types as types;
 #[path = "../../../crates/qualia-core-db/src/crypto/network/errors.rs"]
 pub mod crypto_errors;
-pub mod crypto_mldsa {
-    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/dispatch.rs"]
-    mod dispatch;
-    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/validation.rs"]
-    mod validation;
-    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/variant.rs"]
-    pub mod variant;
-    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/legacy.rs"]
-    pub mod legacy;
-    pub use legacy::{generate_keypair, sign, verify};
-}
+pub mod crypto_mldsa;
 #[path = "../../../crates/qualia-core-db/src/crypto/network/ed25519.rs"]
 pub mod crypto_ed25519;
+pub use crypto_ed25519 as ed25519;
 #[path = "../../../crates/qualia-core-db/src/crypto/network/dual_sign.rs"]
 pub mod crypto_dual_sign;
 #[path = "cose_codec/mod.rs"]
 pub mod crypto_cose;
+#[path = "../../../crates/qualia-core-db/src/crypto/network/x25519.rs"]
+pub mod crypto_x25519;
+pub use crypto_x25519 as x25519;
+pub mod crypto_hybrid_kem;
+pub use crypto_hybrid_kem as hybrid_kem;
+#[path = "../../../crates/qualia-core-db/src/crypto/network/entropy.rs"]
+pub mod crypto_entropy;
+#[path = "../../../crates/qualia-core-db/src/crypto/network/kem/mod.rs"]
+pub mod crypto_kem;
+#[path = "../../../crates/qualia-core-db/src/crypto/network/hpke_pq/mod.rs"]
+pub mod crypto_hpke_pq;
 pub mod crypto { pub mod network {
     pub use crate::crypto_aead as aead;
     pub use crate::object_stream;
@@ -65,25 +67,11 @@ pub mod crypto { pub mod network {
     pub use crate::crypto_dual_sign as dual_sign;
     pub use crate::crypto_cose as cose;
     pub use crate::library_signing_profile as signing_profile;
-    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/x25519.rs"]
-    pub mod x25519;
-    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/entropy.rs"]
-    pub mod entropy;
-    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/kem/mod.rs"]
-    pub mod kem;
-    pub mod hybrid_kem {
-        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/cnsa2.rs"]
-        mod cnsa2;
-        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/x25519_guard.rs"]
-        mod x25519_guard;
-        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/xwing.rs"]
-        mod xwing;
-        pub use cnsa2::*;
-        pub use x25519_guard::*;
-        pub use xwing::*;
-    }
-    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/hpke_pq/mod.rs"]
-    pub mod hpke_pq;
+    pub use crate::crypto_x25519 as x25519;
+    pub use crate::crypto_entropy as entropy;
+    pub use crate::crypto_kem as kem;
+    pub use crate::crypto_hybrid_kem as hybrid_kem;
+    pub use crate::crypto_hpke_pq as hpke_pq;
 } }
 
 #[cfg(test)]
