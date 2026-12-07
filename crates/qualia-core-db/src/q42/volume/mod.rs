@@ -24,6 +24,7 @@ mod cursor;
 mod index;
 #[cfg(not(target_arch = "wasm32"))]
 mod inspect;
+pub mod kanon_shard;
 #[cfg(not(target_arch = "wasm32"))]
 mod magnet;
 mod manifest;
@@ -60,6 +61,15 @@ pub use cursor::{Q42BlockCursor, Q42BlockMeta};
 pub use index::{BidxBlockRange, BidxMatchPage};
 #[cfg(not(target_arch = "wasm32"))]
 pub use inspect::{Q42InspectReport, Q42SectionReport};
+pub use kanon_shard::{
+    build_kanon_shard, build_kanon_shard_aligned, extract_shard_id, extract_shard_id_12b,
+    pack_anchor92_12b, shard_path, AlignedShardBytes, KAnonAnchorKind, KAnonShardBlock,
+    KAnonShardEntry, KAnonShardError, KAnonShardHeader, KAnonShardView,
+    KANON_ANCHOR_KIND_ANCHOR_128, KANON_ANCHOR_KIND_ANCHOR_92, KANON_ANCHOR_KIND_DUMMY_DECOY,
+    KANON_FLAG_K_PADDED, KANON_FLAG_SORTED_LEX, KANON_MAX_SHARD_ID, KANON_MIN_ANONYMITY_SET,
+    KANON_SHARD_ALIGN, KANON_SHARD_ENTRY_BYTES, KANON_SHARD_HEADER_BYTES, KANON_SHARD_MAGIC,
+    KANON_SHARD_PATH_LEN, KANON_SHARD_VERSION,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use magnet::{compose_magnet, sha1_hex_file, Q42Magnet, Q42VolumeSetMagnets};
 #[cfg(not(target_arch = "wasm32"))]

@@ -1,0 +1,418 @@
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:       <http://www.w3.org/ns/shacl#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms:  <http://purl.org/dc/terms/> .
+@prefix prov:     <http://www.w3.org/ns/prov#> .
+@prefix odrl:     <http://www.w3.org/ns/odrl/2/> .
+@prefix acp:      <http://www.w3.org/ns/solid/acp#> .
+@prefix values:   <https://ns.webcivics.net/values/> .
+@prefix pc:       <https://ns.webcivics.net/permissive-commons/> .
+@prefix spc:      <https://ns.webcivics.net/social-permissive-commons/> .
+@prefix src-lic:  <https://ns.webcivics.net/source-asset-licensing/> .
+@prefix bio:      <https://ns.webcivics.net/biosphere#> .
+@prefix wellfair: <https://ns.webcivics.net/wellfair#> .
+@prefix poiesis:  <https://ns.webcivics.net/poiesis#> .
+@prefix anchor:   <https://ns.webcivics.net/physical-anchor#> .
+@prefix custody:  <https://ns.webcivics.net/custody#> .
+@prefix untp:     <https://untp.unece.org/vocabulary/dpp#> .
+
+# ===========================================================================
+# Physical Anchor, 6-Stage Custody, ACL Warranties & Safeguarding Vocabulary
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Defines the RDFS + N3Logic vocabulary for:
+#   1. Physical Anchor Profiles: Anchor128 (Profile A RS(64,32), S1..S6) and
+#      Anchor92 (Profile B CA-Polar(256,112) SCL-8), unified 0xF9AD D4 sync,
+#      and 12-bit K-anonymous mmap shard routing (/public/shards/{000..fff}.q42).
+#   2. Six-Stage Custody State Machine (Dormant, InTransit, RetailStock,
+#      Active, RetailReSealEscrow, BearerClaimable) & QECP transitions
+#      (PurchaseReceiptCredential, CustodyRelinquish, CustodyTransferCredential).
+#   3. Australian Consumer Law (ACL) s 100(4) private receipts & UNTP DPP link.
+#   4. ProtectiveBlockList / acp:deny precedence & SanctuaryDuressVault cover.
+#   5. ChildSafeguardingCapsule (epoch-locked offline ISO 15693 / NTAG NFC
+#      capsule + DelayedStoreAndForwardAuditToken with 72h TEE flush lock).
+#   6. Two-Pathway PC-PAYDOWN-1.0 contract formation (Pathway A accepted
+#      contract vs. Pathway B non-licensee statutory notice, no fabricated debt).
+# ===========================================================================
+
+anchor:PhysicalAnchorCustodyOntology
+    dcterms:title "Physical Anchor, Custody, ACL s 100(4), Child Safeguarding & PC-PAYDOWN-1.0 Vocabulary"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# 1. Physical Anchors (Anchor128 / Anchor92), Carriers S1..S6 & K-Anon Shards
+# ===========================================================================
+
+anchor:PhysicalAnchor a rdfs:Class ;
+    rdfs:subClassOf poiesis:PhysicalArtifact ;
+    rdfs:label "QR-Free Physical Anchor"@en ;
+    rdfs:comment "A spatial, optical, acoustic, or dielectric identifier embedded directly in a physical artifact without QR subordination."@en .
+
+anchor:Anchor128 a rdfs:Class ;
+    rdfs:subClassOf anchor:PhysicalAnchor ;
+    rdfs:label "Profile A Fabrication & Digital Twin Anchor (Anchor128)"@en ;
+    rdfs:comment "128-bit digest carried inside 23-byte CreationTreeAnchor encoded via RS(64,32) over GF(256) across 3D carriers S1..S6."@en .
+
+anchor:Anchor92 a rdfs:Class ;
+    rdfs:subClassOf anchor:PhysicalAnchor ;
+    rdfs:label "Profile B High-Noise Optical, Textile, Archival & Stream Anchor (Anchor92)"@en ;
+    rdfs:comment "92-bit scoped identifier (12-bit shard prefix + 80-bit BLAKE3 digest) inside a 112-bit frame encoded via CA-Polar(256, 112) SCL-8."@en .
+
+anchor:AnchorCarrier a rdfs:Class ;
+    rdfs:label "Physical Carrier Modality"@en .
+
+anchor:CarrierS1 a anchor:AnchorCarrier ; rdfs:label "S1 — Digital Mesh / SDFB (0x0307) Zero-Crossing Attribution"@en .
+anchor:CarrierS2 a anchor:AnchorCarrier ; rdfs:label "S2 — Directional-Finish & Layer-Step (LayerCode .3mf)"@en .
+anchor:CarrierS3 a anchor:AnchorCarrier ; rdfs:label "S3 — Subsurface Dielectric Voids (AirCode NIR)"@en .
+anchor:CarrierS4 a anchor:AnchorCarrier ; rdfs:label "S4 — Micro-Facet BRDF Glint & Maker's Sundial Crest"@en .
+anchor:CarrierS5 a anchor:AnchorCarrier ; rdfs:label "S5 — Vibro-Acoustic TPMS Gyroid Eigenmode Ratios (.qac)"@en .
+anchor:CarrierS6 a anchor:AnchorCarrier ; rdfs:label "S6 — Chipless RF / Dielectric Cavity Notches (Q42EMF64)"@en .
+
+anchor:KAnonShardVolume a rdfs:Class ;
+    rdfs:label "12-Bit K-Anonymous Routing Shard (.q42)"@en ;
+    rdfs:comment "Read-only zero-copy mmap ribbon/cuckoo filter (/public/shards/{000..fff}.q42) outside the mutable 42 MiB Prolog Sentinel arena."@en .
+
+anchor:profileCode a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Protocol profile identifier (e.g. ProfileA-v1 or ProfileB-v2)."@en .
+
+anchor:fecCodec a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Error-correction codec: RS(64,32) for Anchor128 or CA-Polar(256,112)-SCL8 for Anchor92."@en .
+
+anchor:syncCosetHex a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Unified 16-chip D4 dihedral orientation/mirror sync polynomial (0xF9AD)."@en .
+
+anchor:shardId12Bit a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Top 12 bits of Anchor128 digest_128 or Anchor92 routing prefix (0..4095) indexing /public/shards/{000..fff}.q42."@en .
+
+anchor:kAnonShardVolume a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range anchor:KAnonShardVolume .
+
+anchor:kAnonShardPath a rdf:Property ;
+    rdfs:domain anchor:KAnonShardVolume ;
+    rdfs:range xsd:string .
+
+anchor:kAnonMinCardinality a rdf:Property ;
+    rdfs:domain anchor:KAnonShardVolume ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Minimum anonymity-set cardinality k >= 1024 enforced on shard emission."@en .
+
+anchor:usesCarrier a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range anchor:AnchorCarrier .
+
+anchor:bomSlot a rdf:Property ;
+    rdfs:domain anchor:Anchor128 ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "16-bit AREF/IOVR bill-of-materials slot inside CreationTreeAnchor."@en .
+
+anchor:anchorDigestHex a rdf:Property ;
+    rdfs:domain anchor:PhysicalAnchor ;
+    rdfs:range xsd:string .
+
+# ===========================================================================
+# 2. Six-Stage Custody Lifecycle & Cryptographic Transitions
+# ===========================================================================
+
+custody:CustodyRecord a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Physical Artifact Custody Record"@en .
+
+custody:CustodyState a rdfs:Class ;
+    rdfs:label "Custody Lifecycle State"@en .
+
+custody:Dormant a custody:CustodyState ;
+    rdfs:label "Stage 1 — Dormant (Minted, Public Specs Readable, Personal Routing Locked)"@en .
+
+custody:InTransit a custody:CustodyState ;
+    rdfs:label "Stage 2 — InTransit (Wholesale Carton/Pallet UNTP Traceability Delegation)"@en .
+
+custody:RetailStock a custody:CustodyState ;
+    rdfs:label "Stage 3 — RetailStock (Retail Sub-Root Delegated, Pre-Purchase Specs & Warranty Terms)"@en .
+
+custody:Active a custody:CustodyState ;
+    rdfs:label "Stage 4/6 — Active (Consumer Claimed or Rebound to NaturalPerson did:qi)"@en .
+
+custody:RetailReSealEscrow a custody:CustodyState ;
+    rdfs:label "Stage 5 — RetailReSealEscrow (Returned Under CustodyRelinquish Awaiting Replacement Seed Re-Seal)"@en .
+
+custody:BearerClaimable a custody:CustodyState ;
+    rdfs:label "Stage 6 — BearerClaimable (Released for Second-Hand / Op-Shop / Gift Claim)"@en .
+
+custody:CustodyTransition a rdfs:Class ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:label "Custody State Transition Event"@en .
+
+custody:PurchaseReceiptCredential a rdfs:Class ;
+    rdfs:subClassOf custody:CustodyTransition ;
+    rdfs:label "PurchaseReceiptCredential (RetailStock -> Active Checkout Privacy Airlock)"@en ;
+    rdfs:comment "POS-signed credential over outer commitment c_i = Blake3(Anchor_i || salt_i); buyer unwraps 32B sk_0_seed and rotates to local pk_1."@en .
+
+custody:CustodyRelinquish a rdfs:Class ;
+    rdfs:subClassOf custody:CustodyTransition ;
+    rdfs:label "CustodyRelinquish (Active -> RetailReSealEscrow Retail Return)"@en ;
+    rdfs:comment "Buyer co-signed QECP VC rotating pk_1 -> RetailReSealEscrow with replacement sealed seed sk_0_seed', blocking buy-claim-return shelf hijacking."@en .
+
+custody:CustodyTransferCredential a rdfs:Class ;
+    rdfs:subClassOf custody:CustodyTransition ;
+    rdfs:label "CustodyTransferCredential (P2P Resale, Gift, or BearerClaimable Rebind)"@en ;
+    rdfs:comment "Owner 1 QECP-signed P2P transfer (pk_1 -> pk_2 or BearerClaimable release); prior owner's payment and AR endpoints wiped cleanly."@en .
+
+custody:custodyState a rdf:Property ;
+    rdfs:domain custody:CustodyRecord ;
+    rdfs:range custody:CustodyState .
+
+custody:previousState a rdf:Property ;
+    rdfs:domain custody:CustodyTransition ;
+    rdfs:range custody:CustodyState .
+
+custody:nextState a rdf:Property ;
+    rdfs:domain custody:CustodyTransition ;
+    rdfs:range custody:CustodyState .
+
+custody:custodianDid a rdf:Property ;
+    rdfs:domain custody:CustodyRecord ;
+    rdfs:range xsd:string ;
+    rdfs:comment "did:qi controller identifier of the current custodian."@en .
+
+custody:anchorCommitment a rdf:Property ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Outer salted commitment c_i = Blake3(Anchor_i || salt_i) preserving the Checkout Privacy Airlock."@en .
+
+custody:batchMerkleRoot a rdf:Property ;
+    rdfs:range xsd:string ;
+    rdfs:comment "QECP-signed Batch Merkle Root R_batch."@en .
+
+custody:cartonSubRoot a rdf:Property ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Wholesale-delegated carton sub-root R_carton."@en .
+
+custody:sealedSeedProvisioned a rdf:Property ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Indicates a 32-byte deterministic QECP genesis seed (sk_0_seed) is provisioned inside the sealed retail label."@en .
+
+custody:replacementSeedProvisioned a rdf:Property ;
+    rdfs:domain custody:CustodyRelinquish ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Indicates replacement sealed seed sk_0_seed' is provisioned during Stage 5 Retail Return re-sealing."@en .
+
+custody:transitionProof a rdf:Property ;
+    rdfs:domain custody:CustodyTransition ;
+    rdfs:range xsd:string ;
+    rdfs:comment "QECP (Ed25519 + ML-DSA-87) verifiable credential proof or reference."@en .
+
+custody:priorEndpointsWiped a rdf:Property ;
+    rdfs:domain custody:CustodyTransferCredential ;
+    rdfs:range xsd:boolean .
+
+# ===========================================================================
+# 3. Australian Consumer Law (ACL) s 100(4) Receipts & UNTP DPP Linkage
+# ===========================================================================
+
+custody:AclSection100Receipt a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "ACL Section 100(4) Proof-of-Transaction Receipt"@en ;
+    rdfs:comment "Private statutory Australian Consumer Law s 100(4) receipt joined locally inside WellFair with a UNTP Digital Product Passport for PQ selective-disclosure claims and zero-telemetry recall checks."@en .
+
+untp:DigitalProductPassport a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "UNTP Digital Product Passport"@en .
+
+custody:supplierName a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:string .
+
+custody:supplierAbnOrIdentifier a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:string .
+
+custody:supplyDate a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:dateTime .
+
+custody:productOrServiceDescription a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:string .
+
+custody:considerationPaid a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Purchase price paid; may be selectively redacted in a priceBlindedGiftVoucher."@en .
+
+custody:priceBlindedGiftVoucher a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:boolean .
+
+custody:linkedUntpPassport a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range untp:DigitalProductPassport .
+
+custody:untpPassportUri a rdf:Property ;
+    rdfs:domain untp:DigitalProductPassport ;
+    rdfs:range xsd:anyURI .
+
+custody:untpTraceabilityEventId a rdf:Property ;
+    rdfs:domain untp:DigitalProductPassport ;
+    rdfs:range xsd:string .
+
+custody:recallCheckEndpoint a rdf:Property ;
+    rdfs:domain custody:AclSection100Receipt ;
+    rdfs:range xsd:anyURI .
+
+# ===========================================================================
+# 4. ProtectiveBlockList, acp:deny Precedence & SanctuaryDuressVault Cover
+# ===========================================================================
+
+custody:ProtectiveBlockList a rdfs:Class ;
+    rdfs:label "Protective Block-List Policy"@en ;
+    rdfs:comment "Safety guard enforcing hard acp:deny precedence, disabling PublicAgent fallback, and returning constant-time GenericArtworkOnly responses."@en .
+
+custody:ProtectiveBlockEntry a rdfs:Class ;
+    rdfs:label "Protective Block-List Entry"@en .
+
+custody:AccessPosture a rdfs:Class ;
+    rdfs:label "Access & Disclosure Posture"@en .
+
+custody:NormalDisclosure a custody:AccessPosture .
+custody:GenericArtworkOnly a custody:AccessPosture ;
+    rdfs:comment "Byte-identical constant-time public artwork posture returned when blocked or logged out."@en .
+custody:DuressDecoyCoverActive a custody:AccessPosture ;
+    rdfs:comment "Silent SanctuaryDuressVault posture triggered by Decoy PIN; freezes active disclosure leases without alerting coercer."@en .
+
+custody:hasBlockListEntry a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockList ;
+    rdfs:range custody:ProtectiveBlockEntry .
+
+custody:blockedAgentOrDid a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockEntry ;
+    rdfs:range xsd:string .
+
+custody:blockListActive a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockList ;
+    rdfs:range xsd:boolean .
+
+custody:publicAgentFallbackEnabled a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockList ;
+    rdfs:range xsd:boolean .
+
+custody:acpRulePrecedence a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockList ;
+    rdfs:comment "Must evaluate to acp:deny whenever a ProtectiveBlockList is active."@en .
+
+custody:responsePosture a rdf:Property ;
+    rdfs:domain custody:ProtectiveBlockList ;
+    rdfs:range custody:AccessPosture .
+
+# N3Logic Precedence Rule: active ProtectiveBlockList enforces acp:deny and disables PublicAgent fallback
+{
+    ?bl a custody:ProtectiveBlockList ;
+        custody:blockListActive true .
+} => {
+    ?bl custody:acpRulePrecedence acp:deny ;
+        custody:publicAgentFallbackEnabled false ;
+        custody:responsePosture custody:GenericArtworkOnly .
+} .
+
+# ===========================================================================
+# 5. ChildSafeguardingCapsule & Epoch-Locked Responder Audit Tokens
+# ===========================================================================
+
+custody:ChildSafeguardingCapsule a rdfs:Class ;
+    rdfs:subClassOf poiesis:PhysicalArtifact ;
+    rdfs:label "Epoch-Locked Offline Child Safeguarding Capsule"@en ;
+    rdfs:comment "X-Wing / ML-KEM-1024 + ChaCha20-Poly1305 emergency medical/guardian capsule carried on ISO 15693 / NTAG high-memory NFC garment button or inner micro-matrix; 100% inert to strangers."@en .
+
+custody:DelayedStoreAndForwardAuditToken a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Delayed Store-and-Forward Guardian Audit Token"@en ;
+    rdfs:comment "TEE co-signed token created on offline responder unseal; Anvil NP64 monotonic lock refuses subsequent epoch unsealing if unflushed > 72h post-reconnection."@en .
+
+custody:parentalQuorumPolicy a rdf:Property ;
+    rdfs:domain custody:ChildSafeguardingCapsule ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Guardian quorum policy in WellFair (e.g. 1-of-2 or 2-of-2 parent/guardian did:qi)."@en .
+
+custody:nfcCarrierStandard a rdf:Property ;
+    rdfs:domain custody:ChildSafeguardingCapsule ;
+    rdfs:range xsd:string .
+
+custody:epochSubkeyId a rdf:Property ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Short-lived epoch emergency responder subkey sealed inside accredited responder TEE."@en .
+
+custody:epochExpiryUnix a rdf:Property ;
+    rdfs:domain custody:ChildSafeguardingCapsule ;
+    rdfs:range xsd:integer .
+
+custody:inertToStrangers a rdf:Property ;
+    rdfs:domain custody:ChildSafeguardingCapsule ;
+    rdfs:range xsd:boolean .
+
+custody:emitsAuditToken a rdf:Property ;
+    rdfs:domain custody:ChildSafeguardingCapsule ;
+    rdfs:range custody:DelayedStoreAndForwardAuditToken .
+
+custody:unflushedAuditAgeHours a rdf:Property ;
+    rdfs:domain custody:DelayedStoreAndForwardAuditToken ;
+    rdfs:range xsd:integer .
+
+custody:teeEpochUnsealAllowed a rdf:Property ;
+    rdfs:domain custody:DelayedStoreAndForwardAuditToken ;
+    rdfs:range xsd:boolean .
+
+# ===========================================================================
+# 6. Two-Pathway PC-PAYDOWN-1.0 License Formation
+# ===========================================================================
+
+custody:TwoPathwayLicenseRecord a rdfs:Class ;
+    rdfs:subClassOf src-lic:SourceAssetRecord ;
+    rdfs:label "Two-Pathway PC-PAYDOWN-1.0 License Record"@en ;
+    rdfs:comment "Separates Pathway A (affirmatively accepted contract & fee schedule) from Pathway B (non-licensee statutory notice without fabricated debt)."@en .
+
+custody:PathwayAAcceptedContract a rdfs:Class ;
+    rdfs:subClassOf custody:TwoPathwayLicenseRecord ;
+    rdfs:label "Pathway A — Accepted PC-PAYDOWN-1.0 Contract & Licence"@en .
+
+custody:PathwayBNonLicenseeNotice a rdfs:Class ;
+    rdfs:subClassOf custody:TwoPathwayLicenseRecord ;
+    rdfs:label "Pathway B — Non-Licensee Public-Notice-Only (No Contractual Debt)"@en .
+
+custody:affirmativeAcceptanceRecord a rdf:Property ;
+    rdfs:domain custody:TwoPathwayLicenseRecord ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Signed record of affirmative acceptance; required before asserting any contractual payment obligation."@en .
+
+custody:commercialFeeScheduleAccepted a rdf:Property ;
+    rdfs:domain custody:TwoPathwayLicenseRecord ;
+    rdfs:range xsd:boolean .
+
+custody:contractualDebtAsserted a rdf:Property ;
+    rdfs:domain custody:TwoPathwayLicenseRecord ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Must remain false under Pathway B or absent an affirmativeAcceptanceRecord."@en .
+
+custody:statutoryNoticeReserved a rdf:Property ;
+    rdfs:domain custody:TwoPathwayLicenseRecord ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Reserves statutory copyright and author moral rights under UDHR Art. 27(2) / ICESCR Art. 15(1)(c)."@en .
+
+# N3Logic Rule: Pathway B non-licensee notice never asserts contractual debt
+{
+    ?lic a custody:PathwayBNonLicenseeNotice .
+} => {
+    ?lic custody:contractualDebtAsserted false ;
+         custody:statutoryNoticeReserved true .
+} .

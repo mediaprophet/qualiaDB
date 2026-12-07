@@ -1,0 +1,300 @@
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:       <http://www.w3.org/ns/shacl#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl:      <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms:  <http://purl.org/dc/terms/> .
+@prefix prov:     <http://www.w3.org/ns/prov#> .
+@prefix values:   <https://ns.webcivics.net/values/> .
+@prefix self:     <https://ns.webcivics.net/self/> .
+@prefix bio:      <https://ns.webcivics.net/biosphere#> .
+@prefix wellfair: <https://ns.webcivics.net/wellfair#> .
+@prefix poiesis:  <https://ns.webcivics.net/poiesis#> .
+@prefix hr:       <https://ns.webcivics.net/human-rights#> .
+
+# ===========================================================================
+# Natural-Order Jurisprudence & Inalienable Sanctuary Biometrics (SHACL)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Enforces structural partitioning across https://ns.webcivics.net/ using
+# RDFS + SHACL (never OWL for living beings; owl:Thing appears ONLY as a
+# forbidden sh:not guard target):
+#   1. bio:NaturalPersonShape — living human beings are dignity-bearers
+#      grounded in UDHR Arts. 1 & 6 and ICCPR Art. 16; never owl:Thing,
+#      never poiesis:PhysicalArtifact, never owned by poiesis:commercialOwner.
+#   2. wellfair:InalienableBiometricShape — inherent biological endowments
+#      grounded in UDHR Art. 3, ICCPR Art. 17, and CRC Art. 8; never
+#      vendor-issued or exported as raw biological templates.
+#   3. wellfair:BioSealProjectionShape — cancelable ISO/IEC 24745 LWE Fuzzy
+#      Extractor projections bound to a did:qi controller and per-relationship
+#      morph_salt, with zero raw template export.
+#
+# Note: Property shapes and sh:not target shapes are NAMED resources (not
+# nested blank nodes) so QualiaDB's streaming N3 parser preserves every shape
+# subject cleanly inside .q42 volumes.
+# ===========================================================================
+
+bio:NaturalOrderBiometricsOntology
+    dcterms:title "Natural-Order Jurisprudence & Sanctuary Biometrics SHACL Shapes"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# --- Human-Rights Instrument References ------------------------------------
+hr:HumanRightsInstrument a rdfs:Class ;
+    rdfs:label "Human-Rights Instrument Provision"@en .
+
+hr:groundedInInstrument a rdf:Property ;
+    rdfs:range hr:HumanRightsInstrument ;
+    rdfs:comment "Cites the binding international human-rights norm grounding a shape or class."@en .
+
+hr:UDHR_Art1  a hr:HumanRightsInstrument ; rdfs:label "UDHR Article 1 — Inherent Dignity and Equality"@en .
+hr:UDHR_Art3  a hr:HumanRightsInstrument ; rdfs:label "UDHR Article 3 — Life, Liberty, Security of Person"@en .
+hr:UDHR_Art6  a hr:HumanRightsInstrument ; rdfs:label "UDHR Article 6 — Recognition Everywhere as a Person Before the Law"@en .
+hr:UDHR_Art12 a hr:HumanRightsInstrument ; rdfs:label "UDHR Article 12 — Protection Against Arbitrary Interference with Privacy"@en .
+hr:UDHR_Art27 a hr:HumanRightsInstrument ; rdfs:label "UDHR Article 27(2) — Moral and Material Interests of the Author"@en .
+hr:ICCPR_Art16 a hr:HumanRightsInstrument ; rdfs:label "ICCPR Article 16 — Right to Recognition as a Person Before the Law"@en .
+hr:ICCPR_Art17 a hr:HumanRightsInstrument ; rdfs:label "ICCPR Article 17 — Privacy, Family, Home, Honour and Reputation"@en .
+hr:ICESCR_Art15 a hr:HumanRightsInstrument ; rdfs:label "ICESCR Article 15(1)(c) — Protection of Moral and Material Interests"@en .
+hr:CRC_Art7   a hr:HumanRightsInstrument ; rdfs:label "CRC Article 7 — Birth Registration, Name, Nationality, Care"@en .
+hr:CRC_Art8   a hr:HumanRightsInstrument ; rdfs:label "CRC Article 8 — Preservation of Child Identity"@en .
+hr:CRC_Art16  a hr:HumanRightsInstrument ; rdfs:label "CRC Article 16 — Protection of Child Privacy"@en .
+
+# --- RDFS Domain Classes & Predicates --------------------------------------
+bio:NaturalPerson a rdfs:Class ;
+    rdfs:subClassOf values:NaturalPerson ;
+    hr:groundedInInstrument hr:UDHR_Art1, hr:UDHR_Art6, hr:ICCPR_Art16 ;
+    rdfs:label "Natural Person (Living Human Being)"@en ;
+    rdfs:comment "A living human being situated in the natural/created order. Strictly disjoint from owl:Thing and poiesis:PhysicalArtifact."@en .
+
+wellfair:BiometricEndowment a rdfs:Class ;
+    hr:groundedInInstrument hr:UDHR_Art3, hr:ICCPR_Art17, hr:CRC_Art8 ;
+    rdfs:label "Inalienable Biometric Endowment"@en ;
+    rdfs:comment "Inherent physiological, morphological, vocal, ocular, and hemodynamic traits of a living NaturalPerson."@en .
+
+wellfair:BioSealProjection a rdfs:Class ;
+    hr:groundedInInstrument hr:UDHR_Art3, hr:UDHR_Art12, hr:ICCPR_Art17, hr:CRC_Art8, hr:CRC_Art16 ;
+    rdfs:label "BioSeal Cancelable LWE Projection"@en ;
+    rdfs:comment "ISO/IEC 24745 cancelable LWE Fuzzy Extractor projection bound to a did:qi controller and relationship morph_salt."@en .
+
+poiesis:PhysicalArtifact a rdfs:Class ;
+    rdfs:label "Manufactured or Human-Authored Physical Artifact"@en .
+
+poiesis:TransferableCommodity a rdfs:Class ;
+    rdfs:label "Transferable Commercial Commodity"@en .
+
+poiesis:commercialOwner a rdf:Property ;
+    rdfs:comment "Commercial owner of a manufactured artifact or commodity; forbidden on NaturalPerson and BiometricEndowment."@en .
+
+poiesis:vendorIssuer a rdf:Property ;
+    rdfs:comment "Vendor or authority issuing an artifact/token; forbidden on NaturalPerson and BiometricEndowment."@en .
+
+wellfair:inherentToPerson a rdf:Property ;
+    rdfs:domain wellfair:BiometricEndowment ;
+    rdfs:range bio:NaturalPerson ;
+    rdfs:label "Inherent to Natural Person"@en .
+
+wellfair:rawTemplateExportPermitted a rdf:Property ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "Raw Template Export Permitted (must always be false)"@en .
+
+wellfair:derivedFromEndowment a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:range wellfair:BiometricEndowment .
+
+wellfair:boundToControllerDid a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Controller did:qi identifier holding custody of the cancelable BioSeal projection."@en .
+
+wellfair:relationshipMorphSalt a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:comment "Per-relationship or per-context secret salt enabling unlinkability and instant revocation."@en .
+
+wellfair:cancelableStandard a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:range xsd:string .
+
+wellfair:projectionScheme a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:range xsd:string .
+
+wellfair:biosenseConsentActive a rdf:Property ;
+    rdfs:domain wellfair:BioSealProjection ;
+    rdfs:range xsd:boolean .
+
+# ===========================================================================
+# 1. bio:NaturalPersonShape
+# ===========================================================================
+
+bio:NaturalPersonShape a sh:NodeShape ;
+    sh:targetClass bio:NaturalPerson ;
+    hr:groundedInInstrument hr:UDHR_Art1, hr:UDHR_Art6, hr:ICCPR_Art16 ;
+    sh:not bio:NaturalPerson-notOwlThing ;
+    sh:not bio:NaturalPerson-notPhysicalArtifact ;
+    sh:not bio:NaturalPerson-notTransferableCommodity ;
+    sh:property bio:NaturalPerson-noCommercialOwner ;
+    sh:property bio:NaturalPerson-noVendorIssuer ;
+    sh:message "A living NaturalPerson has inherent human dignity and personhood before the law and cannot be reduced to owl:Thing, PhysicalArtifact, or commercially owned property."@en .
+
+bio:NaturalPerson-notOwlThing a sh:NodeShape ;
+    sh:class owl:Thing ;
+    sh:message "VIOLATION: A living NaturalPerson must never be typed as owl:Thing."@en .
+
+bio:NaturalPerson-notPhysicalArtifact a sh:NodeShape ;
+    sh:class poiesis:PhysicalArtifact ;
+    sh:message "VIOLATION: A living NaturalPerson must never be typed as poiesis:PhysicalArtifact."@en .
+
+bio:NaturalPerson-notTransferableCommodity a sh:NodeShape ;
+    sh:class poiesis:TransferableCommodity ;
+    sh:message "VIOLATION: A living NaturalPerson must never be typed as poiesis:TransferableCommodity."@en .
+
+bio:NaturalPerson-noCommercialOwner a sh:PropertyShape ;
+    sh:path poiesis:commercialOwner ;
+    sh:maxCount 0 ;
+    sh:message "VIOLATION: A living NaturalPerson has inherent human dignity and legal personhood and cannot have a poiesis:commercialOwner."@en .
+
+bio:NaturalPerson-noVendorIssuer a sh:PropertyShape ;
+    sh:path poiesis:vendorIssuer ;
+    sh:maxCount 0 ;
+    sh:message "VIOLATION: A living NaturalPerson is not issued by any poiesis:vendorIssuer."@en .
+
+# ===========================================================================
+# 2. wellfair:InalienableBiometricShape
+# ===========================================================================
+
+wellfair:InalienableBiometricShape a sh:NodeShape ;
+    sh:targetClass wellfair:BiometricEndowment ;
+    hr:groundedInInstrument hr:UDHR_Art3, hr:ICCPR_Art17, hr:CRC_Art8 ;
+    sh:not wellfair:InalienableBiometric-notOwlThing ;
+    sh:not wellfair:InalienableBiometric-notPhysicalArtifact ;
+    sh:not wellfair:InalienableBiometric-notTransferableCommodity ;
+    sh:property wellfair:InalienableBiometric-inherentToPerson ;
+    sh:property wellfair:InalienableBiometric-noVendorIssuer ;
+    sh:property wellfair:InalienableBiometric-noCommercialOwner ;
+    sh:property wellfair:InalienableBiometric-rawTemplateExportForbidden ;
+    sh:message "A BiometricEndowment is inalienable from its living NaturalPerson, never vendor-issued or alienable, and never exported as a raw template."@en .
+
+wellfair:InalienableBiometric-notOwlThing a sh:NodeShape ;
+    sh:class owl:Thing ;
+    sh:message "VIOLATION: A BiometricEndowment must never be typed as owl:Thing."@en .
+
+wellfair:InalienableBiometric-notPhysicalArtifact a sh:NodeShape ;
+    sh:class poiesis:PhysicalArtifact ;
+    sh:message "VIOLATION: A BiometricEndowment must never be typed as poiesis:PhysicalArtifact."@en .
+
+wellfair:InalienableBiometric-notTransferableCommodity a sh:NodeShape ;
+    sh:class poiesis:TransferableCommodity ;
+    sh:message "VIOLATION: A BiometricEndowment must never be typed as poiesis:TransferableCommodity."@en .
+
+wellfair:InalienableBiometric-inherentToPerson a sh:PropertyShape ;
+    sh:path wellfair:inherentToPerson ;
+    sh:class bio:NaturalPerson ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BiometricEndowment MUST link [1..1] via wellfair:inherentToPerson to a bio:NaturalPerson."@en .
+
+wellfair:InalienableBiometric-noVendorIssuer a sh:PropertyShape ;
+    sh:path poiesis:vendorIssuer ;
+    sh:maxCount 0 ;
+    sh:message "VIOLATION: Biometric endowments are inherent to the living human being, not issued by any poiesis:vendorIssuer or authority."@en .
+
+wellfair:InalienableBiometric-noCommercialOwner a sh:PropertyShape ;
+    sh:path poiesis:commercialOwner ;
+    sh:maxCount 0 ;
+    sh:message "VIOLATION: Biometric endowments cannot have a poiesis:commercialOwner."@en .
+
+wellfair:InalienableBiometric-rawTemplateExportForbidden a sh:PropertyShape ;
+    sh:path wellfair:rawTemplateExportPermitted ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:hasValue false ;
+    sh:message "VIOLATION: Raw biological measurements must never be persisted externally or exported outside Sanctuary memory (rawTemplateExportPermitted must be false)."@en .
+
+# ===========================================================================
+# 3. wellfair:BioSealProjectionShape (Cancelable ISO/IEC 24745 LWE Projection)
+# ===========================================================================
+
+wellfair:BioSealProjectionShape a sh:NodeShape ;
+    sh:targetClass wellfair:BioSealProjection ;
+    hr:groundedInInstrument hr:UDHR_Art3, hr:UDHR_Art12, hr:ICCPR_Art17, hr:CRC_Art8, hr:CRC_Art16 ;
+    sh:not wellfair:BioSealProjection-notOwlThing ;
+    sh:not wellfair:BioSealProjection-notTransferableCommodity ;
+    sh:property wellfair:BioSealProjection-derivedFromEndowment ;
+    sh:property wellfair:BioSealProjection-boundToControllerDid ;
+    sh:property wellfair:BioSealProjection-morphSalt ;
+    sh:property wellfair:BioSealProjection-cancelableStandard ;
+    sh:property wellfair:BioSealProjection-projectionScheme ;
+    sh:property wellfair:BioSealProjection-biosenseConsentActive ;
+    sh:property wellfair:BioSealProjection-rawTemplateExportForbidden ;
+    sh:property wellfair:BioSealProjection-noVendorIssuer ;
+    sh:message "A BioSealProjection must be an ISO/IEC 24745 cancelable LWE projection bound to a did:qi controller and relationship morph_salt with active consent and zero raw template export."@en .
+
+wellfair:BioSealProjection-notOwlThing a sh:NodeShape ;
+    sh:class owl:Thing ;
+    sh:message "VIOLATION: A BioSealProjection must never be typed as owl:Thing."@en .
+
+wellfair:BioSealProjection-notTransferableCommodity a sh:NodeShape ;
+    sh:class poiesis:TransferableCommodity ;
+    sh:message "VIOLATION: A BioSealProjection is a personal Sanctuary proof, not a poiesis:TransferableCommodity."@en .
+
+wellfair:BioSealProjection-derivedFromEndowment a sh:PropertyShape ;
+    sh:path wellfair:derivedFromEndowment ;
+    sh:class wellfair:BiometricEndowment ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection MUST reference its [1..1] wellfair:BiometricEndowment."@en .
+
+wellfair:BioSealProjection-boundToControllerDid a sh:PropertyShape ;
+    sh:path wellfair:boundToControllerDid ;
+    sh:datatype xsd:string ;
+    sh:pattern "^did:qi:z[1-9A-HJ-NP-Za-km-z]+$" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection MUST bind [1..1] to a did:qi controller identifier."@en .
+
+wellfair:BioSealProjection-morphSalt a sh:PropertyShape ;
+    sh:path wellfair:relationshipMorphSalt ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection MUST carry a per-relationship morph_salt for unlinkability and instant revocation."@en .
+
+wellfair:BioSealProjection-cancelableStandard a sh:PropertyShape ;
+    sh:path wellfair:cancelableStandard ;
+    sh:datatype xsd:string ;
+    sh:hasValue "ISO/IEC 24745" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection MUST conform to ISO/IEC 24745 cancelable biometrics."@en .
+
+wellfair:BioSealProjection-projectionScheme a sh:PropertyShape ;
+    sh:path wellfair:projectionScheme ;
+    sh:datatype xsd:string ;
+    sh:hasValue "LWE-FuzzyExtractor" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection MUST use the LWE-FuzzyExtractor scheme."@en .
+
+wellfair:BioSealProjection-biosenseConsentActive a sh:PropertyShape ;
+    sh:path wellfair:biosenseConsentActive ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: BioSealProjection generation requires active fail-closed BiosenseConsent (biosenseConsentActive = true)."@en .
+
+wellfair:BioSealProjection-rawTemplateExportForbidden a sh:PropertyShape ;
+    sh:path wellfair:rawTemplateExportPermitted ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:hasValue false ;
+    sh:message "VIOLATION: BioSealProjection MUST enforce rawTemplateExportPermitted = false (zero raw template export)."@en .
+
+wellfair:BioSealProjection-noVendorIssuer a sh:PropertyShape ;
+    sh:path poiesis:vendorIssuer ;
+    sh:maxCount 0 ;
+    sh:message "VIOLATION: BioSealProjection is Sanctuary-custodied by the natural person (or guardian), never issued by a poiesis:vendorIssuer."@en .

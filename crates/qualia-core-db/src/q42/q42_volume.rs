@@ -51,6 +51,16 @@ pub use volume::{
     VerifiedCarRangeSource, FIELD_POSTINGS_MAGIC, MAX_VOLUME_MANIFEST_BYTES,
     RESIDENT_QUERY_MAX_BYTES, WasmSliceQ42Reader,
 };
+pub use volume::kanon_shard;
+pub use volume::{
+    build_kanon_shard, build_kanon_shard_aligned, extract_shard_id, extract_shard_id_12b,
+    pack_anchor92_12b, shard_path, AlignedShardBytes, KAnonAnchorKind, KAnonShardBlock,
+    KAnonShardEntry, KAnonShardError, KAnonShardHeader, KAnonShardView,
+    KANON_ANCHOR_KIND_ANCHOR_128, KANON_ANCHOR_KIND_ANCHOR_92, KANON_ANCHOR_KIND_DUMMY_DECOY,
+    KANON_FLAG_K_PADDED, KANON_FLAG_SORTED_LEX, KANON_MAX_SHARD_ID, KANON_MIN_ANONYMITY_SET,
+    KANON_SHARD_ALIGN, KANON_SHARD_ENTRY_BYTES, KANON_SHARD_HEADER_BYTES, KANON_SHARD_MAGIC,
+    KANON_SHARD_PATH_LEN, KANON_SHARD_VERSION,
+};
 // Filesystem / memmap / HTTP / publish surface — native only.
 #[cfg(not(target_arch = "wasm32"))]
 pub use volume::{

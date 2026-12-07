@@ -533,6 +533,7 @@ pub mod wasm_playground;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod zns_storage;
 // --- crypto/ category (reorg) ---
+pub mod anchor_pqc_bindings;
 pub mod crypto;
 #[cfg(feature = "zk-culling")]
 pub use crypto::bbs_plus;

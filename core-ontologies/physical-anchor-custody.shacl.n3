@@ -1,0 +1,395 @@
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:       <http://www.w3.org/ns/shacl#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms:  <http://purl.org/dc/terms/> .
+@prefix prov:     <http://www.w3.org/ns/prov#> .
+@prefix acp:      <http://www.w3.org/ns/solid/acp#> .
+@prefix pc:       <https://ns.webcivics.net/permissive-commons/> .
+@prefix src-lic:  <https://ns.webcivics.net/source-asset-licensing/> .
+@prefix anchor:   <https://ns.webcivics.net/physical-anchor#> .
+@prefix custody:  <https://ns.webcivics.net/custody#> .
+@prefix untp:     <https://untp.unece.org/vocabulary/dpp#> .
+
+# ===========================================================================
+# Physical Anchor, Custody State Machine, ACL s 100(4), Safeguarding &
+# Two-Pathway PC-PAYDOWN-1.0 SHACL Validation Shapes
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Enforces fail-closed invariants across:
+#   1. Anchor128 (RS(64,32)), Anchor92 (CA-Polar(256,112) SCL-8), 0xF9AD sync,
+#      and 12-bit K-anonymous shard cardinality (k >= 1024).
+#   2. Six-stage custody state machine & Stage 5 RetailReturn invariants
+#      (CustodyRelinquish + replacement seed sk_0_seed' required).
+#   3. ACL s 100(4) statutory receipt required fields & UNTP DPP linkage.
+#   4. ProtectiveBlockList hard acp:deny precedence disabling PublicAgent.
+#   5. ChildSafeguardingCapsule & 72h DelayedStoreAndForwardAuditToken lock.
+#   6. Two-Pathway PC-PAYDOWN-1.0 contract formation (never asserting
+#      contractual debt without an affirmative acceptance record).
+#
+# Note: Property shapes and sh:not target shapes are NAMED resources (not
+# nested blank nodes) so QualiaDB's streaming N3 parser preserves every shape
+# subject cleanly inside .q42 volumes.
+# ===========================================================================
+
+custody:PhysicalAnchorCustodyShaclOntology
+    dcterms:title "Physical Anchor & Custody SHACL Validation Shapes"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# 1. Anchor128 / Anchor92 & K-Anonymous Shard Shapes
+# ===========================================================================
+
+anchor:Anchor128Shape a sh:NodeShape ;
+    sh:targetClass anchor:Anchor128 ;
+    sh:property anchor:Anchor128-fecCodec ;
+    sh:property anchor:Anchor-syncCoset ;
+    sh:property anchor:Anchor-shardId ;
+    sh:property anchor:Anchor128-carrier ;
+    sh:message "Anchor128 (Profile A) requires RS(64,32), unified 0xF9AD D4 sync, 12-bit shardId [0..4095], and at least one carrier S1..S6."@en .
+
+anchor:Anchor128-fecCodec a sh:PropertyShape ;
+    sh:path anchor:fecCodec ;
+    sh:datatype xsd:string ;
+    sh:hasValue "RS(64,32)" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+anchor:Anchor128-carrier a sh:PropertyShape ;
+    sh:path anchor:usesCarrier ;
+    sh:class anchor:AnchorCarrier ;
+    sh:minCount 1 .
+
+anchor:Anchor92Shape a sh:NodeShape ;
+    sh:targetClass anchor:Anchor92 ;
+    sh:property anchor:Anchor92-fecCodec ;
+    sh:property anchor:Anchor-syncCoset ;
+    sh:property anchor:Anchor-shardId ;
+    sh:message "Anchor92 (Profile B) requires CA-Polar(256,112)-SCL8, unified 0xF9AD D4 sync, and 12-bit shardId [0..4095]."@en .
+
+anchor:Anchor92-fecCodec a sh:PropertyShape ;
+    sh:path anchor:fecCodec ;
+    sh:datatype xsd:string ;
+    sh:hasValue "CA-Polar(256,112)-SCL8" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+anchor:Anchor-syncCoset a sh:PropertyShape ;
+    sh:path anchor:syncCosetHex ;
+    sh:datatype xsd:string ;
+    sh:hasValue "0xF9AD" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+anchor:Anchor-shardId a sh:PropertyShape ;
+    sh:path anchor:shardId12Bit ;
+    sh:datatype xsd:integer ;
+    sh:minInclusive 0 ;
+    sh:maxInclusive 4095 ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+anchor:KAnonShardVolumeShape a sh:NodeShape ;
+    sh:targetClass anchor:KAnonShardVolume ;
+    sh:property anchor:KAnonShard-minCardinality ;
+    sh:property anchor:KAnonShard-path ;
+    sh:message "K-anonymous routing shard MUST maintain cardinality k >= 1024 and declare its shard path."@en .
+
+anchor:KAnonShard-minCardinality a sh:PropertyShape ;
+    sh:path anchor:kAnonMinCardinality ;
+    sh:datatype xsd:integer ;
+    sh:minInclusive 1024 ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+anchor:KAnonShard-path a sh:PropertyShape ;
+    sh:path anchor:kAnonShardPath ;
+    sh:datatype xsd:string ;
+    sh:pattern "^/public/shards/[0-9a-f][0-9a-f][0-9a-f]\\.q42$" ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+# ===========================================================================
+# 2. Six-Stage Custody State Machine & RetailReturn Invariants
+# ===========================================================================
+
+custody:CustodyRecordShape a sh:NodeShape ;
+    sh:targetClass custody:CustodyRecord ;
+    sh:property custody:CustodyRecord-state ;
+    sh:property custody:CustodyRecord-commitment ;
+    sh:message "Every CustodyRecord MUST carry a valid 6-stage custodyState and salted anchorCommitment."@en .
+
+custody:CustodyRecord-state a sh:PropertyShape ;
+    sh:path custody:custodyState ;
+    sh:class custody:CustodyState ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:CustodyRecord-commitment a sh:PropertyShape ;
+    sh:path custody:anchorCommitment ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:PurchaseReceiptCredentialShape a sh:NodeShape ;
+    sh:targetClass custody:PurchaseReceiptCredential ;
+    sh:property custody:PurchaseReceipt-prevState ;
+    sh:property custody:PurchaseReceipt-nextState ;
+    sh:property custody:PurchaseReceipt-commitment ;
+    sh:property custody:PurchaseReceipt-sealedSeed ;
+    sh:property custody:Transition-proofRequired ;
+    sh:message "Stage 4 PurchaseReceiptCredential MUST transition RetailStock -> Active with outer commitment c_i, sealed 32B sk_0_seed, and QECP proof."@en .
+
+custody:PurchaseReceipt-prevState a sh:PropertyShape ;
+    sh:path custody:previousState ;
+    sh:hasValue custody:RetailStock ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:PurchaseReceipt-nextState a sh:PropertyShape ;
+    sh:path custody:nextState ;
+    sh:hasValue custody:Active ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:PurchaseReceipt-commitment a sh:PropertyShape ;
+    sh:path custody:anchorCommitment ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:PurchaseReceipt-sealedSeed a sh:PropertyShape ;
+    sh:path custody:sealedSeedProvisioned ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:RetailReturnRelinquishShape a sh:NodeShape ;
+    sh:targetClass custody:CustodyRelinquish ;
+    sh:property custody:RetailReturn-prevState ;
+    sh:property custody:RetailReturn-nextState ;
+    sh:property custody:RetailReturn-replacementSeed ;
+    sh:property custody:Transition-proofRequired ;
+    sh:message "VIOLATION: Stage 5 RetailReturn requires a CustodyRelinquish transition (Active -> RetailReSealEscrow), replacement sealed seed sk_0_seed', and QECP co-signature."@en .
+
+custody:RetailReturn-prevState a sh:PropertyShape ;
+    sh:path custody:previousState ;
+    sh:hasValue custody:Active ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:RetailReturn-nextState a sh:PropertyShape ;
+    sh:path custody:nextState ;
+    sh:hasValue custody:RetailReSealEscrow ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:RetailReturn-replacementSeed a sh:PropertyShape ;
+    sh:path custody:replacementSeedProvisioned ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: RetailReturn MUST provision a replacement sealed seed sk_0_seed' to prevent buy-claim-return shelf hijacking."@en .
+
+custody:CustodyTransferCredentialShape a sh:NodeShape ;
+    sh:targetClass custody:CustodyTransferCredential ;
+    sh:property custody:CustodyTransfer-nextState ;
+    sh:property custody:CustodyTransfer-endpointsWiped ;
+    sh:property custody:Transition-proofRequired ;
+    sh:message "Stage 6 CustodyTransferCredential MUST wipe prior owner endpoints cleanly and carry a QECP proof."@en .
+
+custody:CustodyTransfer-nextState a sh:PropertyShape ;
+    sh:path custody:nextState ;
+    sh:class custody:CustodyState ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:CustodyTransfer-endpointsWiped a sh:PropertyShape ;
+    sh:path custody:priorEndpointsWiped ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:Transition-proofRequired a sh:PropertyShape ;
+    sh:path custody:transitionProof ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:minLength 8 .
+
+# ===========================================================================
+# 3. ACL s 100(4) Proof-of-Transaction & UNTP DPP Linkage Shape
+# ===========================================================================
+
+custody:AclSection100ReceiptShape a sh:NodeShape ;
+    sh:targetClass custody:AclSection100Receipt ;
+    sh:property custody:AclReceipt-supplierName ;
+    sh:property custody:AclReceipt-supplierId ;
+    sh:property custody:AclReceipt-supplyDate ;
+    sh:property custody:AclReceipt-productDescription ;
+    sh:property custody:AclReceipt-untpPassport ;
+    sh:message "VIOLATION: ACL s 100(4) receipt MUST include supplierName, supplierAbnOrIdentifier, supplyDate, productOrServiceDescription, and linkedUntpPassport."@en .
+
+custody:AclReceipt-supplierName a sh:PropertyShape ;
+    sh:path custody:supplierName ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:minLength 1 .
+
+custody:AclReceipt-supplierId a sh:PropertyShape ;
+    sh:path custody:supplierAbnOrIdentifier ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:minLength 1 .
+
+custody:AclReceipt-supplyDate a sh:PropertyShape ;
+    sh:path custody:supplyDate ;
+    sh:datatype xsd:dateTime ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:AclReceipt-productDescription a sh:PropertyShape ;
+    sh:path custody:productOrServiceDescription ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:minLength 1 .
+
+custody:AclReceipt-untpPassport a sh:PropertyShape ;
+    sh:path custody:linkedUntpPassport ;
+    sh:class untp:DigitalProductPassport ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 4. ProtectiveBlockList & acp:deny Precedence Shape
+# ===========================================================================
+
+custody:ProtectiveBlockListShape a sh:NodeShape ;
+    sh:targetClass custody:ProtectiveBlockList ;
+    sh:property custody:ProtectiveBlockList-acpDeny ;
+    sh:property custody:ProtectiveBlockList-publicAgentDisabled ;
+    sh:property custody:ProtectiveBlockList-genericPosture ;
+    sh:message "VIOLATION: ProtectiveBlockList MUST enforce acp:deny precedence, disable PublicAgent fallback (false), and hold GenericArtworkOnly posture."@en .
+
+custody:ProtectiveBlockList-acpDeny a sh:PropertyShape ;
+    sh:path custody:acpRulePrecedence ;
+    sh:hasValue acp:deny ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:ProtectiveBlockList-publicAgentDisabled a sh:PropertyShape ;
+    sh:path custody:publicAgentFallbackEnabled ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue false ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: ProtectiveBlockList MUST disable acp:PublicAgent fallback (publicAgentFallbackEnabled = false)."@en .
+
+custody:ProtectiveBlockList-genericPosture a sh:PropertyShape ;
+    sh:path custody:responsePosture ;
+    sh:hasValue custody:GenericArtworkOnly ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 5. ChildSafeguardingCapsule & 72h Audit-Token Lock Shapes
+# ===========================================================================
+
+custody:ChildSafeguardingCapsuleShape a sh:NodeShape ;
+    sh:targetClass custody:ChildSafeguardingCapsule ;
+    sh:property custody:ChildCapsule-quorum ;
+    sh:property custody:ChildCapsule-epochSubkey ;
+    sh:property custody:ChildCapsule-inertToStrangers ;
+    sh:message "ChildSafeguardingCapsule MUST specify parentalQuorumPolicy, short-lived epochSubkeyId, and inertToStrangers = true."@en .
+
+custody:ChildCapsule-quorum a sh:PropertyShape ;
+    sh:path custody:parentalQuorumPolicy ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:ChildCapsule-epochSubkey a sh:PropertyShape ;
+    sh:path custody:epochSubkeyId ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:ChildCapsule-inertToStrangers a sh:PropertyShape ;
+    sh:path custody:inertToStrangers ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:DelayedStoreAndForwardAuditTokenShape a sh:NodeShape ;
+    sh:targetClass custody:DelayedStoreAndForwardAuditToken ;
+    sh:property custody:AuditToken-epochSubkey ;
+    sh:property custody:AuditToken-maxUnflushedHours ;
+    sh:message "VIOLATION: DelayedStoreAndForwardAuditToken unflushed > 72h after network reconnection locks responder TEE epoch unsealing."@en .
+
+custody:AuditToken-epochSubkey a sh:PropertyShape ;
+    sh:path custody:epochSubkeyId ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:AuditToken-maxUnflushedHours a sh:PropertyShape ;
+    sh:path custody:unflushedAuditAgeHours ;
+    sh:datatype xsd:integer ;
+    sh:minInclusive 0 ;
+    sh:maxInclusive 72 ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+# ===========================================================================
+# 6. Two-Pathway PC-PAYDOWN-1.0 Contract Formation Shapes
+# ===========================================================================
+
+custody:PathwayBNonLicenseeNoticeShape a sh:NodeShape ;
+    sh:targetClass custody:PathwayBNonLicenseeNotice ;
+    sh:property custody:PathwayB-noContractualDebt ;
+    sh:property custody:PathwayB-noAffirmativeAcceptance ;
+    sh:property custody:PathwayB-statutoryNoticeReserved ;
+    sh:message "VIOLATION: Pathway B (Non-Licensee Notice) MUST NOT assert contractual debt or fabricate affirmative acceptance; statutory notice only."@en .
+
+custody:PathwayB-noContractualDebt a sh:PropertyShape ;
+    sh:path custody:contractualDebtAsserted ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue false ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:message "VIOLATION: Pathway B MUST set contractualDebtAsserted = false."@en .
+
+custody:PathwayB-noAffirmativeAcceptance a sh:PropertyShape ;
+    sh:path custody:affirmativeAcceptanceRecord ;
+    sh:maxCount 0 .
+
+custody:PathwayB-statutoryNoticeReserved a sh:PropertyShape ;
+    sh:path custody:statutoryNoticeReserved ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+custody:PathwayAAcceptedContractShape a sh:NodeShape ;
+    sh:targetClass custody:PathwayAAcceptedContract ;
+    sh:property custody:PathwayA-acceptanceRecord ;
+    sh:property custody:PathwayA-feeScheduleAccepted ;
+    sh:message "VIOLATION: Pathway A (Accepted PC-PAYDOWN-1.0 Contract) MUST carry an affirmativeAcceptanceRecord and commercialFeeScheduleAccepted = true before asserting recoupment debt."@en .
+
+custody:PathwayA-acceptanceRecord a sh:PropertyShape ;
+    sh:path custody:affirmativeAcceptanceRecord ;
+    sh:datatype xsd:string ;
+    sh:minCount 1 ;
+    sh:minLength 4 .
+
+custody:PathwayA-feeScheduleAccepted a sh:PropertyShape ;
+    sh:path custody:commercialFeeScheduleAccepted ;
+    sh:datatype xsd:boolean ;
+    sh:hasValue true ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
