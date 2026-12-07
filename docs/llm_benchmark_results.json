@@ -43,7 +43,7 @@
       "worker_cells_configured": 1
     }
   },
-  "last_updated": "2026-12-06T22:57:47.466445370+00:00",
+  "last_updated": "2026-12-07T01:02:25.422069020+00:00",
   "memory_limit_enforced": "512MB (Qualia Floor)",
   "methodology": {
     "dataset": "Synthetic deterministic 10k subject graph unless wordnet.q42 or wordnet_compressed.q42 exists for lazy streaming metrics.",
@@ -58,62 +58,62 @@
   "metrics": {
     "cyclic": {
       "oxi": "TIMEOUT",
-      "qualia": "18.12 µs",
+      "qualia": "18.34 µs",
       "surreal": "TIMEOUT"
     },
     "filter": {
       "oxi": "2.1 ms",
-      "qualia": "74.57 µs",
+      "qualia": "45.08 µs",
       "surreal": "1.4 ms"
     },
     "ingestion": {
       "oxi": "OOM",
-      "qualia": "0.265 ms (0 alloc style)",
+      "qualia": "0.207 ms (0 alloc style)",
       "surreal": "OOM"
     },
     "intercept": {
       "oxi": "N/A",
-      "qualia": "17.20 µs",
+      "qualia": "12.64 µs",
       "surreal": "N/A"
     },
     "jitter": {
       "oxi": "+/- 450 ms",
-      "qualia": "+/- 37 ns (measured stddev)",
+      "qualia": "+/- 55 ns (measured stddev)",
       "surreal": "+/- 320 ms"
     },
     "nym_partition": {
       "oxi": "650 ms (RLS decay)",
-      "qualia": "16.89 µs (O(1) style)",
+      "qualia": "10.52 µs (O(1) style)",
       "surreal": "340 ms"
     },
     "obligation_escrow": {
       "oxi": "TIMEOUT (10k joins)",
-      "qualia": "54.19 µs",
+      "qualia": "44.68 µs",
       "surreal": "4800 ms"
     },
     "point": {
       "oxi": "0.4 ms",
-      "qualia": "140 ns",
+      "qualia": "261 ns",
       "surreal": "0.9 ms"
     },
     "provenance_val": {
       "oxi": "150 ms",
-      "qualia": "2.34 µs",
+      "qualia": "1.73 µs",
       "surreal": "85 ms"
     },
     "sync": {
       "oxi": "N/A",
-      "qualia": "0.768 ms",
+      "qualia": "0.543 ms",
       "surreal": "2450 ms"
     },
     "ttfq": {
       "oxi": "1240 ms",
-      "qualia": "1.71 µs",
+      "qualia": "1.27 µs",
       "surreal": "1850 ms"
     },
     "twohop": {
       "oxi": "1.5 ms",
-      "qualia": "481 ns",
+      "qualia": "571 ns",
       "surreal": "3.2 ms"
     },
     "wordnet_compression": {
@@ -123,7 +123,7 @@
     },
     "wordnet_defeasible": {
       "oxi": "TIMEOUT",
-      "qualia": "18.12 µs (lexical rights)",
+      "qualia": "18.34 µs (lexical rights)",
       "surreal": "TIMEOUT"
     },
     "wordnet_p2p_stream": {
@@ -138,7 +138,7 @@
     },
     "wordnet_streaming": {
       "oxi": "1240 ms (full load)",
-      "qualia": "1.71 µs (first query, no full load)",
+      "qualia": "1.27 µs (first query, no full load)",
       "surreal": "1850 ms (full load)"
     }
   },
@@ -151,46 +151,46 @@
   },
   "qualia_latency_stats": {
     "filter": {
-      "max": 62.998,
-      "mean": 39.267325,
-      "min": 37.138999999999996,
-      "p50": 37.43,
-      "p95": 49.042,
-      "p99": 61.995999999999995,
+      "max": 31.938,
+      "mean": 16.586690000000015,
+      "min": 16.004,
+      "p50": 16.314,
+      "p95": 17.276,
+      "p99": 24.587,
       "samples": 200,
       "unit": "microseconds",
       "warmup_samples": 20
     },
     "ingestion_10k_quins": {
-      "max": 39.344,
-      "mean": 31.308309999999988,
-      "min": 30.938000000000002,
-      "p50": 31.018,
-      "p95": 31.109,
-      "p99": 39.233000000000004,
+      "max": 143.266,
+      "mean": 20.266760000000044,
+      "min": 19.469,
+      "p50": 19.529,
+      "p95": 19.59,
+      "p99": 25.398,
       "samples": 200,
       "unit": "microseconds",
       "warmup_samples": 20
     },
     "point": {
       "max": 0.07,
-      "mean": 0.041230000000000044,
-      "min": 0.04,
-      "p50": 0.04,
-      "p95": 0.049999999999999996,
-      "p99": 0.051,
+      "mean": 0.027344999999999984,
+      "min": 0.02,
+      "p50": 0.03,
+      "p95": 0.03,
+      "p99": 0.031,
       "samples": 200,
       "unit": "microseconds",
       "warmup_samples": 20
     },
     "sample_subject_count": 10000,
     "twohop": {
-      "max": 0.07,
-      "mean": 0.05748499999999994,
-      "min": 0.049,
-      "p50": 0.06,
-      "p95": 0.061000000000000006,
-      "p99": 0.061000000000000006,
+      "max": 0.06,
+      "mean": 0.03970000000000004,
+      "min": 0.03,
+      "p50": 0.04,
+      "p95": 0.04,
+      "p99": 0.041,
       "samples": 200,
       "unit": "microseconds",
       "warmup_samples": 20
@@ -199,37 +199,37 @@
   "qualia_scaling_stats": {
     "10000": {
       "filter": {
-        "max": 49.723,
-        "mean": 39.120059999999995,
-        "min": 37.009,
-        "p50": 37.561,
-        "p95": 45.555,
-        "p99": 49.723,
+        "max": 24.427,
+        "mean": 16.619479999999996,
+        "min": 15.984000000000002,
+        "p50": 16.215,
+        "p95": 20.05,
+        "p99": 24.427,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
       "materialized_entries": 10000,
       "point": {
-        "max": 0.071,
-        "mean": 0.04192000000000001,
-        "min": 0.04,
-        "p50": 0.04,
-        "p95": 0.049999999999999996,
-        "p99": 0.071,
+        "max": 0.07,
+        "mean": 0.028280000000000007,
+        "min": 0.02,
+        "p50": 0.03,
+        "p95": 0.031,
+        "p99": 0.07,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
-      "rss_after_materialize_mb": 17.12109375,
+      "rss_after_materialize_mb": 16.90234375,
       "subjects": 10000,
       "twohop": {
-        "max": 0.061000000000000006,
-        "mean": 0.05732000000000002,
-        "min": 0.049,
-        "p50": 0.06,
-        "p95": 0.061000000000000006,
-        "p99": 0.061000000000000006,
+        "max": 0.049999999999999996,
+        "mean": 0.03884000000000001,
+        "min": 0.03,
+        "p50": 0.04,
+        "p95": 0.041,
+        "p99": 0.049999999999999996,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
@@ -237,37 +237,37 @@
     },
     "100000": {
       "filter": {
-        "max": 457.507,
-        "mean": 417.03623999999996,
-        "min": 406.591,
-        "p50": 417.713,
-        "p95": 436.368,
-        "p99": 457.507,
+        "max": 295.175,
+        "mean": 214.65843999999998,
+        "min": 205.56,
+        "p50": 208.735,
+        "p95": 252.351,
+        "p99": 295.175,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
       "materialized_entries": 100000,
       "point": {
-        "max": 0.06,
-        "mean": 0.04132,
-        "min": 0.04,
-        "p50": 0.04,
-        "p95": 0.049999999999999996,
-        "p99": 0.06,
+        "max": 0.09999999999999999,
+        "mean": 0.028640000000000013,
+        "min": 0.02,
+        "p50": 0.03,
+        "p95": 0.031,
+        "p99": 0.09999999999999999,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
-      "rss_after_materialize_mb": 28.296875,
+      "rss_after_materialize_mb": 28.140625,
       "subjects": 100000,
       "twohop": {
-        "max": 0.061000000000000006,
-        "mean": 0.057880000000000036,
-        "min": 0.049999999999999996,
-        "p50": 0.06,
-        "p95": 0.06,
-        "p99": 0.061000000000000006,
+        "max": 0.049999999999999996,
+        "mean": 0.04004000000000001,
+        "min": 0.03,
+        "p50": 0.04,
+        "p95": 0.041,
+        "p99": 0.049999999999999996,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
@@ -275,37 +275,37 @@
     },
     "1000000": {
       "filter": {
-        "max": 23842.876999999997,
-        "mean": 19989.602759999994,
-        "min": 19029.648999999998,
-        "p50": 19516.842,
-        "p95": 22206.391,
-        "p99": 23842.876999999997,
+        "max": 20660.297000000002,
+        "mean": 17608.009239999996,
+        "min": 17193.831,
+        "p50": 17480.373,
+        "p95": 18170.472999999998,
+        "p99": 20660.297000000002,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
       "materialized_entries": 1000000,
       "point": {
-        "max": 0.07,
-        "mean": 0.04108000000000001,
-        "min": 0.04,
-        "p50": 0.04,
-        "p95": 0.049999999999999996,
-        "p99": 0.07,
+        "max": 0.049999999999999996,
+        "mean": 0.028460000000000013,
+        "min": 0.02,
+        "p50": 0.03,
+        "p95": 0.031,
+        "p99": 0.049999999999999996,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
       },
-      "rss_after_materialize_mb": 165.6953125,
+      "rss_after_materialize_mb": 165.53515625,
       "subjects": 1000000,
       "twohop": {
-        "max": 0.061000000000000006,
-        "mean": 0.05708000000000003,
-        "min": 0.049999999999999996,
-        "p50": 0.06,
-        "p95": 0.061000000000000006,
-        "p99": 0.061000000000000006,
+        "max": 0.049999999999999996,
+        "mean": 0.03926000000000002,
+        "min": 0.03,
+        "p50": 0.04,
+        "p95": 0.041,
+        "p99": 0.049999999999999996,
         "samples": 50,
         "unit": "microseconds",
         "warmup_samples": 5
@@ -313,34 +313,34 @@
     }
   },
   "resource_snapshot": {
-    "peak_rss_during_scaling_mb": 165.6953125,
-    "rss_after_scaling_mb": 92.05859375,
-    "rss_before_scaling_mb": 16.0625,
+    "peak_rss_during_scaling_mb": 165.53515625,
+    "rss_after_scaling_mb": 91.8984375,
+    "rss_before_scaling_mb": 15.83203125,
     "rss_note": "Current process RSS sampled via sysinfo before scaling, after each synthetic graph is materialized, and after the scaling section; this is an observed process RSS sample, not an allocator-level heap profile."
   },
   "schema_version": 2,
   "timer_calibration": {
     "empty_benchmark_overhead": {
-      "max": 201.0,
-      "mean": 28.57,
+      "max": 6059.0,
+      "mean": 26.409,
       "min": 20.0,
-      "p50": 29.999999999999996,
-      "p95": 31.0,
-      "p99": 31.0,
+      "p50": 20.0,
+      "p95": 20.0,
+      "p99": 21.0,
       "samples": 1000,
       "unit": "nanoseconds"
     },
     "interpretation": "Sub-microsecond operation timings should be read against this calibration; values near the observed timer granularity are useful mainly as flat-scaling signals, not precise latency claims.",
     "observed_timer_granularity": {
-      "max": 81.0,
-      "mean": 27.919,
-      "min": 20.0,
-      "p50": 29.999999999999996,
-      "p95": 31.0,
-      "p99": 31.0,
+      "max": 21.0,
+      "mean": 19.918,
+      "min": 10.0,
+      "p50": 20.0,
+      "p95": 20.0,
+      "p99": 21.0,
       "samples": 1000,
       "unit": "nanoseconds"
     }
   },
-  "timestamp": "2026-12-06T22:57:47.466445370+00:00"
+  "timestamp": "2026-12-07T01:02:25.422069020+00:00"
 }
