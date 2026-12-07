@@ -11,7 +11,7 @@ default = []
 npu-openvino = ["dep:ort", "dep:tempfile"]
 
 [dependencies]
-etalon-agent = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea" }
+etalon-agent = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "222744c58a2e11b2eb9df494c069b2cd7a71c4a0" }
 vibe = { path = "../../crates/vibe" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
