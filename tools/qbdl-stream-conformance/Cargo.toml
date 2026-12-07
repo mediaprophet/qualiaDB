@@ -10,12 +10,21 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
 minicbor = { version = "2.3.1", features = ["std"] }
 ed25519-dalek = { version = "3.0", default-features = false }
-fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "default-rng"] }
+fips203 = { version = "0.4", default-features = false, features = ["ml-kem-512", "ml-kem-768", "ml-kem-1024", "default-rng"] }
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "default-rng"] }
+blake3 = { version = "1.8", default-features = false }
+fips205 = { version = "0.4", default-features = false, features = ["slh_dsa_sha2_128s", "slh_dsa_sha2_128f", "slh_dsa_sha2_192s", "slh_dsa_sha2_192f", "slh_dsa_sha2_256s", "slh_dsa_sha2_256f", "slh_dsa_shake_128s", "slh_dsa_shake_128f", "slh_dsa_shake_192s", "slh_dsa_shake_192f", "slh_dsa_shake_256s", "slh_dsa_shake_256f", "default-rng"] }
+subtle = { version = "2.6", default-features = false }
+getrandom = "0.4"
+hex = "0.4"
 hkdf = { version = "0.13", default-features = false }
 hmac = { version = "0.13", default-features = false }
 zeroize = "1.9.1"
 aead = { version = "0.6", default-features = false }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+sha3 = "0.11"
 memmap2 = "0.9"
 tempfile = "3"
 libc = "0.2"

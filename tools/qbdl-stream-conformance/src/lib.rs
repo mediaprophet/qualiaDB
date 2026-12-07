@@ -34,8 +34,17 @@ pub mod crypto_types;
 pub use crypto_types as types;
 #[path = "../../../crates/qualia-core-db/src/crypto/network/errors.rs"]
 pub mod crypto_errors;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/mldsa.rs"]
-pub mod crypto_mldsa;
+pub mod crypto_mldsa {
+    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/dispatch.rs"]
+    mod dispatch;
+    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/validation.rs"]
+    mod validation;
+    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/variant.rs"]
+    pub mod variant;
+    #[path = "../../../../crates/qualia-core-db/src/crypto/network/mldsa/legacy.rs"]
+    pub mod legacy;
+    pub use legacy::{generate_keypair, sign, verify};
+}
 #[path = "../../../crates/qualia-core-db/src/crypto/network/ed25519.rs"]
 pub mod crypto_ed25519;
 #[path = "../../../crates/qualia-core-db/src/crypto/network/dual_sign.rs"]
@@ -56,6 +65,25 @@ pub mod crypto { pub mod network {
     pub use crate::crypto_dual_sign as dual_sign;
     pub use crate::crypto_cose as cose;
     pub use crate::library_signing_profile as signing_profile;
+    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/x25519.rs"]
+    pub mod x25519;
+    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/entropy.rs"]
+    pub mod entropy;
+    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/kem/mod.rs"]
+    pub mod kem;
+    pub mod hybrid_kem {
+        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/cnsa2.rs"]
+        mod cnsa2;
+        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/x25519_guard.rs"]
+        mod x25519_guard;
+        #[path = "../../../../../../crates/qualia-core-db/src/crypto/network/hybrid_kem/xwing.rs"]
+        mod xwing;
+        pub use cnsa2::*;
+        pub use x25519_guard::*;
+        pub use xwing::*;
+    }
+    #[path = "../../../../../crates/qualia-core-db/src/crypto/network/hpke_pq/mod.rs"]
+    pub mod hpke_pq;
 } }
 
 #[cfg(test)]
