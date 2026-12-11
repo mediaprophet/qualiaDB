@@ -2,1089 +2,305 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#070d0c">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>QualiaDB HumanCentricHealth · 512³ EMF v4 Anatomy &amp; Sanctuary Wellbeing Dyad</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QualiaDB HumanCentricHealth · VibeScript WASM &amp; 512³ EMF v4 Anatomy Dyad</title>
     <style>
         :root {
-            --bg-dark: #070d0c;
-            --panel-bg: rgba(11, 20, 18, 0.96);
-            --card-bg: rgba(16, 29, 26, 0.88);
-            --border: rgba(45, 212, 191, 0.20);
-            --border-subtle: rgba(255, 255, 255, 0.09);
+            --bg-dark: #060b0a;
+            --bg-panel: rgba(9, 19, 17, 0.94);
+            --border: rgba(45, 212, 191, 0.34);
+            --border-subtle: rgba(148, 163, 184, 0.22);
             --accent: #2dd4bf;
             --accent-dim: rgba(45, 212, 191, 0.16);
-            --accent-sky: #38bdf8;
             --accent-amber: #fbbf24;
             --accent-rose: #fb7185;
+            --accent-sky: #38bdf8;
             --accent-purple: #c084fc;
-            --text-main: #ecfdf5;
+            --text-main: #f1f5f9;
             --text-dim: #94a3b8;
-            --safe-top: env(safe-area-inset-top, 0px);
-            --safe-bottom: env(safe-area-inset-bottom, 0px);
-            --safe-left: env(safe-area-inset-left, 0px);
-            --safe-right: env(safe-area-inset-right, 0px);
-            --sheet-h: min(78dvh, 660px);
-            --topbar-h: 54px;
         }
-
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            max-width: 100vw;
-            height: 100%;
-            height: 100dvh;
-            overflow: hidden;
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            overscroll-behavior: none;
+            width: 100%; height: 100%; overflow: hidden;
+            background: var(--bg-dark); color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex; flex-direction: column;
         }
-
-        body {
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* ── Topbar ── */
+        /* Topbar */
         .topbar {
-            flex: 0 0 auto;
-            width: 100%;
-            max-width: 100%;
-            min-width: 0;
-            min-height: calc(var(--topbar-h) + var(--safe-top));
-            padding: var(--safe-top) max(12px, var(--safe-right)) 0 max(12px, var(--safe-left));
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: rgba(7, 13, 12, 0.95);
-            border-bottom: 1px solid var(--border);
-            backdrop-filter: blur(14px);
-            z-index: 40;
-            flex-wrap: wrap;
+            flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            padding: 8px 14px; background: rgba(6, 13, 12, 0.96);
+            border-bottom: 1px solid var(--border); z-index: 30;
         }
-        .topbar-title-wrap {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-            margin-right: auto;
-        }
-        .topbar h1 {
-            margin: 0;
-            font-size: 0.94rem;
-            font-weight: 700;
-            color: #fff;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            letter-spacing: -0.01em;
-        }
-        .badge-10d {
-            font-family: ui-monospace, 'Cascadia Code', monospace;
-            font-size: 0.66rem;
-            padding: 2px 7px;
-            border-radius: 999px;
-            background: rgba(45, 212, 191, 0.14);
-            border: 1px solid rgba(45, 212, 191, 0.45);
-            color: var(--accent);
+        .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.92rem; }
+        .badge {
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.66rem;
+            padding: 2px 8px; border-radius: 999px;
+            background: var(--accent-dim); border: 1px solid var(--border); color: var(--accent);
             white-space: nowrap;
         }
-
-        .profile-pills, .lens-pills {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            overflow-x: auto;
-            max-width: 100%;
-            padding: 3px 0;
-        }
-        .pill-btn {
-            border: 1px solid var(--border-subtle);
-            background: rgba(255, 255, 255, 0.04);
-            color: var(--text-dim);
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 5px 9px;
-            border-radius: 7px;
-            cursor: pointer;
-            white-space: nowrap;
+        .pill-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .pill {
+            border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.04);
+            color: var(--text-dim); font-size: 0.72rem; font-weight: 600;
+            padding: 5px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap;
             transition: all 0.14s;
         }
-        .pill-btn:hover {
-            border-color: var(--accent);
-            color: var(--text-main);
-        }
-        .pill-btn.active {
-            background: var(--accent-dim);
-            border-color: var(--accent);
-            color: var(--accent);
-            box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.35);
-        }
-        .pill-btn.preg.active {
-            background: rgba(251, 113, 133, 0.18);
-            border-color: var(--accent-rose);
-            color: #fda4af;
-        }
-        .pill-btn.eco.active {
-            background: rgba(251, 191, 36, 0.18);
-            border-color: var(--accent-amber);
-            color: #fde68a;
-        }
-        .pill-btn.lens-person.active {
-            background: rgba(56, 189, 248, 0.18);
-            border-color: var(--accent-sky);
-            color: #7dd3fc;
-        }
-        .pill-btn.lens-clinician.active {
-            background: rgba(192, 132, 252, 0.20);
-            border-color: var(--accent-purple);
-            color: #e9d5ff;
-        }
+        .pill:hover { border-color: var(--accent); color: var(--text-main); }
+        .pill.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+        .pill.lens-person.active { background: rgba(56,189,248,0.18); border-color: var(--accent-sky); color: #7dd3fc; }
+        .pill.lens-clinician.active { background: rgba(192,132,252,0.20); border-color: var(--accent-purple); color: #e9d5ff; }
+        .spacer { flex: 1; }
 
-        .topbar-links {
-            display: none;
-            gap: 10px;
-            font-size: 0.74rem;
+        /* Main 3-column studio */
+        .studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr 330px; }
+        .panel {
+            background: var(--bg-panel); overflow-y: auto; padding: 11px;
+            display: flex; flex-direction: column; gap: 10px;
         }
-        .topbar-links a { color: var(--text-dim); text-decoration: none; }
-        .topbar-links a:hover { color: var(--accent); }
+        .panel.left { border-right: 1px solid var(--border-subtle); }
+        .panel.right { border-left: 1px solid var(--border-subtle); }
 
-        .icon-btn {
-            flex: 0 0 auto;
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            border: 1px solid var(--border-subtle);
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--text-main);
-            font-size: 0.95rem;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+        .card {
+            background: rgba(5, 11, 10, 0.65); border: 1px solid var(--border-subtle);
+            border-radius: 10px; padding: 10px;
         }
-        .icon-btn.primary {
-            background: var(--accent-dim);
-            border-color: rgba(45, 212, 191, 0.45);
-            color: var(--accent);
-            width: auto;
-            padding: 0 10px;
-            gap: 5px;
-            font-size: 0.75rem;
-            font-weight: 600;
+        .card h3 {
+            font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
+            color: var(--accent); margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center;
         }
+        .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+        .btn-grid .pill { text-align: center; }
 
-        /* ── Main Stage ── */
-        .stage {
-            flex: 1 1 auto;
-            position: relative;
-            min-height: 0;
-            display: flex;
-            overflow: hidden;
-        }
+        /* Center WebGPU viewport */
+        .viewport { position: relative; background: #070d0c; overflow: hidden; }
+        #anatomy-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+        #anatomy-canvas:active { cursor: grabbing; }
 
-        .sidebar {
-            width: 340px;
-            max-width: 100%;
-            background: var(--panel-bg);
-            border-right: 1px solid var(--border);
-            backdrop-filter: blur(16px);
-            padding: 11px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 30;
-            overflow-y: auto;
-            overscroll-behavior: contain;
+        .hud-top {
+            position: absolute; top: 12px; left: 12px; right: 12px;
+            display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+            pointer-events: none; z-index: 15;
         }
+        .hud-box {
+            pointer-events: auto; background: rgba(7, 13, 12, 0.86);
+            border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
+            backdrop-filter: blur(8px);
+        }
+        #hud-title { font-family: ui-monospace, monospace; font-size: 0.80rem; font-weight: 700; color: var(--accent); }
+        #vibe-receipt-bar { font-family: ui-monospace, monospace; font-size: 0.64rem; color: #7dd3fc; margin-top: 3px; }
 
-        .right-panel {
-            width: 390px;
-            max-width: 100%;
-            background: var(--panel-bg);
-            border-left: 1px solid var(--border);
-            backdrop-filter: blur(16px);
-            padding: 11px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 28;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-        }
-
-        .control-group {
-            background: var(--card-bg);
-            border: 1px solid var(--border-subtle);
-            border-radius: 10px;
-            padding: 10px;
-            flex-shrink: 0;
-        }
-        .control-group h3 {
-            margin: 0 0 8px 0;
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-        }
-
-        .toggle-container {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 4px;
-        }
-        .toggle-container-3 {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 4px;
-            margin-top: 4px;
-        }
-        .toggle-container-4 {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 4px;
-            margin-top: 4px;
-        }
-        .toggle-btn {
-            padding: 6px 5px;
-            border: 1px solid var(--border-subtle);
-            border-radius: 6px;
-            background: rgba(0, 0, 0, 0.35);
-            color: var(--text-dim);
-            cursor: pointer;
-            transition: all 0.14s;
-            font-size: 0.72rem;
-            font-weight: 600;
-            text-align: center;
-        }
-        .toggle-btn:hover {
-            border-color: rgba(45, 212, 191, 0.45);
-            color: var(--text-main);
-        }
-        .toggle-btn.active {
-            background: var(--accent-dim);
-            color: var(--accent);
-            border-color: var(--accent);
-        }
-        .toggle-btn.preg.active {
-            background: rgba(251, 113, 133, 0.18);
-            color: #fda4af;
-            border-color: var(--accent-rose);
-        }
-        .toggle-btn.osce.active {
-            background: rgba(192, 132, 252, 0.22);
-            color: #e9d5ff;
-            border-color: var(--accent-purple);
-        }
-
-        .slider-row {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            margin-top: 7px;
-        }
-        .slider-header {
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.72rem;
-            color: var(--text-main);
-            font-family: ui-monospace, monospace;
-        }
-        input[type="range"] {
-            width: 100%;
-            accent-color: var(--accent);
-            cursor: pointer;
-        }
-
-        .checkbox-label {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            margin-bottom: 5px;
-            cursor: pointer;
-            color: var(--text-main);
-            font-size: 0.74rem;
-        }
-        .checkbox-label input {
-            cursor: pointer;
-            width: 14px;
-            height: 14px;
-            accent-color: var(--accent);
-        }
-
-        #canvas-container {
-            flex: 1;
-            position: relative;
-            min-width: 0;
-            min-height: 0;
-            background:
-                radial-gradient(circle at 50% 38%, rgba(45, 212, 191, 0.09) 0%, rgba(15, 23, 42, 0.4) 52%, #050a09 100%);
-            touch-action: none;
-            overflow: hidden;
-        }
-
-        /* ── Viewport Overlays ── */
-        .viewport-hud-top {
-            position: absolute;
-            top: 10px;
-            left: 12px;
-            right: 12px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 8px;
-            pointer-events: none;
-            z-index: 18;
-        }
-        .hud-card {
-            pointer-events: auto;
-            background: rgba(7, 13, 12, 0.86);
-            border: 1px solid var(--border);
-            border-radius: 9px;
-            padding: 7px 11px;
-            backdrop-filter: blur(10px);
-            font-family: ui-monospace, 'Cascadia Code', monospace;
-            font-size: 0.72rem;
-            max-width: 470px;
-        }
         .cam-bar {
-            pointer-events: auto;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-            background: rgba(7, 13, 12, 0.86);
-            border: 1px solid var(--border-subtle);
-            border-radius: 9px;
-            padding: 4px;
-            backdrop-filter: blur(10px);
+            pointer-events: auto; display: flex; flex-wrap: wrap; gap: 4px;
+            background: rgba(7, 13, 12, 0.86); border: 1px solid var(--border-subtle);
+            border-radius: 8px; padding: 4px; backdrop-filter: blur(8px);
         }
-        .cam-btn {
-            border: 1px solid transparent;
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--text-main);
-            font-size: 0.69rem;
-            font-family: ui-monospace, monospace;
-            padding: 4px 7px;
-            border-radius: 6px;
-            cursor: pointer;
+        .zoom-col {
+            position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+            display: flex; flex-direction: column; gap: 5px; z-index: 16;
         }
-        .cam-btn:hover, .cam-btn.active {
-            border-color: var(--accent);
-            background: var(--accent-dim);
-            color: var(--accent);
+        .zoom-btn {
+            width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+            background: rgba(7,13,12,0.88); color: #fff; font-size: 1rem; cursor: pointer;
         }
-
-        /* ── Layer Mode Bar on Viewport ── */
-        .viewport-layer-bar {
-            position: absolute;
-            left: 12px;
-            bottom: 50px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-            background: rgba(7, 13, 12, 0.88);
-            border: 1px solid var(--border);
-            border-radius: 9px;
-            padding: 5px;
-            z-index: 19;
-            backdrop-filter: blur(10px);
-            max-width: calc(100% - 24px);
-        }
-
-        #tooltip {
-            position: absolute;
-            background: rgba(7, 13, 12, 0.95);
-            border: 1px solid var(--accent);
-            color: #fff;
-            padding: 7px 10px;
-            border-radius: 7px;
-            pointer-events: none;
-            display: none;
-            font-family: ui-monospace, monospace;
-            font-size: 0.72rem;
-            z-index: 25;
-            transform: translate(-50%, -125%);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
-            max-width: 290px;
-        }
+        .zoom-btn:hover { background: var(--accent-dim); color: var(--accent); }
 
         #status {
-            position: absolute;
-            left: max(12px, var(--safe-left));
-            bottom: max(10px, var(--safe-bottom));
-            max-width: min(560px, calc(100% - 255px));
-            background: rgba(7, 13, 12, 0.88);
-            border: 1px solid var(--border-subtle);
-            border-left: 3px solid var(--accent);
-            color: var(--text-main);
-            padding: 6px 10px;
-            border-radius: 8px;
-            font-family: ui-monospace, 'Cascadia Code', monospace;
-            font-size: 0.71rem;
-            line-height: 1.35;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            z-index: 20;
-            pointer-events: none;
+            position: absolute; left: 12px; bottom: 10px; max-width: calc(100% - 260px);
+            background: rgba(7, 13, 12, 0.90); border: 1px solid var(--border-subtle);
+            border-left: 3px solid var(--accent); color: var(--text-main);
+            padding: 6px 10px; border-radius: 8px;
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.70rem;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 20;
         }
         #status.ok { border-left-color: #2dd4bf; }
         #status.error { border-left-color: #fb7185; color: #fecdd3; }
-
-        /* ── Mixer & Parts List ── */
-        .mixer-systems { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; max-height: 200px; overflow-y: auto; padding-right: 4px; }
-        .mixer-row { display: flex; align-items: center; gap: 5px; min-height: 24px; }
-        .SysDot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-        .mixer-label { flex: 0 0 118px; font-size: 0.71rem; color: #d1fae5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .mixer-fader { flex: 1; accent-color: var(--accent); cursor: pointer; height: 18px; }
-        .mixer-pct { width: 32px; text-align: right; font-family: ui-monospace, monospace; font-size: 0.66rem; color: var(--text-dim); }
-        .mixer-note { margin-top: 5px; font-size: 0.68rem; color: var(--text-dim); line-height: 1.35; }
-
-        #parts-count { font-weight: normal; color: var(--text-dim); font-size: 0.70rem; }
-        .parts-search {
-            width: 100%;
-            background: rgba(0,0,0,0.45);
-            border: 1px solid var(--border-subtle);
-            color: var(--text-main);
-            border-radius: 7px;
-            padding: 6px 8px;
-            font-size: 0.75rem;
-        }
-        .parts-buttons { display: flex; gap: 5px; margin: 5px 0; }
-        .parts-btn { flex: 1; padding: 5px 4px; font-size: 0.70rem; }
-        .parts-list { max-height: 165px; overflow-y: auto; margin-top: 2px; }
-        .parts-group > summary { cursor: pointer; font-size: 0.74rem; color: var(--accent); padding: 3px 0; }
-        .part-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 0.71rem; color: #cbd5e1; padding: 3px 4px 3px 8px; cursor: pointer; border-radius: 5px; border: 1px solid transparent; }
-        .part-row:hover { background: rgba(45, 212, 191, 0.08); }
-        .part-row.selected { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
-        .part-row input { accent-color: var(--accent); cursor: pointer; }
-        .part-meta { display: flex; gap: 5px; font-family: ui-monospace, monospace; font-size: 0.60rem; }
-        .badge-cut { color: var(--accent); }
-        .badge-overlay { color: #fde68a; }
-
-        /* ── OSCE, Comorbidity & Measurements Cards (Right Panel) ── */
-        .metric-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 5px;
-        }
-        .metric-box {
-            background: rgba(0, 0, 0, 0.36);
-            border: 1px solid var(--border-subtle);
-            border-radius: 7px;
-            padding: 6px 7px;
-        }
-        .metric-label {
-            font-size: 0.64rem;
-            color: var(--text-dim);
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
-        }
-        .metric-val {
-            font-family: ui-monospace, 'Cascadia Code', monospace;
-            font-size: 0.80rem;
-            font-weight: 700;
-            color: var(--text-main);
-            margin-top: 2px;
-        }
-        .metric-sub {
-            font-size: 0.63rem;
-            color: var(--accent);
-            font-family: ui-monospace, monospace;
-        }
-
-        .osce-card-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .osce-item {
-            padding: 7px 9px;
-            border-radius: 7px;
-            background: rgba(0, 0, 0, 0.40);
-            border: 1px solid var(--border-subtle);
-            border-left: 3px solid var(--accent);
-            font-size: 0.72rem;
-            line-height: 1.38;
-        }
-        .osce-item.strain { border-left-color: #fb7185; }
-        .osce-item.watch { border-left-color: #fbbf24; }
-        .osce-item.settled { border-left-color: #34d399; }
-        .osce-item.voi { border-left-color: #c084fc; }
-
-        .factor-chip-wrap {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-            margin-top: 6px;
-        }
-        .factor-chip {
-            font-size: 0.67rem;
-            font-family: ui-monospace, monospace;
-            padding: 3px 7px;
-            border-radius: 6px;
-            border: 1px solid var(--border-subtle);
-            background: rgba(0, 0, 0, 0.4);
-            color: var(--text-dim);
-            cursor: pointer;
-            user-select: none;
-        }
-        .factor-chip.active-adverse {
-            background: rgba(251, 113, 133, 0.18);
-            border-color: #fb7185;
-            color: #fecdd3;
-        }
-        .factor-chip.active-supportive {
-            background: rgba(52, 211, 153, 0.18);
-            border-color: #34d399;
-            color: #a7f3d0;
-        }
-
-        .q42-rule-list {
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-            font-family: ui-monospace, monospace;
-            font-size: 0.68rem;
-        }
-        .q42-rule {
-            padding: 5px 7px;
-            border-radius: 6px;
-            background: rgba(0, 0, 0, 0.38);
-            border-left: 3px solid var(--accent);
-        }
-        .q42-rule.forbid { border-left-color: var(--accent-rose); }
-        .q42-rule.obligate { border-left-color: var(--accent-purple); }
-        .q42-rule.ltl { border-left-color: var(--accent-sky); }
-
-        .zoom-cluster {
-            position: absolute;
-            right: max(12px, var(--safe-right));
-            top: 50%;
-            transform: translateY(-50%);
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            z-index: 22;
-        }
-        .zoom-cluster button {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            border: 1px solid var(--border-subtle);
-            background: rgba(7, 13, 12, 0.82);
-            color: #fff;
-            font-size: 1.05rem;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        #status {
-            max-width: calc(100% - 265px);
-        }
         #attribution {
-            position: absolute;
-            right: max(12px, var(--safe-right));
-            bottom: max(10px, var(--safe-bottom));
-            max-width: min(320px, calc(100% - 24px));
-            background: rgba(7, 13, 12, 0.88);
-            border: 1px solid var(--border-subtle);
-            color: var(--text-dim);
-            padding: 4px 9px;
-            border-radius: 8px;
-            font-family: ui-monospace, monospace;
-            font-size: 0.66rem;
-            z-index: 20;
-        }
-        #attribution > summary { cursor: pointer; color: var(--accent); list-style: none; text-align: right; }
-        #attribution > summary::-webkit-details-marker { display: none; }
-
-        .sheet-scrim {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.5);
-            z-index: 45;
-        }
-        .sheet-scrim.open { display: block; }
-
-        @media (max-width: 1180px) {
-            .right-panel { display: none; }
-            .right-panel.mobile-visible {
-                display: flex;
-                position: fixed;
-                right: 0;
-                top: 0;
-                bottom: 0;
-                padding-top: calc(12px + var(--safe-top));
-                width: min(390px, 94vw);
-                z-index: 55;
-            }
+            position: absolute; right: 12px; bottom: 10px; font-size: 0.65rem;
+            color: var(--text-dim); background: rgba(7,13,12,0.85);
+            padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border-subtle); z-index: 20;
         }
 
-        @media (max-width: 860px) {
-            .topbar {
-                gap: 5px;
-                padding: calc(4px + var(--safe-top)) max(8px, var(--safe-right)) 6px max(8px, var(--safe-left));
-            }
-            .topbar-title-wrap { flex: 1 1 auto; }
-            .topbar h1 { font-size: 0.84rem; }
-            .badge-10d { display: none; }
-            .lens-pills { display: none; }
-            .topbar > #btn-measurements-toggle,
-            .topbar > #btn-controls {
-                order: 0;
-                height: 32px;
-                padding: 0 8px;
-                font-size: 0.72rem;
-            }
-            #btn-measurements-toggle span { display: none; }
-            .profile-pills {
-                order: 2;
-                flex: 1 0 100%;
-                flex-wrap: nowrap;
-                -webkit-overflow-scrolling: touch;
-                scrollbar-width: none;
-                width: 100%;
-                padding: 2px 0;
-            }
-            .profile-pills::-webkit-scrollbar,
-            .lens-pills::-webkit-scrollbar,
-            .cam-bar::-webkit-scrollbar,
-            .viewport-layer-bar::-webkit-scrollbar { display: none; }
-            .viewport-hud-top {
-                top: 6px;
-                left: 8px;
-                right: 8px;
-                gap: 4px;
-            }
-            .hud-card { display: none; }
-            .cam-bar {
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                max-width: 100%;
-                -webkit-overflow-scrolling: touch;
-                scrollbar-width: none;
-            }
-            .cam-btn { white-space: nowrap; flex: 0 0 auto; }
-            .viewport-layer-bar {
-                left: 8px;
-                right: 8px;
-                bottom: calc(40px + var(--safe-bottom));
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
-                scrollbar-width: none;
-                max-width: none;
-            }
-            #status {
-                left: max(8px, var(--safe-left));
-                right: max(8px, var(--safe-right));
-                bottom: max(6px, var(--safe-bottom));
-                max-width: none;
-                font-size: 0.66rem;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            #status {
-            max-width: calc(100% - 265px);
-        }
-        #attribution { display: none; }
-            .sidebar {
-                position: fixed;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                width: 100%;
-                height: var(--sheet-h);
-                max-height: var(--sheet-h);
-                border-right: none;
-                border-top: 1px solid var(--border);
-                border-radius: 18px 18px 0 0;
-                transform: translateY(110%);
-                transition: transform 0.25s ease;
-                z-index: 50;
-            }
-            .sidebar.open { transform: translateY(0); }
-        }
-        @media (min-width: 861px) {
-            .topbar-links { display: flex; }
-        }
+        /* Lab sliders & Wellbeing cards */
+        .lab-row { margin-bottom: 8px; }
+        .lab-head { display: flex; justify-content: space-between; font-size: 0.71rem; margin-bottom: 2px; }
+        .lab-loinc { font-family: ui-monospace, monospace; font-size: 0.62rem; color: var(--accent-sky); }
+        .lab-val { font-family: ui-monospace, monospace; font-weight: 700; color: #fff; }
+        .lab-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 
-        /* ── Sanctuary Pathology Lab, Epistemic Badges & Vibe/Q42 Inspector ── */
-        .sanctuary-lab-grid { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
-        .sanctuary-lab-row {
-            background: rgba(7, 13, 12, 0.55);
-            border: 1px solid var(--border-subtle);
-            border-radius: 7px;
-            padding: 6px 8px;
+        .wb-box {
+            background: rgba(7,13,12,0.72); border: 1px solid var(--border);
+            border-radius: 8px; padding: 9px; font-size: 0.74rem; line-height: 1.45;
         }
-        .sanctuary-lab-row.elevated { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.08); }
-        .sanctuary-lab-row.alert { border-color: rgba(251, 113, 133, 0.65); background: rgba(251, 113, 133, 0.10); }
-        .sanctuary-lab-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.71rem; }
-        .sanctuary-lab-head .loinc-tag { font-family: ui-monospace, monospace; font-size: 0.63rem; color: var(--accent-sky); }
-        .sanctuary-lab-head .val-tag { font-family: ui-monospace, monospace; font-weight: 700; color: #fff; }
-        .sanctuary-lab-row input[type="range"] { width: 100%; margin: 4px 0 2px; accent-color: var(--accent); }
-        .sanctuary-lab-meta { display: flex; justify-content: space-between; font-size: 0.63rem; color: var(--text-dim); }
-        .epistemic-badge {
-            display: inline-block;
-            font-family: ui-monospace, monospace;
-            font-size: 0.62rem;
-            font-weight: 700;
-            padding: 1px 6px;
-            border-radius: 4px;
-            margin-right: 5px;
+        .wb-q { color: #a7f3d0; font-style: italic; margin-top: 6px; font-size: 0.72rem; }
+        .wb-voi { color: #fde68a; font-family: ui-monospace, monospace; font-size: 0.66rem; margin-top: 6px; }
+        .wb-gate { color: var(--text-dim); font-size: 0.65rem; margin-top: 6px; border-top: 1px solid var(--border-subtle); padding-top: 5px; }
+
+        select.repo-select {
+            width: 100%; background: #071210; color: var(--text-main);
+            border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 0.72rem;
         }
-        .epistemic-badge.tier-a { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
-        .epistemic-badge.tier-b { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
-        .epistemic-badge.tier-c { background: rgba(251, 191, 36, 0.18); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
-        .osce-card-list { display: flex; flex-direction: column; gap: 6px; }
-        .osce-card {
-            background: rgba(7, 13, 12, 0.52);
-            border: 1px solid var(--border-subtle);
-            border-radius: 8px;
-            padding: 7px 9px;
-            font-size: 0.71rem;
-            line-height: 1.42;
-            cursor: pointer;
-            transition: border-color 0.14s;
+        textarea#vibe-editor {
+            width: 100%; height: 150px; background: #040908; color: #a7f3d0;
+            border: 1px solid var(--border-subtle); border-radius: 7px; padding: 7px;
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.65rem; resize: vertical;
         }
-        .osce-card:hover { border-color: var(--accent); }
-        .osce-card-title { font-weight: 700; color: #f8fafc; margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-        .osce-card-emf { font-family: ui-monospace, monospace; font-size: 0.64rem; color: var(--accent); margin-top: 4px; }
-        .osce-card-q { color: #a7f3d0; margin-top: 4px; font-style: italic; }
-        .factor-chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-        .factor-chip {
-            border: 1px solid var(--border-subtle);
-            background: rgba(255, 255, 255, 0.04);
-            color: var(--text-dim);
-            font-size: 0.67rem;
-            padding: 3px 8px;
-            border-radius: 999px;
-            cursor: pointer;
-            transition: all 0.14s;
-        }
-        .factor-chip.active {
-            background: rgba(192, 132, 252, 0.22);
-            border-color: var(--accent-purple);
-            color: #e9d5ff;
-        }
-        .vibe-code-preview {
-            margin: 6px 0 0;
-            padding: 7px;
-            max-height: 170px;
-            overflow: auto;
-            background: rgba(0, 0, 0, 0.55);
-            border: 1px solid var(--border-subtle);
-            border-radius: 6px;
-            font-family: ui-monospace, 'Cascadia Code', monospace;
-            font-size: 0.63rem;
-            color: #cbd5e1;
-            white-space: pre-wrap;
+        @media (max-width: 980px) {
+            .studio { grid-template-columns: 1fr; grid-template-rows: 52vh auto auto; overflow-y: auto; }
+            html, body { overflow: auto; }
         }
     </style>
-    <script src="../js/webgpu-limits-shim.js"></script>
-    <script src="../js/menu-loader.js"></script>
 </head>
 <body>
     <header class="topbar">
-        <button type="button" class="icon-btn" id="btn-back" title="Back" aria-label="Back to playground" onclick="location.href='index.html'">←</button>
-        <div class="topbar-title-wrap">
-            <h1 id="title">Qualia 3D Anatomy &amp; Whole-Body Dyad</h1>
-            <span class="badge-10d" id="top-container-badge">Whole-Body Dyad · QualiaPortal</span>
+        <div class="brand">
+            <span>QualiaDB 512³ Anatomy &amp; Wellbeing Dyad</span>
+            <span class="badge" id="top-container-badge">Booting VibeScript WASM + QualiaPortal WebGPU…</span>
         </div>
-
-        <div class="profile-pills" role="tablist" aria-label="Biological and Ecosystem Profiles">
-            <button type="button" class="pill-btn active" id="pill-male" onclick="setSex('male')">♂ Male (XY)</button>
-            <button type="button" class="pill-btn" id="pill-female" onclick="setSex('female')">♀ Female (XX)</button>
-            <button type="button" class="pill-btn preg" id="pill-t1" onclick="setSex('female_trimester_1')">♀ Preg T1 (W10)</button>
-            <button type="button" class="pill-btn preg" id="pill-t2" onclick="setSex('female_trimester_2')">♀ Preg T2 (W22)</button>
-            <button type="button" class="pill-btn preg" id="pill-t3" onclick="setSex('female_trimester_3')">♀ Preg T3 (W38)</button>
-            <button type="button" class="pill-btn" id="pill-ecorche-512" onclick="selectHeroOrgan('adult-male')" title="Load 512³ 120k-triangle EMF v4 Écorché from humancentrichealth">⚡ 512³ Écorché</button>
-            <button type="button" class="pill-btn" id="pill-working-heart" onclick="selectHeroOrgan('heart')" title="Load 512³ 120k-triangle EMF v4 Heart + QAC v1 S1/S2">♥ 512³ Heart</button>
-            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="https://github.com/orgs/humancentrichealth/repositories" target="_blank" rel="noopener" title="Browse all 194 public humancentrichealth modular anatomy repositories">humancentrichealth (194) ↗</a>
+        <div class="pill-group">
+            <button class="pill active" data-profile="male">♂ Male (XY)</button>
+            <button class="pill" data-profile="female">♀ Female (XX)</button>
+            <button class="pill" data-profile="preg_t1">Preg T1</button>
+            <button class="pill" data-profile="preg_t2">Preg T2</button>
+            <button class="pill" data-profile="preg_t3">Preg T3</button>
         </div>
-
-        <!-- Dual Audience Lens Switcher (wellfare-core::anatomy::Lens::Person vs Lens::Clinician) -->
-        <div class="lens-pills" role="tablist" aria-label="Audience Lens">
-            <button type="button" class="pill-btn lens-person" id="btn-lens-person" onclick="setAudienceLens('person')" title="Patient / Person Illustration Lens: Plain-language explanations &amp; wellbeing bands">👤 Patient View</button>
-            <button type="button" class="pill-btn lens-clinician active" id="btn-lens-clinician" onclick="setAudienceLens('clinician')" title="Clinician / OSCE Evaluation Lens: Comorbidities, interactions, evidence tiers &amp; VOI pathway">🩺 OSCE Clinician</button>
+        <div class="spacer"></div>
+        <div class="pill-group">
+            <button class="pill lens-person active" data-lens="person">👤 Personal Wellbeing</button>
+            <button class="pill lens-clinician" data-lens="clinician">🩺 OSCE Clinician</button>
+            <a class="pill" href="https://github.com/orgs/humancentrichealth/repositories" target="_blank" rel="noopener" style="text-decoration:none;">humancentrichealth (194) ↗</a>
         </div>
-
-        <button type="button" class="icon-btn primary" id="btn-measurements-toggle" onclick="toggleMeasurementsPanel()" title="Toggle OSCE &amp; Welfare Panel">
-            🩺 <span>OSCE &amp; Metrics</span>
-        </button>
-        <button type="button" class="icon-btn primary" id="btn-controls" aria-expanded="false" aria-controls="sidebar" title="Anatomy Layers &amp; Controls" onclick="toggleLayersPanel()">
-            ☰ <span class="label">Layers</span>
-        </button>
     </header>
 
-    <div class="stage">
-        <div class="sheet-scrim" id="sheet-scrim" aria-hidden="true"></div>
-
-        <!-- ── LEFT SIDEBAR: Anatomical Layer Peel Modes, Gestational Timeline, OSCE Case Presets & 17-System Mixer ── -->
-        <aside class="sidebar" id="sidebar" role="dialog" aria-label="Anatomy layers and OSCE controls">
-            <!-- 1. Anatomical Layer Modes (One-Click Peel Presets) -->
-            <div class="control-group" style="border-color:rgba(45, 212, 191, 0.38);">
-                <h3>
-                    <span>Anatomical Layer Peel Modes</span>
-                    <span id="active-layer-badge" style="font-family:monospace;font-size:0.66rem;color:var(--accent);">Composite</span>
-                </h3>
-                <div class="toggle-container">
-                    <button type="button" class="toggle-btn active" id="layer-all" onclick="setAnatomyLayerMode('all')">All 17 Systems</button>
-                    <button type="button" class="toggle-btn osce" id="layer-sigma" onclick="setAnatomyLayerMode('sigma_xray')">🩺 OSCE σ-Burden X-Ray</button>
-                    <button type="button" class="toggle-btn" id="layer-surface" onclick="setAnatomyLayerMode('surface')">1. Skin / Surface</button>
-                    <button type="button" class="toggle-btn" id="layer-muscular" onclick="setAnatomyLayerMode('muscular')">2. Muscular Écorché</button>
-                    <button type="button" class="toggle-btn" id="layer-skeletal" onclick="setAnatomyLayerMode('skeletal')">3. Skeletal &amp; Pelvis</button>
-                    <button type="button" class="toggle-btn" id="layer-cardiopulm" onclick="setAnatomyLayerMode('cardiopulmonary')">4. Cardiopulmonary</button>
-                    <button type="button" class="toggle-btn" id="layer-visceral" onclick="setAnatomyLayerMode('visceral')">5. Visceral GI/Renal</button>
-                    <button type="button" class="toggle-btn" id="layer-neuro" onclick="setAnatomyLayerMode('neuro_endocrine')">6. Neuro-Endocrine</button>
-                </div>
-                <button type="button" class="toggle-btn preg" id="layer-maternal" style="width:100%;margin-top:4px;" onclick="setAnatomyLayerMode('maternal_fetal')">7. Maternal-Fetal &amp; Uteroplacental Unit</button>
-                <div class="mixer-note">Peel directly to any anatomical layer, or switch to <b>OSCE σ-Burden X-Ray</b> to colour organs by clinical strain (`550nm Green → 600nm Amber → 680nm Red`) with 3D comorbidity arcs.</div>
-            </div>
-
-            <!-- 2. Biological & Gestational Profile -->
-            <div class="control-group">
-                <h3>
-                    <span>Biological &amp; Gestational Profile</span>
-                    <span id="profile-tag" style="font-family:monospace;font-size:0.68rem;color:var(--accent-sky);">XY · W0</span>
-                </h3>
-                <div class="toggle-container">
-                    <button id="btn-male" class="toggle-btn active" type="button" onclick="setSex('male')">Male (XY · 178cm)</button>
-                    <button id="btn-female" class="toggle-btn" type="button" onclick="setSex('female')">Female (XX · 165cm)</button>
-                </div>
-                <div class="toggle-container-3">
-                    <button id="btn-trimester-1" class="toggle-btn preg" type="button" onclick="setSex('female_trimester_1')">Preg T1 (W10)</button>
-                    <button id="btn-trimester-2" class="toggle-btn preg" type="button" onclick="setSex('female_trimester_2')">Preg T2 (W22)</button>
-                    <button id="btn-trimester-3" class="toggle-btn preg" type="button" onclick="setSex('female_trimester_3')">Preg T3 (W38)</button>
-                </div>
-                <div class="slider-row" id="gestation-slider-wrap">
-                    <div class="slider-header">
-                        <span>Gestational Age (Weeks)</span>
-                        <span id="gestation-week-label" style="color:#fda4af;font-weight:700;">Week 0 (Baseline)</span>
-                    </div>
-                    <input type="range" id="gestation-slider" min="0" max="40" step="1" value="0" oninput="onGestationalWeekChange(this.value)">
+    <main class="studio">
+        <!-- Left Panel: Full-Body Layers, 512³ Organs, EMF Standpoint & Live VibeScript -->
+        <aside class="panel left">
+            <div class="card">
+                <h3>Anatomical Layers (512³ EMF v4)</h3>
+                <div class="btn-grid">
+                    <button class="pill active" data-layer="all">Full-Body Écorché</button>
+                    <button class="pill" data-layer="skeletal">Full Skeleton</button>
+                    <button class="pill" data-layer="cardiopulmonary">Cardiopulmonary</button>
+                    <button class="pill" data-layer="visceral">Visceral / Liver</button>
+                    <button class="pill" data-layer="neuro_endocrine">Brain / Neural</button>
+                    <button class="pill" id="btn-emf-standpoint">🌈 Photopic D65</button>
                 </div>
             </div>
 
-            <!-- 3. Cross-Section, Calipers & Physiological Macros -->
-            <div class="control-group">
-                <h3>
-                    <span>Dissection Cut &amp; Live Physiology</span>
-                    <span id="clip-label" style="font-size:0.66rem;color:#34d399;font-family:monospace;">Full 3D</span>
-                </h3>
-                <div class="toggle-container-4">
-                    <button type="button" class="toggle-btn active" id="clip-none" onclick="setClipMode('none')">Full 3D</button>
-                    <button type="button" class="toggle-btn" id="clip-sagittal" onclick="setClipMode('sagittal')">Sagittal</button>
-                    <button type="button" class="toggle-btn" id="clip-coronal" onclick="setClipMode('coronal')">Coronal</button>
-                    <button type="button" class="toggle-btn" id="clip-transverse" onclick="setClipMode('transverse')">Axial</button>
+            <div class="card">
+                <h3>Direct 512³ Organ Atlas (0 RGBA)</h3>
+                <div class="btn-grid">
+                    <button class="pill" data-organ="heart">♥ Heart</button>
+                    <button class="pill" data-organ="brain">🧠 Brain</button>
+                    <button class="pill" data-organ="lungs">🫁 Lungs</button>
+                    <button class="pill" data-organ="liver">Liver</button>
+                    <button class="pill" data-organ="kidney-left">Left Kidney</button>
+                    <button class="pill" data-organ="pancreas">Pancreas</button>
+                    <button class="pill" data-organ="stomach">Stomach</button>
+                    <button class="pill" data-organ="spine">Spine</button>
                 </div>
-                <div class="slider-row" id="clip-offset-wrap">
-                    <div class="slider-header">
-                        <span>Cutaway Plane Depth</span>
-                        <span id="clip-offset-label" style="color:var(--accent);font-family:monospace;">0.00 m</span>
-                    </div>
-                    <input type="range" id="clip-offset-slider" min="-0.35" max="0.35" step="0.02" value="0" oninput="onClipOffsetChange(this.value)">
+                <div style="margin-top:8px;">
+                    <select id="repo-select" class="repo-select">
+                        <option value="">Loading 194 humancentrichealth repos…</option>
+                    </select>
                 </div>
-                <div id="macro-buttons" class="toggle-container" style="margin-top:6px;">
-                    <button type="button" class="toggle-btn" id="btn-qac-audio" onclick="toggleQacAuscultation()" title="Inspect &amp; listen to canonical QAC v1 physiological auscultation cue">🔊 QAC v1 Auscultation</button>
-                    <button type="button" class="toggle-btn" id="btn-emf-mode" onclick="cycleEmfStandpoint()" title="Cycle Q42EMF64 v4 optical/spectral standpoint">🌈 EMF: Photopic D65</button>
-                </div>
-                <label class="checkbox-label" style="margin-top:7px;">
-                    <input type="checkbox" id="ch-calipers" checked onchange="onCalipersToggle(this.checked)"> Show 3D Clinical &amp; Obstetric Calipers
-                </label>
-                <label class="checkbox-label">
-                    <input type="checkbox" id="ch-comorbidity-arcs" checked onchange="onComorbidityArcsToggle(this.checked)"> Show 3D Comorbidity &amp; Organ Interaction Arcs
-                </label>
             </div>
 
-            <!-- 4. 17-System Attention Mixer -->
-            <div class="control-group">
-                <h3>
-                    <span>17-System Fine Opacity Mixer</span>
-                    <button type="button" class="cam-btn" onclick="resetSystemMixer()">Reset</button>
-                </h3>
-                <div id="mixer-systems" class="mixer-systems"></div>
-            </div>
-
-            <!-- 4b. Medical Atlas (105 Scopes + 64 Regional Preparations) -->
-            <div class="control-group" style="border-color:rgba(45, 212, 191, 0.38);">
-                <h3>
-                    <span>Medical Atlas (105 Scopes)</span>
-                    <span id="atlas-count" style="font-family:monospace;font-size:0.66rem;color:var(--accent);">105</span>
-                </h3>
-                <input id="atlas-search" type="search" placeholder="Filter Medical Atlas (e.g. CARD-HEART, BRAIN, LUMBAR)…" oninput="onAtlasSearch(this.value)" class="parts-search" autocomplete="off" />
-                <div class="toggle-container" style="margin-top:5px;">
-                    <select id="atlas-job-select" class="parts-search" style="grid-column:span 2;" onchange="selectAtlasJob(this.value)"></select>
-                    <button type="button" class="toggle-btn active" id="atlas-tier-primary" onclick="setAtlasTier('primary')">Full-System</button>
-                    <button type="button" class="toggle-btn" id="atlas-tier-regional" onclick="setAtlasTier('regional')">Regional Detail</button>
-                </div>
-                <div id="atlas-scope-note" class="mixer-note">Select any Medical Atlas .10d leaf (with automatic .emf optical colour when bound) and slice with Sagittal/Coronal/Axial cutaways.</div>
-            </div>
-
-            <!-- 5. Organ & Structure Picker (61 512³ EMF v4 Organs from humancentrichealth) -->
-            <div class="control-group">
-                <h3>512³ EMF v4 Organs (61 Repos) <span id="parts-count"></span></h3>
-                <input id="parts-search" type="search" enterkeyhint="search" placeholder="Search 61 512³ organs (heart, cranium, spine, ear…)" oninput="onPartSearch(this.value)" class="parts-search" autocomplete="off" />
-                <div class="parts-buttons">
-                    <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(true)">Select all</button>
-                    <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(false)">Deselect all</button>
-                </div>
-                <div id="parts-list" class="parts-list"></div>
+            <div class="card">
+                <h3>Live VibeScript 0.1 WASM <span class="badge" id="q42-status">Q42 Loading…</span></h3>
+                <textarea id="vibe-editor" spellcheck="false"></textarea>
+                <button class="pill active" id="btn-run-vibe" style="width:100%;margin-top:6px;">▶ Compile &amp; Hot-Reload .vibe in WASM</button>
             </div>
         </aside>
 
-        <!-- ── CENTER 3D VIEWPORT ── -->
-        <div id="canvas-container">
-            <div class="viewport-hud-top">
-                <div class="hud-card" id="hud-summary">
-                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        <span style="color:var(--accent);font-weight:700;" id="hud-title">Adult Male (XY) · Whole-Body Dyad</span>
-                        <span id="hud-lens-badge" style="font-size:0.65rem;padding:1px 6px;border-radius:4px;background:rgba(192,132,252,0.2);color:#e9d5ff;border:1px solid rgba(192,132,252,0.4);">OSCE Clinician Lens</span>
-                    </div>
-                    <div style="color:var(--text-dim);font-size:0.68rem;margin-top:3px;" id="hud-subtitle">Whole-body digital twin (Male XY, Female XX, Pregnancy T1–T3) · Sanctuary Dyad · 61 teaching-cut CAD organs</div>
+        <!-- Center WebGPU Canvas -->
+        <section class="viewport">
+            <canvas id="anatomy-canvas"></canvas>
+            <div class="hud-top">
+                <div class="hud-box">
+                    <div id="hud-title">adult-male · 512³ Q42EMF64 v4</div>
+                    <div id="vibe-receipt-bar">vibe-0.1 · compiling VBC1 bytecode…</div>
                 </div>
-                <div class="cam-bar" role="toolbar" aria-label="Camera Presets">
-                    <button type="button" class="cam-btn active" onclick="setCameraPreset('hero')">3/4 Hero</button>
-                    <button type="button" class="cam-btn" onclick="setCameraPreset('anterior')">Anterior</button>
-                    <button type="button" class="cam-btn" onclick="setCameraPreset('lateral')">Lateral / Sagittal</button>
-                    <button type="button" class="cam-btn" onclick="setCameraPreset('pelvic')">Pelvic / Uterine</button>
-                    <button type="button" class="cam-btn" onclick="setCameraPreset('cranial')">Cranial / Neural</button>
-                    <button type="button" class="cam-btn" id="btn-spin-toggle" onclick="toggleAutoSpin()">Spin: OFF</button>
+                <div class="cam-bar">
+                    <button class="pill active" data-cam="hero">3/4 Hero</button>
+                    <button class="pill" data-cam="anterior">Front</button>
+                    <button class="pill" data-cam="lateral">Side</button>
+                    <button class="pill" data-cam="posterior">Back</button>
+                    <button class="pill" data-cam="cranial">Head</button>
+                    <button class="pill" data-cam="pelvic">Pelvis</button>
+                    <button class="pill" id="btn-spin">Spin: OFF</button>
                 </div>
             </div>
 
-            <!-- Quick Anatomical Layer Peel Bar at bottom of viewport -->
-            <div class="viewport-layer-bar" role="toolbar" aria-label="Quick Layer Peel">
-                <button type="button" class="cam-btn active" data-layer-pill="all" onclick="setAnatomyLayerMode('all')">All Layers</button>
-                <button type="button" class="cam-btn" data-layer-pill="surface" onclick="setAnatomyLayerMode('surface')">Skin</button>
-                <button type="button" class="cam-btn" data-layer-pill="muscular" onclick="setAnatomyLayerMode('muscular')">Muscular</button>
-                <button type="button" class="cam-btn" data-layer-pill="skeletal" onclick="setAnatomyLayerMode('skeletal')">Skeletal</button>
-                <button type="button" class="cam-btn" data-layer-pill="cardiopulmonary" onclick="setAnatomyLayerMode('cardiopulmonary')">Cardiopulmonary</button>
-                <button type="button" class="cam-btn" data-layer-pill="visceral" onclick="setAnatomyLayerMode('visceral')">Visceral GI/Renal</button>
-                <button type="button" class="cam-btn" data-layer-pill="neuro_endocrine" onclick="setAnatomyLayerMode('neuro_endocrine')">Neuro-Endocrine</button>
-                <button type="button" class="cam-btn" data-layer-pill="maternal_fetal" onclick="setAnatomyLayerMode('maternal_fetal')">Maternal-Fetal</button>
-                <button type="button" class="cam-btn" data-layer-pill="sigma_xray" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff;" onclick="setAnatomyLayerMode('sigma_xray')">🩺 OSCE σ-Burden X-Ray</button>
+            <div class="zoom-col">
+                <button class="zoom-btn" id="btn-zoom-in" title="Zoom in">+</button>
+                <button class="zoom-btn" id="btn-zoom-out" title="Zoom out">−</button>
+                <button class="zoom-btn" id="btn-zoom-reset" title="Reset camera">↺</button>
             </div>
 
-            <div id="tooltip"></div>
-            <div class="zoom-cluster" aria-label="Zoom">
-                <button type="button" id="btn-zoom-in" title="Zoom in" aria-label="Zoom in" onclick="nudgeZoom(-0.45)">+</button>
-                <button type="button" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" onclick="nudgeZoom(0.55)">−</button>
-                <button type="button" id="btn-zoom-reset" title="Reset view" aria-label="Reset view" onclick="setCameraPreset('hero')">↻</button>
-            </div>
-            <div id="status" class="status ok">Starting QualiaPortal…</div>
-            <details id="attribution" class="attribution">
-                <summary>ⓘ Epistemic Boundary &amp; .10d/.q42 Spec</summary>
-                <div id="attribution-body"></div>
-            </details>
-        </div>
+            <div id="status">Initialising QualiaDB WASM &amp; VibeScript 0.1 VM…</div>
+            <div id="attribution">CC BY-NC-ND 4.0 · Timothy Charles Holborn · 0 RGBA</div>
+        </section>
 
-        <!-- ── RIGHT PANEL: OSCE Structured Clinical Evaluation, Comorbidity Visualizer, VOI Pathway & Biometry ── -->
-        <aside class="right-panel" id="right-panel" aria-label="OSCE Clinical Evaluation, Comorbidities and Measurements">
-            <!-- 0. Personal Sanctuary Wellbeing & Pathology Lab (Local Private Custody) -->
-            <div class="control-group" style="border-color:rgba(45, 212, 191, 0.45);">
-                <h3>
-                    <span>🧬 My Sanctuary Pathology &amp; Wellbeing Lab</span>
-                    <button type="button" class="cam-btn" onclick="resetSanctuaryLab()">Reset</button>
-                </h3>
-                <div class="mixer-note" style="margin-top:0;">Enter or adjust your own lab/vital readings privately in-browser (zero upload; <code>sanctuary://selfhood/</code>). Visual indicators bind via <code>wellbeing-dyad-rules.q42</code> + <code>Q42EMF64</code> v4.</div>
-                <div id="sanctuary-lab-sliders" class="sanctuary-lab-grid"></div>
-            </div>
-
-            <!-- 1. OSCE Clinical Scenario & Comorbidity Selector -->
-            <div class="control-group" style="border-color:rgba(192, 132, 252, 0.45);">
-                <h3>
-                    <span style="color:#e9d5ff;">🩺 OSCE Clinical &amp; Comorbidity Scenario</span>
-                    <span id="osce-sigma-badge" style="font-family:monospace;font-size:0.66rem;color:#34d399;">σ = 0.50</span>
-                </h3>
-                <div class="toggle-container">
-                    <button type="button" class="toggle-btn osce active" id="osce-case-0" onclick="selectOsceCase(0)">0. Healthy Baseline</button>
-                    <button type="button" class="toggle-btn osce" id="osce-case-1" onclick="selectOsceCase(1)">1. Cardiorenal-Metabolic</button>
-                    <button type="button" class="toggle-btn osce" id="osce-case-2" onclick="selectOsceCase(2)">2. Preeclampsia / IVC (W34)</button>
-                    <button type="button" class="toggle-btn osce" id="osce-case-3" onclick="selectOsceCase(3)">3. Hepatic Herb–Drug &amp; Heat</button>
-                    <button type="button" class="toggle-btn osce" id="osce-case-4" style="grid-column:span 2;" onclick="selectOsceCase(4)">4. Lumbar Disc Load &amp; Sciatic Radiculopathy</button>
+        <!-- Right Panel: My Sanctuary Pathology & Wellbeing Lab (Evaluated in VibeScript WASM) -->
+        <aside class="panel right">
+            <div class="card">
+                <h3>My Sanctuary Wellbeing Lab <span class="badge" id="wb-sigma">Σ = 0.00</span></h3>
+                <p style="font-size:0.68rem;color:var(--text-dim);margin-bottom:8px;">
+                    Private local LOINC reflection evaluated inside <code>vibe_wasm_bg.wasm</code> (zero upload).
+                </p>
+                <div class="lab-row">
+                    <div class="lab-head"><span>hs-Troponin T <span class="lab-loinc">LOINC:6598-7</span></span><span class="lab-val"><span id="val-troponin">6</span> ng/L</span></div>
+                    <input id="lab-troponin" type="range" min="1" max="80" step="1" value="6">
                 </div>
-                <div style="margin-top:7px;font-size:0.68rem;color:var(--text-dim);">Active Clinical, Pharmacological &amp; Lifestyle Factors (click to toggle):</div>
-                <div id="osce-factor-chips" class="factor-chip-wrap"></div>
+                <div class="lab-row">
+                    <div class="lab-head"><span>Total Bilirubin <span class="lab-loinc">LOINC:1975-2</span></span><span class="lab-val"><span id="val-bilirubin">11</span> µmol/L</span></div>
+                    <input id="lab-bilirubin" type="range" min="2" max="80" step="1" value="11">
+                </div>
+                <div class="lab-row">
+                    <div class="lab-head"><span>eGFR (Renal) <span class="lab-loinc">LOINC:33914-3</span></span><span class="lab-val"><span id="val-egfr">94</span> mL/min</span></div>
+                    <input id="lab-egfr" type="range" min="15" max="120" step="1" value="94">
+                </div>
+                <div class="lab-row">
+                    <div class="lab-head"><span>SpO2 (Oxygen) <span class="lab-loinc">LOINC:2708-6</span></span><span class="lab-val"><span id="val-spo2">98</span> %</span></div>
+                    <input id="lab-spo2" type="range" min="82" max="100" step="1" value="98">
+                </div>
+                <div class="lab-row">
+                    <div class="lab-head"><span>Lumbar DEXA <span class="lab-loinc">LOINC:38265-5</span></span><span class="lab-val"><span id="val-dexa">0.2</span> T-score</span></div>
+                    <input id="lab-dexa" type="range" min="-3.5" max="2.0" step="0.1" value="0.2">
+                </div>
+                <div class="lab-row">
+                    <div class="lab-head"><span>HbA1c <span class="lab-loinc">LOINC:4548-4</span></span><span class="lab-val"><span id="val-hba1c">5.1</span> %</span></div>
+                    <input id="lab-hba1c" type="range" min="4.0" max="11.0" step="0.1" value="5.1">
+                </div>
             </div>
 
-            <!-- 2. Selected Organ / Structure Clinical & Patient Illustration -->
-            <div class="control-group" id="selected-organ-card" style="border-color:rgba(56, 189, 248, 0.4);">
-                <h3>
-                    <span id="selected-organ-header">Selected Structure &amp; Comorbidity Link</span>
-                    <span id="selected-organ-sys" style="font-size:0.66rem;color:var(--accent-sky);">Click 3D Organ</span>
-                </h3>
-                <div id="selected-organ-name" style="font-size:0.86rem;font-weight:700;color:#fff;">Whole-Body Digital Twin</div>
-                <div id="selected-organ-desc" style="font-size:0.72rem;color:var(--text-dim);margin-top:4px;line-height:1.4;"></div>
-                <div id="selected-organ-relations" style="margin-top:6px;font-size:0.69rem;color:#93c5fd;font-family:monospace;"></div>
+            <div class="card">
+                <h3>VibeScript Epistemic Synthesis <span class="badge" id="wb-severity">Baseline</span></h3>
+                <div class="wb-box">
+                    <div class="badge" id="wb-tier" style="margin-bottom:6px;">Tier A · Baseline Reference</div>
+                    <div id="wb-summary">Evaluating inside VibeScript 0.1 WASM…</div>
+                    <div class="wb-q" id="wb-question"></div>
+                    <div class="wb-voi" id="wb-voi"></div>
+                    <button class="pill active" id="btn-focus-primary" data-organ="heart" style="width:100%;margin-top:8px;">Inspect heart (512³ EMF v4) →</button>
+                    <div class="wb-gate" id="wb-gate"></div>
+                </div>
             </div>
 
-            <!-- 3. Dual-Lens System Burden, Comorbidity & Pairwise Interactions (`wellfare-core::anatomy::lens`) -->
-            <div class="control-group">
-                <h3>
-                    <span id="lens-section-title">Systemic Convergence &amp; Comorbidities</span>
-                    <span id="lens-epistemic-badge" style="font-size:0.64rem;color:#fbbf24;font-family:monospace;">Hypothesis · Non-Diagnostic</span>
-                </h3>
-                <div id="osce-implications-list" class="osce-card-list"></div>
-                <div id="osce-boundary-note" class="mixer-note" style="margin-top:7px;color:#cbd5e1;"></div>
-            </div>
-
-            <!-- 4. VOI-Ranked Investigative Pathway (`wellfare-core::anatomy::pathway`) -->
-            <div class="control-group" id="voi-pathway-card">
-                <h3>
-                    <span style="color:#c084fc;">Investigative Pathway (Ranked by VOI)</span>
-                    <span style="font-size:0.64rem;color:#c084fc;font-family:monospace;">wellfare-core::pathway</span>
-                </h3>
-                <div id="osce-voi-list" class="osce-card-list"></div>
-            </div>
-
-            <!-- 5. Anthropometric, Obstetric & Cardiorespiratory Calipers -->
-            <div class="control-group">
-                <h3>
-                    <span>Anthropometric, Obstetric &amp; Vitals</span>
-                    <span id="obstetric-badge" style="font-size:0.64rem;color:var(--accent);font-family:monospace;">ISO / CCF</span>
-                </h3>
-                <div class="metric-grid" id="metrics-anthropometric"></div>
-                <div class="metric-grid" id="metrics-obstetric" style="margin-top:5px;"></div>
-                <div class="metric-grid" id="metrics-physiology" style="margin-top:5px;"></div>
-            </div>
-
-            <!-- 6. .q42 (`Q42LOGIC`) Welfare & VibeScript Provenance -->
-            <div class="control-group">
-                <h3>
-                    <span>.vibe &amp; .q42 (`NQuin`) Wellbeing Rules</span>
-                    <span id="q42-vault-badge" style="font-size:0.64rem;color:#c084fc;font-family:monospace;">64×48B NQuins</span>
-                </h3>
-                <div class="q42-rule-list" id="q42-rules-list"></div>
-                <details style="margin-top:6px;">
-                    <summary style="cursor:pointer;font-size:0.7rem;color:var(--accent);">Inspect live wellbeing-dyad.vibe &amp; .q42 source</summary>
-                    <pre id="vibe-source-preview" class="vibe-code-preview">Loading wellbeing-dyad.vibe…</pre>
-                </details>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px;">
-                    <button type="button" class="toggle-btn active" onclick="exportCurrent10dContainer()">↓ .10d (EMF v4)</button>
-                    <button type="button" class="toggle-btn" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;" onclick="exportCurrentEmfContainer()">↓ .emf (v4)</button>
-                    <button type="button" class="toggle-btn" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff;" onclick="exportCurrentQ42Container()">↓ .q42 Rules</button>
-                    <button type="button" class="toggle-btn" style="border-color:rgba(45,212,191,0.5);color:#5eead4;" onclick="exportCurrentHmcContainer()">↓ .hmc Bundle</button>
+            <div class="card">
+                <h3>Reflective Wellbeing Scenarios</h3>
+                <div class="btn-grid">
+                    <button class="pill active" data-scenario="0">0. Healthy Baseline</button>
+                    <button class="pill" data-scenario="1">1. Cardiorenal</button>
+                    <button class="pill" data-scenario="2">2. Pregnancy W34</button>
+                    <button class="pill" data-scenario="3">3. Hepatic Load</button>
+                    <button class="pill" data-scenario="4">4. Hypoxia / Lung</button>
+                    <button class="pill" data-scenario="5">5. Spine / DEXA</button>
                 </div>
             </div>
         </aside>
-    </div>
+    </main>
 
-    <script type="module" src="anatomy-host.js?v=0.3.0-humancentrichealth-512-emfv4"></script>
+    <script type="module" src="./anatomy-wasm-boot.js"></script>
 </body>
 </html>
