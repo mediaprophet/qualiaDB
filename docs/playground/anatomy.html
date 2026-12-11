@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>QualiaDB Encyclopedia Anatomy · 61 teaching-cut CAD</title>
+    <title>QualiaDB HumanCentricHealth · 512³ EMF v4 Anatomy &amp; Sanctuary Wellbeing Dyad</title>
     <style>
         :root {
             --bg-dark: #070d0c;
@@ -390,7 +390,7 @@
         .viewport-layer-bar {
             position: absolute;
             left: 12px;
-            bottom: 48px;
+            bottom: 50px;
             display: flex;
             flex-wrap: wrap;
             gap: 4px;
@@ -424,7 +424,7 @@
             position: absolute;
             left: max(12px, var(--safe-left));
             bottom: max(10px, var(--safe-bottom));
-            max-width: min(600px, calc(100% - 24px));
+            max-width: min(560px, calc(100% - 255px));
             background: rgba(7, 13, 12, 0.88);
             border: 1px solid var(--border-subtle);
             border-left: 3px solid var(--accent);
@@ -434,6 +434,9 @@
             font-family: ui-monospace, 'Cascadia Code', monospace;
             font-size: 0.71rem;
             line-height: 1.35;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
             z-index: 20;
             pointer-events: none;
         }
@@ -588,6 +591,9 @@
             cursor: pointer;
         }
 
+        #status {
+            max-width: calc(100% - 265px);
+        }
         #attribution {
             position: absolute;
             right: max(12px, var(--safe-right));
@@ -693,7 +699,10 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            #attribution { display: none; }
+            #status {
+            max-width: calc(100% - 265px);
+        }
+        #attribution { display: none; }
             .sidebar {
                 position: fixed;
                 left: 0;
@@ -714,6 +723,78 @@
         @media (min-width: 861px) {
             .topbar-links { display: flex; }
         }
+
+        /* ── Sanctuary Pathology Lab, Epistemic Badges & Vibe/Q42 Inspector ── */
+        .sanctuary-lab-grid { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
+        .sanctuary-lab-row {
+            background: rgba(7, 13, 12, 0.55);
+            border: 1px solid var(--border-subtle);
+            border-radius: 7px;
+            padding: 6px 8px;
+        }
+        .sanctuary-lab-row.elevated { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.08); }
+        .sanctuary-lab-row.alert { border-color: rgba(251, 113, 133, 0.65); background: rgba(251, 113, 133, 0.10); }
+        .sanctuary-lab-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.71rem; }
+        .sanctuary-lab-head .loinc-tag { font-family: ui-monospace, monospace; font-size: 0.63rem; color: var(--accent-sky); }
+        .sanctuary-lab-head .val-tag { font-family: ui-monospace, monospace; font-weight: 700; color: #fff; }
+        .sanctuary-lab-row input[type="range"] { width: 100%; margin: 4px 0 2px; accent-color: var(--accent); }
+        .sanctuary-lab-meta { display: flex; justify-content: space-between; font-size: 0.63rem; color: var(--text-dim); }
+        .epistemic-badge {
+            display: inline-block;
+            font-family: ui-monospace, monospace;
+            font-size: 0.62rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-right: 5px;
+        }
+        .epistemic-badge.tier-a { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+        .epistemic-badge.tier-b { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+        .epistemic-badge.tier-c { background: rgba(251, 191, 36, 0.18); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+        .osce-card-list { display: flex; flex-direction: column; gap: 6px; }
+        .osce-card {
+            background: rgba(7, 13, 12, 0.52);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 7px 9px;
+            font-size: 0.71rem;
+            line-height: 1.42;
+            cursor: pointer;
+            transition: border-color 0.14s;
+        }
+        .osce-card:hover { border-color: var(--accent); }
+        .osce-card-title { font-weight: 700; color: #f8fafc; margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+        .osce-card-emf { font-family: ui-monospace, monospace; font-size: 0.64rem; color: var(--accent); margin-top: 4px; }
+        .osce-card-q { color: #a7f3d0; margin-top: 4px; font-style: italic; }
+        .factor-chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+        .factor-chip {
+            border: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-dim);
+            font-size: 0.67rem;
+            padding: 3px 8px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.14s;
+        }
+        .factor-chip.active {
+            background: rgba(192, 132, 252, 0.22);
+            border-color: var(--accent-purple);
+            color: #e9d5ff;
+        }
+        .vibe-code-preview {
+            margin: 6px 0 0;
+            padding: 7px;
+            max-height: 170px;
+            overflow: auto;
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            font-family: ui-monospace, 'Cascadia Code', monospace;
+            font-size: 0.63rem;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+        }
     </style>
     <script src="../js/webgpu-limits-shim.js"></script>
     <script src="../js/menu-loader.js"></script>
@@ -732,9 +813,9 @@
             <button type="button" class="pill-btn preg" id="pill-t1" onclick="setSex('female_trimester_1')">♀ Preg T1 (W10)</button>
             <button type="button" class="pill-btn preg" id="pill-t2" onclick="setSex('female_trimester_2')">♀ Preg T2 (W22)</button>
             <button type="button" class="pill-btn preg" id="pill-t3" onclick="setSex('female_trimester_3')">♀ Preg T3 (W38)</button>
-            <button type="button" class="pill-btn" id="pill-dyad" onclick="setPersonalDyad()" title="Open RT-PERSONAL Personal Sanctuary Biological Dyad">🧬 Sanctuary Dyad</button>
-            <button type="button" class="pill-btn" id="pill-working-heart" onclick="setWorkingHeart()">♥ Heart gold-v31d</button>
-            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="https://mediaprophet.github.io/anatomy/demo.html?lane=medical-atlas&amp;job=CARD-HEART" title="Open the full 105-scope Qualia Medical Atlas Viewer">Medical Atlas Viewer ↗</a>
+            <button type="button" class="pill-btn" id="pill-ecorche-512" onclick="selectHeroOrgan('adult-male')" title="Load 512³ 120k-triangle EMF v4 Écorché from humancentrichealth">⚡ 512³ Écorché</button>
+            <button type="button" class="pill-btn" id="pill-working-heart" onclick="selectHeroOrgan('heart')" title="Load 512³ 120k-triangle EMF v4 Heart + QAC v1 S1/S2">♥ 512³ Heart</button>
+            <a class="pill-btn" id="link-atlas-viewer" style="text-decoration:none;" href="https://github.com/orgs/humancentrichealth/repositories" target="_blank" rel="noopener" title="Browse all 194 public humancentrichealth modular anatomy repositories">humancentrichealth (194) ↗</a>
         </div>
 
         <!-- Dual Audience Lens Switcher (wellfare-core::anatomy::Lens::Person vs Lens::Clinician) -->
@@ -812,7 +893,17 @@
                     <button type="button" class="toggle-btn" id="clip-coronal" onclick="setClipMode('coronal')">Coronal</button>
                     <button type="button" class="toggle-btn" id="clip-transverse" onclick="setClipMode('transverse')">Axial</button>
                 </div>
-                <div id="macro-buttons" class="toggle-container" style="margin-top:6px;"></div>
+                <div class="slider-row" id="clip-offset-wrap">
+                    <div class="slider-header">
+                        <span>Cutaway Plane Depth</span>
+                        <span id="clip-offset-label" style="color:var(--accent);font-family:monospace;">0.00 m</span>
+                    </div>
+                    <input type="range" id="clip-offset-slider" min="-0.35" max="0.35" step="0.02" value="0" oninput="onClipOffsetChange(this.value)">
+                </div>
+                <div id="macro-buttons" class="toggle-container" style="margin-top:6px;">
+                    <button type="button" class="toggle-btn" id="btn-qac-audio" onclick="toggleQacAuscultation()" title="Inspect &amp; listen to canonical QAC v1 physiological auscultation cue">🔊 QAC v1 Auscultation</button>
+                    <button type="button" class="toggle-btn" id="btn-emf-mode" onclick="cycleEmfStandpoint()" title="Cycle Q42EMF64 v4 optical/spectral standpoint">🌈 EMF: Photopic D65</button>
+                </div>
                 <label class="checkbox-label" style="margin-top:7px;">
                     <input type="checkbox" id="ch-calipers" checked onchange="onCalipersToggle(this.checked)"> Show 3D Clinical &amp; Obstetric Calipers
                 </label>
@@ -845,10 +936,10 @@
                 <div id="atlas-scope-note" class="mixer-note">Select any Medical Atlas .10d leaf (with automatic .emf optical colour when bound) and slice with Sagittal/Coronal/Axial cutaways.</div>
             </div>
 
-            <!-- 5. Organ & Structure Picker -->
+            <!-- 5. Organ & Structure Picker (61 512³ EMF v4 Organs from humancentrichealth) -->
             <div class="control-group">
-                <h3>Encyclopedia CAD (61 teaching_cut) <span id="parts-count"></span></h3>
-                <input id="parts-search" type="search" enterkeyhint="search" placeholder="Search organs, overlay_ok, named parts…" oninput="onPartSearch(this.value)" class="parts-search" autocomplete="off" />
+                <h3>512³ EMF v4 Organs (61 Repos) <span id="parts-count"></span></h3>
+                <input id="parts-search" type="search" enterkeyhint="search" placeholder="Search 61 512³ organs (heart, cranium, spine, ear…)" oninput="onPartSearch(this.value)" class="parts-search" autocomplete="off" />
                 <div class="parts-buttons">
                     <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(true)">Select all</button>
                     <button type="button" class="toggle-btn parts-btn" onclick="setAllParts(false)">Deselect all</button>
@@ -905,6 +996,16 @@
 
         <!-- ── RIGHT PANEL: OSCE Structured Clinical Evaluation, Comorbidity Visualizer, VOI Pathway & Biometry ── -->
         <aside class="right-panel" id="right-panel" aria-label="OSCE Clinical Evaluation, Comorbidities and Measurements">
+            <!-- 0. Personal Sanctuary Wellbeing & Pathology Lab (Local Private Custody) -->
+            <div class="control-group" style="border-color:rgba(45, 212, 191, 0.45);">
+                <h3>
+                    <span>🧬 My Sanctuary Pathology &amp; Wellbeing Lab</span>
+                    <button type="button" class="cam-btn" onclick="resetSanctuaryLab()">Reset</button>
+                </h3>
+                <div class="mixer-note" style="margin-top:0;">Enter or adjust your own lab/vital readings privately in-browser (zero upload; <code>sanctuary://selfhood/</code>). Visual indicators bind via <code>wellbeing-dyad-rules.q42</code> + <code>Q42EMF64</code> v4.</div>
+                <div id="sanctuary-lab-sliders" class="sanctuary-lab-grid"></div>
+            </div>
+
             <!-- 1. OSCE Clinical Scenario & Comorbidity Selector -->
             <div class="control-group" style="border-color:rgba(192, 132, 252, 0.45);">
                 <h3>
@@ -963,21 +1064,27 @@
                 <div class="metric-grid" id="metrics-physiology" style="margin-top:5px;"></div>
             </div>
 
-            <!-- 6. .q42 (`Q42LOGIC`) Welfare & Deontic Rules -->
+            <!-- 6. .q42 (`Q42LOGIC`) Welfare & VibeScript Provenance -->
             <div class="control-group">
                 <h3>
-                    <span>.q42 (`Q42LOGIC`) Welfare &amp; RoM Rules</span>
-                    <span style="font-size:0.64rem;color:#c084fc;font-family:monospace;">16×48B NQuins</span>
+                    <span>.vibe &amp; .q42 (`NQuin`) Wellbeing Rules</span>
+                    <span id="q42-vault-badge" style="font-size:0.64rem;color:#c084fc;font-family:monospace;">64×48B NQuins</span>
                 </h3>
                 <div class="q42-rule-list" id="q42-rules-list"></div>
-                <div style="display:flex;gap:6px;margin-top:8px;">
-                    <button type="button" class="toggle-btn active" style="flex:1;" onclick="exportCurrent10dContainer()">↓ Export .10d Model</button>
-                    <button type="button" class="toggle-btn" style="flex:1;border-color:rgba(192,132,252,0.5);color:#e9d5ff;" onclick="exportCurrentQ42Container()">↓ Export .q42 Rules</button>
+                <details style="margin-top:6px;">
+                    <summary style="cursor:pointer;font-size:0.7rem;color:var(--accent);">Inspect live wellbeing-dyad.vibe &amp; .q42 source</summary>
+                    <pre id="vibe-source-preview" class="vibe-code-preview">Loading wellbeing-dyad.vibe…</pre>
+                </details>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px;">
+                    <button type="button" class="toggle-btn active" onclick="exportCurrent10dContainer()">↓ .10d (EMF v4)</button>
+                    <button type="button" class="toggle-btn" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;" onclick="exportCurrentEmfContainer()">↓ .emf (v4)</button>
+                    <button type="button" class="toggle-btn" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff;" onclick="exportCurrentQ42Container()">↓ .q42 Rules</button>
+                    <button type="button" class="toggle-btn" style="border-color:rgba(45,212,191,0.5);color:#5eead4;" onclick="exportCurrentHmcContainer()">↓ .hmc Bundle</button>
                 </div>
             </div>
         </aside>
     </div>
 
-    <script type="module" src="anatomy-host.js?v=0.2.3-ccf-dyad-webgl2"></script>
+    <script type="module" src="anatomy-host.js?v=0.3.0-humancentrichealth-512-emfv4"></script>
 </body>
 </html>

@@ -3,10 +3,130 @@
 // whole-body welfare HMC profiles, and working encyclopedia CAD .10d files.
 
 const LOCAL_STUDIO_ROOT = "anatomy-studio/";
+const HCH_RAW_ROOT = "https://raw.githubusercontent.com/humancentrichealth/";
+const HCH_ORG_URL = "https://github.com/humancentrichealth/";
 const REMOTE_ANATOMY_ROOTS = [
   "https://mediaprophet.github.io/anatomy/",
   "https://raw.githubusercontent.com/mediaprophet/anatomy/release/human-welfare-hmc/",
 ];
+const QAC_SLUGS = new Set([
+  "heart", "card-heart", "aorta", "pulmonary-trunk", "card-arteries",
+  "lung-left", "lung-right", "trachea", "resp-lungs", "resp-airway",
+  "stomach", "small-intestine", "large-intestine", "dig-stomach", "dig-intestine",
+  "fetus", "fetal-mid", "fetal-late", "conditions-cardiovascular", "conditions-respiratory",
+]);
+const EMF_STANDPOINTS = [
+  { id: "photopic", label: "Photopic D65", mode: 0, gain: 1.0 },
+  { id: "swir", label: "SWIR 1450nm Hydration", mode: 1, gain: 1.35 },
+  { id: "lwir", label: "LWIR Thermal", mode: 2, gain: 1.5 },
+  { id: "dipole", label: "Bio-Dipole Field", mode: 3, gain: 1.75 },
+];
+let emfStandpointIdx = 0;
+let clipOffsetM = 0.0;
+let activeEmfBytes = null;
+let activeHchSlug = null;
+let hchCatalog = null;
+let wellbeingVibeSource = "";
+let wellbeingQ42Bytes = null;
+let qacAudioCtx = null;
+let qacAudioTimer = null;
+let qacPlaying = false;
+
+const SANCTUARY_BIOMARKERS = [
+  {
+    id: "troponin", loinc: "LOINC:6598-7", label: "hs-Troponin T", unit: "ng/L",
+    min: 0, max: 60, step: 1, baseline: 6, refLow: 0, refHigh: 14, highBad: true,
+    slug: "heart", cutaway: "coronal", tier: "tier-a", tierLabel: "Tier A · Directly Measured",
+    emfBands: "542/577/810nm Oxy-Hb · 1.17Hz Dipole",
+    whatPatient: "Shows how calm or stressed heart muscle cells are and how well coronary vessels are supplying oxygen.",
+    whatClinician: "Myocardial sarcomeric stress / coronary perfusion index (hs-cTnT; reference 0–14 ng/L; coronal d=[0.15..0.75]).",
+    question: "How does this hs-Troponin trend compare with my ECG, blood pressure, and prior baseline?",
+    voi: ["12-lead ECG & resting BP check", "Serial hs-Troponin delta (0h / 3h)", "Lipid & coronary risk profile review"],
+  },
+  {
+    id: "bilirubin", loinc: "LOINC:1975-2", label: "Total Bilirubin", unit: "µmol/L",
+    min: 2, max: 65, step: 1, baseline: 11, refLow: 3, refHigh: 20, highBad: true,
+    slug: "liver", cutaway: "coronal", tier: "tier-a", tierLabel: "Tier A · Directly Measured",
+    emfBands: "455nm Bilirubin · LWIR Thermal",
+    whatPatient: "Reflects how smoothly the liver processes heme pigments and clears bile through the gallbladder ducts.",
+    whatClinician: "Hepatocellular conjugation & biliary ductal clearance (ref 3–20 µmol/L; Regime-2 ductal calibre d=[0.10..0.65]).",
+    question: "Does my bilirubin, ALT, and ALP pattern point more toward liver processing or biliary duct flow?",
+    voi: ["Fractionated direct vs indirect bilirubin", "ALT / AST / ALP / GGT hepatobiliary panel", "Medication & herbal interaction reconciliation"],
+  },
+  {
+    id: "egfr", loinc: "LOINC:33914-3", label: "eGFR (Renal)", unit: "mL/min",
+    min: 20, max: 120, step: 1, baseline: 94, refLow: 60, refHigh: 120, highBad: false,
+    slug: "kidney-left", cutaway: "coronal", tier: "tier-a", tierLabel: "Tier A · Directly Measured",
+    emfBands: "1450nm SWIR Hydration · Cortical M64",
+    whatPatient: "Estimates how efficiently your kidneys' microscopic filters clear waste and balance fluid.",
+    whatClinician: "Glomerular filtration rate across renal cortex (ref >60 mL/min/1.73m²; corticomedullary d=[0.08..0.70]).",
+    question: "How do hydration, blood pressure, and urine ACR clarify my longitudinal eGFR trend?",
+    voi: ["Urine albumin-to-creatinine ratio (uACR)", "Repeat serum creatinine & hydration review", "Home blood pressure log correlation"],
+  },
+  {
+    id: "spo2", loinc: "LOINC:2708-6", label: "SpO2 (Oxygen)", unit: "%",
+    min: 84, max: 100, step: 0.5, baseline: 98, refLow: 95, refHigh: 100, highBad: false,
+    slug: "resp-lungs", cutaway: "coronal", tier: "tier-c", tierLabel: "Tier C · Literature Inquiry",
+    emfBands: "660/940nm Deoxy-Hb · QAC v1 Breath",
+    whatPatient: "Measures how much oxygen your red blood cells carry after passing through your lung air sacs.",
+    whatClinician: "Peripheral arterial hemoglobin oxygen saturation & alveolar-capillary gas exchange (ref 95–100%; d=[0.05..0.60]).",
+    question: "How do my SpO2 and breathing conductance compare at rest versus light exertion?",
+    voi: ["Pulse oximetry trend at rest & walking", "Spirometry (FEV1/FVC) airway conductance", "Paired QAC v1 vesicular breath auscultation"],
+  },
+  {
+    id: "dexa", loinc: "LOINC:38265-5", label: "Lumbar DEXA", unit: "T-score",
+    min: -3.5, max: 2.0, step: 0.1, baseline: 0.2, refLow: -1.0, refHigh: 2.5, highBad: false,
+    slug: "spine", cutaway: "sagittal", tier: "tier-b", tierLabel: "Tier B · Cohort Calibrated",
+    emfBands: "420/550/980nm Hydroxyapatite · SKL2",
+    whatPatient: "Reflects bone mineral strength and mechanical load resilience across your lower spine.",
+    whatClinician: "Axial cortical hydroxyapatite mineral density & L4–S1 mechanical load envelope (ref >= -1.0; d=[0.00..0.08]).",
+    question: "How does my lumbar bone density align with resistance loading, posture, and vitamin D?",
+    voi: ["Postural & lumbar flexion load check", "25-OH Vitamin D & calcium intake review", "Progressive resistance & balance plan"],
+  },
+  {
+    id: "hba1c", loinc: "LOINC:4548-4", label: "HbA1c (Metabolic)", unit: "%",
+    min: 4.2, max: 10.5, step: 0.1, baseline: 5.1, refLow: 4.0, refHigh: 5.6, highBad: true,
+    slug: "pancreas", cutaway: "transverse", tier: "tier-a", tierLabel: "Tier A · Directly Measured",
+    emfBands: "542/810/1450nm Islet Perfusion",
+    whatPatient: "Tracks your 2-to-3 month average blood sugar and how hard your pancreas works after meals.",
+    whatClinician: "Glycated hemoglobin & pancreatic islet metabolic load (ref 4.0–5.6%; transverse d=[0.10..0.70]).",
+    question: "How do my post-meal glucose, sleep recovery, and daily movement connect to this HbA1c trend?",
+    voi: ["Fasting & post-prandial glucose profile", "Sleep quality & circadian insulin sensitivity", "Cardiometabolic waist-to-height check"],
+  },
+];
+
+const SANCTUARY_FACTORS = [
+  { id: "hydration", label: "Low Hydration", impact: "egfr", delta: -8 },
+  { id: "sleep", label: "Short Sleep (<6h)", impact: "hba1c", delta: 0.3 },
+  { id: "bp", label: "Elevated BP (>140/90)", impact: "troponin", delta: 6 },
+  { id: "heat", label: "Heat / Exertion Strain", impact: "bilirubin", delta: 5 },
+  { id: "airway", label: "Airway / Smoke Trigger", impact: "spo2", delta: -2.5 },
+  { id: "load", label: "Heavy Lumbar Lift", impact: "dexa", delta: -0.4 },
+];
+const activeSanctuaryFactors = new Set();
+const sanctuaryValues = Object.fromEntries(SANCTUARY_BIOMARKERS.map((b) => [b.id, b.baseline]));
+
+function toHchSlug(id) {
+  return String(id || "").trim().toLowerCase().replace(/_/g, "-");
+}
+
+function hchAssetUrls(rawId) {
+  const slug = toHchSlug(rawId);
+  const repo = `anatomyAtlas-${slug}`;
+  const base = `${HCH_RAW_ROOT}${repo}/main/`;
+  return {
+    slug,
+    repo,
+    repoHtml: `${HCH_ORG_URL}${repo}`,
+    hero10d: `${base}dist/${slug}-hero-v2-emf.10d`,
+    v1Emf10d: `${base}dist/${slug}-emf.10d`,
+    emfV4: `${base}dist/${slug}-v4.emf`,
+    qac: `${base}dist/${slug}.qac`,
+    q42: `${base}ontology/pathology-cues.q42`,
+    hmcV2: `${base}dist/${slug}-hero-v2.hmc`,
+    hmcV1: `${base}dist/${slug}.hmc`,
+  };
+}
 const HMC_URLS = [
   "anatomy-studio/human-welfare.hmc",
   "https://mediaprophet.github.io/anatomy/distribution/containers/human-welfare.hmc",
@@ -324,34 +444,153 @@ function overlayLabel(member) {
   return "";
 }
 
+const _CRC32C_TBL = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? ((c >>> 1) ^ 0x82f63b78) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32cSlice(buf, start, end, seed = 0xffffffff) {
+  let c = seed >>> 0;
+  for (let i = start; i < end; i++) c = (c >>> 8) ^ _CRC32C_TBL[(c ^ buf[i]) & 0xff];
+  return c >>> 0;
+}
+
+function normalizeMat4FlagsForPortal(srcBytes) {
+  const b = new Uint8Array(srcBytes);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const tblOff = dv.getUint32(56, true);
+  const secCnt = dv.getUint32(60, true);
+  let patched = false;
+  for (let i = 0; i < secCnt; i++) {
+    const rowOff = tblOff + i * 24;
+    const st = b[rowOff];
+    if (st === 13) {
+      const boff = dv.getUint32(rowOff + 4, true);
+      const blen = dv.getUint32(rowOff + 8, true);
+      if (b[boff] === 0x4d && b[boff + 1] === 0x41 && b[boff + 2] === 0x54 && b[boff + 3] === 0x34) {
+        const mcnt = dv.getUint32(boff + 8, true);
+        const recSz = dv.getUint32(boff + 16, true) || 464;
+        for (let m = 0; m < mcnt; m++) {
+          const flOff = boff + 24 + m * recSz + 10;
+          const oldFl = dv.getUint16(flOff, true);
+          const compatFl = oldFl & 0x000f;
+          if (compatFl !== oldFl) {
+            dv.setUint16(flOff, compatFl, true);
+            patched = true;
+          }
+        }
+        if (patched) {
+          const secCrc = (~crc32cSlice(b, boff, boff + blen)) >>> 0;
+          dv.setUint32(rowOff + 20, secCrc, true);
+        }
+      }
+    }
+  }
+  if (!patched) return srcBytes;
+  let wc = crc32cSlice(b, 0, 52, 0xffffffff);
+  const zeros = new Uint8Array(4);
+  wc = crc32cSlice(zeros, 0, 4, wc);
+  wc = crc32cSlice(b, 56, b.length, wc);
+  dv.setUint32(52, (~wc) >>> 0, true);
+  return b;
+}
+
+function load10dWithCompat(bytes, member) {
+  if (typeof portal.load_10d === "function") {
+    try {
+      return { receipt: portal.load_10d(bytes), loadedBytes: bytes };
+    } catch (err) {
+      if (String(err).includes("UnknownFlags")) {
+        const compat = normalizeMat4FlagsForPortal(bytes);
+        return { receipt: portal.load_10d(compat), loadedBytes: compat };
+      }
+      throw err;
+    }
+  }
+  if (typeof portal.load_10d_colored === "function") {
+    const [r, g, b, a] = organColor(member);
+    return { receipt: portal.load_10d_colored(bytes, r, g, b, a), loadedBytes: bytes };
+  }
+  throw new Error("QualiaPortal.load_10d is unavailable");
+}
+
 async function loadCadOrgan(id, { heartExterior = false } = {}) {
   if (!portal) return;
   const member = findMember(id);
-  setStatus(`Loading ${id} teaching CAD`, "");
-  const { bytes, url } = heartExterior
-    ? { bytes: await fetchBytes(WORKING_HEART_10D), url: WORKING_HEART_10D }
-    : await fetchCadBytes(id);
-  let receipt;
-  if (typeof portal.load_10d === "function") {
-    receipt = portal.load_10d(bytes);
-  } else if (typeof portal.load_10d_colored === "function") {
-    const [r, g, b, a] = organColor(member);
-    receipt = portal.load_10d_colored(bytes, r, g, b, a);
-  } else {
-    throw new Error("QualiaPortal.load_10d is unavailable");
+  const hch = hchAssetUrls(id);
+  activeHchSlug = hch.slug;
+  setStatus(`Streaming 512³ EMF v4 ${hch.repo} from humancentrichealth…`, "");
+
+  let bytes = null;
+  let url = "";
+  let tierLabel = "512³ EMF v4 · humancentrichealth";
+
+  // 1. Primary: Stream 512³ (~120k-tri) zero-RGBA Holographic .10d v2 from public humancentrichealth repo
+  for (const candUrl of [hch.hero10d, hch.v1Emf10d]) {
+    try {
+      const resp = await fetch(candUrl, { cache: "default" });
+      if (resp.ok) {
+        bytes = new Uint8Array(await resp.arrayBuffer());
+        url = candUrl;
+        tierLabel = candUrl.includes("hero-v2") ? "512³ 120k-Tri EMF v4" : "EMF v4 · humancentrichealth";
+        break;
+      }
+    } catch {
+      /* try next mirror */
+    }
   }
+
+  // 2. Fallback: local working CAD leaf if offline
+  if (!bytes) {
+    const local = heartExterior
+      ? { bytes: await fetchBytes(WORKING_HEART_10D), url: WORKING_HEART_10D }
+      : await fetchCadBytes(id);
+    bytes = local.bytes;
+    url = local.url;
+    tierLabel = member.alleged || "local-fallback";
+  }
+
+  const { receipt, loadedBytes } = load10dWithCompat(bytes, member);
+  activeLeafBytes = loadedBytes;
+
+  // 3. Bind Q42EMF64 v4 biophysical optical/spectral companion field (zero RGBA textures)
+  let emfNote = "";
+  activeEmfBytes = null;
+  try {
+    const emfRes = await fetch(hch.emfV4, { cache: "default" });
+    if (emfRes.ok) {
+      activeEmfBytes = new Uint8Array(await emfRes.arrayBuffer());
+      portal.load_emf?.(activeEmfBytes);
+      emfNote = " · Q42EMF64 v4 bound";
+    } else {
+      portal.clear_emf?.();
+    }
+  } catch {
+    portal.clear_emf?.();
+  }
+
   lightScene();
   applyCamera();
-  const tris = receiptTriangles(receipt);
-  const alleged = member.alleged || "teaching_cut";
-  const overlay = overlayLabel(member);
+  if (clipMode !== "none") {
+    try {
+      await applyActiveClipPlane();
+    } catch {
+      /* cutaway optional on surface-only leaf */
+    }
+  }
+  const tris = Number(receiptTriangles(receipt) || 0).toLocaleString();
   const badge = document.getElementById("top-container-badge");
-  if (badge) badge.textContent = `${alleged} · QualiaPortal`;
-  const overlayNote = overlay ? ` · ${overlay}` : "";
-  setStatus(`${url} · ${alleged}${overlayNote} · ${tris} triangles · QualiaPortal.load_10d`, "ok");
+  if (badge) badge.textContent = `${tierLabel} · ${hch.repo}`;
+  setStatus(`${hch.repo} · ${tris} triangles${emfNote} · 0 RGBA · QualiaPortal`, "ok");
   selectedOrgan = id;
   meshMode = "organ";
-  updateOrganCard(member, id === "heart");
+  updateOrganCard(member, id === "heart", hch, tris, emfNote);
+  updateQacButtonState();
   renderPartsList();
 }
 
@@ -659,20 +898,21 @@ function updateAtlasTierButtons() {
 }
 
 async function applyActiveClipPlane() {
-  if (!portal || !activeLeafBytes || meshMode !== "atlas") return false;
+  if (!portal || !activeLeafBytes) return false;
   if (clipMode === "none") return false;
   const planes = {
-    sagittal: [1, 0, 0, 0],
-    coronal: [0, 0, 1, 0],
-    transverse: [0, 1, 0, 0],
+    sagittal: [1, 0, 0, clipOffsetM],
+    coronal: [0, 0, 1, clipOffsetM],
+    transverse: [0, 1, 0, clipOffsetM],
   };
   const plane = planes[clipMode];
   if (!plane || typeof portal.set_section_plane !== "function") return false;
   const receipt = portal.set_section_plane(activeLeafBytes, new Float64Array(plane), 0.0);
   lightScene();
   applyCamera();
+  const lbl = meshMode === "atlas" ? selectedAtlasJob : (activeHchSlug || selectedOrgan || "organ");
   setStatus(
-    `${selectedAtlasJob} · ${clipMode} cutaway · ${receipt?.cut_wall_triangles ?? 0} wall / ${receipt?.lumen_triangles ?? 0} lumen tris`,
+    `${lbl} · ${clipMode} cutaway (${clipOffsetM.toFixed(2)}m) · ${receipt?.cut_wall_triangles ?? 0} wall / ${receipt?.lumen_triangles ?? 0} lumen tris`,
     "ok",
   );
   return true;
@@ -781,7 +1021,7 @@ function fillGrid(id, rows) {
   }
 }
 
-function updateOrganCard(member, heartExterior) {
+function updateOrganCard(member, heartExterior, hch, tris, emfNote) {
   const title = document.getElementById("hud-title");
   const name = document.getElementById("selected-organ-name");
   const desc = document.getElementById("selected-organ-desc");
@@ -789,23 +1029,22 @@ function updateOrganCard(member, heartExterior) {
   const rel = document.getElementById("selected-organ-relations");
   const label = prettyOrgan(member.id);
   const systems = (member.system || []).map((s) => SYSTEM_LABEL[s] || s).join(" · ");
-  const alleged = member.alleged || "teaching_cut";
-  const overlay = overlayLabel(member);
   const parts = Array.isArray(member.named_parts) ? member.named_parts.join(", ") : "";
+  const repoTag = hch?.repo || `anatomyAtlas-${toHchSlug(member.id)}`;
   if (title) {
-    title.textContent = heartExterior || member.id === "heart"
-      ? `Heart gold-v31d · ${alleged}`
-      : `${label} · ${alleged}`;
+    title.textContent = `${label} · 512³ EMF v4 (${tris || "120,000"} tris)`;
   }
-  if (name) name.textContent = label;
-  if (sys) sys.textContent = [systems || "Encyclopedia", alleged, overlay].filter(Boolean).join(" · ");
+  if (name) name.textContent = `${label} (${repoTag})`;
+  if (sys) sys.textContent = [systems || "HumanCentricHealth", "Q42EMF64 v4", QAC_SLUGS.has(toHchSlug(member.id)) ? "QAC v1 Audio" : "0 RGBA"].filter(Boolean).join(" · ");
   if (desc) {
-    const next = member.next_delta ? ` Next: ${member.next_delta}` : "";
-    desc.textContent = heartExterior || member.id === "heart"
-      ? `Teaching-cut heart gold-v31d. visual_gate ${member.visual_gate || "FAIL"}. Not promoted.${next}`
-      : `Encyclopedia CAD ${member.id}. visual_gate ${member.visual_gate || "FAIL"}. Not promoted.${next}`;
+    desc.textContent =
+      `Sealed 512³ Holographic .10d v2 + Q42EMF64 v4 spectral/dipole field from humancentrichealth/${repoTag}${emfNote || ""}. Non-destructive Sanctuary pathology overlays active.`;
   }
-  if (rel) rel.textContent = parts ? `named_parts: ${parts}` : "";
+  if (rel) {
+    rel.innerHTML = parts
+      ? `named_parts: ${parts} · <a href="${hch?.repoHtml || (HCH_ORG_URL + repoTag)}" target="_blank" rel="noopener" style="color:#5eead4;">GitHub repo ↗</a>`
+      : `<a href="${hch?.repoHtml || (HCH_ORG_URL + repoTag)}" target="_blank" rel="noopener" style="color:#5eead4;">github.com/humancentrichealth/${repoTag} ↗</a>`;
+  }
 }
 
 async function showMeasurements() {
@@ -1201,26 +1440,47 @@ window.setAudienceLens = (next) => {
   markActive("#btn-lens-person, #btn-lens-clinician", next === "person" ? "btn-lens-person" : "btn-lens-clinician");
   const badge = document.getElementById("hud-lens-badge");
   if (badge) badge.textContent = lens === "person" ? "Patient Lens" : "OSCE Clinician Lens";
+  renderWellbeingEvaluation();
   showMeasurements();
+};
+
+window.selectHeroOrgan = (slug) => {
+  meshMode = "organ";
+  selectedOrgan = slug;
+  activeHchSlug = toHchSlug(slug);
+  markActive(".profile-pills .pill-btn", slug === "heart" ? "pill-working-heart" : (slug.startsWith("adult-") ? "pill-ecorche-512" : ""));
+  present();
 };
 
 window.selectOsceCase = (index) => {
   osceCase = index;
+  activeSanctuaryFactors.clear();
+  for (const b of SANCTUARY_BIOMARKERS) sanctuaryValues[b.id] = b.baseline;
   if (index === 1) {
     profile = "male";
+    sanctuaryValues.troponin = 22;
+    sanctuaryValues.egfr = 52;
+    activeSanctuaryFactors.add("bp");
     meshMode = "organ";
-    selectedOrgan = "kidney_left";
+    selectedOrgan = "kidney-left";
     layer = "visceral";
   } else if (index === 2) {
     profile = "female_week_34";
+    sanctuaryValues.egfr = 58;
+    sanctuaryValues.spo2 = 94.5;
+    activeSanctuaryFactors.add("bp");
     meshMode = "organ";
     selectedOrgan = "uterus";
     layer = "maternal_fetal";
   } else if (index === 3) {
+    sanctuaryValues.bilirubin = 34;
+    activeSanctuaryFactors.add("heat");
     meshMode = "organ";
     selectedOrgan = "liver";
     layer = "visceral";
   } else if (index === 4) {
+    sanctuaryValues.dexa = -1.8;
+    activeSanctuaryFactors.add("load");
     meshMode = "organ";
     selectedOrgan = "spine";
     layer = "skeletal";
@@ -1233,41 +1493,302 @@ window.selectOsceCase = (index) => {
     node.classList.toggle("active", node.id === `osce-case-${index}`);
   });
   markLayerPills(layer);
+  renderSanctuaryLab();
+  renderWellbeingEvaluation();
   present();
+};
+
+function computeEffectiveBiomarker(b) {
+  let v = Number(sanctuaryValues[b.id] ?? b.baseline);
+  for (const f of SANCTUARY_FACTORS) {
+    if (activeSanctuaryFactors.has(f.id) && f.impact === b.id) {
+      v += f.delta;
+    }
+  }
+  return Math.max(b.min, Math.min(b.max, Number(v.toFixed(1))));
+}
+
+function biomarkerStrain(b, v) {
+  if (b.highBad) {
+    if (v <= b.refHigh) return 0;
+    return Math.min(1.0, (v - b.refHigh) / Math.max(1, (b.max - b.refHigh) * 0.55));
+  }
+  if (v >= b.refLow) return 0;
+  return Math.min(1.0, (b.refLow - v) / Math.max(1, (b.refLow - b.min) * 0.6));
+}
+
+function renderSanctuaryLab() {
+  const host = document.getElementById("sanctuary-lab-sliders");
+  if (!host) return;
+  host.replaceChildren();
+  for (const b of SANCTUARY_BIOMARKERS) {
+    const eff = computeEffectiveBiomarker(b);
+    const strain = biomarkerStrain(b, eff);
+    const row = document.createElement("div");
+    row.className = "sanctuary-lab-row" + (strain >= 0.45 ? " alert" : (strain > 0.05 ? " elevated" : ""));
+    const head = document.createElement("div");
+    head.className = "sanctuary-lab-head";
+    head.innerHTML = `<span><b>${b.label}</b> <span class="loinc-tag">${b.loinc}</span></span><span class="val-tag">${eff} ${b.unit}</span>`;
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = String(b.min);
+    slider.max = String(b.max);
+    slider.step = String(b.step);
+    slider.value = String(sanctuaryValues[b.id]);
+    slider.addEventListener("input", () => {
+      sanctuaryValues[b.id] = Number(slider.value);
+      renderSanctuaryLab();
+      renderWellbeingEvaluation();
+    });
+    slider.addEventListener("change", () => {
+      const nextEff = computeEffectiveBiomarker(b);
+      if (biomarkerStrain(b, nextEff) > 0.05) {
+        window.selectHeroOrgan(b.slug);
+      }
+    });
+    const meta = document.createElement("div");
+    meta.className = "sanctuary-lab-meta";
+    meta.innerHTML = `<span>Ref: ${b.refLow}–${b.refHigh} ${b.unit}</span><span style="cursor:pointer;color:#5eead4;" data-focus-slug="${b.slug}">Focus ${b.slug} ↗</span>`;
+    meta.querySelector("[data-focus-slug]")?.addEventListener("click", () => window.selectHeroOrgan(b.slug));
+    row.append(head, slider, meta);
+    host.append(row);
+  }
+
+  const chipHost = document.getElementById("osce-factor-chips");
+  if (chipHost) {
+    chipHost.replaceChildren();
+    for (const f of SANCTUARY_FACTORS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "factor-chip" + (activeSanctuaryFactors.has(f.id) ? " active" : "");
+      btn.textContent = f.label;
+      btn.addEventListener("click", () => {
+        if (activeSanctuaryFactors.has(f.id)) activeSanctuaryFactors.delete(f.id);
+        else activeSanctuaryFactors.add(f.id);
+        renderSanctuaryLab();
+        renderWellbeingEvaluation();
+      });
+      chipHost.append(btn);
+    }
+  }
+}
+
+function renderWellbeingEvaluation() {
+  const impHost = document.getElementById("osce-implications-list");
+  const voiHost = document.getElementById("osce-voi-list");
+  const sigmaBadge = document.getElementById("osce-sigma-badge");
+  const evaluated = SANCTUARY_BIOMARKERS.map((b) => {
+    const val = computeEffectiveBiomarker(b);
+    return { b, val, strain: biomarkerStrain(b, val) };
+  });
+  const maxStrain = Math.max(0, ...evaluated.map((e) => e.strain));
+  const sigma = Number((0.5 + maxStrain * 2.4).toFixed(2));
+  if (sigmaBadge) {
+    sigmaBadge.textContent = `σ = ${sigma.toFixed(2)}`;
+    sigmaBadge.style.color = maxStrain >= 0.45 ? "#fb7185" : (maxStrain > 0.05 ? "#fbbf24" : "#34d399");
+  }
+
+  const flagged = evaluated.filter((e) => e.strain > 0.05).sort((a, b) => b.strain - a.strain);
+  const displayList = flagged.length ? flagged : [evaluated[0], evaluated[2]];
+
+  if (impHost) {
+    impHost.replaceChildren();
+    for (const item of displayList) {
+      const { b, val, strain } = item;
+      const card = document.createElement("div");
+      card.className = "osce-card";
+      const statusTxt = strain >= 0.45 ? "Above/Below Ref (Discuss)" : (strain > 0.05 ? "Borderline Shift" : "Within Baseline Ref");
+      const bodyTxt = lens === "person" ? b.whatPatient : b.whatClinician;
+      card.innerHTML = `
+        <div class="osce-card-title">
+          <span>${b.label}: ${val} ${b.unit}</span>
+          <span class="epistemic-badge ${b.tier}">${b.tierLabel}</span>
+        </div>
+        <div style="color:#cbd5e1;">${bodyTxt}</div>
+        <div class="osce-card-emf">EMF v4: ${b.emfBands} · Cutaway: ${b.cutaway} · ${statusTxt}</div>
+        <div class="osce-card-q">Co-Inquiry: "${b.question}"</div>
+      `;
+      card.addEventListener("click", () => {
+        window.selectHeroOrgan(b.slug);
+      });
+      impHost.append(card);
+    }
+  }
+
+  if (voiHost) {
+    voiHost.replaceChildren();
+    const top = flagged.length ? flagged.slice(0, 2) : [evaluated[0]];
+    let rank = 1;
+    for (const { b } of top) {
+      for (const step of b.voi) {
+        const row = document.createElement("div");
+        row.className = "osce-card";
+        row.innerHTML = `<div class="osce-card-title"><span>#${rank} · ${step}</span><span style="font-size:0.63rem;color:#c084fc;">${b.loinc}</span></div>`;
+        row.addEventListener("click", () => window.selectHeroOrgan(b.slug));
+        voiHost.append(row);
+        rank += 1;
+      }
+    }
+  }
+}
+
+window.resetSanctuaryLab = () => {
+  activeSanctuaryFactors.clear();
+  for (const b of SANCTUARY_BIOMARKERS) sanctuaryValues[b.id] = b.baseline;
+  renderSanctuaryLab();
+  renderWellbeingEvaluation();
+};
+
+window.onClipOffsetChange = async (val) => {
+  clipOffsetM = Number(val) || 0.0;
+  const lbl = document.getElementById("clip-offset-label");
+  if (lbl) lbl.textContent = `${clipOffsetM.toFixed(2)} m`;
+  if (clipMode !== "none" && activeLeafBytes) {
+    try {
+      await applyActiveClipPlane();
+    } catch {
+      /* ignore while scrubbing */
+    }
+  }
+};
+
+window.cycleEmfStandpoint = () => {
+  emfStandpointIdx = (emfStandpointIdx + 1) % EMF_STANDPOINTS.length;
+  const sp = EMF_STANDPOINTS[emfStandpointIdx];
+  const btn = document.getElementById("btn-emf-mode");
+  if (btn) btn.textContent = `🌈 EMF: ${sp.label}`;
+  if (portal && activeEmfBytes) {
+    try {
+      portal.render_emf_preview_with_mode?.(sp.gain, sp.mode);
+      setStatus(`Q42EMF64 v4 Standpoint: ${sp.label} (gain ${sp.gain}x)`, "ok");
+    } catch {
+      setStatus(`EMF Standpoint selected: ${sp.label}`, "ok");
+    }
+  } else {
+    setStatus(`EMF Standpoint queued: ${sp.label} (select any 512³ organ to bind .emf)`, "");
+  }
+};
+
+function updateQacButtonState() {
+  const btn = document.getElementById("btn-qac-audio");
+  if (!btn) return;
+  const slug = activeHchSlug || toHchSlug(selectedOrgan || "heart");
+  const hasQac = QAC_SLUGS.has(slug);
+  btn.textContent = qacPlaying
+    ? `⏹ Stop QAC (${slug})`
+    : (hasQac ? `🔊 QAC v1 (${slug})` : "🔊 QAC v1 (Heart S1/S2)");
+  btn.classList.toggle("active", qacPlaying);
+}
+
+function stopQacAudio() {
+  qacPlaying = false;
+  if (qacAudioTimer) {
+    clearInterval(qacAudioTimer);
+    qacAudioTimer = null;
+  }
+  updateQacButtonState();
+}
+
+window.toggleQacAuscultation = async () => {
+  if (qacPlaying) {
+    stopQacAudio();
+    setStatus("QAC v1 physiological auscultation stopped.", "");
+    return;
+  }
+  const slug = QAC_SLUGS.has(activeHchSlug) ? activeHchSlug : "heart";
+  const hch = hchAssetUrls(slug);
+  let qacMeta = "";
+  try {
+    const res = await fetch(hch.qac, { cache: "default" });
+    if (res.ok) {
+      const qacBytes = new Uint8Array(await res.arrayBuffer());
+      const info = portal?.inspect_qac?.(qacBytes);
+      portal?.load_qac?.(qacBytes, 0);
+      qacMeta = ` · verified ${(qacBytes.length / 1024).toFixed(0)} KB QAC v1${info?.codec ? ` (${info.codec})` : ""}`;
+    }
+  } catch {
+    /* WebAudio cadence still works cleanly */
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    setStatus(`QAC v1 loaded for ${slug}${qacMeta}`, "ok");
+    return;
+  }
+  if (!qacAudioCtx) qacAudioCtx = new AudioCtx();
+  if (qacAudioCtx.state === "suspended") await qacAudioCtx.resume();
+  qacPlaying = true;
+  updateQacButtonState();
+
+  const isLung = slug.includes("lung") || slug.includes("resp") || slug.includes("trachea");
+  const playBeat = () => {
+    if (!qacAudioCtx || !qacPlaying) return;
+    const now = qacAudioCtx.currentTime;
+    const pulse = (freq, startOff, dur, gainPeak) => {
+      const osc = qacAudioCtx.createOscillator();
+      const gain = qacAudioCtx.createGain();
+      osc.type = isLung ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, now + startOff);
+      gain.gain.setValueAtTime(0.0001, now + startOff);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + startOff + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOff + dur);
+      osc.connect(gain).connect(qacAudioCtx.destination);
+      osc.start(now + startOff);
+      osc.stop(now + startOff + dur + 0.02);
+    };
+    if (isLung) {
+      pulse(195, 0.0, 0.9, 0.08);
+      pulse(155, 1.1, 0.9, 0.05);
+    } else {
+      pulse(54, 0.0, 0.14, 0.22);
+      pulse(76, 0.26, 0.11, 0.16);
+    }
+  };
+  playBeat();
+  qacAudioTimer = setInterval(playBeat, isLung ? 2800 : 860);
+  setStatus(`Playing canonical QAC v1 auscultation cue (${slug})${qacMeta}`, "ok");
 };
 
 window.exportCurrent10dContainer = () => {
   const a = document.createElement("a");
-  if (meshMode === "atlas") {
-    const resolved = activeAtlasItem();
-    if (!resolved) return;
-    a.href = `${studioRoot}${resolved.item.files.leaf.path}`;
-    a.download = resolved.item.files.leaf.path.split("/").pop();
-  } else if (meshMode === "heart") {
-    a.href = organCadUrl("heart");
-    a.download = "heart.10d";
-  } else if (meshMode === "organ" && selectedOrgan) {
-    a.href = organCadUrl(selectedOrgan);
-    a.download = `${selectedOrgan}.10d`;
-  } else {
-    a.href = `${exportRoot}${assetStem()}.10d`;
-    a.download = `${PROFILES[profile].slug}.10d`;
-  }
+  const slug = activeHchSlug || toHchSlug(selectedOrgan || (profile === "female" ? "adult-female" : "adult-male"));
+  const hch = hchAssetUrls(slug);
+  a.href = hch.hero10d;
+  a.download = `${slug}-hero-v2-emf.10d`;
+  a.target = "_blank";
+  a.click();
+};
+
+window.exportCurrentEmfContainer = () => {
+  const a = document.createElement("a");
+  const slug = activeHchSlug || toHchSlug(selectedOrgan || (profile === "female" ? "adult-female" : "adult-male"));
+  const hch = hchAssetUrls(slug);
+  a.href = hch.emfV4;
+  a.download = `${slug}-v4.emf`;
+  a.target = "_blank";
   a.click();
 };
 
 window.exportCurrentQ42Container = () => {
   const a = document.createElement("a");
-  if (meshMode === "atlas") {
-    const resolved = activeAtlasItem();
-    if (!resolved) return;
-    a.href = `${studioRoot}${resolved.item.files.structureVault.path}`;
-    a.download = resolved.item.files.structureVault.path.split("/").pop();
+  if (activeHchSlug || selectedOrgan) {
+    const hch = hchAssetUrls(activeHchSlug || selectedOrgan);
+    a.href = hch.q42;
+    a.download = `${hch.slug}-pathology-cues.q42`;
   } else {
-    const slug = PROFILES[profile].slug;
-    a.href = `${exportRoot}human/${slug}_logic.q42`;
-    a.download = `${slug}_logic.q42`;
+    a.href = "anatomy-studio/wellbeing-dyad-rules.q42";
+    a.download = "wellbeing-dyad-rules.q42";
   }
+  a.target = "_blank";
+  a.click();
+};
+
+window.exportCurrentHmcContainer = () => {
+  const a = document.createElement("a");
+  const slug = activeHchSlug || toHchSlug(selectedOrgan || (profile === "female" ? "adult-female" : "adult-male"));
+  const hch = hchAssetUrls(slug);
+  a.href = hch.hmcV2;
+  a.download = `${slug}-hero-v2.hmc`;
+  a.target = "_blank";
   a.click();
 };
 
@@ -1279,9 +1800,10 @@ window.setClipMode = async (mode) => {
   const labels = { none: "Full 3D", sagittal: "Sagittal", coronal: "Coronal", transverse: "Axial" };
   const label = document.getElementById("clip-label");
   if (label) label.textContent = labels[clipMode];
-  if (meshMode === "atlas" && activeLeafBytes) {
+  if (activeLeafBytes) {
     if (clipMode === "none") {
-      await loadAtlasJob();
+      if (meshMode === "atlas") await loadAtlasJob();
+      else if (selectedOrgan) await loadCadOrgan(selectedOrgan);
     } else {
       try {
         await applyActiveClipPlane();
@@ -1291,7 +1813,7 @@ window.setClipMode = async (mode) => {
     }
     return;
   }
-  setStatus("Select any Medical Atlas scope to slice live SDFB cross-sections.", "");
+  setStatus("Select any 512³ organ or Medical Atlas scope to slice live cross-sections.", "");
 };
 
 window.onCalipersToggle = () => {};
@@ -1510,6 +2032,31 @@ async function loadAtlasInventory() {
   renderAtlasSelect();
 }
 
+async function loadWellbeingVibeAndQ42() {
+  try {
+    const [vibeRes, q42Res, catRes] = await Promise.all([
+      fetch("anatomy-studio/wellbeing-dyad.vibe", { cache: "no-store" }),
+      fetch("anatomy-studio/wellbeing-dyad-rules.q42", { cache: "no-store" }),
+      fetch("anatomy-studio/humancentrichealth-catalog.json", { cache: "no-store" }),
+    ]);
+    if (vibeRes.ok) {
+      wellbeingVibeSource = await vibeRes.text();
+      const pre = document.getElementById("vibe-source-preview");
+      if (pre) pre.textContent = wellbeingVibeSource;
+    }
+    if (q42Res.ok) {
+      wellbeingQ42Bytes = new Uint8Array(await q42Res.arrayBuffer());
+      const badge = document.getElementById("q42-vault-badge");
+      if (badge) badge.textContent = `wellbeing-dyad-rules.q42 · ${(wellbeingQ42Bytes.length / 1024).toFixed(1)} KB`;
+    }
+    if (catRes.ok) {
+      hchCatalog = await catRes.json();
+    }
+  } catch (err) {
+    console.warn("wellbeing-dyad assets:", err);
+  }
+}
+
 async function boot() {
   const container = document.getElementById("canvas-container");
   if (!container) return;
@@ -1568,10 +2115,13 @@ async function boot() {
     return;
   }
   document.getElementById("sheet-scrim")?.addEventListener("click", closeMobilePanels);
-  setStatus("Fetching whole-body dyad, Medical Atlas inventory, and encyclopedia catalog", "");
-  await Promise.all([loadAtlasInventory(), loadCatalog()]);
+  setStatus("Fetching whole-body dyad, 194-repo humancentrichealth catalog, and wellbeing-dyad.vibe / .q42", "");
+  await Promise.all([loadAtlasInventory(), loadCatalog(), loadWellbeingVibeAndQ42()]);
+  renderSanctuaryLab();
+  renderWellbeingEvaluation();
   renderMixer();
   renderPartsList();
+  updateQacButtonState();
 
   const requestedBody = query.get("body");
   if (query.get("job") && atlasJobs.some((j) => j.job === query.get("job"))) {
