@@ -1,0 +1,181 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix hch: <https://humancentrichealth.org/ontology/anatomy#> .
+@prefix spec46xx: <https://humancentrichealth.org/spec/46xx#> .
+@prefix uberon: <http://purl.obolibrary.org/obo/UBERON_> .
+@prefix loinc: <https://loinc.org/> .
+
+<https://humancentrichealth.org/spec/homo-sapiens-46xx-anatomy>
+    a hch:NormativeAnatomicalSpecification ;
+    rdfs:label "Homo Sapiens 46,XX Anatomical & Biomechanical Model Requirements Specification" ;
+    dct:creator "Timothy Charles Holborn" ;
+    dct:license <https://creativecommons.org/licenses/by-nc-nd/4.0/> ;
+    hch:karyotype "46,XX" ;
+    hch:clinicalReleaseGate "held-pending-qualified-review" ;
+    hch:enforcesInvariant spec46xx:INV-01, spec46xx:INV-02, spec46xx:INV-03, spec46xx:INV-04 ;
+    hch:enforcesRequirement
+        spec46xx:REQ-SKEL-01, spec46xx:REQ-SKEL-02, spec46xx:REQ-SKEL-03, spec46xx:REQ-SKEL-04,
+        spec46xx:REQ-SKEL-05, spec46xx:REQ-SKEL-06, spec46xx:REQ-SKEL-07, spec46xx:REQ-SKEL-08,
+        spec46xx:REQ-SKEL-09, spec46xx:REQ-SKEL-10, spec46xx:REQ-SKEL-11, spec46xx:REQ-SKEL-12,
+        spec46xx:REQ-SKEL-13, spec46xx:REQ-SKEL-14,
+        spec46xx:REQ-BIOM-01, spec46xx:REQ-BIOM-02, spec46xx:REQ-BIOM-03, spec46xx:REQ-BIOM-04, spec46xx:REQ-BIOM-05,
+        spec46xx:REQ-SOFT-01, spec46xx:REQ-SOFT-02, spec46xx:REQ-SOFT-03, spec46xx:REQ-SOFT-04,
+        spec46xx:REQ-ORG-01,  spec46xx:REQ-ORG-02,  spec46xx:REQ-ORG-03,  spec46xx:REQ-ORG-04,
+        spec46xx:REQ-ORG-05,  spec46xx:REQ-ORG-06,  spec46xx:REQ-ORG-07,
+        spec46xx:REQ-PHYS-01, spec46xx:REQ-PHYS-02, spec46xx:REQ-PHYS-03, spec46xx:REQ-PHYS-04, spec46xx:REQ-PHYS-05 .
+
+# 1.1 Anti-Substitution Invariants
+spec46xx:INV-01 a hch:AntiSubstitutionInvariant ;
+    rdfs:label "No Isometric or Allometric 46,XY Scaling" ;
+    hch:forbids46xyRigScaling "true"^^xsd:boolean .
+
+spec46xx:INV-02 a hch:AntiSubstitutionInvariant ;
+    rdfs:label "No Surface-Only Morphing over 46,XY Skeleton" ;
+    hch:forbidsSurfaceMorphOver46xyPelvisSpineRibs "true"^^xsd:boolean .
+
+spec46xx:INV-03 a hch:AntiSubstitutionInvariant ;
+    rdfs:label "Distinct Karyotypic & Developmental Baselines" ;
+    hch:developmentalStages "pre-pubertal,reproductive-adult,gravid-gestational,postpartum-lactating-t4,post-menopausal" .
+
+spec46xx:INV-04 a hch:AntiSubstitutionInvariant ;
+    rdfs:label "No Detached or Floating Gestational Artifacts" ;
+    hch:requiresIntrauterineMaternalFetalCoupling "true"^^xsd:boolean ;
+    hch:forbidsDetachedFloatingFetus "true"^^xsd:boolean .
+
+# 2. Skeletal & Osteological Architecture (L0 / L1)
+spec46xx:REQ-SKEL-01 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:targetStructure uberon:0001270 ;
+    hch:subpubicAngleMinDeg "80.0"^^xsd:decimal ; hch:subpubicAngleMaxDeg "100.0"^^xsd:decimal ;
+    hch:archShape "broad-rounded-U-shape" ; hch:contrast46xy "<70-deg-V-shape" .
+
+spec46xx:REQ-SKEL-02 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:pelvicInlet "wide-circular-to-transversely-oval" ;
+    hch:greaterPelvis "shallower" ; hch:lesserPelvis "wider-cylindrical" .
+
+spec46xx:REQ-SKEL-03 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:greaterSciaticNotch "broad-shallow-approx-90-deg" .
+
+spec46xx:REQ-SKEL-04 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:sacrumMorphology "shorter-wider-less-anterior-curvature-posterior-tilt-movable-coccyx" .
+
+spec46xx:REQ-SKEL-05 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:pubisBodyWidthMm "40.0"^^xsd:decimal ; hch:acetabularPlacement "wider-apart-slightly-anterior" .
+
+spec46xx:REQ-SKEL-06 a hch:OsteologicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:lumbarDorsalWedgingVertebrae "L3,L4,L5" ; hch:lumbarWedgingCount 3 ; hch:contrast46xy "L4,L5 (2 vertebrae)" .
+
+spec46xx:REQ-SKEL-07 a hch:OsteologicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:cervicalVertebrae "smaller-body-cross-section-distinct-facet-inclination-lower-neck-muscle-csa" .
+
+spec46xx:REQ-SKEL-08 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:ribCageVolumeDeltaPct "-10.0"^^xsd:decimal ;
+    hch:ribInclination "steeper-craniocaudal-proportionally-longer-radial-inspiratory-expansion" .
+
+spec46xx:REQ-SKEL-09 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:craniumProfile "vertical-frontal-minimal-supraorbital-torus-sharp-rounded-orbits-reduced-zygomatic-nuchal-mastoid" .
+
+spec46xx:REQ-SKEL-10 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:mandibleProfile "obtuse-gonial-flare-smaller-V-shaped-mental-eminence" .
+
+spec46xx:REQ-SKEL-11 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:thyroidCartilageAngleMinDeg "140.0"^^xsd:decimal ; hch:thyroidCartilageAngleMaxDeg "170.0"^^xsd:decimal ;
+    hch:trueVocalFoldLengthMm "10.0"^^xsd:decimal ; hch:contrast46xy "90-120-deg-16mm-folds" .
+
+spec46xx:REQ-SKEL-12 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:clavicleMorphology "shorter-thinner-gentler-S-curve-narrower-glenoid-width" .
+
+spec46xx:REQ-SKEL-13 a hch:OsteologicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:cubitalValgusMinDeg "13.0"^^xsd:decimal ; hch:cubitalValgusMaxDeg "17.0"^^xsd:decimal ;
+    hch:contrast46xy "11.0-14.0-deg" .
+
+spec46xx:REQ-SKEL-14 a hch:OsteologicalRequirement ; hch:strataLayer "L0_Continuum" ;
+    hch:longBoneDiaphysis "narrower-shaft-lower-cortical-cancellous-mass-postmenopausal-bmd-decay" ;
+    hch:monitorsLoinc loinc:38265-5 .
+
+# 3. Biomechanical, Rigging & Kinematic Requirements (L1)
+spec46xx:REQ-BIOM-01 a hch:BiomechanicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:standingCoMHeightPctMin "54.0"^^xsd:decimal ; hch:standingCoMHeightPctMax "55.0"^^xsd:decimal ;
+    hch:contrast46xy "56.0-57.0-pct" .
+
+spec46xx:REQ-BIOM-02 a hch:BiomechanicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:qAngleProfile "elevated-asis-patella-tibial-tuberosity-lateral-pull-valgus-moment" .
+
+spec46xx:REQ-BIOM-03 a hch:BiomechanicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:hipKneeTorsion "greater-femoral-anteversion-increased-tibial-torsion-narrower-intercondylar-notch" .
+
+spec46xx:REQ-BIOM-04 a hch:BiomechanicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:ligamentCompliance "higher-baseline-laxity-estrogen-progesterone-cyclical-gestational-relaxin-multipliers" .
+
+spec46xx:REQ-BIOM-05 a hch:BiomechanicalRequirement ; hch:strataLayer "L1_RigidArticulated" ;
+    hch:dynamicKinematics "increased-hip-adduction-internal-rotation-knee-abduction-ankle-eversion-upright-landing" .
+
+# 4. Musculoskeletal, Soft-Tissue & Integumentary Topology (L2)
+spec46xx:REQ-SOFT-01 a hch:SoftTissueRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:muscleProfile "lower-total-csa-upper-cervical-masseter-higher-oxidative-type-I-proportion" .
+
+spec46xx:REQ-SOFT-02 a hch:SoftTissueRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:essentialBodyFatPctMin "10.0"^^xsd:decimal ; hch:essentialBodyFatPctMax "13.0"^^xsd:decimal ;
+    hch:adiposeDistribution "gynoid-gluteofemoral-iliac-hip-postmenopausal-central-shift" .
+
+spec46xx:REQ-SOFT-03 a hch:SoftTissueRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:mammaryArchitecture "lobular-ductal-gland-coopers-suspensory-ligaments-pectoral-fascia-dermis-viscoelastic-resting-and-lactating" .
+
+spec46xx:REQ-SOFT-04 a hch:SoftTissueRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:hypodermalSepta "perpendicular-rectangular-collagen-columns-thinner-dermis-thicker-subcutaneous-insulation" ;
+    hch:contrast46xy "45-deg-criss-cross-oblique-septa" .
+
+# 5. Internal Organ Systems & Pelvic Floor Topology (L2 / L4)
+spec46xx:REQ-ORG-01 a hch:VisceralRequirement ; hch:strataLayer "L4_CellularBiological" ;
+    hch:reproductiveTract "paired-ovaries-fallopian-tubes-uterus-broad-round-cardinal-uterosacral-ligaments-vagina-vulva-clitoral-crura-vestibular-bulbs" .
+
+spec46xx:REQ-ORG-02 a hch:VisceralRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:gestationalCoupling "intrauterine-placenta-amnion-cord-fetus-superior-visceral-displacement-diaphragm-elevation-subcostal-widening-com-shift" .
+
+spec46xx:REQ-ORG-03 a hch:VisceralRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:pelvicFloorHiatusCount 3 ;
+    hch:pelvicFloorHiatuses "urethral,vaginal,anorectal" ;
+    hch:tensionHub "perineal-body" ; hch:contrast46xy "2-hiatuses-urethral-anal" .
+
+spec46xx:REQ-ORG-04 a hch:VisceralRequirement ; hch:strataLayer "L4_CellularBiological" ;
+    hch:urethralLengthMinCm "3.0"^^xsd:decimal ; hch:urethralLengthMaxCm "4.5"^^xsd:decimal ;
+    hch:externalSphincterTypeIPct "87.0"^^xsd:decimal ;
+    hch:bladderNeckHistology "longitudinal-smooth-muscle-thinner-detrusor" ; hch:contrast46xy "18-25cm-65pct-type-I" .
+
+spec46xx:REQ-ORG-05 a hch:VisceralRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:cardiacScaling "smaller-lv-mass-smaller-chamber-volume-narrower-epicardial-coronary-lumina" ;
+    hch:femaleHsTroponinT99thNgL "9.0"^^xsd:decimal .
+
+spec46xx:REQ-ORG-06 a hch:VisceralRequirement ; hch:strataLayer "L2_SoftBodyFluid" ;
+    hch:pulmonaryScaling "smaller-lung-volume-tracheal-bronchial-diameters-from-birth-widening-post-age-14" .
+
+spec46xx:REQ-ORG-07 a hch:VisceralRequirement ; hch:strataLayer "L4_CellularBiological" ;
+    hch:neuroanatomyScaling "100g-lower-mean-mass-higher-relative-prefrontal-orbitofrontal-temporal-parietal-larger-splenium-anterior-commissure-smaller-inah3-bstc" .
+
+# 6. Cellular, Electrophysiological, Nociceptive & Pharmacokinetic Parameters (L3 / L4 / L6)
+spec46xx:REQ-PHYS-01 a hch:PhysiologicalRequirement ; hch:strataLayer "L4_CellularBiological" ;
+    hch:epigenetics "46xx-random-x-inactivation-barr-body-15-to-25-pct-escape-genes-tissue-mosaicism" ;
+    hch:immunobiology "elevated-cd4-t-ratio-faster-b-cell-antibody-higher-innate-adaptive-responsiveness" .
+
+spec46xx:REQ-PHYS-02 a hch:PhysiologicalRequirement ; hch:strataLayer "L6QuantumPhysics" ;
+    hch:qtcBaselineDeltaMs "+15-to-20" ;
+    hch:qtcProlongationThresholdMs "480.0"^^xsd:decimal ;
+    hch:contrast46xy "470.0-ms" ;
+    hch:torsadesSusceptibilityMultiplier "2.0"^^xsd:decimal ;
+    hch:monitorsLoinc loinc:8636-3 .
+
+spec46xx:REQ-PHYS-03 a hch:PhysiologicalRequirement ; hch:strataLayer "L3_MolecularChemical" ;
+    hch:nociceptorSensitizer "prolactin-receptor-PRLR-selective" ;
+    hch:contrast46xy "orexin-B-selective" .
+
+spec46xx:REQ-PHYS-04 a hch:PhysiologicalRequirement ; hch:strataLayer "L3_MolecularChemical" ;
+    hch:fastingGastricPh "2.79"^^xsd:decimal ;
+    hch:hepaticEnzymes "higher-CYP3A4-and-CES1-lower-gastric-ADH-lower-intestinal-Pgp-slower-gi-transit" .
+
+spec46xx:REQ-PHYS-05 a hch:PhysiologicalRequirement ; hch:strataLayer "L3_MolecularChemical" ;
+    hch:volumeOfDistribution "larger-lipophilic-Vd-smaller-hydrophilic-Vd" ;
+    hch:muscleBloodFlowSharePct "12.0"^^xsd:decimal ;
+    hch:adjustedGfrDeltaPct "-10.0"^^xsd:decimal ;
+    hch:monitorsLoinc loinc:33914-3 .

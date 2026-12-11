@@ -1,0 +1,625 @@
+// HumanCentricHealth — Personal Wellbeing & 512^3 EMF v4 Anatomy Dyad Engine
+// Copyright (c) 2026 Timothy Charles Holborn (CC BY-NC-ND 4.0)
+// Executes natively inside QualiaDB's VibeScript 0.1 WASM VM (vibe_wasm_bg.wasm)
+// alongside QualiaPortal WebGPU + WebEngine (.q42 NQuin vault).
+// Clinical Release Gate: held-pending-qualified-review (non-diagnostic personal reflection).
+
+// ── 1. Biological Profile & Full-Body 512^3 Atlas Selection ─────────────────
+fn resolve_profile_repo(profile_id: string, layer_id: string) -> string {
+    // Homo sapiens 46,XX foundation: Visible Human 46,XX multi-organ .hmc + 512^3 46,XX Surface & Osteology
+    if profile_id == "female" {
+        if layer_id == "surface_512" { return "anatomyAtlas-adult-female"; }
+        if layer_id == "skeletal" { return "anatomyAtlas-pelvis-female"; }
+        if layer_id == "cardiopulmonary" { return "anatomyAtlas-heart"; }
+        if layer_id == "visceral" { return "anatomyAtlas-repro-female"; }
+        if layer_id == "neuro_endocrine" { return "anatomyAtlas-brain"; }
+        return "hmc:female";
+    }
+    // Coupled maternal-fetal whole-body continuum (T1..T3 gravid & T4 postpartum/lactation)
+    if profile_id == "preg_t1" {
+        if layer_id == "skeletal" { return "anatomyAtlas-pelvis-female"; }
+        if layer_id == "visceral" { return "anatomyAtlas-dev-assembly"; }
+        return "anatomyAtlas-maternal-base";
+    }
+    if profile_id == "preg_t2" {
+        if layer_id == "skeletal" { return "anatomyAtlas-spine-female"; }
+        if layer_id == "visceral" { return "anatomyAtlas-dev-assembly"; }
+        return "anatomyAtlas-adult-female#maternal-t2-w22";
+    }
+    if profile_id == "preg_t3" {
+        if layer_id == "skeletal" { return "anatomyAtlas-spine-female"; }
+        if layer_id == "visceral" { return "anatomyAtlas-dev-assembly"; }
+        return "anatomyAtlas-maternal-stages";
+    }
+    if profile_id == "postpartum_t4" {
+        if layer_id == "skeletal" { return "anatomyAtlas-pelvis-female"; }
+        if layer_id == "visceral" { return "anatomyAtlas-mammary-lactation"; }
+        if layer_id == "hmc_multi" { return "hmc:female"; }
+        return "anatomyAtlas-maternal-postpartum";
+    }
+    if layer_id == "skeletal" {
+        return "anatomyAtlas-ribcage";
+    }
+    if layer_id == "cardiopulmonary" {
+        return "anatomyAtlas-heart";
+    }
+    if layer_id == "visceral" {
+        return "anatomyAtlas-liver";
+    }
+    if layer_id == "neuro_endocrine" {
+        return "anatomyAtlas-brain";
+    }
+    return "anatomyAtlas-adult-male";
+}
+
+fn resolve_coupled_cutaway_repo(repo_name: string) -> string {
+    if repo_name == "anatomyAtlas-adult-female" { return "anatomyAtlas-repro-female"; }
+    if repo_name == "anatomyAtlas-maternal-base" { return "anatomyAtlas-embryo-19-23"; }
+    if repo_name == "anatomyAtlas-adult-female#maternal-t2-w22" { return "anatomyAtlas-dev-assembly"; }
+    if repo_name == "anatomyAtlas-maternal-stages" || repo_name == "anatomyAtlas-adult-female#maternal-t3-w38" { return "anatomyAtlas-dev-assembly"; }
+    if repo_name == "anatomyAtlas-maternal-postpartum" { return "anatomyAtlas-mammary-lactation"; }
+    if repo_name == "anatomyAtlas-mammary" { return "anatomyAtlas-mammary-lactation"; }
+    if repo_name == "anatomyAtlas-placenta" || repo_name == "anatomyAtlas-dev-term-placenta-cord" { return "anatomyAtlas-dev-placental-micro"; }
+    return "";
+}
+
+fn resolve_organ_repo(organ_id: string) -> string {
+    if organ_id == "heart" { return "anatomyAtlas-heart"; }
+    if organ_id == "brain" { return "anatomyAtlas-brain"; }
+    if organ_id == "lungs" || organ_id == "resp-lungs" { return "anatomyAtlas-resp-lungs"; }
+    if organ_id == "liver" { return "anatomyAtlas-liver"; }
+    if organ_id == "kidney-left" { return "anatomyAtlas-kidney-left"; }
+    if organ_id == "kidney-right" { return "anatomyAtlas-kidney-right"; }
+    if organ_id == "pancreas" { return "anatomyAtlas-pancreas"; }
+    if organ_id == "stomach" { return "anatomyAtlas-stomach"; }
+    if organ_id == "spleen" { return "anatomyAtlas-spleen"; }
+    if organ_id == "spine" { return "anatomyAtlas-spine"; }
+    if organ_id == "skeleton" || organ_id == "ribcage" { return "anatomyAtlas-ribcage"; }
+    if organ_id == "uterus" { return "anatomyAtlas-uterus"; }
+    if organ_id == "repro-female" { return "anatomyAtlas-repro-female"; }
+    if organ_id == "adult-female" { return "anatomyAtlas-adult-female"; }
+    if organ_id == "maternal-base" { return "anatomyAtlas-maternal-base"; }
+    if organ_id == "maternal-stages" { return "anatomyAtlas-maternal-stages"; }
+    if organ_id == "maternal-postpartum" { return "anatomyAtlas-maternal-postpartum"; }
+    if organ_id == "mammary" { return "anatomyAtlas-mammary"; }
+    if organ_id == "mammary-lactation" { return "anatomyAtlas-mammary-lactation"; }
+    if organ_id == "skin-torso-female" { return "anatomyAtlas-skin-torso-female"; }
+    if organ_id == "pelvis-female" { return "anatomyAtlas-pelvis-female"; }
+    if organ_id == "spine-female" { return "anatomyAtlas-spine-female"; }
+    if organ_id == "cranium-female" { return "anatomyAtlas-cranium-female"; }
+    if organ_id == "ribcage-female" { return "anatomyAtlas-ribcage-female"; }
+    if organ_id == "lower-limb-female" { return "anatomyAtlas-lower-limb-female"; }
+    if organ_id == "embryo-01-06" { return "anatomyAtlas-embryo-01-06"; }
+    if organ_id == "embryo-07-13" { return "anatomyAtlas-embryo-07-13"; }
+    if organ_id == "embryo-19-23" { return "anatomyAtlas-embryo-19-23"; }
+    if organ_id == "dev-placental-micro" { return "anatomyAtlas-dev-placental-micro"; }
+    if organ_id == "fetal-early" || organ_id == "pregnancy-t1" { return "anatomyAtlas-fetal-early"; }
+    if organ_id == "fetal-mid" || organ_id == "pregnancy-t2" { return "anatomyAtlas-fetal-mid"; }
+    if organ_id == "fetal-late" || organ_id == "pregnancy-t3" { return "anatomyAtlas-fetal-late"; }
+    return "anatomyAtlas-adult-male";
+}
+
+// ── 2. Camera Preset Policy (yaw, pitch, zoom) ──────────────────────────────
+fn camera_for_preset(preset: string) {
+    if preset == "anterior" {
+        return { yaw: 0.0, pitch: 0.06, zoom: 2.25 };
+    }
+    if preset == "lateral" {
+        return { yaw: 1.5708, pitch: 0.06, zoom: 2.25 };
+    }
+    if preset == "posterior" {
+        return { yaw: 3.1416, pitch: 0.06, zoom: 2.25 };
+    }
+    if preset == "cranial" {
+        return { yaw: 0.28, pitch: 0.52, zoom: 1.55 };
+    }
+    if preset == "pelvic" {
+        return { yaw: 0.30, pitch: -0.35, zoom: 1.65 };
+    }
+    return { yaw: 0.42, pitch: 0.10, zoom: 2.15 };
+}
+
+// ── 3. Q42EMF64 Spectral Tissue & Strain Colour Policy (Zero RGBA Textures) ─
+fn clamp01(v: f64) -> f64 {
+    if v < 0.0 { return 0.0; }
+    if v > 1.0 { return 1.0; }
+    return v;
+}
+
+fn tissue_base_rgb(subject_id: string) {
+    if subject_id == "skeleton" || subject_id == "spine" || subject_id == "skeletal" || subject_id == "pelvis-female" || subject_id == "spine-female" || subject_id == "cranium-female" || subject_id == "ribcage-female" || subject_id == "lower-limb-female" {
+        return { r: 0.90, g: 0.85, b: 0.75 };
+    }
+    if subject_id == "adult-female" || subject_id == "skin-torso-female" || subject_id == "maternal-base" || subject_id == "maternal-stages" || subject_id == "maternal-postpartum" || subject_id == "preg_t1" || subject_id == "preg_t2" || subject_id == "preg_t3" || subject_id == "postpartum_t4" {
+        return { r: 0.85, g: 0.67, b: 0.58 };
+    }
+    if subject_id == "mammary" || subject_id == "mammary-lactation" {
+        return { r: 0.86, g: 0.56, b: 0.58 };
+    }
+    if subject_id == "heart" || subject_id == "cardiopulmonary" {
+        return { r: 0.78, g: 0.22, b: 0.24 };
+    }
+    if subject_id == "lungs" {
+        return { r: 0.84, g: 0.54, b: 0.56 };
+    }
+    if subject_id == "liver" || subject_id == "visceral" {
+        return { r: 0.58, g: 0.26, b: 0.22 };
+    }
+    if subject_id == "brain" || subject_id == "neuro_endocrine" {
+        return { r: 0.86, g: 0.76, b: 0.66 };
+    }
+    if subject_id == "kidney-left" || subject_id == "kidney-right" {
+        return { r: 0.62, g: 0.28, b: 0.26 };
+    }
+    if subject_id == "pancreas" {
+        return { r: 0.84, g: 0.72, b: 0.42 };
+    }
+    if subject_id == "stomach" || subject_id == "spleen" {
+        return { r: 0.68, g: 0.34, b: 0.30 };
+    }
+    if subject_id == "uterus" || subject_id == "preg_t1" || subject_id == "preg_t2" || subject_id == "preg_t3" {
+        return { r: 0.82, g: 0.48, b: 0.52 };
+    }
+    return { r: 0.76, g: 0.38, b: 0.33 };
+}
+
+fn spectral_rgb(subject_id: string, sigma: f64, standpoint: int) {
+    let base = tissue_base_rgb(subject_id);
+    let s = clamp01(sigma);
+
+    if standpoint == 1 {
+        return {
+            r: 0.16 + s * 0.42,
+            g: 0.64 - s * 0.18,
+            b: 0.78 - s * 0.36,
+            a: 1.0,
+            band_nm: 1450,
+            standpoint_label: "SWIR 1450nm (Hydration)"
+        };
+    }
+    if standpoint == 2 {
+        return {
+            r: 0.45 + s * 0.52,
+            g: 0.22 + (1.0 - s) * 0.35,
+            b: 0.14 + (1.0 - s) * 0.45,
+            a: 1.0,
+            band_nm: 10000,
+            standpoint_label: "LWIR Thermal (Perfusion)"
+        };
+    }
+    if standpoint == 3 {
+        return {
+            r: 0.42 + s * 0.50,
+            g: 0.28 + (1.0 - s) * 0.24,
+            b: 0.86 - s * 0.40,
+            a: 1.0,
+            band_nm: 480,
+            standpoint_label: "Bio-Dipole (Electrophys)"
+        };
+    }
+
+    if s >= 0.65 {
+        return {
+            r: base.r * 0.45 + 0.52,
+            g: base.g * 0.38 + 0.08,
+            b: base.b * 0.38 + 0.10,
+            a: 1.0,
+            band_nm: 680,
+            standpoint_label: "Photopic D65 (680nm Strain)"
+        };
+    }
+    if s >= 0.30 {
+        return {
+            r: base.r * 0.55 + 0.40,
+            g: base.g * 0.55 + 0.28,
+            b: base.b * 0.45 + 0.04,
+            a: 1.0,
+            band_nm: 600,
+            standpoint_label: "Photopic D65 (600nm Watch)"
+        };
+    }
+    return {
+        r: base.r,
+        g: base.g,
+        b: base.b,
+        a: 1.0,
+        band_nm: 550,
+        standpoint_label: "Photopic D65 (550nm Baseline)"
+    };
+}
+
+// ── 4. Sanctuary Pathology & Personal Wellbeing Evaluation ──────────────────
+fn evaluate_wellbeing(
+    troponin: f64,
+    bilirubin: f64,
+    egfr: f64,
+    spo2: f64,
+    dexa: f64,
+    hba1c: f64,
+    qtc_ms: f64,
+    ferritin: f64,
+    karyotype_profile: string,
+    lens: string
+) {
+    let is_xx = karyotype_profile != "male";
+    // REQ-ORG-05: 46,XX 99th-percentile hs-Troponin T cutoff is 9.0 ng/L (vs 14.0 ng/L in 46,XY)
+    let mut tnt_cutoff = 14.0;
+    if is_xx { tnt_cutoff = 9.0; }
+    // REQ-PHYS-02: 46,XX QTc prolongation threshold >= 480 ms (+15-20ms baseline, >2x Torsades susceptibility) vs >= 470 ms in 46,XY
+    let mut qtc_cutoff = 470.0;
+    if is_xx { qtc_cutoff = 480.0; }
+
+    let s_tnt = clamp01((troponin - tnt_cutoff) / 40.0);
+    let s_qtc = clamp01((qtc_ms - (qtc_cutoff - 20.0)) / 50.0);
+    let mut s_cardio = s_tnt;
+    if s_qtc > s_cardio { s_cardio = s_qtc; }
+
+    let s_hepatic = clamp01((bilirubin - 20.0) / 40.0);
+    let s_renal = clamp01((60.0 - egfr) / 45.0);
+    let s_resp = clamp01((95.0 - spo2) / 10.0);
+    let s_skeletal = clamp01((-1.0 - dexa) / 2.5);
+    let s_metabolic = clamp01((hba1c - 5.6) / 3.4);
+    let s_iron = clamp01((30.0 - ferritin) / 25.0);
+
+    let mut max_s = s_cardio;
+    let mut focus = "heart";
+    if s_hepatic > max_s { max_s = s_hepatic; focus = "liver"; }
+    if s_renal > max_s { max_s = s_renal; focus = "kidney-left"; }
+    if s_resp > max_s { max_s = s_resp; focus = "lungs"; }
+    if s_skeletal > max_s {
+        max_s = s_skeletal;
+        if is_xx { focus = "spine-female"; } else { focus = "spine"; }
+    }
+    if s_metabolic > max_s { max_s = s_metabolic; focus = "pancreas"; }
+    if is_xx && s_iron > max_s {
+        max_s = s_iron;
+        if karyotype_profile == "postpartum_t4" { focus = "mammary-lactation"; } else { focus = "repro-female"; }
+    }
+
+    let total = clamp01(max_s * 0.70 + (s_cardio + s_hepatic + s_renal + s_resp + s_skeletal + s_metabolic + s_iron) * 0.06);
+    let mut severity = "Baseline Equilibrium (550nm)";
+    if max_s >= 0.65 {
+        severity = "Elevated Signal (680nm)";
+    } else if max_s >= 0.25 {
+        severity = "Watch Signal (600nm)";
+    }
+
+    let is_clinician = lens == "clinician";
+    let crm_convergent = (s_cardio >= 0.25 && s_renal >= 0.25) || (s_renal >= 0.25 && s_metabolic >= 0.25);
+
+    let mut summary = "Your entered readings sit comfortably within reference ranges. Explore any organ to see how your systems work together.";
+    if is_xx {
+        summary = "46,XX sex-calibrated baseline active (hs-TnT <= 9 ng/L, QTc < 480 ms, Ferritin >= 30 ug/L, -10% adjusted GFR & CYP3A4/lipophilic Vd context). Readings sit within typical ranges.";
+    }
+    if karyotype_profile == "postpartum_t4" && max_s < 0.25 {
+        summary = "4th-Trimester (Postpartum & Lactation) baseline: uterine involution (1000g -> 60g), prolactin/oxytocin lactation physiology, pelvic floor recovery, and 6-week postpartum BP/iron/thyroid vigilance.";
+    }
+    let mut question = "What preventive habits or sex-specific baseline checks make the most sense for my current life stage?";
+    let mut voi = "VOI #1: Routine wellness check with sex- and life-stage-calibrated reference intervals.";
+    let mut tier = "Tier A · Sex-Calibrated Baseline";
+
+    if max_s < 0.25 {
+        if is_clinician {
+            if is_xx {
+                summary = "All 46,XX panels in equilibrium (hs-TnT <= 9 ng/L [REQ-ORG-05], QTc < 480 ms [REQ-PHYS-02], Ferritin >= 30 ug/L, adjusted GFR/CYP3A4 [REQ-PHYS-04/05]).";
+            } else {
+                summary = "All 46,XY LOINC panels within reference equilibrium. No systemic comorbidity convergence flagged.";
+            }
+        }
+    } else if is_xx && s_qtc >= 0.40 && focus == "heart" {
+        tier = "Tier A · 46,XX Electrophysiology (REQ-PHYS-02)";
+        voi = "VOI #1: 12-lead ECG QTc verification + medication QT-prolongation & CYP3A4/Vd pharmacokinetic audit + K+/Mg2+ electrolytes.";
+        question = "Since women have a longer baseline QTc and >2x risk of drug-induced QT arrhythmias, could we check my ECG and review my current medications?";
+        if is_clinician {
+            summary = "46,XX QTc prolongation signal (LOINC 8636-3, cutoff >= 480 ms [REQ-PHYS-02]): >2x Torsades de Pointes susceptibility; audit QT-prolonging agents, lipophilic Vd & -10% adjusted GFR [REQ-PHYS-04/05].";
+        } else {
+            summary = "Your QTc heart-rhythm interval sits in the watch/prolonged range for women (>= 480 ms) — worth reviewing any current medications and electrolytes with your clinician.";
+        }
+    } else if is_xx && (focus == "uterus" || focus == "repro-female" || focus == "mammary-lactation") && s_iron >= 0.25 {
+        tier = "Tier A · 46,XX Iron & Reproductive Axis";
+        voi = "VOI #1: Full iron studies (Ferritin LOINC:2276-4 + TSAT + CBC Hb) + menstrual/peripartum blood-loss & thyroid (TSH) review.";
+        question = "My ferritin is below 30 ug/L — could low iron stores explain fatigue even before hemoglobin drops, and should we check menstrual or postpartum replenishment?";
+        if is_clinician {
+            summary = "Functional 46,XX iron depletion (Ferritin < 30 ug/L, LOINC 2276-4): evaluate menstrual/puerperal blood loss, GI absorption, and replenish iron stores.";
+        } else {
+            summary = "Ferritin below 30 ug/L often causes fatigue, brain fog, and hair/exercise changes in women and girls even when standard hemoglobin still looks normal.";
+        }
+    } else if crm_convergent {
+        tier = "Tier A · Multi-Organ Convergence";
+        voi = "VOI #1: Serial hs-TnT + BMP/eGFR + UACR + 12-lead ECG (coupled cardiorenal pathway).";
+        question = "Since my heart, kidney, and blood-sugar markers interact, how should we look at them together?";
+        if is_clinician {
+            summary = "Cardiorenal-Metabolic convergence detected across LOINC 6598-7 / 33914-3 / 4548-4. Evaluate coupled hemodynamic and glycemic load.";
+        } else {
+            summary = "Heart, kidney, and blood-sugar readings often move together. Seeing them linked on the 3D atlas can help you prepare focused questions for your doctor.";
+        }
+    } else {
+        tier = "Tier B · Single-Axis Threshold";
+        if focus == "heart" {
+            voi = "VOI #1: Serial hs-Troponin delta + 12-lead ECG + clinical chest-symptom review.";
+            question = "Could we review my troponin trend, blood pressure, and whether an ECG or stress assessment is appropriate?";
+            if is_clinician {
+                summary = "Elevated hs-Troponin T (LOINC 6598-7) indicates myocardial strain. Correlate with 12-lead ECG and serial delta.";
+            } else {
+                summary = "This heart marker sits above the usual baseline range — worth reviewing promptly with a clinician alongside how you have been feeling.";
+            }
+        } else if focus == "liver" {
+            voi = "VOI #1: Fractionated bilirubin + ALT/AST/ALP/GGT + medication/herb review.";
+            question = "Should we check a full liver panel and review any current medicines or supplements?";
+            if is_clinician {
+                summary = "Hyperbilirubinemia (LOINC 1975-2) flags hepatobiliary clearance load. Fractionate direct/indirect bilirubin and LFTs.";
+            } else {
+                summary = "Your liver marker is above typical range — consider noting any medications, supplements, or energy changes to discuss with your GP.";
+            }
+        } else if focus == "kidney-left" {
+            voi = "VOI #1: Repeat eGFR + Urine Albumin-to-Creatinine Ratio (UACR) + BP log.";
+            question = "Would a repeat eGFR and urine albumin check help clarify whether this is a temporary dip or a trend?";
+            if is_clinician {
+                summary = "Reduced eGFR (LOINC 33914-3) indicates impaired filtration reserve. Check UACR, BP trend, and nephrotoxic exposures.";
+            } else {
+                summary = "Kidney filtration looks lower than usual baseline — hydration, blood pressure, and a repeat trend check are helpful topics for your doctor.";
+            }
+        } else if focus == "lungs" {
+            voi = "VOI #1: Verified pulse oximetry + cardiopulmonary auscultation (QAC v1).";
+            question = "Could we check my breathing, oxygen trend, and listen to my lungs to see what is behind this reading?";
+            if is_clinician {
+                summary = "Desaturation on SpO2 (LOINC 2708-6) flags gas-exchange strain. Assess work of breathing, auscultation, and V/Q match.";
+            } else {
+                summary = "Oxygen saturation is below the typical 95-100% range — note any shortness of breath or fatigue and check in with a clinician.";
+            }
+        } else if focus == "spine" || focus == "spine-female" {
+            voi = "VOI #1: FRAX risk estimate + Vitamin D / Calcium / PTH panel.";
+            question = "What safe strength-building and bone-health steps fit my current DEXA reading?";
+            if is_clinician {
+                summary = "Reduced Lumbar DEXA T-score (LOINC 38265-5) indicates osteopenic/osteoporotic trabecular thinning.";
+            } else {
+                summary = "Bone density is below baseline — resistance movement, vitamin D/calcium status, and fracture-prevention options are great discussion points.";
+            }
+        } else {
+            voi = "VOI #1: Repeat HbA1c + fasting lipid/glucose profile.";
+            question = "How should we interpret this HbA1c alongside fasting glucose and day-to-day energy?";
+            if is_clinician {
+                summary = "Elevated HbA1c (LOINC 4548-4) indicates sustained glycemic exposure; assess microvascular and metabolic coupling.";
+            } else {
+                summary = "Longer-term blood sugar sits above the typical range — tracking meals, sleep, and movement patterns can help you and your clinician plan next steps.";
+            }
+        }
+    }
+
+    let mut gate = "Private personal sense-making in your local Sanctuary (zero upload, clinicalReleaseGate: held-pending-qualified-review) — not medical advice or a diagnosis.";
+    if is_clinician {
+        gate = "Decision-support reflection only (clinicalReleaseGate: held-pending-qualified-review) — not a diagnosis, test order, or prescription.";
+    }
+
+    return {
+        sigma_total: total,
+        sigma_cardio: s_cardio,
+        sigma_hepatic: s_hepatic,
+        sigma_renal: s_renal,
+        sigma_resp: s_resp,
+        sigma_skeletal: s_skeletal,
+        sigma_metabolic: s_metabolic,
+        primary_organ: focus,
+        primary_severity: severity,
+        summary: summary,
+        question_for_clinician: question,
+        epistemic_tier: tier,
+        voi_next_step: voi,
+        gate_notice: gate
+    };
+}
+
+// ── 5. Preset Scenario Parameters (VibeScript-owned) ────────────────────────
+fn scenario_preset(id: int) {
+    if id == 1 {
+        return { name: "Cardiorenal-Metabolic", troponin: 38.0, bilirubin: 14.0, egfr: 42.0, spo2: 96.0, dexa: -0.4, hba1c: 7.6, qtc_ms: 438.0, ferritin: 55.0, profile: "male", organ: "heart" };
+    }
+    if id == 2 {
+        return { name: "Preeclampsia / T3 (W34)", troponin: 16.0, bilirubin: 26.0, egfr: 58.0, spo2: 94.0, dexa: 0.1, hba1c: 5.8, qtc_ms: 452.0, ferritin: 22.0, profile: "preg_t3", organ: "" };
+    }
+    if id == 3 {
+        return { name: "46,XX QTc & Iron Depletion", troponin: 7.0, bilirubin: 10.0, egfr: 86.0, spo2: 98.0, dexa: -0.2, hba1c: 5.2, qtc_ms: 488.0, ferritin: 14.0, profile: "female", organ: "" };
+    }
+    if id == 4 {
+        return { name: "T4 Postpartum & Lactation", troponin: 6.0, bilirubin: 11.0, egfr: 92.0, spo2: 98.0, dexa: -0.5, hba1c: 5.1, qtc_ms: 442.0, ferritin: 16.0, profile: "postpartum_t4", organ: "" };
+    }
+    if id == 5 {
+        return { name: "Postmenopausal Spine DEXA", troponin: 8.0, bilirubin: 11.0, egfr: 78.0, spo2: 98.0, dexa: -2.4, hba1c: 5.5, qtc_ms: 446.0, ferritin: 48.0, profile: "female", organ: "spine-female" };
+    }
+    return { name: "Healthy Baseline", troponin: 6.0, bilirubin: 11.0, egfr: 94.0, spo2: 98.0, dexa: 0.2, hba1c: 5.1, qtc_ms: 432.0, ferritin: 62.0, profile: "female", organ: "" };
+}
+
+// ── 6. Segmented Colour Schemes & Sub-Part Semantic Registry ────────────────
+// Schemes: "anatomical" | "segmented" | "depth" | "okabe_ito" | "emf"
+fn segmented_rgb(subject_id: string, part_id: string, scheme: string, sigma: f64, standpoint: int) {
+    if scheme == "emf" {
+        return spectral_rgb(subject_id, sigma, standpoint);
+    }
+    let s = clamp01(sigma);
+
+    // High-contrast textbook anatomical segmentation palette (distinct per organ & sub-part)
+    if scheme == "segmented" {
+        if part_id == "aorta" || part_id == "left_ventricle" || part_id == "coronary" {
+            return { r: 0.90, g: 0.16, b: 0.22, a: 1.0, band_nm: 635, standpoint_label: "Atlas Segmented · Arterial" };
+        }
+        if part_id == "right_ventricle" || part_id == "right_atrium" || part_id == "vena_cava" || part_id == "portal_vein" {
+            return { r: 0.20, g: 0.46, b: 0.88, a: 1.0, band_nm: 465, standpoint_label: "Atlas Segmented · Venous" };
+        }
+        if part_id == "valves" || part_id == "bile_ducts" || part_id == "cortex" || part_id == "islets" {
+            return { r: 0.94, g: 0.74, b: 0.18, a: 1.0, band_nm: 580, standpoint_label: "Atlas Segmented · Specialized" };
+        }
+        if part_id == "brainstem" || part_id == "cerebellum" || part_id == "medulla" {
+            return { r: 0.62, g: 0.42, b: 0.86, a: 1.0, band_nm: 430, standpoint_label: "Atlas Segmented · Deep Core" };
+        }
+        if subject_id == "heart" { return { r: 0.88, g: 0.18, b: 0.26, a: 1.0, band_nm: 630, standpoint_label: "Atlas Segmented · Cardiac" }; }
+        if subject_id == "lungs" || subject_id == "resp-lungs" { return { r: 0.32, g: 0.72, b: 0.88, a: 1.0, band_nm: 490, standpoint_label: "Atlas Segmented · Pulmonary" }; }
+        if subject_id == "liver" { return { r: 0.76, g: 0.36, b: 0.14, a: 1.0, band_nm: 605, standpoint_label: "Atlas Segmented · Hepatic" }; }
+        if subject_id == "brain" { return { r: 0.92, g: 0.74, b: 0.24, a: 1.0, band_nm: 578, standpoint_label: "Atlas Segmented · Neural" }; }
+        if subject_id == "kidney-left" || subject_id == "kidney-right" { return { r: 0.68, g: 0.28, b: 0.74, a: 1.0, band_nm: 440, standpoint_label: "Atlas Segmented · Renal" }; }
+        if subject_id == "pancreas" { return { r: 0.94, g: 0.62, b: 0.16, a: 1.0, band_nm: 590, standpoint_label: "Atlas Segmented · Endocrine" }; }
+        if subject_id == "ribcage" || subject_id == "skeleton" || subject_id == "spine" { return { r: 0.92, g: 0.90, b: 0.80, a: 1.0, band_nm: 560, standpoint_label: "Atlas Segmented · Skeletal" }; }
+        return { r: 0.24, g: 0.76, b: 0.64, a: 1.0, band_nm: 510, standpoint_label: "Atlas Segmented · Somatic" };
+    }
+
+    // Okabe-Ito colorblind-accessible scientific segmentation palette
+    if scheme == "okabe_ito" {
+        if part_id == "aorta" || part_id == "left_ventricle" || subject_id == "heart" {
+            return { r: 0.84, g: 0.37, b: 0.00, a: 1.0, band_nm: 600, standpoint_label: "Okabe-Ito · Vermilion" };
+        }
+        if part_id == "right_ventricle" || part_id == "vena_cava" || subject_id == "lungs" || subject_id == "resp-lungs" {
+            return { r: 0.34, g: 0.71, b: 0.91, a: 1.0, band_nm: 485, standpoint_label: "Okabe-Ito · Sky Blue" };
+        }
+        if subject_id == "liver" || part_id == "bile_ducts" {
+            return { r: 0.00, g: 0.62, b: 0.45, a: 1.0, band_nm: 515, standpoint_label: "Okabe-Ito · Bluish Green" };
+        }
+        if subject_id == "brain" || part_id == "valves" || part_id == "cortex" {
+            return { r: 0.94, g: 0.89, b: 0.26, a: 1.0, band_nm: 575, standpoint_label: "Okabe-Ito · Yellow" };
+        }
+        if subject_id == "kidney-left" || subject_id == "kidney-right" || part_id == "medulla" {
+            return { r: 0.80, g: 0.47, b: 0.65, a: 1.0, band_nm: 430, standpoint_label: "Okabe-Ito · Reddish Purple" };
+        }
+        if subject_id == "pancreas" || subject_id == "stomach" {
+            return { r: 0.90, g: 0.62, b: 0.00, a: 1.0, band_nm: 585, standpoint_label: "Okabe-Ito · Orange" };
+        }
+        return { r: 0.00, g: 0.45, b: 0.70, a: 1.0, band_nm: 460, standpoint_label: "Okabe-Ito · Blue" };
+    }
+
+    // Intrinsic Radial Tissue Depth d in [0,1] (L0-L6 strata visualization)
+    if scheme == "depth" {
+        if part_id == "valves" || part_id == "medulla" || part_id == "brainstem" || part_id == "bile_ducts" {
+            return { r: 0.22, g: 0.26, b: 0.78, a: 1.0, band_nm: 455, standpoint_label: "Tissue Depth d=0.15 (Deep Core)" };
+        }
+        if part_id == "left_ventricle" || part_id == "right_ventricle" || part_id == "cortex" || part_id == "islets" {
+            return { r: 0.18, g: 0.74, b: 0.66, a: 1.0, band_nm: 510, standpoint_label: "Tissue Depth d=0.50 (Parenchyma)" };
+        }
+        return { r: 0.88 - s * 0.15, g: 0.62 - s * 0.28, b: 0.34 - s * 0.18, a: 1.0, band_nm: 580, standpoint_label: "Tissue Depth d=0.88 (Serosa/Surface)" };
+    }
+
+    // Default: Anatomical Photopic D65 with sigma strain shift
+    return spectral_rgb(subject_id, s, 0);
+}
+
+// Semantic sub-parts for key organs (UBERON IRIs + tissue depth + functional role)
+fn organ_parts(organ_id: string) {
+    if organ_id == "heart" {
+        return [
+            { id: "left_ventricle", label: "Left Ventricle", iri: "UBERON:0002084", depth: "0.45", role: "High-pressure systemic pump; primary site of hs-Troponin T myocardial strain." },
+            { id: "right_ventricle", label: "Right Ventricle", iri: "UBERON:0002080", depth: "0.40", role: "Low-pressure pulmonary pump; sensitive to pulmonary vascular resistance." },
+            { id: "aorta", label: "Aortic Arch & Root", iri: "UBERON:0001508", depth: "0.60", role: "Elastic Windkessel conduit distributing oxygenated blood to systemic circulation." },
+            { id: "coronary", label: "Coronary Arteries", iri: "UBERON:0001621", depth: "0.82", role: "Epicardial perfusion network supplying oxygenated blood to myocardium." },
+            { id: "valves", label: "Mitral & Aortic Valves", iri: "UBERON:0002135", depth: "0.18", role: "Unidirectional fibrous leaflets generating S1/S2 QAC v1 acoustic signatures." }
+        ];
+    }
+    if organ_id == "brain" {
+        return [
+            { id: "cortex", label: "Cerebral Cortex", iri: "UBERON:0000956", depth: "0.85", role: "Executive, sensory, language, and reflective awareness grey-matter sheet." },
+            { id: "cerebellum", label: "Cerebellum", iri: "UBERON:0002037", depth: "0.55", role: "Motor coordination, balance, and fine timing calibration." },
+            { id: "brainstem", label: "Brainstem & Medulla", iri: "UBERON:0002298", depth: "0.15", role: "Autonomic cardiorespiratory pace-making, sleep-wake arousal, and cranial nerves." }
+        ];
+    }
+    if organ_id == "liver" {
+        return [
+            { id: "parenchyma", label: "Hepatic Lobules", iri: "UBERON:0004647", depth: "0.55", role: "Metabolic detoxification, protein synthesis, glycogen buffering, and CYP450 clearance." },
+            { id: "bile_ducts", label: "Biliary Tree", iri: "UBERON:0001173", depth: "0.22", role: "Bilirubin conjugation & bile transport (tracks LOINC:1975-2 Total Bilirubin)." },
+            { id: "portal_vein", label: "Portal Venous Inflow", iri: "UBERON:0002017", depth: "0.35", role: "Nutrient-rich venous drainage from GI tract and spleen." }
+        ];
+    }
+    if organ_id == "kidney-left" || organ_id == "kidney-right" {
+        return [
+            { id: "cortex", label: "Renal Cortex & Glomeruli", iri: "UBERON:0001225", depth: "0.78", role: "Ultrafiltration barrier governing eGFR (LOINC:33914-3) and albumin retention." },
+            { id: "medulla", label: "Renal Medulla & Pyramids", iri: "UBERON:0000362", depth: "0.28", role: "Counter-current osmotic gradient conserving water and electrolytes." }
+        ];
+    }
+    if organ_id == "lungs" || organ_id == "resp-lungs" {
+        return [
+            { id: "alveoli", label: "Alveolar-Capillary Bed", iri: "UBERON:0002299", depth: "0.50", role: "O2/CO2 gas exchange surface reflected by SpO2 (LOINC:2708-6)." },
+            { id: "bronchi", label: "Bronchial Tree", iri: "UBERON:0002185", depth: "0.25", role: "Conducting airways producing vesicular/bronchial QAC v1 breath acoustics." }
+        ];
+    }
+    if organ_id == "pancreas" {
+        return [
+            { id: "islets", label: "Islets of Langerhans", iri: "UBERON:0000006", depth: "0.45", role: "Endocrine insulin/glucagon regulation reflected by HbA1c (LOINC:4548-4)." },
+            { id: "acini", label: "Exocrine Acini & Ducts", iri: "UBERON:0001263", depth: "0.65", role: "Digestive enzyme secretion into the duodenum." }
+        ];
+    }
+    if organ_id == "uterus" || organ_id == "repro-female" {
+        return [
+            { id: "uterus_corpus", label: "Uterus & Ligaments (REQ-ORG-01)", iri: "UBERON:0000995", depth: "0.45", role: "Fundus/corpus/cervix supported by broad, round, cardinal, and uterosacral ligaments." },
+            { id: "ovaries_tubes", label: "Ovaries & Fallopian Tubes", iri: "UBERON:0000992", depth: "0.40", role: "Paired gonads & oviducts; HPO endocrine cycle & oocyte transport." },
+            { id: "pelvic_floor_3h", label: "3-Hiatus Levator Ani (REQ-ORG-03)", iri: "UBERON:0001388", depth: "0.60", role: "Urethral, vaginal & anorectal hiatuses anchored at the central perineal body." },
+            { id: "urethra_46xx", label: "Urethra 3.0-4.5cm (REQ-ORG-04)", iri: "UBERON:0001335", depth: "0.52", role: "Longitudinal bladder-neck smooth muscle & ~87% Type I slow-twitch external sphincter." },
+            { id: "clitoral_complex", label: "External Vulva & Clitoral Complex", iri: "UBERON:0002411", depth: "0.85", role: "Complete glans, crura, and vestibular bulbs integrated with anterior pelvic floor." }
+        ];
+    }
+    if organ_id == "mammary" || organ_id == "mammary-lactation" {
+        return [
+            { id: "tdlu_alveoli", label: "Lobules & Alveoli (REQ-SOFT-03)", iri: "UBERON:0001911", depth: "0.45", role: "Terminal duct lobular units & prolactin/oxytocin milk-secreting secretory alveoli." },
+            { id: "lactiferous_ducts", label: "Lactiferous Ducts & Sinuses", iri: "UBERON:0001766", depth: "0.35", role: "Branching milk-transport conduits converging toward the nipple-areolar complex." },
+            { id: "coopers_ligaments", label: "Cooper's Suspensory Ligaments", iri: "UBERON:0002422", depth: "0.72", role: "Fibrous connective septa tethering mammary architecture to deep pectoral fascia & dermis." }
+        ];
+    }
+    if organ_id == "pelvis-female" {
+        return [
+            { id: "subpubic_arch", label: "Subpubic Arch 80-100° (REQ-SKEL-01)", iri: "UBERON:0006694", depth: "0.30", role: "Broad rounded U-shaped subpubic angle & ~40 mm pubic body (vs <70° V-shape in 46,XY)." },
+            { id: "gynecoid_inlet", label: "Circular Pelvic Inlet (REQ-SKEL-02)", iri: "UBERON:0013759", depth: "0.25", role: "Wide circular-to-transversely-oval true pelvic inlet & cylindrical lesser pelvis." },
+            { id: "sciatic_sacrum", label: "Sciatic Notch ~90° & Sacrum (REQ-SKEL-03/04)", iri: "UBERON:0001271", depth: "0.20", role: "Broad shallow greater sciatic notch, shorter wider posteriorly-tilted sacrum & movable coccyx." }
+        ];
+    }
+    if organ_id == "spine-female" {
+        return [
+            { id: "lumbar_l3_l5", label: "L3-L5 3-Vertebra Wedging (REQ-SKEL-06)", iri: "UBERON:0002414", depth: "0.32", role: "Dorsal wedging across L3, L4 & L5 placing lordotic peak caudally to counteract gestational shear." },
+            { id: "cervical_46xx", label: "46,XX Cervical Column (REQ-SKEL-07)", iri: "UBERON:0002412", depth: "0.38", role: "Proportionally smaller vertebral bodies & facet inclinations critical for head-neck whiplash modeling." },
+            { id: "trabecular_bmd", label: "Trabecular BMD Curve (REQ-SKEL-14)", iri: "UBERON:0001439", depth: "0.20", role: "Estrogen-coupled bone mineral density trajectory (LOINC:38265-5)." }
+        ];
+    }
+    if organ_id == "cranium-female" {
+        return [
+            { id: "frontal_orbits", label: "Frontal Vault & Orbits (REQ-SKEL-09)", iri: "UBERON:0000209", depth: "0.30", role: "Vertical frontal bone, minimal supraorbital torus, and sharp rounded superior orbital margins." },
+            { id: "mandible_46xx", label: "V-Shaped Mental Eminence (REQ-SKEL-10)", iri: "UBERON:0001684", depth: "0.35", role: "Obtusely angled gonial flare and smaller rounded-to-pointed chin." },
+            { id: "thyroid_cartilage", label: "140-170° Thyroid Cartilage (REQ-SKEL-11)", iri: "UBERON:0001737", depth: "0.45", role: "Broad obtuse laryngeal laminae housing ~10 mm adult true vocal folds." }
+        ];
+    }
+    if organ_id == "ribcage-female" {
+        return [
+            { id: "ribs_46xx", label: "Steeper -10% Rib Cage (REQ-SKEL-08)", iri: "UBERON:0002228", depth: "0.35", role: "~10% smaller volume with steeper craniocaudal rib inclination enabling radial inspiratory expansion." },
+            { id: "clavicles_46xx", label: "Gentler S-Curve Clavicles (REQ-SKEL-12)", iri: "UBERON:0001105", depth: "0.42", role: "Shorter, thinner clavicles positioning glenoid sockets narrower relative to pelvic width." }
+        ];
+    }
+    if organ_id == "lower-limb-female" {
+        return [
+            { id: "q_angle_knee", label: "Elevated Q-Angle & Notch (REQ-BIOM-02/03)", iri: "UBERON:0001465", depth: "0.40", role: "Wider ASIS-to-patella quadriceps angle, narrower intercondylar notch & lateral valgus moment." },
+            { id: "femur_anteversion", label: "Femoral Anteversion & Torsion (REQ-BIOM-03)", iri: "UBERON:0000981", depth: "0.30", role: "Greater inward femoral neck rotation, narrower diaphysis (REQ-SKEL-14) & lateral tibial torsion." },
+            { id: "ligament_laxity", label: "Estrogen/Relaxin Laxity (REQ-BIOM-04)", iri: "UBERON:0000211", depth: "0.55", role: "Hormone-modulated collagen compliance across cyclical and gestational states." }
+        ];
+    }
+    if organ_id == "adult-female" || organ_id == "skin-torso-female" || organ_id == "maternal-base" || organ_id == "maternal-stages" || organ_id == "maternal-postpartum" {
+        return [
+            { id: "com_valgus", label: "CoM 54-55% & 13-17° Valgus (REQ-BIOM-01)", iri: "UBERON:0002097", depth: "0.85", role: "Independent 46,XX stature CoM & elbow carrying angle clearing gynecoid pelvis (INV-01..03)." },
+            { id: "hypodermal_septa", label: "Perpendicular Septa & Gynoid Subcutis (REQ-SOFT-02/04)", iri: "UBERON:0002072", depth: "0.78", role: "10-13% essential fat baseline & tall rectangular collagen septa compartments." },
+            { id: "coupled_utero", label: "Coupled Intrauterine & Lactation Axis (INV-04)", iri: "UBERON:0000995", depth: "0.42", role: "Integrated maternal-fetal uterine expansion, L3-L5 lordotic compensation & 4th-trimester lactation." }
+        ];
+    }
+    if organ_id == "spine" || organ_id == "ribcage" || organ_id == "pelvis" {
+        return [
+            { id: "gynecoid_pelvis", label: "Gynecoid Pelvis 80-100° (REQ-SKEL-01..05)", iri: "UBERON:0001270", depth: "0.40", role: "Broad U-shaped subpubic arch, wide circular inlet, ~90° sciatic notch, ~40mm pubis body." },
+            { id: "lumbar_l3_l5", label: "L3-L5 3-Vertebra Wedging (REQ-SKEL-06)", iri: "UBERON:0002414", depth: "0.35", role: "Three-vertebra dorsal lumbar wedging placing lordotic peak caudally for gestational balance." },
+            { id: "thorax_46xx", label: "Steeper -10% Rib Cage (REQ-SKEL-08)", iri: "UBERON:0002228", depth: "0.65", role: "Steeper craniocaudal rib angle enabling greater radial inspiratory expansion." },
+            { id: "trabecular", label: "Cortical/Trabecular BMD (REQ-SKEL-14)", iri: "UBERON:0001439", depth: "0.25", role: "Narrower diaphyses & estrogen-modulated postmenopausal BMD curve (LOINC:38265-5)." }
+        ];
+    }
+    return [
+        { id: "surface", label: "Superficial Fascia & Myofibrils", iri: "UBERON:0001015", depth: "0.85", role: "Musculoskeletal envelope and thermoregulatory surface." },
+        { id: "deep", label: "Deep Visceral & Axial Core", iri: "UBERON:0002100", depth: "0.30", role: "Protected thoracic, abdominal, and neural cavities." }
+    ];
+}
+
+fn main() {
+    let wb = evaluate_wellbeing(6.0, 11.0, 94.0, 98.0, 0.2, 5.1, 432.0, 62.0, "female", "person");
+    let col = spectral_rgb("adult-female", wb.sigma_total, 0);
+    return {
+        engine: "VibeScript 0.1 WASM · QualiaPortal WebGPU · 46,XX Normative Spec",
+        default_repo: resolve_profile_repo("female", "all"),
+        baseline_band_nm: col.band_nm,
+        clinical_release_gate: "held-pending-qualified-review"
+    };
+}

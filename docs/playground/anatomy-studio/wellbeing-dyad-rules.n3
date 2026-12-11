@@ -1,0 +1,73 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix hch: <https://humancentrichealth.org/ontology/anatomy#> .
+@prefix wf: <https://wellfair.qualiadb.org/ontology/dyad#> .
+
+<https://humancentrichealth.org/atlas/wellbeing-dyad>
+    a hch:SanctuaryWellbeingDyad ;
+    rdfs:label "HumanCentricHealth Personal Wellbeing & Whole-Body Dyad" ;
+    dct:creator "Timothy Charles Holborn" ;
+    dct:license <https://creativecommons.org/licenses/by-nc-nd/4.0/> ;
+    hch:modularRepositoryCount "194"^^xsd:integer ;
+    hch:highRes512RepositoryCount "148"^^xsd:integer ;
+    hch:discreteOrgans512Count "61"^^xsd:integer ;
+    hch:surfaceRgbaTextures "0"^^xsd:integer ;
+    hch:clinicalReleaseGate "held-pending-qualified-review" ;
+    hch:sanctuaryCustodyOnly "true"^^xsd:boolean ;
+    wf:hasBiomarkerCue wf:cue-troponin, wf:cue-bilirubin, wf:cue-egfr, wf:cue-spo2, wf:cue-dexa, wf:cue-hba1c .
+
+wf:cue-troponin a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:6598-7" ;
+    rdfs:label "hs-Troponin T" ;
+    hch:targetRepo "anatomyAtlas-heart" ;
+    hch:recommendedCutaway "coronal" ;
+    hch:epistemicTier "TierA_DirectlyMeasured" ;
+    hch:plainLanguageWhatItMeasures "Tracks myocardial cellular stress and coronary perfusion across ventricular muscle." ;
+    hch:clinicianCoInquiryQuestion "How does this hs-Troponin trend compare with my ECG, blood pressure, and baseline?" .
+
+wf:cue-bilirubin a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:1975-2" ;
+    rdfs:label "Total Bilirubin" ;
+    hch:targetRepo "anatomyAtlas-liver" ;
+    hch:recommendedCutaway "coronal" ;
+    hch:epistemicTier "TierA_DirectlyMeasured" ;
+    hch:plainLanguageWhatItMeasures "Reflects hepatocyte conjugation and biliary duct clearance of heme breakdown products." ;
+    hch:clinicianCoInquiryQuestion "Does my bilirubin, ALT, and ALP pattern point more toward hepatocellular processing or biliary flow?" .
+
+wf:cue-egfr a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:33914-3" ;
+    rdfs:label "eGFR" ;
+    hch:targetRepo "anatomyAtlas-kidney-left" ;
+    hch:recommendedCutaway "coronal" ;
+    hch:epistemicTier "TierA_DirectlyMeasured" ;
+    hch:plainLanguageWhatItMeasures "Estimates glomerular filtration across Bowman's capsule and renal cortical nephrons." ;
+    hch:clinicianCoInquiryQuestion "How do hydration, blood pressure, and urine ACR clarify my longitudinal eGFR trend?" .
+
+wf:cue-spo2 a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:2708-6" ;
+    rdfs:label "SpO2" ;
+    hch:targetRepo "anatomyAtlas-resp-lungs" ;
+    hch:recommendedCutaway "coronal" ;
+    hch:epistemicTier "TierC_LiteratureInquiry" ;
+    hch:plainLanguageWhatItMeasures "Measures peripheral arterial hemoglobin oxygen saturation and alveolar-capillary gas exchange." ;
+    hch:clinicianCoInquiryQuestion "How do my SpO2 and spirometry compare at rest versus light exertion?" .
+
+wf:cue-dexa a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:38265-5" ;
+    rdfs:label "Lumbar DEXA T-Score" ;
+    hch:targetRepo "anatomyAtlas-spine" ;
+    hch:recommendedCutaway "sagittal" ;
+    hch:epistemicTier "TierB_CohortCalibrated" ;
+    hch:plainLanguageWhatItMeasures "Measures cortical hydroxyapatite mineral density and vertebral load capacity." ;
+    hch:clinicianCoInquiryQuestion "How does my lumbar T-score compare with resistance loading, vitamin D, and calcium intake?" .
+
+wf:cue-hba1c a hch:PathologyDyadVisualCueBinding ;
+    hch:loincCode "LOINC:4548-4" ;
+    rdfs:label "HbA1c" ;
+    hch:targetRepo "anatomyAtlas-pancreas" ;
+    hch:recommendedCutaway "transverse" ;
+    hch:epistemicTier "TierA_DirectlyMeasured" ;
+    hch:plainLanguageWhatItMeasures "Tracks 2-to-3 month average blood glucose exposure and pancreatic islet metabolic load." ;
+    hch:clinicianCoInquiryQuestion "How do my post-meal glucose, sleep, and activity patterns connect to this HbA1c trend?" .

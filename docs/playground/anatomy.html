@@ -2,18 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>QualiaDB HumanCentricHealth · VibeScript WASM &amp; 512³ EMF v4 Anatomy Dyad</title>
     <style>
         :root {
             --bg-dark: #060b0a;
-            --bg-panel: rgba(9, 19, 17, 0.94);
+            --bg-glass: rgba(7, 16, 14, 0.84);
+            --bg-drawer: rgba(7, 15, 13, 0.94);
             --border: rgba(45, 212, 191, 0.34);
             --border-subtle: rgba(148, 163, 184, 0.22);
             --accent: #2dd4bf;
-            --accent-dim: rgba(45, 212, 191, 0.16);
-            --accent-amber: #fbbf24;
-            --accent-rose: #fb7185;
+            --accent-dim: rgba(45, 212, 191, 0.18);
             --accent-sky: #38bdf8;
             --accent-purple: #c084fc;
             --text-main: #f1f5f9;
@@ -21,25 +20,32 @@
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
-            width: 100%; height: 100%; overflow: hidden;
+            width: 100%; height: 100dvh; overflow: hidden;
             background: var(--bg-dark); color: var(--text-main);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            display: flex; flex-direction: column;
         }
-        /* Topbar */
-        .topbar {
-            flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-            padding: 8px 14px; background: rgba(6, 13, 12, 0.96);
-            border-bottom: 1px solid var(--border); z-index: 30;
+
+        /* Full-bleed 3D WebGPU Stage */
+        .stage { position: fixed; inset: 0; background: radial-gradient(circle at 50% 42%, #0d211d 0%, #050a09 78%); }
+        #anatomy-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+        #anatomy-canvas:active { cursor: grabbing; }
+
+        /* Minimal Floating Top Bar */
+        .float-top {
+            position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            pointer-events: none; z-index: 30;
         }
-        .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.92rem; }
-        .badge {
-            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.66rem;
-            padding: 2px 8px; border-radius: 999px;
-            background: var(--accent-dim); border: 1px solid var(--border); color: var(--accent);
-            white-space: nowrap;
+        .bar-group {
+            pointer-events: auto; display: flex; align-items: center; gap: 5px;
+            background: var(--bg-glass); border: 1px solid var(--border);
+            border-radius: 11px; padding: 5px 8px; backdrop-filter: blur(12px);
+            max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
         }
-        .pill-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .bar-group::-webkit-scrollbar { display: none; }
+        .brand { font-weight: 700; font-size: 0.82rem; color: var(--accent); white-space: nowrap; padding-right: 4px; }
+
         .pill {
             border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.04);
             color: var(--text-dim); font-size: 0.72rem; font-weight: 600;
@@ -50,256 +56,334 @@
         .pill.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
         .pill.lens-person.active { background: rgba(56,189,248,0.18); border-color: var(--accent-sky); color: #7dd3fc; }
         .pill.lens-clinician.active { background: rgba(192,132,252,0.20); border-color: var(--accent-purple); color: #e9d5ff; }
-        .spacer { flex: 1; }
+        .badge {
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.64rem;
+            padding: 2px 7px; border-radius: 999px;
+            background: var(--accent-dim); border: 1px solid var(--border); color: var(--accent);
+            white-space: nowrap;
+        }
 
-        /* Main 3-column studio */
-        .studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr 330px; }
-        .panel {
-            background: var(--bg-panel); overflow-y: auto; padding: 11px;
-            display: flex; flex-direction: column; gap: 10px;
-        }
-        .panel.left { border-right: 1px solid var(--border-subtle); }
-        .panel.right { border-left: 1px solid var(--border-subtle); }
-
-        .card {
-            background: rgba(5, 11, 10, 0.65); border: 1px solid var(--border-subtle);
-            border-radius: 10px; padding: 10px;
-        }
-        .card h3 {
-            font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
-            color: var(--accent); margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center;
-        }
-        .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
-        .btn-grid .pill { text-align: center; }
-
-        /* Center WebGPU viewport */
-        .viewport { position: relative; background: #070d0c; overflow: hidden; }
-        #anatomy-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-        #anatomy-canvas:active { cursor: grabbing; }
-
-        .hud-top {
-            position: absolute; top: 12px; left: 12px; right: 12px;
-            display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
-            pointer-events: none; z-index: 15;
-        }
-        .hud-box {
-            pointer-events: auto; background: rgba(7, 13, 12, 0.86);
-            border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px;
-            backdrop-filter: blur(8px);
-        }
-        #hud-title { font-family: ui-monospace, monospace; font-size: 0.80rem; font-weight: 700; color: var(--accent); }
-        #vibe-receipt-bar { font-family: ui-monospace, monospace; font-size: 0.64rem; color: #7dd3fc; margin-top: 3px; }
-
-        .cam-bar {
-            pointer-events: auto; display: flex; flex-wrap: wrap; gap: 4px;
-            background: rgba(7, 13, 12, 0.86); border: 1px solid var(--border-subtle);
-            border-radius: 8px; padding: 4px; backdrop-filter: blur(8px);
-        }
+        /* Floating Zoom Controls (right middle) */
         .zoom-col {
-            position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-            display: flex; flex-direction: column; gap: 5px; z-index: 16;
+            position: fixed; right: 12px; top: 50%; transform: translateY(-50%);
+            display: flex; flex-direction: column; gap: 6px; z-index: 25;
         }
         .zoom-btn {
-            width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
-            background: rgba(7,13,12,0.88); color: #fff; font-size: 1rem; cursor: pointer;
+            width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--border);
+            background: var(--bg-glass); color: #fff; font-size: 1.05rem; cursor: pointer;
+            backdrop-filter: blur(10px);
         }
         .zoom-btn:hover { background: var(--accent-dim); color: var(--accent); }
 
+        /* Minimal Floating Bottom Dock */
+        .float-bottom {
+            position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 12px; right: 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            pointer-events: none; z-index: 25;
+        }
         #status {
-            position: absolute; left: 12px; bottom: 10px; max-width: calc(100% - 260px);
-            background: rgba(7, 13, 12, 0.90); border: 1px solid var(--border-subtle);
+            pointer-events: auto; background: var(--bg-glass); border: 1px solid var(--border-subtle);
             border-left: 3px solid var(--accent); color: var(--text-main);
-            padding: 6px 10px; border-radius: 8px;
-            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.70rem;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 20;
+            padding: 6px 10px; border-radius: 9px; backdrop-filter: blur(10px);
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.69rem;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw;
         }
         #status.ok { border-left-color: #2dd4bf; }
         #status.error { border-left-color: #fb7185; color: #fecdd3; }
-        #attribution {
-            position: absolute; right: 12px; bottom: 10px; font-size: 0.65rem;
-            color: var(--text-dim); background: rgba(7,13,12,0.85);
-            padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border-subtle); z-index: 20;
-        }
 
-        /* Lab sliders & Wellbeing cards */
+        /* Collapsible Slide-Over Drawers (closed by default so the 3D model owns the screen) */
+        .drawer {
+            position: fixed; top: 58px; bottom: 56px; width: 320px; max-width: calc(100vw - 24px);
+            background: var(--bg-drawer); border: 1px solid var(--border); border-radius: 12px;
+            backdrop-filter: blur(14px); overflow-y: auto; padding: 12px;
+            display: flex; flex-direction: column; gap: 10px; z-index: 40;
+            transition: transform 0.22s ease, opacity 0.22s ease;
+        }
+        .drawer.left { left: 12px; transform: translateX(-115%); opacity: 0; pointer-events: none; }
+        .drawer.right { right: 12px; transform: translateX(115%); opacity: 0; pointer-events: none; }
+        .drawer.open { transform: translateX(0) !important; opacity: 1; pointer-events: auto; }
+
+        .drawer-head {
+            display: flex; justify-content: space-between; align-items: center;
+            padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle);
+        }
+        .drawer-head h2 { font-size: 0.80rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+        .close-btn {
+            border: 1px solid var(--border-subtle); background: transparent; color: var(--text-dim);
+            width: 28px; height: 28px; border-radius: 7px; cursor: pointer; font-size: 0.85rem;
+        }
+        .close-btn:hover { border-color: var(--accent); color: #fff; }
+
+        .card {
+            background: rgba(5, 11, 10, 0.65); border: 1px solid var(--border-subtle);
+            border-radius: 9px; padding: 9px;
+        }
+        .card h3 {
+            font-size: 0.70rem; letter-spacing: 0.05em; text-transform: uppercase;
+            color: var(--accent); margin-bottom: 7px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+        }
+        #sem-did { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+        .btn-grid .pill { text-align: center; }
+
         .lab-row { margin-bottom: 8px; }
         .lab-head { display: flex; justify-content: space-between; font-size: 0.71rem; margin-bottom: 2px; }
-        .lab-loinc { font-family: ui-monospace, monospace; font-size: 0.62rem; color: var(--accent-sky); }
+        .lab-loinc { font-family: ui-monospace, monospace; font-size: 0.61rem; color: var(--accent-sky); }
         .lab-val { font-family: ui-monospace, monospace; font-weight: 700; color: #fff; }
         .lab-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 
-        .wb-box {
-            background: rgba(7,13,12,0.72); border: 1px solid var(--border);
-            border-radius: 8px; padding: 9px; font-size: 0.74rem; line-height: 1.45;
-        }
-        .wb-q { color: #a7f3d0; font-style: italic; margin-top: 6px; font-size: 0.72rem; }
-        .wb-voi { color: #fde68a; font-family: ui-monospace, monospace; font-size: 0.66rem; margin-top: 6px; }
-        .wb-gate { color: var(--text-dim); font-size: 0.65rem; margin-top: 6px; border-top: 1px solid var(--border-subtle); padding-top: 5px; }
+        .wb-box { font-size: 0.73rem; line-height: 1.44; }
+        .wb-q { color: #a7f3d0; font-style: italic; margin-top: 6px; font-size: 0.71rem; }
+        .wb-voi { color: #fde68a; font-family: ui-monospace, monospace; font-size: 0.65rem; margin-top: 6px; }
+        .wb-gate { color: var(--text-dim); font-size: 0.64rem; margin-top: 6px; border-top: 1px solid var(--border-subtle); padding-top: 5px; }
 
-        select.repo-select {
-            width: 100%; background: #071210; color: var(--text-main);
-            border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 0.72rem;
+        select.repo-select, select.cam-select {
+            background: #071210; color: var(--text-main);
+            border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; font-size: 0.72rem;
         }
+        select.repo-select { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         textarea#vibe-editor {
-            width: 100%; height: 150px; background: #040908; color: #a7f3d0;
+            width: 100%; height: 140px; background: #040908; color: #a7f3d0;
             border: 1px solid var(--border-subtle); border-radius: 7px; padding: 7px;
-            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.65rem; resize: vertical;
+            font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.64rem; resize: vertical;
         }
-        @media (max-width: 980px) {
-            .studio { grid-template-columns: 1fr; grid-template-rows: 52vh auto auto; overflow-y: auto; }
-            html, body { overflow: auto; }
+        #vibe-receipt-bar { font-family: ui-monospace, monospace; font-size: 0.62rem; color: #7dd3fc; margin-bottom: 6px; word-break: break-all; }
+
+        /* Mobile Bottom-Sheet Drawers & Touch Targets */
+        @media (max-width: 768px) {
+            .float-top { flex-wrap: wrap; gap: 6px; left: 8px; right: 8px; }
+            .brand { display: none; }
+            .zoom-btn { width: 42px; height: 42px; font-size: 1.15rem; }
+            .pill { min-height: 34px; padding: 6px 9px; }
+            #status { max-width: 52vw; font-size: 0.64rem; }
+            .drawer {
+                top: auto; bottom: 0; left: 0 !important; right: 0 !important;
+                width: 100%; max-width: 100%; max-height: 70dvh;
+                border-radius: 16px 16px 0 0; border-bottom: none;
+                transform: translateY(105%) !important;
+            }
+            .drawer.open { transform: translateY(0) !important; }
+            .lab-row input[type="range"] { height: 28px; }
         }
     </style>
 </head>
 <body>
-    <header class="topbar">
-        <div class="brand">
-            <span>QualiaDB 512³ Anatomy &amp; Wellbeing Dyad</span>
-            <span class="badge" id="top-container-badge">Booting VibeScript WASM + QualiaPortal WebGPU…</span>
-        </div>
-        <div class="pill-group">
+    <!-- Full-bleed 3D WebGPU Anatomy Stage -->
+    <div class="stage">
+        <canvas id="anatomy-canvas"></canvas>
+    </div>
+
+    <!-- Minimal Floating Top Bar -->
+    <header class="float-top">
+        <div class="bar-group">
+            <span class="brand">QualiaDB 512³</span>
             <button class="pill active" data-profile="male">♂ Male (XY)</button>
-            <button class="pill" data-profile="female">♀ Female (XX)</button>
-            <button class="pill" data-profile="preg_t1">Preg T1</button>
-            <button class="pill" data-profile="preg_t2">Preg T2</button>
-            <button class="pill" data-profile="preg_t3">Preg T3</button>
+            <button class="pill" data-profile="female">♀ Female (46,XX)</button>
+            <button class="pill" data-profile="preg_t1">T1</button>
+            <button class="pill" data-profile="preg_t2">T2</button>
+            <button class="pill" data-profile="preg_t3">T3</button>
+            <button class="pill" data-profile="postpartum_t4">T4 Postpartum</button>
+            <button class="pill" data-organ="heart">♥ Heart</button>
+            <button class="pill" data-layer="skeletal">Skeleton</button>
+            <button class="pill" data-organ="brain">Brain</button>
         </div>
-        <div class="spacer"></div>
-        <div class="pill-group">
-            <button class="pill lens-person active" data-lens="person">👤 Personal Wellbeing</button>
-            <button class="pill lens-clinician" data-lens="clinician">🩺 OSCE Clinician</button>
-            <a class="pill" href="https://github.com/orgs/humancentrichealth/repositories" target="_blank" rel="noopener" style="text-decoration:none;">humancentrichealth (194) ↗</a>
+        <div class="bar-group">
+            <button class="pill" id="btn-toggle-atlas">🧬 Atlas (202)</button>
+            <button class="pill" id="btn-toggle-wellbeing">🧪 Wellbeing <span id="wb-sigma-pill" style="opacity:0.85;">Σ 0.00</span></button>
         </div>
     </header>
 
-    <main class="studio">
-        <!-- Left Panel: Full-Body Layers, 512³ Organs, EMF Standpoint & Live VibeScript -->
-        <aside class="panel left">
-            <div class="card">
-                <h3>Anatomical Layers (512³ EMF v4)</h3>
-                <div class="btn-grid">
-                    <button class="pill active" data-layer="all">Full-Body Écorché</button>
-                    <button class="pill" data-layer="skeletal">Full Skeleton</button>
-                    <button class="pill" data-layer="cardiopulmonary">Cardiopulmonary</button>
-                    <button class="pill" data-layer="visceral">Visceral / Liver</button>
-                    <button class="pill" data-layer="neuro_endocrine">Brain / Neural</button>
-                    <button class="pill" id="btn-emf-standpoint">🌈 Photopic D65</button>
-                </div>
-            </div>
+    <!-- Floating Zoom Controls -->
+    <div class="zoom-col">
+        <button class="zoom-btn" id="btn-zoom-in" title="Zoom in">+</button>
+        <button class="zoom-btn" id="btn-zoom-out" title="Zoom out">−</button>
+        <button class="zoom-btn" id="btn-zoom-reset" title="Reset camera">↺</button>
+    </div>
 
-            <div class="card">
-                <h3>Direct 512³ Organ Atlas (0 RGBA)</h3>
-                <div class="btn-grid">
-                    <button class="pill" data-organ="heart">♥ Heart</button>
-                    <button class="pill" data-organ="brain">🧠 Brain</button>
-                    <button class="pill" data-organ="lungs">🫁 Lungs</button>
-                    <button class="pill" data-organ="liver">Liver</button>
-                    <button class="pill" data-organ="kidney-left">Left Kidney</button>
-                    <button class="pill" data-organ="pancreas">Pancreas</button>
-                    <button class="pill" data-organ="stomach">Stomach</button>
-                    <button class="pill" data-organ="spine">Spine</button>
-                </div>
-                <div style="margin-top:8px;">
-                    <select id="repo-select" class="repo-select">
-                        <option value="">Loading 194 humancentrichealth repos…</option>
-                    </select>
-                </div>
-            </div>
+    <!-- Minimal Floating Bottom Dock -->
+    <footer class="float-bottom">
+        <div id="status">Booting VibeScript 0.1 WASM &amp; QualiaPortal WebGPU…</div>
+        <div class="bar-group">
+            <select class="cam-select" id="scheme-select" aria-label="Visual colour scheme">
+                <option value="anatomical">🎨 Anatomical</option>
+                <option value="segmented">🧩 Atlas Segmented</option>
+                <option value="okabe_ito">👁 Okabe-Ito</option>
+                <option value="depth">📐 Depth L0–L6</option>
+                <option value="emf">🌈 EMF Spectral</option>
+            </select>
+            <button class="pill" id="btn-emf-standpoint" title="Cycle EMF observer standpoint">🌈 D65</button>
+            <button class="pill" id="btn-cutaway-toggle" style="display:none;">✂ Cutaway</button>
+            <button class="pill" id="btn-spin">↻ Spin</button>
+            <select class="cam-select" id="cam-select" aria-label="Camera preset">
+                <option value="hero">3/4 Hero</option>
+                <option value="anterior">Front</option>
+                <option value="lateral">Side</option>
+                <option value="posterior">Back</option>
+                <option value="cranial">Head</option>
+                <option value="pelvic">Pelvis</option>
+            </select>
+        </div>
+    </footer>
 
-            <div class="card">
-                <h3>Live VibeScript 0.1 WASM <span class="badge" id="q42-status">Q42 Loading…</span></h3>
-                <textarea id="vibe-editor" spellcheck="false"></textarea>
-                <button class="pill active" id="btn-run-vibe" style="width:100%;margin-top:6px;">▶ Compile &amp; Hot-Reload .vibe in WASM</button>
-            </div>
-        </aside>
+    <!-- Collapsible Left Drawer: 194-Repo RDF N3/Q42 Atlas & Live VibeScript 0.1 WASM -->
+    <aside class="drawer left" id="drawer-atlas">
+        <div class="drawer-head">
+            <h2>🧬 512³ Atlas &amp; VibeScript</h2>
+            <button class="close-btn" data-close-drawers aria-label="Close">✕</button>
+        </div>
 
-        <!-- Center WebGPU Canvas -->
-        <section class="viewport">
-            <canvas id="anatomy-canvas"></canvas>
-            <div class="hud-top">
-                <div class="hud-box">
-                    <div id="hud-title">adult-male · 512³ Q42EMF64 v4</div>
-                    <div id="vibe-receipt-bar">vibe-0.1 · compiling VBC1 bytecode…</div>
-                </div>
-                <div class="cam-bar">
-                    <button class="pill active" data-cam="hero">3/4 Hero</button>
-                    <button class="pill" data-cam="anterior">Front</button>
-                    <button class="pill" data-cam="lateral">Side</button>
-                    <button class="pill" data-cam="posterior">Back</button>
-                    <button class="pill" data-cam="cranial">Head</button>
-                    <button class="pill" data-cam="pelvic">Pelvis</button>
-                    <button class="pill" id="btn-spin">Spin: OFF</button>
-                </div>
-            </div>
+        <div class="card">
+            <h3>📖 Packaged Organ Semantics &amp; Parts <span class="badge" id="sem-did">did:q42</span></h3>
+            <div id="sem-codes" style="font-family:ui-monospace,monospace;font-size:0.62rem;color:#7dd3fc;margin-bottom:5px;"></div>
+            <div id="sem-meaning" style="font-size:0.71rem;color:var(--text-main);line-height:1.4;margin-bottom:6px;">Select any organ to inspect its packaged RDF N3 / Q42 semantics and sub-parts.</div>
+            <div id="sem-parts-list" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;"></div>
+            <div id="sem-part-detail" style="font-size:0.69rem;color:#a7f3d0;line-height:1.38;"></div>
+        </div>
 
-            <div class="zoom-col">
-                <button class="zoom-btn" id="btn-zoom-in" title="Zoom in">+</button>
-                <button class="zoom-btn" id="btn-zoom-out" title="Zoom out">−</button>
-                <button class="zoom-btn" id="btn-zoom-reset" title="Reset camera">↺</button>
-            </div>
+        <div class="card" id="card-hmc-peeler" style="display:none;">
+            <h3>🔬 Multi-Organ .hmc Layer Peeler <span class="badge" id="hmc-organ-count">21 organs</span></h3>
+            <div style="font-size:0.67rem;color:var(--text-dim);margin-bottom:6px;">Peel skin translucency or isolate internal 46,XX / 46,XY organs live in WebGPU:</div>
+            <div id="hmc-system-faders" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
+            <details style="font-size:0.70rem;color:var(--accent);">
+                <summary style="cursor:pointer;margin-bottom:5px;">Individual Organs (toggle visibility)</summary>
+                <div id="hmc-organ-toggles" style="display:flex;flex-direction:column;gap:3px;max-height:150px;overflow-y:auto;padding-right:4px;"></div>
+            </details>
+        </div>
 
-            <div id="status">Initialising QualiaDB WASM &amp; VibeScript 0.1 VM…</div>
-            <div id="attribution">CC BY-NC-ND 4.0 · Timothy Charles Holborn · 0 RGBA</div>
-        </section>
-
-        <!-- Right Panel: My Sanctuary Pathology & Wellbeing Lab (Evaluated in VibeScript WASM) -->
-        <aside class="panel right">
-            <div class="card">
-                <h3>My Sanctuary Wellbeing Lab <span class="badge" id="wb-sigma">Σ = 0.00</span></h3>
-                <p style="font-size:0.68rem;color:var(--text-dim);margin-bottom:8px;">
-                    Private local LOINC reflection evaluated inside <code>vibe_wasm_bg.wasm</code> (zero upload).
-                </p>
-                <div class="lab-row">
-                    <div class="lab-head"><span>hs-Troponin T <span class="lab-loinc">LOINC:6598-7</span></span><span class="lab-val"><span id="val-troponin">6</span> ng/L</span></div>
-                    <input id="lab-troponin" type="range" min="1" max="80" step="1" value="6">
-                </div>
-                <div class="lab-row">
-                    <div class="lab-head"><span>Total Bilirubin <span class="lab-loinc">LOINC:1975-2</span></span><span class="lab-val"><span id="val-bilirubin">11</span> µmol/L</span></div>
-                    <input id="lab-bilirubin" type="range" min="2" max="80" step="1" value="11">
-                </div>
-                <div class="lab-row">
-                    <div class="lab-head"><span>eGFR (Renal) <span class="lab-loinc">LOINC:33914-3</span></span><span class="lab-val"><span id="val-egfr">94</span> mL/min</span></div>
-                    <input id="lab-egfr" type="range" min="15" max="120" step="1" value="94">
-                </div>
-                <div class="lab-row">
-                    <div class="lab-head"><span>SpO2 (Oxygen) <span class="lab-loinc">LOINC:2708-6</span></span><span class="lab-val"><span id="val-spo2">98</span> %</span></div>
-                    <input id="lab-spo2" type="range" min="82" max="100" step="1" value="98">
-                </div>
-                <div class="lab-row">
-                    <div class="lab-head"><span>Lumbar DEXA <span class="lab-loinc">LOINC:38265-5</span></span><span class="lab-val"><span id="val-dexa">0.2</span> T-score</span></div>
-                    <input id="lab-dexa" type="range" min="-3.5" max="2.0" step="0.1" value="0.2">
-                </div>
-                <div class="lab-row">
-                    <div class="lab-head"><span>HbA1c <span class="lab-loinc">LOINC:4548-4</span></span><span class="lab-val"><span id="val-hba1c">5.1</span> %</span></div>
-                    <input id="lab-hba1c" type="range" min="4.0" max="11.0" step="0.1" value="5.1">
-                </div>
+        <div class="card">
+            <h3>Anatomical Layers (0 RGBA)</h3>
+            <div class="btn-grid">
+                <button class="pill active" data-layer="all">Full-Body Écorché</button>
+                <button class="pill" data-layer="skeletal">Full Skeleton</button>
+                <button class="pill" data-layer="cardiopulmonary">Cardiopulmonary</button>
+                <button class="pill" data-layer="visceral">Visceral / Liver</button>
+                <button class="pill" data-layer="neuro_endocrine">Brain / Neural</button>
+                <button class="pill" data-organ="lungs">Lungs</button>
             </div>
+        </div>
 
-            <div class="card">
-                <h3>VibeScript Epistemic Synthesis <span class="badge" id="wb-severity">Baseline</span></h3>
-                <div class="wb-box">
-                    <div class="badge" id="wb-tier" style="margin-bottom:6px;">Tier A · Baseline Reference</div>
-                    <div id="wb-summary">Evaluating inside VibeScript 0.1 WASM…</div>
-                    <div class="wb-q" id="wb-question"></div>
-                    <div class="wb-voi" id="wb-voi"></div>
-                    <button class="pill active" id="btn-focus-primary" data-organ="heart" style="width:100%;margin-top:8px;">Inspect heart (512³ EMF v4) →</button>
-                    <div class="wb-gate" id="wb-gate"></div>
-                </div>
+        <div class="card">
+            <h3>♀ 46,XX Osteology, Maternal &amp; Lactation (512³)</h3>
+            <div class="btn-grid">
+                <button class="pill" data-organ="adult-female">46,XX Surface 512³</button>
+                <button class="pill" data-organ="repro-female">Repro &amp; 3-Hiatus</button>
+                <button class="pill" data-organ="mammary">Mammary (Resting)</button>
+                <button class="pill" data-organ="mammary-lactation">Lactation (T4)</button>
+                <button class="pill" data-organ="pelvis-female">46,XX Pelvis 80-100°</button>
+                <button class="pill" data-organ="spine-female">46,XX L3–L5 Spine</button>
+                <button class="pill" data-organ="cranium-female">46,XX Skull/Larynx</button>
+                <button class="pill" data-organ="ribcage-female">46,XX Ribcage</button>
+                <button class="pill" data-organ="lower-limb-female">46,XX Q-Angle Limb</button>
+                <button class="pill" data-organ="dev-placental-micro">Placental Villus</button>
+                <button class="pill" data-organ="embryo-01-06">CS01–06 Blastocyst</button>
+                <button class="pill" data-organ="embryo-07-13">CS07–13 Somite</button>
+                <button class="pill" data-organ="embryo-19-23">CS19–23 Week 8</button>
+                <button class="pill" data-organ="skin-torso-female">46,XX Torso Septa</button>
             </div>
+        </div>
 
-            <div class="card">
-                <h3>Reflective Wellbeing Scenarios</h3>
-                <div class="btn-grid">
-                    <button class="pill active" data-scenario="0">0. Healthy Baseline</button>
-                    <button class="pill" data-scenario="1">1. Cardiorenal</button>
-                    <button class="pill" data-scenario="2">2. Pregnancy W34</button>
-                    <button class="pill" data-scenario="3">3. Hepatic Load</button>
-                    <button class="pill" data-scenario="4">4. Hypoxia / Lung</button>
-                    <button class="pill" data-scenario="5">5. Spine / DEXA</button>
-                </div>
+        <div class="card">
+            <h3>Direct 512³ Organ Atlas</h3>
+            <div class="btn-grid">
+                <button class="pill" data-organ="heart">♥ Heart</button>
+                <button class="pill" data-organ="brain">Brain</button>
+                <button class="pill" data-organ="liver">Liver</button>
+                <button class="pill" data-organ="kidney-left">Left Kidney</button>
+                <button class="pill" data-organ="pancreas">Pancreas</button>
+                <button class="pill" data-organ="stomach">Stomach</button>
+                <button class="pill" data-organ="spine">Spine</button>
+                <button class="pill" data-organ="uterus">Uterus</button>
             </div>
-        </aside>
-    </main>
+            <div style="margin-top:8px;">
+                <select id="repo-select" class="repo-select">
+                    <option value="">Loading 202 repos (RDF N3 / Q42)…</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Live VibeScript 0.1 WASM <span class="badge" id="q42-status">Q42…</span></h3>
+            <div id="vibe-receipt-bar">vibe-0.1 · compiling VBC1…</div>
+            <textarea id="vibe-editor" spellcheck="false"></textarea>
+            <button class="pill active" id="btn-run-vibe" style="width:100%;margin-top:6px;">▶ Compile &amp; Hot-Reload .vibe</button>
+        </div>
+        <div style="font-size:0.64rem;color:var(--text-dim);text-align:center;">
+            CC BY-NC-ND 4.0 · Timothy Charles Holborn · <a href="https://github.com/orgs/humancentrichealth/repositories" target="_blank" rel="noopener" style="color:var(--accent);">humancentrichealth (202) ↗</a>
+        </div>
+    </aside>
+
+    <!-- Collapsible Right Drawer: My Sanctuary Pathology & Wellbeing Lab -->
+    <aside class="drawer right" id="drawer-wellbeing">
+        <div class="drawer-head">
+            <h2>🧪 Sanctuary Wellbeing Lab</h2>
+            <button class="close-btn" data-close-drawers aria-label="Close">✕</button>
+        </div>
+
+        <div class="btn-grid">
+            <button class="pill lens-person active" data-lens="person">👤 Personal Lens</button>
+            <button class="pill lens-clinician" data-lens="clinician">🩺 OSCE Clinician</button>
+        </div>
+
+        <div class="card">
+            <h3>Private Local LOINC Readings <span class="badge" id="wb-sigma">Σ = 0.00</span></h3>
+            <div class="lab-row">
+                <div class="lab-head"><span>hs-Troponin T <span class="lab-loinc">6598-7</span></span><span class="lab-val"><span id="val-troponin">6</span> ng/L</span></div>
+                <input id="lab-troponin" type="range" min="1" max="80" step="1" value="6">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>Total Bilirubin <span class="lab-loinc">1975-2</span></span><span class="lab-val"><span id="val-bilirubin">11</span> µmol/L</span></div>
+                <input id="lab-bilirubin" type="range" min="2" max="80" step="1" value="11">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>eGFR (Renal) <span class="lab-loinc">33914-3</span></span><span class="lab-val"><span id="val-egfr">94</span> mL/min</span></div>
+                <input id="lab-egfr" type="range" min="15" max="120" step="1" value="94">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>SpO2 (Oxygen) <span class="lab-loinc">2708-6</span></span><span class="lab-val"><span id="val-spo2">98</span> %</span></div>
+                <input id="lab-spo2" type="range" min="82" max="100" step="1" value="98">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>Lumbar DEXA <span class="lab-loinc">38265-5</span></span><span class="lab-val"><span id="val-dexa">0.2</span> T</span></div>
+                <input id="lab-dexa" type="range" min="-3.5" max="2.0" step="0.1" value="0.2">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>HbA1c <span class="lab-loinc">4548-4</span></span><span class="lab-val"><span id="val-hba1c">5.1</span> %</span></div>
+                <input id="lab-hba1c" type="range" min="4.0" max="11.0" step="0.1" value="5.1">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>QTc Interval <span class="lab-loinc">8636-3 (46,XX ≥480)</span></span><span class="lab-val"><span id="val-qtc_ms">432</span> ms</span></div>
+                <input id="lab-qtc_ms" type="range" min="360" max="540" step="2" value="432">
+            </div>
+            <div class="lab-row">
+                <div class="lab-head"><span>Ferritin (Iron) <span class="lab-loinc">2276-4 (≥30 µg/L)</span></span><span class="lab-val"><span id="val-ferritin">62</span> µg/L</span></div>
+                <input id="lab-ferritin" type="range" min="4" max="150" step="1" value="62">
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>VibeScript Synthesis <span class="badge" id="wb-severity">Baseline</span></h3>
+            <div class="wb-box">
+                <div class="badge" id="wb-tier" style="margin-bottom:6px;">Tier A · Baseline Reference</div>
+                <div id="wb-summary">Evaluating inside VibeScript 0.1 WASM…</div>
+                <div class="wb-q" id="wb-question"></div>
+                <div class="wb-voi" id="wb-voi"></div>
+                <button class="pill active" id="btn-focus-primary" data-organ="heart" style="width:100%;margin-top:8px;">Inspect heart (512³ EMF v4) →</button>
+                <div class="wb-gate" id="wb-gate"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Reflective Scenarios</h3>
+            <div class="btn-grid">
+                <button class="pill active" data-scenario="0">0. Baseline</button>
+                <button class="pill" data-scenario="1">1. Cardiorenal</button>
+                <button class="pill" data-scenario="2">2. Preeclampsia T3</button>
+                <button class="pill" data-scenario="3">3. 46,XX QTc &amp; Iron</button>
+                <button class="pill" data-scenario="4">4. T4 Postpartum</button>
+                <button class="pill" data-scenario="5">5. Spine DEXA</button>
+            </div>
+        </div>
+    </aside>
 
     <script type="module" src="./anatomy-wasm-boot.js"></script>
 </body>
