@@ -397,7 +397,9 @@ impl WaterGpu {
             usage: etalon::BufferUsages::INDEX,
         });
         self.vertex_buf = Some(vertex_buf);
-        self.uniform.wave[3] = (shoreline.max_distance * 0.22).clamp(0.0001, 0.008);
+        if self.uniform.wave[3] < etalon_render::water_surface::FLOW_ANGLE_BIAS {
+            self.uniform.wave[3] = (shoreline.max_distance * 0.22).clamp(0.0001, 0.008);
+        }
         self.uniform.viewport[3] = shoreline.max_distance;
         self.index_buf = Some(index_buf);
         self.index_count =
@@ -524,12 +526,59 @@ impl PortalGpu {
 
     /// Select bounded water shading without allocating or rebuilding resources.
     pub fn set_water_quality(&mut self, tier: u32) {
-        let (tier, reflection, foam, shore) = match tier {
+        use etalon_render::water_surface::{
+            decode_quality_and_regime, encode_quality_and_regime, AquaQualityTier, AquaRegime,
+        };
+        let (_, regime) = decode_quality_and_regime(self.water.uniform.quality[0])
+            .unwrap_or((AquaQualityTier::Balanced, AquaRegime::Auto));
+        let (tier_u32, reflection, foam, shore) = match tier {
             WATER_QUALITY_CINEMATIC => (WATER_QUALITY_CINEMATIC, 0.55, 0.85, 1.0),
             WATER_QUALITY_BALANCED => (WATER_QUALITY_BALANCED, 0.35, 0.60, 0.70),
             _ => (WATER_QUALITY_LOWER, 0.0, 0.25, 0.35),
         };
-        self.water.uniform.quality = [tier as f32, reflection, foam, shore];
+        let q_tier = AquaQualityTier::from_u32(tier_u32);
+        if regime == AquaRegime::Auto {
+            self.water.uniform.quality = [tier_u32 as f32, reflection, foam, shore];
+        } else {
+            let preset = regime.surface_preset();
+            let (r_scale, f_scale, s_scale) = q_tier.factors();
+            self.water.uniform.quality = [
+                encode_quality_and_regime(q_tier, regime),
+                (preset.reflection * r_scale).clamp(0.0, 1.0),
+                (preset.foam * f_scale).clamp(0.0, 1.0),
+                (preset.shore_response * s_scale).clamp(0.0, 1.0),
+            ];
+        }
+    }
+
+    /// Applies an [`etalon_render::water_surface::AquaRegime`] preset (creeks, rivers, running water,
+    /// rushing water, rapids, waves, ocean water, surf, or underwater) with an optional flow direction.
+    pub fn set_water_regime(
+        &mut self,
+        regime: etalon_render::water_surface::AquaRegime,
+        flow_angle_rad: Option<f32>,
+    ) {
+        use etalon_render::water_surface::{
+            decode_quality_and_regime, AquaQualityTier, FLOW_ANGLE_BIAS,
+        };
+        let (q_tier, _) = decode_quality_and_regime(self.water.uniform.quality[0])
+            .unwrap_or((AquaQualityTier::Balanced, regime));
+        if let Ok(built) = regime.build_uniform(q_tier, flow_angle_rad) {
+            self.water.uniform.colour_alpha = built.colour_alpha;
+            self.water.uniform.wave[1] = built.wave[1];
+            self.water.uniform.wave[2] = built.wave[2];
+            if flow_angle_rad.is_some() || self.water.uniform.wave[3] >= FLOW_ANGLE_BIAS {
+                self.water.uniform.wave[3] = built.wave[3];
+            }
+            self.water.uniform.quality = built.quality;
+        }
+    }
+
+    /// Returns the active [`etalon_render::water_surface::AquaRegime`].
+    pub fn water_regime(&self) -> etalon_render::water_surface::AquaRegime {
+        etalon_render::water_surface::decode_quality_and_regime(self.water.uniform.quality[0])
+            .map(|(_, regime)| regime)
+            .unwrap_or(etalon_render::water_surface::AquaRegime::Auto)
     }
 
     #[allow(dead_code)]

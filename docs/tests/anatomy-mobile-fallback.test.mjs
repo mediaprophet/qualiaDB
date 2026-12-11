@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const anatomy = readFileSync(new URL('../playground/anatomy.js', import.meta.url), 'utf8');
+const boot = readFileSync(new URL('../playground/anatomy-wasm-boot.js', import.meta.url), 'utf8');
 const host = readFileSync(new URL('../playground/anatomy-host.js', import.meta.url), 'utf8');
 const shell = readFileSync(new URL('../js/qualia-shell.js', import.meta.url), 'utf8');
 const portal = readFileSync(
@@ -20,8 +21,17 @@ assert.doesNotMatch(anatomy, /getBrowserCapabilityReceipt/);
 assert.doesNotMatch(anatomy, /__anatomyBooted/);
 
 const anatomyHtml = readFileSync(new URL('../playground/anatomy.html', import.meta.url), 'utf8');
-assert.match(anatomyHtml, /anatomy-host\.js/);
+assert.match(anatomyHtml, /anatomy-wasm-boot\.js/);
 assert.doesNotMatch(anatomyHtml, /src=["']anatomy\.js/);
+
+assert.match(boot, /loadQualiaPortal/);
+assert.match(boot, /allowWebGl2: true/);
+assert.match(boot, /loaded\.canvas \|\| canvas/);
+assert.match(boot, /preferDirectWebGl2/);
+assert.match(boot, /load_body_from_qualia_bundle_mixed/);
+assert.match(boot, /anatomy-\$\{sex\}\.hmc/);
+assert.doesNotMatch(boot, /cache: "force-cache"/);
+assert.doesNotMatch(boot, /if \(!navigator\.gpu\)/);
 
 assert.match(host, /loadQualiaPortal/);
 assert.match(host, /allowWebGl2: true/);

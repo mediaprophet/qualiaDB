@@ -67,17 +67,33 @@ fn gpu_compute_readback_matches_cpu_and_rejects_invalid_requests() {
 if ($LASTEXITCODE -ne 0) { throw 'Tiny libtest selection fixture failed to compile' }
 $cpu = Get-ProductTestSelection $true
 if ($cpu.expected.Count -ne 2 -or @($cpu.expected.Values | Where-Object { $_ -ne 'cpu' }).Count) { throw 'CPU-only selection must require two CPU receipts' }
-& $binary @($cpu.arguments) *> (Join-Path $fixture 'cpu.log')
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & $binary @($cpu.arguments) *> (Join-Path $fixture 'cpu.log')
+} finally {
+    $ErrorActionPreference = $prevEap
+}
 if ($LASTEXITCODE -ne 0) { throw 'CPU-only selection ran the GPU test or lost a CPU test' }
 $cpuOutput = [IO.File]::ReadAllText((Join-Path $fixture 'cpu.log'))
 if ($cpuOutput -notmatch '2 passed; 0 failed' -or $cpuOutput -notmatch '1 filtered out') { throw 'CPU-only selection must execute exactly two tests' }
 $full = Get-ProductTestSelection $false
 if ($full.expected.Count -ne 3) { throw 'Full selection must require all three receipts' }
-& $binary @($full.arguments) *> (Join-Path $fixture 'full.log')
+$ErrorActionPreference = 'Continue'
+try {
+    & $binary @($full.arguments) *> (Join-Path $fixture 'full.log')
+} finally {
+    $ErrorActionPreference = $prevEap
+}
 if ($LASTEXITCODE -eq 0) { throw 'Full selection lost mandatory GPU execution' }
 $fullOutput = [IO.File]::ReadAllText((Join-Path $fixture 'full.log'))
 if ($fullOutput -notmatch '2 passed; 1 failed' -or $fullOutput -notmatch '0 filtered out') { throw 'Full selection must execute the GPU test too' }
-& $binary cpu_ *> (Join-Path $fixture 'old-filter.log')
+$ErrorActionPreference = 'Continue'
+try {
+    & $binary cpu_ *> (Join-Path $fixture 'old-filter.log')
+} finally {
+    $ErrorActionPreference = $prevEap
+}
 if ($LASTEXITCODE -eq 0) { throw 'Regression fixture must reproduce the unsafe substring selection' }
 Write-Host "Harness selection and bounded log-tail regressions passed; evidence: $fixture"
 exit 0

@@ -1,6 +1,11 @@
 //! Caller-buffered shoreline attributes for native open water meshes.
 mod shoreline;
 mod spatial;
+pub use etalon_render::water_surface::{
+    decode_flow_direction, decode_quality_and_regime, encode_flow_angle,
+    encode_quality_and_regime, AquaConfigError, AquaQualityTier, AquaRegime, AquaSurfacePreset,
+    WaterUniformPod, FLOW_ANGLE_BIAS,
+};
 pub use shoreline::{
     shore_distance_into, shore_topology_into, ShoreError, ShoreReceipt, ShoreTopology,
 };

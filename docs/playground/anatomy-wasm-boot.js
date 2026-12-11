@@ -487,7 +487,17 @@ async function loadActiveSubject() {
   }
 }
 
-function wireEvents() {
+function isMobileDevice() {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  return Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches
+    && window.matchMedia?.("(max-width: 900px)")?.matches,
+  );
+}
+
+function wireEvents(activeCanvas) {
   document.querySelectorAll("[data-profile]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.profile = btn.dataset.profile;
@@ -675,8 +685,9 @@ function wireEvents() {
     e.currentTarget.classList.toggle("active", state.autoSpin);
   });
 
-  // Orbit drag, wheel & mobile 2-finger pinch-to-zoom on WebGPU canvas
-  const canvas = document.getElementById("anatomy-canvas");
+  // Orbit drag, wheel & mobile 2-finger pinch-to-zoom on WebGPU/WebGL2 canvas
+  const canvas = activeCanvas || document.getElementById("anatomy-canvas");
+  const maxDpr = isMobileDevice() ? 1.5 : 2;
   const pointers = new Map();
   let lastPinchDist = 0;
   canvas.addEventListener("pointerdown", (e) => {
@@ -719,7 +730,7 @@ function wireEvents() {
   if (vp && typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
       const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const w = Math.max(240, Math.round(r.width * dpr));
       const h = Math.max(240, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -792,18 +803,29 @@ async function boot() {
     }
   } catch { /* optional */ }
 
-  // 4. Mount QualiaPortal WebGPU canvas via QualiaDB's WASM shell
+  // 4. Mount QualiaPortal WebGPU / mobile direct-WebGL2 canvas via QualiaDB's WASM shell
   const canvas = document.getElementById("anatomy-canvas");
+  const mobile = isMobileDevice();
+  const forceWebGl2 = typeof window !== "undefined"
+    && new URLSearchParams(window.location.search).get("renderer") === "webgl2";
+  const maxDpr = mobile ? 1.5 : 2;
   const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   canvas.width = Math.max(320, Math.round(rect.width * dpr));
   canvas.height = Math.max(320, Math.round(rect.height * dpr));
-  const loaded = await loadQualiaPortal(canvas, { allowWebGl2: true });
+  const portalOptions = { allowWebGl2: true, maxDpr };
+  if (mobile) {
+    portalOptions.anatomyBackend = "webgl2";
+    portalOptions.preferDirectWebGl2 = true;
+  } else if (forceWebGl2) {
+    portalOptions.anatomyBackend = "webgl2";
+  }
+  const loaded = await loadQualiaPortal(canvas, portalOptions);
   portal = loaded.portal;
   const activeCanvas = loaded.canvas || canvas;
   applyLighting();
 
-  wireEvents();
+  wireEvents(activeCanvas);
   await loadActiveSubject();
 
   startPortalLoop(activeCanvas, () => {
