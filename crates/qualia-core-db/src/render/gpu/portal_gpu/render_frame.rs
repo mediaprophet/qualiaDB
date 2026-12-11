@@ -116,6 +116,7 @@ impl PortalGpu {
         self.write_camera_uniform(&mut encoder, time);
         self.water.set_time(time);
         self.water.set_viewport(self.width, self.height);
+        self.water.flush_auxiliary_uniforms(&self.queue);
         self.water
             .write_uniform(&mut self.uniform_belt, &mut encoder);
         self.uniform_belt.advance(&self.device);

@@ -3,8 +3,12 @@ mod shoreline;
 mod spatial;
 pub use etalon_render::water_surface::{
     decode_flow_direction, decode_quality_and_regime, encode_flow_angle,
-    encode_quality_and_regime, AquaConfigError, AquaQualityTier, AquaRegime, AquaSurfacePreset,
-    WaterUniformPod, FLOW_ANGLE_BIAS,
+    encode_quality_and_regime, evaluate_obstacle_hydrodynamics, fizeau_drag_coefficient,
+    fizeau_shifted_wavelength_nm, maxwell_fresnel_stokes, quan_fry_water_ior, AquaConfigError,
+    AquaDynamicsUniform, AquaEnvironmentUniform, AquaObstacle, AquaObstacleKind, AquaObstaclePod,
+    AquaQualityTier, AquaRegime, AquaSurfacePreset, AquaWake, AquaWakeKind, AquaWakePod,
+    EmfSpectrumBand, ObstacleFlowSample, WaterUniformPod, DEFAULT_HERO_WAVELENGTHS_NM,
+    FLOW_ANGLE_BIAS, MAX_AQUA_OBSTACLES, MAX_AQUA_WAKES, SPEED_OF_LIGHT_M_S,
 };
 pub use shoreline::{
     shore_distance_into, shore_topology_into, ShoreError, ShoreReceipt, ShoreTopology,

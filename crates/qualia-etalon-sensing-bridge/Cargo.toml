@@ -11,12 +11,12 @@ resolver = "2"
 
 [dependencies]
 qualia-core-db = { path = "../qualia-core-db", default-features = false }
-etalon-sense-core = { git = "https://github.com/mediaprophet/etalon.git", rev = "5fdd638b9e5a261ee82c6f46d186df216e3c5830" }
-etalon-sense-nfc = { git = "https://github.com/mediaprophet/etalon.git", rev = "5fdd638b9e5a261ee82c6f46d186df216e3c5830" }
+etalon-sense-core = { git = "https://github.com/mediaprophet/etalon.git", rev = "419c0684b7b3f97899312aab5be61a54f19f6e77" }
+etalon-sense-nfc = { git = "https://github.com/mediaprophet/etalon.git", rev = "419c0684b7b3f97899312aab5be61a54f19f6e77" }
 ed25519-dalek = { version = "3.0", default-features = false }
 
 [dev-dependencies]
-etalon-sense-sdr = { git = "https://github.com/mediaprophet/etalon.git", rev = "5fdd638b9e5a261ee82c6f46d186df216e3c5830" }
+etalon-sense-sdr = { git = "https://github.com/mediaprophet/etalon.git", rev = "419c0684b7b3f97899312aab5be61a54f19f6e77" }
 ed25519-dalek = { version = "3.0", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

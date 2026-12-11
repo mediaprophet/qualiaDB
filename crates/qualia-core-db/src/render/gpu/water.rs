@@ -38,8 +38,14 @@ pub(super) struct WaterGpu {
     pipeline: etalon::RenderPipeline,
     pipeline_hdr: Option<etalon::RenderPipeline>,
     uniform_buf: etalon::Buffer,
+    env_buf: etalon::Buffer,
+    dynamics_buf: etalon::Buffer,
     uniform_bind: etalon::BindGroup,
     uniform: WaterUniform,
+    env_uniform: etalon_render::water_surface::AquaEnvironmentUniform,
+    env_dirty: bool,
+    dynamics_uniform: etalon_render::water_surface::AquaDynamicsUniform,
+    dynamics_dirty: bool,
     vertex_buf: Option<etalon::Buffer>,
     index_buf: Option<etalon::Buffer>,
     index_count: u32,
@@ -146,20 +152,42 @@ impl WaterGpu {
             contents: bytemuck::bytes_of(&uniform),
             usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
         });
+        let env_uniform = etalon_render::water_surface::AquaEnvironmentUniform::default();
+        let env_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("qualia-water-emf-environment-uniform"),
+            contents: bytemuck::bytes_of(&env_uniform),
+            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+        });
+        let dynamics_uniform = etalon_render::water_surface::AquaDynamicsUniform::default();
+        let dynamics_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("qualia-water-dynamics-uniform"),
+            contents: bytemuck::bytes_of(&dynamics_uniform),
+            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+        });
+        let uniform_entry = |binding, size| etalon::BindGroupLayoutEntry {
+            binding,
+            visibility: etalon::ShaderStages::VERTEX_FRAGMENT,
+            ty: etalon::BindingType::Buffer {
+                ty: etalon::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: std::num::NonZeroU64::new(size),
+            },
+            count: None,
+        };
         let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
             label: Some("qualia-water-uniform-layout"),
-            entries: &[etalon::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: etalon::ShaderStages::VERTEX_FRAGMENT,
-                ty: etalon::BindingType::Buffer {
-                    ty: etalon::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: std::num::NonZeroU64::new(
-                        std::mem::size_of::<WaterUniform>() as u64,
-                    ),
-                },
-                count: None,
-            }],
+            entries: &[
+                uniform_entry(0, std::mem::size_of::<WaterUniform>() as u64),
+                uniform_entry(
+                    1,
+                    std::mem::size_of::<etalon_render::water_surface::AquaEnvironmentUniform>()
+                        as u64,
+                ),
+                uniform_entry(
+                    2,
+                    std::mem::size_of::<etalon_render::water_surface::AquaDynamicsUniform>() as u64,
+                ),
+            ],
         });
         let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("qualia-water"),
@@ -168,10 +196,20 @@ impl WaterGpu {
         let uniform_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("qualia-water-uniform-bind"),
             layout: &layout,
-            entries: &[etalon::BindGroupEntry {
-                binding: 0,
-                resource: uniform_buf.as_entire_binding(),
-            }],
+            entries: &[
+                etalon::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 1,
+                    resource: env_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 2,
+                    resource: dynamics_buf.as_entire_binding(),
+                },
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
             label: Some("qualia-water-pipeline-layout"),
@@ -235,8 +273,14 @@ impl WaterGpu {
             pipeline: pipeline(format),
             pipeline_hdr,
             uniform_buf,
+            env_buf,
+            dynamics_buf,
             uniform_bind,
             uniform,
+            env_uniform,
+            env_dirty: false,
+            dynamics_uniform,
+            dynamics_dirty: false,
             vertex_buf: None,
             index_buf: None,
             index_count: 0,
@@ -287,6 +331,21 @@ impl WaterGpu {
         belt.record_copy(encoder, &self.uniform_buf, 0);
         // The caller advances the shared belt after this copy, keeping all
         // frame-owned writes in one preallocated ring.
+    }
+
+    pub(super) fn flush_auxiliary_uniforms(&mut self, queue: &etalon::Queue) {
+        if self.env_dirty {
+            queue.write_buffer(&self.env_buf, 0, bytemuck::bytes_of(&self.env_uniform));
+            self.env_dirty = false;
+        }
+        if self.dynamics_dirty {
+            queue.write_buffer(
+                &self.dynamics_buf,
+                0,
+                bytemuck::bytes_of(&self.dynamics_uniform),
+            );
+            self.dynamics_dirty = false;
+        }
     }
 
     /// `replace_geometry`.
@@ -571,7 +630,100 @@ impl PortalGpu {
                 self.water.uniform.wave[3] = built.wave[3];
             }
             self.water.uniform.quality = built.quality;
+            self.water.env_uniform =
+                etalon_render::water_surface::AquaEnvironmentUniform::for_regime(regime);
+            self.water.env_dirty = true;
         }
+    }
+
+    /// Sets the EMF dispersive, CASE-2 bio-geo-optical, weather, and surface-film water environment.
+    pub fn set_water_environment(
+        &mut self,
+        env: etalon_render::water_surface::AquaEnvironmentUniform,
+    ) {
+        self.water.env_uniform = env;
+        self.water.env_dirty = true;
+    }
+
+    /// Returns the active EMF and CASE-2 water environment uniform.
+    pub fn water_environment(&self) -> &etalon_render::water_surface::AquaEnvironmentUniform {
+        &self.water.env_uniform
+    }
+
+    /// Replaces the bounded analytic river/coastal obstacle list (boulders, submerged rocks, bridge piers, weirs).
+    pub fn set_water_obstacles(
+        &mut self,
+        obstacles: &[etalon_render::water_surface::AquaObstacle],
+    ) {
+        self.water.dynamics_uniform.set_obstacles(obstacles);
+        self.water.dynamics_dirty = true;
+    }
+
+    /// Clears analytic water obstacles.
+    pub fn clear_water_obstacles(&mut self) {
+        self.water.dynamics_uniform.set_obstacles(&[]);
+        self.water.dynamics_dirty = true;
+    }
+
+    /// Replaces the bounded dynamic entity wake & radial splash emitters.
+    pub fn set_water_wakes(&mut self, wakes: &[etalon_render::water_surface::AquaWake]) {
+        self.water.dynamics_uniform.set_wakes(wakes);
+        self.water.dynamics_dirty = true;
+    }
+
+    /// Clears dynamic water wakes.
+    pub fn clear_water_wakes(&mut self) {
+        self.water.dynamics_uniform.set_wakes(&[]);
+        self.water.dynamics_dirty = true;
+    }
+
+    /// Configures the EMF observer spectrum band and Stokes linear polarization analyzer on the water surface.
+    pub fn set_water_emf_band(
+        &mut self,
+        band: etalon_render::water_surface::EmfSpectrumBand,
+        stokes_polarizer_gain: f32,
+        analyzer_angle_rad: f32,
+    ) -> Result<(), etalon_render::water_surface::AquaConfigError> {
+        self.water.env_uniform =
+            self.water
+                .env_uniform
+                .with_emf_band(band, stokes_polarizer_gain, analyzer_angle_rad)?;
+        self.water.env_dirty = true;
+        Ok(())
+    }
+
+    /// Configures raindrop capillary impact ripples and travelling wind-gust catspaws.
+    pub fn set_water_weather(
+        &mut self,
+        rain_intensity: f32,
+        wind_speed_m_s: f32,
+        wind_gustiness: f32,
+        wind_angle_rad: f32,
+    ) -> Result<(), etalon_render::water_surface::AquaConfigError> {
+        self.water.env_uniform = self.water.env_uniform.with_weather(
+            rain_intensity,
+            wind_speed_m_s,
+            wind_gustiness,
+            wind_angle_rad,
+        )?;
+        self.water.env_dirty = true;
+        Ok(())
+    }
+
+    /// Configures slope-driven cascade/waterfall acceleration and plunge-pool boil parameters.
+    pub fn set_water_cascade(
+        &mut self,
+        cascade_gain: f32,
+        plunge_pool_y: f32,
+        plunge_pool_radius_m: f32,
+    ) -> Result<(), etalon_render::water_surface::AquaConfigError> {
+        self.water.env_uniform = self.water.env_uniform.with_cascade(
+            cascade_gain,
+            plunge_pool_y,
+            plunge_pool_radius_m,
+        )?;
+        self.water.env_dirty = true;
+        Ok(())
     }
 
     /// Returns the active [`etalon_render::water_surface::AquaRegime`].

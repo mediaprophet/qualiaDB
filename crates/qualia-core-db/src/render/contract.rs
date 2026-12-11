@@ -16,6 +16,7 @@ pub const MESH_GROUP1_BINDINGS: &[u32] = &[0];
 /// Dynamic material factors, six textures, six samplers, and the environment probe contract.
 pub const MESH_GROUP2_BINDINGS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 pub const MESH_GROUP3_BINDINGS: &[u32] = &[0];
+pub const WATER_GROUP2_BINDINGS: &[u32] = &[0, 1, 2];
 
 /// Parse `@group(G) @binding(B)` declarations from WGSL source lines.
 pub fn parse_wgsl_bindings(source: &str) -> Vec<(u32, u32)> {
@@ -105,7 +106,7 @@ mod tests {
     };
     use crate::shaders::viewport::{
         AMBIENT_WGSL, AO_GENERATE_WGSL, AO_PREPASS_WGSL, BLOOM_WGSL, HOLOGRAPHIC_WGSL, MESH_WGSL,
-        OUTPUT_WGSL, PROJECTOR_WGSL, SUN_SHADOW_WGSL,
+        OUTPUT_WGSL, PROJECTOR_WGSL, SUN_SHADOW_WGSL, WATER_WGSL,
     };
     use crate::sonic_token::SonicToken;
     use crate::tensor::buffer_export::tensor_node_count;
@@ -125,6 +126,7 @@ mod tests {
         validate_wgsl_smoke("AO generate", AO_GENERATE_WGSL);
         validate_wgsl_smoke("SDR output", OUTPUT_WGSL);
         validate_wgsl_smoke("bloom", BLOOM_WGSL);
+        validate_wgsl_smoke("water", WATER_WGSL);
         assert!(
             BLOOM_WGSL.contains("let combined = hdr + bloom * uniforms.composite.bloom_strength;")
         );
@@ -165,6 +167,11 @@ mod tests {
         assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 2, MESH_GROUP2_BINDINGS)
             .expect("AO material and alpha-mask texture");
         assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 3, &[0]).expect("AO instances");
+        assert_wgsl_bindings_covered(WATER_WGSL, 0, MESH_GROUP0_BINDINGS)
+            .expect("water frame, observer, AO depth and atmosphere");
+        assert_wgsl_bindings_covered(WATER_WGSL, 1, MESH_GROUP1_BINDINGS).expect("water model");
+        assert_wgsl_bindings_covered(WATER_WGSL, 2, WATER_GROUP2_BINDINGS)
+            .expect("water surface, EMF environment and obstacle/wake dynamics");
         for shader in [MESH_WGSL, SUN_SHADOW_WGSL, AO_PREPASS_WGSL] {
             assert!(
                 parse_wgsl_bindings(shader)
