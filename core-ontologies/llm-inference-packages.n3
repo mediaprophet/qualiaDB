@@ -1,0 +1,171 @@
+# Copyright (c) 2026 Timothy Charles Holborn.
+# SPDX-License-Identifier: CC-BY-NC-ND-4.0
+#
+# Webizen / QualiaDB LLM Inference Packages, Capabilities, Purposes & ABAC Ontology (N3)
+# Extends `inference-lifecycle.n3`, `policy.n3`, `agent-accountability.n3`, and
+# `semantic-instruments.n3` with a complete taxonomy of inference package types,
+# execution groups (Local vs Remote), capabilities, domain purposes, and ABAC policy hooks.
+
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix inf:    <https://ns.webizen.org/inference/> .
+@prefix moe:    <https://ns.webizen.org/inference/moe/> .
+@prefix thk:    <https://ns.webizen.org/inference/thinking/> .
+@prefix pkg:    <https://ns.webizen.org/inference/package/> .
+@prefix cap:    <https://ns.webizen.org/inference/capability/> .
+@prefix purp:   <https://ns.webizen.org/inference/purpose/> .
+@prefix abac:   <https://ns.webizen.org/inference/abac/> .
+
+# ===========================================================================
+# 1. Inference Package Types (How & Where Weights Execute)
+# ===========================================================================
+
+pkg:InferencePackage a rdfs:Class ;
+    rdfs:label "Inference Package" ;
+    rdfs:comment "A governed AI model execution package (local weight vault, peer node, burst worker, or remote API)." .
+
+pkg:LocalP64Vault a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Local .p64 Weight Vault (On-Device Etalon GPU)" ;
+    abac:executionGroup "Local" ;
+    abac:defaultMaxSensitivity "255" ;
+    rdfs:comment "16 KiB page-aligned zero-copy mmap .p64 v4 container executing locally on Etalon GPU/CPU with 0 bytes egress." .
+
+pkg:LocalLegacyGguf a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Legacy .gguf File (Pending .p64 Conversion)" ;
+    abac:executionGroup "Local" ;
+    abac:defaultMaxSensitivity "255" ;
+    rdfs:comment "Discovered GGUF weights staged for conversion into .p64 v4 and optional source purge." .
+
+pkg:EdgeMobilePocketLoD a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Edge / Mobile Pocket LoD (<= 2 GiB AVF pKVM)" ;
+    abac:executionGroup "Local" ;
+    abac:defaultMaxSensitivity "255" ;
+    rdfs:comment "Compact quantized local model tuned for mobile AVF pKVM or low-RAM companion devices." .
+
+pkg:TinyAssetMicroP64 a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Tiny Asset Micro-.p64 (Animals, Flora & World Twins, <= 32 MiB)" ;
+    abac:executionGroup "Local" ;
+    abac:defaultMaxSensitivity "255" ;
+    rdfs:comment "Sub-MiB to 32 MiB shared-mmap .p64 micro-weights paired with .10d v2 embodiments and .q42 evidence for real-time animal behaviour, vocalization, and locomotion (< 2 ms tick)." .
+
+pkg:PeerWebizenHostNode a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Peer Webizen Host MCP Node (LAN / Sanctuary Mesh)" ;
+    abac:executionGroup "Remote" ;
+    abac:defaultMaxSensitivity "128" ;
+    rdfs:comment "Trusted personal or family Webizen host running .p64 over mutual-TLS/QECP MCP on port 4245." .
+
+pkg:ColabBurstWorker a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Heavy-Compute Burst Worker (Colab Ultra A100/L4)" ;
+    abac:executionGroup "Remote" ;
+    abac:defaultMaxSensitivity "64" ;
+    rdfs:comment "Ephemeral remote GPU burst worker for heavy 3D synthesis (TRELLIS.2, Hunyuan3D) or large OWL compilation." .
+
+pkg:RemoteCommercialMcpApi a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Remote Commercial LLM API (Anthropic / Google / OpenAI / xAI)" ;
+    abac:executionGroup "Remote" ;
+    abac:defaultMaxSensitivity "0" ;
+    rdfs:comment "External third-party LLM endpoint governed fail-closed by ABAC sensitivity ceilings, PII/DID stripping, and human consent." .
+
+pkg:HybridLocalWithRemoteFallback a rdfs:Class ;
+    rdfs:subClassOf pkg:InferencePackage ;
+    rdfs:label "Hybrid Local-First with Governed Remote Escalation" ;
+    abac:executionGroup "Local" ;
+    abac:defaultMaxSensitivity "255" ;
+    rdfs:comment "Routes private turns to Local .p64 and only escalates sanitized public sub-queries to Remote under ABAC approval." .
+
+# ===========================================================================
+# 2. Extended Model Architectures (Extending inference-lifecycle.n3)
+# ===========================================================================
+
+inf:VisionLanguageModel a rdfs:Class ;
+    rdfs:subClassOf inf:ModelArchitecture ;
+    rdfs:label "Vision-Language Multimodal Model (VLM)" ;
+    rdfs:comment "Joint image/video encoder + language decoder for visual inspection, OCR, and 10D preview critique." .
+
+inf:AudioSpeechModel a rdfs:Class ;
+    rdfs:subClassOf inf:ModelArchitecture ;
+    rdfs:label "Audio / Speech / Acoustic Model (ASR & TTS)" ;
+    rdfs:comment "Speech recognition, acoustic analysis, and voice synthesis." .
+
+inf:DiffusionMediaModel a rdfs:Class ;
+    rdfs:subClassOf inf:ModelArchitecture ;
+    rdfs:label "Diffusion / Flow-Matching Media Generator" ;
+    rdfs:comment "Image, texture, O-Voxel 3D, or video synthesis model." .
+
+inf:EmbeddingRerankerModel a rdfs:Class ;
+    rdfs:subClassOf inf:ModelArchitecture ;
+    rdfs:label "Embedding & Cross-Encoder Reranker" ;
+    rdfs:comment "Dense vector encoder for semantic search, RAG retrieval, and WordNet/Q42 grounding." .
+
+inf:NeuroSymbolicPrologBridge a rdfs:Class ;
+    rdfs:subClassOf inf:ModelArchitecture ;
+    rdfs:label "Neuro-Symbolic Prolog / N3Logic Bridge" ;
+    rdfs:comment "LLM constrained by the 42 MiB Prolog Sentinel and SHACL/N3Logic commit-on-permit gate." .
+
+# ===========================================================================
+# 3. Model Capabilities (What an Inference Package Can Do)
+# ===========================================================================
+
+cap:Capability a rdfs:Class ; rdfs:label "Inference Capability" .
+
+cap:TextDialogue a cap:Capability ; rdfs:label "Text Dialogue & Summarisation" ; cap:code "text.dialogue" .
+cap:CodeAndVibeScript a cap:Capability ; rdfs:label "Code & VibeScript Synthesis" ; cap:code "code.vibescript" .
+cap:FormalN3Reasoning a cap:Capability ; rdfs:label "Formal N3Logic / SHACL / SPARQL Reasoning" ; cap:code "logic.n3" .
+cap:ExtendedThinking a cap:Capability ; rdfs:label "Extended Deliberation / Chain-of-Thought" ; cap:code "reasoning.thinking" .
+cap:StructuredToolCall a cap:Capability ; rdfs:label "Structured JSON / MCP Tool Invocation" ; cap:code "tools.mcp" .
+cap:VisionInspection a cap:Capability ; rdfs:label "Image, UI & 3D Render Visual Inspection" ; cap:code "vision.inspect" .
+cap:AudioSpeech a cap:Capability ; rdfs:label "Speech Recognition & Audio Synthesis" ; cap:code "audio.speech" .
+cap:Spatial10dGrounding a cap:Capability ; rdfs:label "10D Holographic & Geospatial Grounding" ; cap:code "spatial.10d" .
+cap:SemanticEmbedding a cap:Capability ; rdfs:label "Dense Embeddings & Semantic Reranking" ; cap:code "retrieval.embed" .
+cap:MultilingualTranslation a cap:Capability ; rdfs:label "Multilingual Translation & Register Adaptation" ; cap:code "lang.translate" .
+cap:DeterministicReplay a cap:Capability ; rdfs:label "Deterministic Seeded Replay & Audit Hash" ; cap:code "audit.replay" .
+
+# ===========================================================================
+# 4. Domain Purposes (Why an Inference Package Is Invoked)
+# ===========================================================================
+
+purp:Purpose a rdfs:Class ; rdfs:label "Inference Purpose" .
+
+purp:PersonalSanctuarySteward a purp:Purpose ;
+    rdfs:label "Personal Sanctuary & Private Memory Steward" ;
+    purp:allowedGroups "Local" ;
+    purp:minRequiredCapabilities "text.dialogue,logic.n3" ;
+    purp:targetVolumes "Sanctuary,Keep,Mail,Talk" .
+
+purp:CreativeAuthoringPoet a purp:Purpose ;
+    rdfs:label "Creative Authoring, Shaders & Hypermedia Studio (Poet)" ;
+    purp:allowedGroups "Local,Remote" ;
+    purp:minRequiredCapabilities "code.vibescript,tools.mcp,vision.inspect" ;
+    purp:targetVolumes "Poet,Library" .
+
+purp:ClinicalWellfairSupport a purp:Purpose ;
+    rdfs:label "Clinical, Anatomy & Guardianship Decision Support (WellFair)" ;
+    purp:allowedGroups "Local" ;
+    purp:minRequiredCapabilities "logic.n3,spatial.10d,audit.replay" ;
+    purp:targetVolumes "WellFair,Anatomy" .
+
+purp:SemanticLibraryResearch a purp:Purpose ;
+    rdfs:label "Semantic Library Research & Ontology Verification" ;
+    purp:allowedGroups "Local,Remote" ;
+    purp:minRequiredCapabilities "retrieval.embed,logic.n3,text.dialogue" ;
+    purp:targetVolumes "Library,Browser,Instruments" .
+
+purp:AccessibilityAndLanguages a purp:Purpose ;
+    rdfs:label "Accessibility, Plain-Language & World-Language Translation" ;
+    purp:allowedGroups "Local,Remote" ;
+    purp:minRequiredCapabilities "lang.translate,text.dialogue" ;
+    purp:targetVolumes "*" .
+
+purp:GovernanceAndSecurityAudit a purp:Purpose ;
+    rdfs:label "Deontic Governance, ABAC & Compliance Audit" ;
+    purp:allowedGroups "Local" ;
+    purp:minRequiredCapabilities "logic.n3,audit.replay,reasoning.thinking" ;
+    purp:targetVolumes "Admin,Settings,Wallet,Projects" .

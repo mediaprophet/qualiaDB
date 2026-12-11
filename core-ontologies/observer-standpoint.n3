@@ -1,0 +1,185 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix values:  <https://ns.webcivics.net/values/> .
+@prefix sense:   <https://ns.webcivics.net/sense/> .
+@prefix obs:     <https://ns.webcivics.net/observer/> .
+@prefix q42:     <https://ns.webcivics.net/q42/> .
+
+# ===========================================================================
+# observer-standpoint.n3 — Observer-Centric, Multilingual Spatio-Temporal Frame
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/)
+#
+# Top-level ontology for situating any observer (human or instrument) across
+# time, place, knowledge horizon, and role. Replaces tense-baked or domain-
+# narrow terms ("vintage", "historical") with concrete relational primitives
+# that translate cleanly into any language and bind directly to sense.n3
+# (EffectivityInterval, JurisdictionRegion, InterpretationMode) and
+# EmfObserverStandpoint.
+# ===========================================================================
+
+obs:ObserverStandpoint a rdfs:Class ;
+    skos:prefLabel "Observer standpoint"@en,
+                   "Point de vue de l'observateur"@fr,
+                   "Posición del observador"@es,
+                   "Beobachterstandpunkt"@de,
+                   "موقف المراقب"@ar,
+                   "观察者立场"@zh,
+                   "観測者の立場"@ja,
+                   "Posisi pengamat"@id ;
+    skos:definition "The temporal, spatial, epistemic, and role frame from which an agent or instrument observes records and phenomena."@en ;
+    rdfs:comment "Unifies physical/sensory standpoint (EmfObserverStandpoint), linguistic interpretation (sense:InterpretationMode), and bitemporal data queries."@en .
+
+# --- Four orthogonal predicates --------------------------------------------
+
+obs:observedTime a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    rdfs:range sense:EffectivityInterval ;
+    skos:prefLabel "Observed time"@en,
+                   "Temps observé"@fr,
+                   "Tiempo observado"@es,
+                   "Beobachtete Zeit"@de,
+                   "الوقت المرصود"@ar,
+                   "观测时间"@zh,
+                   "観測時刻"@ja,
+                   "Waktu yang diamati"@id ;
+    skos:definition "The moment or interval in the world that the observer is examining (past, present, or projected). Matched against sense:validDuring."@en .
+
+obs:observedPlace a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    rdfs:range sense:JurisdictionRegion ;
+    skos:prefLabel "Observed place"@en,
+                   "Lieu observé"@fr,
+                   "Lugar observado"@es,
+                   "Beobachteter Ort"@de,
+                   "المكان المرصود"@ar,
+                   "观测地点"@zh,
+                   "観測場所"@ja,
+                   "Tempat yang diamati"@id ;
+    skos:definition "The spatial location and edition-scoped boundary frame active for the observer. Matched against sense:validIn."@en .
+
+obs:knowledgeHorizon a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    rdfs:range xsd:dateTime ;
+    skos:prefLabel "Knowledge horizon"@en,
+                   "Horizon de connaissance"@fr,
+                   "Horizonte de conocimiento"@es,
+                   "Wissenshorizont"@de,
+                   "أفق المعرفة"@ar,
+                   "知识视界"@zh,
+                   "知見の地平"@ja,
+                   "Batas pengetahuan"@id ;
+    skos:definition "The cutoff timestamp in recording/publication time up to which records are visible to this observer (prov:generatedAtTime <= knowledgeHorizon)."@en .
+
+obs:observerRole a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    skos:prefLabel "Observer role"@en,
+                   "Rôle de l'observateur"@fr,
+                   "Rol del observador"@es,
+                   "Beobachterrolle"@de,
+                   "دور المراقب"@ar,
+                   "观察者角色"@zh,
+                   "観測者の役割"@ja,
+                   "Peran pengamat"@id ;
+    skos:definition "The sensory, interpretive (sense:InterpretationMode), institutional, or community posture of the observer."@en .
+
+obs:forAgent a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    rdfs:range values:Agent ;
+    skos:prefLabel "For agent"@en ;
+    skos:definition "The natural person, legal person, or bounded software agent holding this standpoint."@en .
+
+# --- Derived view modes (relation between observedTime & knowledgeHorizon) -
+
+obs:ViewMode a rdfs:Class ;
+    skos:prefLabel "View mode"@en,
+                   "Mode de vue"@fr,
+                   "Modo de vista"@es,
+                   "Ansichtsmodus"@de,
+                   "وضع العرض"@ar,
+                   "视图模式"@zh,
+                   "表示モード"@ja,
+                   "Mode tampilan"@id .
+
+obs:viewMode a rdf:Property ;
+    rdfs:domain obs:ObserverStandpoint ;
+    rdfs:range obs:ViewMode .
+
+obs:RetrospectiveView a obs:ViewMode ;
+    skos:prefLabel "Retrospective view"@en,
+                   "Vue rétrospective"@fr,
+                   "Vista retrospectiva"@es,
+                   "Rückblickende Ansicht"@de,
+                   "عرض استرجاعي"@ar,
+                   "回顾视图"@zh,
+                   "遡及ビュー"@ja,
+                   "Tampilan retrospektif"@id ;
+    skos:definition "Looking at observedTime using all records published up to a later knowledgeHorizon (typically present)."@en .
+
+obs:ContemporaryView a obs:ViewMode ;
+    skos:prefLabel "Contemporary view"@en,
+                   "Vue contemporaine"@fr,
+                   "Vista contemporánea"@es,
+                   "Zeitgenössische Ansicht"@de,
+                   "عرض معاصر"@ar,
+                   "同时代视图"@zh,
+                   "同時代ビュー"@ja,
+                   "Tampilan sezaman"@id ;
+    skos:definition "Situated inside observedTime, seeing only records published on or before observedTime (knowledgeHorizon = observedTime)."@en .
+
+obs:ProspectiveView a obs:ViewMode ;
+    skos:prefLabel "Prospective view"@en,
+                   "Vue prospective"@fr,
+                   "Vista prospectiva"@es,
+                   "Vorausschauende Ansicht"@de,
+                   "عرض استشرافي"@ar,
+                   "前瞻视图"@zh,
+                   "予測ビュー"@ja,
+                   "Tampilan prospektif"@id ;
+    skos:definition "Looking ahead of knowledgeHorizon (observedTime > knowledgeHorizon); results are modelled projections or scenario claims, not direct observations."@en .
+
+# --- Temporal-offset honesty annotations -----------------------------------
+
+obs:TemporalMatchQuality a rdfs:Class ;
+    skos:prefLabel "Temporal match quality"@en .
+
+obs:ExactOverlap a obs:TemporalMatchQuality ;
+    skos:prefLabel "Exact temporal overlap"@en .
+
+obs:NearestPriorWithOffset a obs:TemporalMatchQuality ;
+    skos:prefLabel "Nearest prior observation with explicit offset"@en .
+
+obs:ConcordedCrossEdition a obs:TemporalMatchQuality ;
+    skos:prefLabel "Concorded cross-edition estimate"@en .
+
+obs:NoObservationInWindow a obs:TemporalMatchQuality ;
+    skos:prefLabel "No observation available for observedTime"@en .
+
+# --- SHACL validation shape ------------------------------------------------
+
+obs:ObserverStandpointShape a sh:NodeShape ;
+    sh:targetClass obs:ObserverStandpoint ;
+    sh:property [
+        sh:path obs:observedTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "An ObserverStandpoint must declare exactly one obs:observedTime interval." ;
+    ] ;
+    sh:property [
+        sh:path obs:knowledgeHorizon ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "An ObserverStandpoint must declare exactly one xsd:dateTime obs:knowledgeHorizon." ;
+    ] ;
+    sh:property [
+        sh:path obs:observedPlace ;
+        sh:minCount 1 ;
+        sh:message "An ObserverStandpoint must declare at least one obs:observedPlace." ;
+    ] .

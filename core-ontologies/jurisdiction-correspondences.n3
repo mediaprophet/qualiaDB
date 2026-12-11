@@ -1,0 +1,135 @@
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:     <http://www.w3.org/2004/02/skos/core#> .
+@prefix xkos:     <http://rdf-vocabulary.ddialliance.org/xkos#> .
+@prefix prov:     <http://www.w3.org/ns/prov#> .
+@prefix dcterms:  <http://purl.org/dc/terms/> .
+@prefix sense:    <https://ns.webcivics.net/sense/> .
+@prefix jcorr:    <https://ns.webcivics.net/jurisdiction-correspondence/> .
+@prefix asgs2016: <https://linked.data.gov.au/dataset/asgs2016/> .
+@prefix asgs2021: <https://linked.data.gov.au/dataset/asgsed3/> .
+
+# ===========================================================================
+# jurisdiction-correspondences.n3 — Governed Statistical Geography & Area
+# Identifier Schemes + Explicit Lossy Concordances (XKOS)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/)
+#
+# Preserves referent distinctions across ISO 3166-1 alpha-2/alpha-3, UN M49,
+# ABS ASGS Editions 2 & 3 (ASGS_LOCI_URI_2021), Eurostat NUTS, and IMF area
+# codes. Cross-edition joins MUST traverse an explicit xkos:Correspondence
+# with allocation weights and quality indicators — never silent re-mapping.
+# ===========================================================================
+
+# --- Governed Jurisdiction & Area Classification Schemes -------------------
+
+jcorr:ISO3166_1_Alpha2 a skos:ConceptScheme ;
+    skos:prefLabel "ISO 3166-1 alpha-2 country codes"@en ;
+    dcterms:publisher "ISO" .
+
+jcorr:ISO3166_1_Alpha3 a skos:ConceptScheme ;
+    skos:prefLabel "ISO 3166-1 alpha-3 country codes"@en ;
+    dcterms:publisher "ISO" .
+
+jcorr:UN_M49 a skos:ConceptScheme ;
+    skos:prefLabel "UN M49 standard country or area codes for statistical use"@en ;
+    dcterms:publisher "United Nations Statistics Division" .
+
+jcorr:ABS_ASGS_2016 a skos:ConceptScheme ;
+    skos:prefLabel "ABS Australian Statistical Geography Standard Edition 2 (2016)"@en ;
+    dcterms:publisher "Australian Bureau of Statistics" ;
+    sense:validDuring jcorr:Interval_ASGS_2016 .
+
+jcorr:Interval_ASGS_2016 a sense:EffectivityInterval ;
+    sense:from "2016"^^xsd:gYear ;
+    sense:to   "2021"^^xsd:gYear .
+
+jcorr:ABS_ASGS_2021 a skos:ConceptScheme ;
+    skos:prefLabel "ABS Australian Statistical Geography Standard Edition 3 (2021)"@en ;
+    dcterms:publisher "Australian Bureau of Statistics" ;
+    sense:validDuring jcorr:Interval_ASGS_2021 .
+
+jcorr:Interval_ASGS_2021 a sense:EffectivityInterval ;
+    sense:from "2021"^^xsd:gYear ;
+    sense:to   "2026"^^xsd:gYear .
+
+jcorr:Eurostat_NUTS_2021 a skos:ConceptScheme ;
+    skos:prefLabel "Eurostat Nomenclature of Territorial Units for Statistics (NUTS 2021)"@en ;
+    dcterms:publisher "Eurostat" .
+
+jcorr:IMF_AreaCodes a skos:ConceptScheme ;
+    skos:prefLabel "IMF International Financial Statistics Area Codes"@en ;
+    dcterms:publisher "International Monetary Fund" .
+
+# --- Correspondence Metadata Properties ------------------------------------
+
+jcorr:allocationRatio a rdf:Property ;
+    rdfs:domain xkos:ConceptAssociation ;
+    rdfs:range xsd:decimal ;
+    skos:prefLabel "Allocation ratio"@en ;
+    skos:definition "Population- or area-weighted proportion (0.0..1.0) of the source region allocated to the target region."@en .
+
+jcorr:qualityIndicator a rdf:Property ;
+    rdfs:domain xkos:ConceptAssociation ;
+    rdfs:range xsd:string ;
+    skos:prefLabel "Concordance quality indicator"@en ;
+    skos:definition "ABS/statistical quality rating (Good, Acceptable, Poor) for lossy boundary transfer."@en .
+
+jcorr:lossNote a rdf:Property ;
+    rdfs:domain xkos:ConceptAssociation ;
+    rdfs:range xsd:string ;
+    skos:prefLabel "Concordance loss note"@en .
+
+# --- Canonical Australia Cross-Scheme Correspondence -----------------------
+
+jcorr:AU_ISO2 a skos:Concept ; skos:inScheme jcorr:ISO3166_1_Alpha2 ; skos:notation "AU" ; skos:prefLabel "Australia"@en .
+jcorr:AU_ISO3 a skos:Concept ; skos:inScheme jcorr:ISO3166_1_Alpha3 ; skos:notation "AUS" ; skos:prefLabel "Australia"@en .
+jcorr:AU_M49  a skos:Concept ; skos:inScheme jcorr:UN_M49           ; skos:notation "036" ; skos:prefLabel "Australia"@en .
+jcorr:AU_IMF  a skos:Concept ; skos:inScheme jcorr:IMF_AreaCodes    ; skos:notation "193" ; skos:prefLabel "Australia"@en .
+jcorr:AU_ASGS2021 a skos:Concept ;
+    skos:inScheme jcorr:ABS_ASGS_2021 ;
+    skos:notation "AUS" ;
+    skos:prefLabel "Australia (ASGS Edition 3)"@en ;
+    rdfs:seeAlso <https://linked.data.gov.au/dataset/asgsed3/AUS/AUS> .
+
+jcorr:Corr_ISO3_To_ASGS2021 a xkos:Correspondence ;
+    skos:prefLabel "ISO 3166-1 alpha-3 to ABS ASGS Edition 3 correspondence"@en ;
+    xkos:compares jcorr:ISO3166_1_Alpha3, jcorr:ABS_ASGS_2021 ;
+    xkos:madeOf jcorr:Assoc_AUS_ISO3_ASGS2021 .
+
+jcorr:Assoc_AUS_ISO3_ASGS2021 a xkos:ConceptAssociation ;
+    xkos:sourceConcept jcorr:AU_ISO3 ;
+    xkos:targetConcept jcorr:AU_ASGS2021 ;
+    jcorr:allocationRatio "1.0"^^xsd:decimal ;
+    jcorr:qualityIndicator "Good" ;
+    jcorr:lossNote "National-level identity mapping; sub-national external territories follow ASGS Ed. 3 inclusion rules." .
+
+# --- Worked ACT / Canberra ASGS Ed. 2 (2016) -> Ed. 3 (2021) Correspondence
+
+asgs2016:SA2_801051053 a skos:Concept ;
+    skos:inScheme jcorr:ABS_ASGS_2016 ;
+    skos:notation "801051053" ;
+    skos:prefLabel "Civic (ASGS 2016 SA2)"@en ;
+    sense:validDuring jcorr:Interval_ASGS_2016 .
+
+asgs2021:SA2_801051053 a skos:Concept ;
+    skos:inScheme jcorr:ABS_ASGS_2021 ;
+    skos:notation "801051053" ;
+    skos:prefLabel "Civic (ASGS 2021 SA2)"@en ;
+    sense:validDuring jcorr:Interval_ASGS_2021 ;
+    rdfs:seeAlso <https://linked.data.gov.au/dataset/asgsed3/SA2/801051053> .
+
+jcorr:Corr_ASGS2016_To_ASGS2021_ACT a xkos:Correspondence ;
+    skos:prefLabel "ACT ASGS Edition 2 (2016) to Edition 3 (2021) SA2 correspondence"@en ;
+    xkos:compares jcorr:ABS_ASGS_2016, jcorr:ABS_ASGS_2021 ;
+    prov:wasDerivedFrom <https://www.abs.gov.au/statistics/standards/australian-statistical-geography-standard-asgs-edition-3/jul2021-jun2026/access-and-downloads/correspondences> ;
+    xkos:madeOf jcorr:Assoc_ACT_Civic_2016_2021 .
+
+jcorr:Assoc_ACT_Civic_2016_2021 a xkos:ConceptAssociation ;
+    xkos:sourceConcept asgs2016:SA2_801051053 ;
+    xkos:targetConcept asgs2021:SA2_801051053 ;
+    jcorr:allocationRatio "1.0"^^xsd:decimal ;
+    jcorr:qualityIndicator "Good" ;
+    jcorr:lossNote "Edition-scoped IRIs remain distinct; 1.0 population-weighted allocation between 2016 and 2021 Civic SA2 boundaries." .
