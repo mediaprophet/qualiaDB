@@ -6,7 +6,7 @@ separately from its execution schedule so optimisation cannot silently rewrite t
 mathematics being tested.
 
 Forge is a native/default tooling feature. It is excluded from the no-default-feature
-WASM-lite profiles, so Naga and the tuning machinery do not inflate ontology-only
+WASM-lite profiles, so Prism and the tuning machinery do not inflate ontology-only
 browser builds.
 
 ## Commands
@@ -19,7 +19,7 @@ cargo run -p qualia-cli -- shader list-kernels
 cargo run -p qualia-cli -- shader generate affine-f32 `
   --workgroup 64 --items 2 --vector-width 4 --out affine.wgsl
 
-# Parse and semantically validate with Naga (no GPU required)
+# Parse and semantically validate with Prism (no GPU required)
 cargo run -p qualia-cli -- shader validate `
   --kernel affine-f32 --workgroup 128 --items 2 --vector-width 4
 
@@ -39,7 +39,7 @@ cargo run -p qualia-cli -- shader tune affine-f32 `
 A generated shader advances through explicit evidence levels:
 
 1. deterministic source generation;
-2. Naga parse and semantic validation;
+2. Prism parse and semantic validation;
 3. target-adapter pipeline creation;
 4. CPU/GPU differential oracle;
 5. robust timing samples;

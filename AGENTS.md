@@ -131,7 +131,7 @@ parity     [0..63]   XOR fold: subject ^ predicate ^ object ^ context (ECC stub)
 | **SLG Arena** | `webizen.rs` | ✅ 42MB ring buffer | 917,504 Quin slots |
 | **P64 GGUF weight container** | `q42/p64_weight.rs` | ✅ byte-exact disk round-trip verified | 64B headers/entries/manifold records, metadata + per-tensor CRC-32C |
 | **10D Manifold → WebizenVM bridge** | `modalities/manifold.rs`, `governance/webizen.rs` | ✅ LTL + stable-model ASP wired | Two parity-valid Quins per state; bounded zero-heap VM evaluation |
-| **WGSL Forge** | `wgsl_forge/`, `qualia-cli/src/shader.rs` | ✅ deterministic generation/certification/tuning | Typed kernel/schedule IR, Naga validation, CPU oracle, real GPU timing, adapter-keyed cache |
+| **WGSL Forge** | `wgsl_forge/`, `qualia-cli/src/shader.rs` | ✅ deterministic generation/certification/tuning | Typed kernel/schedule IR, Prism validation, CPU oracle, real GPU timing, adapter-keyed cache |
 | **N-Dimensional Renderer SDK** | `render/gpu/`, `webizen-render/` | ✅ native + WASM volumetric path | Shared wgpu 30 device with capability-intersected f16/subgroup/timing features, Tensor10D projector, depth/bloom/mesh/picking, caller-buffered RGBA8, serde SDK adapter |
 | **Portal HUD** | `render/hud/` | ✅ bounded WASM canvas document | Panels, color-coded labels/meters, buttons, semantic markers, and a rendered rear-view mirror widget |
 | **Linear-Algebra Privacy Engine** | `specialized_libs/linear_algebra/privacy/` | ✅ BFV HE + calibrated DP | Packed exact add/multiply/dot, 48-byte external ciphertext ref, Laplace/Gaussian, basic/advanced/RDP accounting |
@@ -677,7 +677,7 @@ At the end of your session:
   `docs/plans/deterministic-wgsl-forge.md` and the operator manual at
   `docs/manuals/wgsl-forge.md`.
 - Added `wgsl_forge`: typed kernel and schedule IR, deterministic WGSL emission,
-  adapter-limit pruning, full Naga semantic validation, deterministic CPU reference
+  adapter-limit pruning, full Prism semantic validation, deterministic CPU reference
   vectors, absolute/relative error diagnostics, and explicit evidence levels.
 - Added scalar, `vec2`, and `vec4` affine schedules with non-multiple tail guards.
 - Added real headless wgpu pipeline creation, CPU/GPU differential checking, timestamp
@@ -692,15 +692,15 @@ At the end of your session:
 - `cargo check -p qualia-core-db -p qualia-cli`
 - WGSL Forge tests: 14 passed, 1 ignored hardware gate
 - Full `qualia-core-db` library binary: 2,133 passed, 0 failed, 2 ignored
-- No-default normal dependency graph excludes both `naga` and `wgsl-forge`
-- Naga CLI validation: 3 bindings / `affine_f32` entry point
+- No-default normal dependency graph excludes both `prism` and `wgsl-forge`
+- Prism CLI validation: 3 bindings / `affine_f32` entry point
 - RTX A2000 real certification over 4,099 elements, including vector tail handling
 - RTX A2000 bounded eight-candidate real tuning run completed successfully
 
 **Architectural decisions:**
 1. Kernel semantics and hardware schedules are separate typed inputs; the tuner never
    mutates arbitrary WGSL text.
-2. Naga errors identify generator defects. They are not fed into an improvised
+2. Prism errors identify generator defects. They are not fed into an improvised
    source-repair loop.
 3. Portable 64-bit GPU values use paired `u32` words. P64 disk records and GPU
    execution views remain deliberately distinct.
@@ -1156,7 +1156,7 @@ cargo test
 ### 2026-07-13 — Codex (wgpu 30 completion)
 
 **Completed:**
-- Finished the wgpu/naga 30 migration across core, extensions, renderer, runtime, and WASM.
+- Finished the wgpu/prism 30 migration across core, extensions, renderer, runtime, and WASM.
 - Adopted adapter-intersected timestamp, pipeline-statistics/cache, shader-f16, subgroup, and subgroup-barrier capabilities; experimental cooperative matrices remain explicit opt-in and runtime-oracle-gated.
 - Migrated renderer presentation/color-space/vertex-layout APIs and added the missing projector fragment stage exposed by wgpu 30 validation.
 - Kept `gemm_f32_tc` f32-faithful and the reduced-precision CUDA WMMA path explicit.

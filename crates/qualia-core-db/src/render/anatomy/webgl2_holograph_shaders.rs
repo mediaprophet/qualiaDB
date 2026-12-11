@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn cinema_rdf_wgsl_parses() {
         let src = include_str!("../../../../../docs/shaders/rdf-holograph.wgsl");
-        let module = naga::front::wgsl::parse_str(src).expect("cinema rdf wgsl must parse");
+        let module = prism::front::wgsl::parse_str(src).expect("cinema rdf wgsl must parse");
         assert!(module.entry_points.iter().any(|e| e.name == "vertex_main"));
         assert!(
             module

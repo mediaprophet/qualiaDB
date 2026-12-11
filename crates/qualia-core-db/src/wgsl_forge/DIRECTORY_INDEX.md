@@ -77,7 +77,7 @@ Comprehensive index of functionality for `wgsl_forge`. This document serves as t
   - `fn cache_key`
   - `struct CertificationManifest`
   - `impl CertificationManifest`
-  - `fn naga_only`
+  - `fn prism_only`
   - *(...and 7 more)*
 - 📄 `mod.rs`
   - `enum ForgeError`
@@ -162,15 +162,15 @@ Comprehensive index of functionality for `wgsl_forge`. This document serves as t
   - `struct ValidationReport`
   - `fn validate_wgsl`
   - `fn validate_native`
-  - `fn generated_schedules_pass_full_naga_validation`
-  - `fn generated_topk_passes_full_naga_validation`
-  - `fn generated_p64_passes_naga_validation`
-  - `fn generated_ffn_passes_naga_validation`
-  - `fn generated_ray_probe_passes_naga_validation`
-  - `fn generated_ternary_gemv_passes_naga_validation`
-  - `fn generated_gemm_passes_naga_validation`
-  - `fn generated_gemv_passes_naga_validation`
-  - `fn generated_fft_passes_naga_validation`
+  - `fn generated_schedules_pass_full_prism_validation`
+  - `fn generated_topk_passes_full_prism_validation`
+  - `fn generated_p64_passes_prism_validation`
+  - `fn generated_ffn_passes_prism_validation`
+  - `fn generated_ray_probe_passes_prism_validation`
+  - `fn generated_ternary_gemv_passes_prism_validation`
+  - `fn generated_gemm_passes_prism_validation`
+  - `fn generated_gemv_passes_prism_validation`
+  - `fn generated_fft_passes_prism_validation`
   - `fn cooperative_matrix_tile_validates`
   - `fn cooperative_matrix_tiled_gemm_validates`
   - `fn semantic_errors_are_rejected`

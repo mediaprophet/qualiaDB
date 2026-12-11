@@ -2,7 +2,7 @@
 // ONLY when there is no real model mmap (i.e. tests). It is dispatched through
 // the SAME 4-binding group-0 interface as the real `fused_transformer.wgsl`
 // (input, weights, uniform params, output), so it must declare and reference
-// all four bindings — otherwise naga's auto-derived layout prunes the unused
+// all four bindings — otherwise prism's auto-derived layout prunes the unused
 // ones and the shared 4-entry bind group no longer matches ("number of bindings
 // … does not match"). It makes NO assumption about tensor dimensions: every
 // index is taken modulo / clamped to the real buffer length, so it is

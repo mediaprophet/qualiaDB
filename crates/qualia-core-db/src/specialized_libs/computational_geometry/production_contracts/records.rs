@@ -384,7 +384,7 @@ pub enum TimingSource {
 #[serde(rename_all = "snake_case")]
 pub enum ValidationStage {
     Generated,
-    NagaValidated,
+    PrismValidated,
     PipelineCreated,
     OracleVerified,
     Profiled,

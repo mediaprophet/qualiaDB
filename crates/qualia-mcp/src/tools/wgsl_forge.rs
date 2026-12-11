@@ -160,13 +160,13 @@ pub fn wgsl_forge(raw_args: &[u8]) -> Result<String, McpSystemError> {
             };
 
             let report = validate_wgsl(&source_to_validate).map_err(|e| {
-                McpSystemError::ExecutionFailed(format!("WgslForge.validate Naga error: {e}"))
+                McpSystemError::ExecutionFailed(format!("WgslForge.validate Prism error: {e}"))
             })?;
 
             Ok(json!({
                 "status": "ok",
                 "op": "validate",
-                "naga_validated": report.naga_validated,
+                "prism_validated": report.prism_validated,
                 "binding_count": report.binding_count,
                 "entry_points": report.entry_points,
             })
@@ -256,7 +256,7 @@ pub fn wgsl_forge(raw_args: &[u8]) -> Result<String, McpSystemError> {
                 "op": "attention_synthesize",
                 "source_hash": shader.source_hash,
                 "workgroup_size": shader.schedule.workgroup_size,
-                "naga_validated": shader.validation.naga_validated,
+                "prism_validated": shader.validation.prism_validated,
                 "binding_count": shader.validation.binding_count,
                 "source": shader.source,
             })

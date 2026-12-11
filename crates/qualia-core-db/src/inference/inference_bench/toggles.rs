@@ -221,7 +221,7 @@ pub fn attention_o_fuse_enabled() -> bool {
     }
 }
 
-// Certified Forge WGSL attention: dispatches Naga-validated Forge causal attention
+// Certified Forge WGSL attention: dispatches Prism-validated Forge causal attention
 // directly on wgpu device during decode step.
 static FORGE_ATTENTION: AtomicBool = AtomicBool::new(false);
 

@@ -597,9 +597,14 @@ impl EndocrineOsteoState {
             ReproductiveEndocrinePhase::Andropause => 0.90,
             _ => 1.0,
         };
-        let hormone_support = (0.75 + 0.25 * (0.6 * self.estrogen_status_ratio + 0.4 * self.androgen_status_ratio))
+        let hormone_support = (0.75
+            + 0.25 * (0.6 * self.estrogen_status_ratio + 0.4 * self.androgen_status_ratio))
             .clamp(0.70, 1.10);
-        let gc_penalty = if self.glucocorticoid_exposure { 0.85 } else { 1.0 };
+        let gc_penalty = if self.glucocorticoid_exposure {
+            0.85
+        } else {
+            1.0
+        };
         (phase_factor * hormone_support * gc_penalty).clamp(0.45, 1.15)
     }
 
@@ -724,7 +729,10 @@ impl AgeOntogenyProfile {
         karyotype: Option<Karyotype>,
         postmenopausal: bool,
     ) -> f64 {
-        let age_years = (self.skeletal_bone_age_months.unwrap_or(self.chronological_age_months) as f64) / 12.0;
+        let age_years = (self
+            .skeletal_bone_age_months
+            .unwrap_or(self.chronological_age_months) as f64)
+            / 12.0;
         if age_years < 25.0 {
             0.45 + 0.55 * (age_years / 25.0)
         } else if age_years <= 35.0 {
@@ -743,7 +751,9 @@ impl AgeOntogenyProfile {
 
     /// Pediatric secondary mineralization factor (`< 1.0` in childhood, `1.0` once mature).
     pub fn pediatric_mineralization_mu(&self) -> f64 {
-        let age_m = self.skeletal_bone_age_months.unwrap_or(self.chronological_age_months) as f64;
+        let age_m = self
+            .skeletal_bone_age_months
+            .unwrap_or(self.chronological_age_months) as f64;
         if age_m >= 216.0 {
             1.0
         } else {
@@ -760,7 +770,9 @@ impl AgeOntogenyProfile {
         if bio_years <= 25.0 {
             880
         } else {
-            (880.0 - 3.2 * (bio_years - 25.0)).clamp(580.0, 880.0).round() as u16
+            (880.0 - 3.2 * (bio_years - 25.0))
+                .clamp(580.0, 880.0)
+                .round() as u16
         }
     }
 
@@ -884,22 +896,27 @@ pub fn apply_physiological_modifiers_to_density(
     laterality: &LateralityProfile,
     karyotype: Option<Karyotype>,
     is_dominant_side: bool,
-) -> Result<(SkeletalDensityProfile, MuscleQualityProfile, PhysiologicalModifierSummary), String> {
+) -> Result<
+    (
+        SkeletalDensityProfile,
+        MuscleQualityProfile,
+        PhysiologicalModifierSummary,
+    ),
+    String,
+> {
     bone.validate()?;
     endocrine.validate()?;
     let ligament_laxity_scale = endocrine.ligament_laxity_scale()?;
     let side_hypertrophy_multiplier = laterality.side_hypertrophy_multiplier(is_dominant_side)?;
 
-    let postmenopausal = matches!(
-        endocrine.phase,
-        ReproductiveEndocrinePhase::PostMenopause
-    );
+    let postmenopausal = matches!(endocrine.phase, ReproductiveEndocrinePhase::PostMenopause);
     let age_trab_mult = age.age_trabecular_bmd_multiplier(karyotype, postmenopausal);
     let endo_trab_mult = endocrine.trabecular_turnover_multiplier();
     let trabecular_bmd_multiplier = (age_trab_mult * endo_trab_mult).clamp(0.25, 1.25);
 
-    let mineralization_multiplier =
-        (age.pediatric_mineralization_mu() * endocrine.mineralization_mu_modifier()).clamp(0.45, 1.15);
+    let mineralization_multiplier = (age.pediatric_mineralization_mu()
+        * endocrine.mineralization_mu_modifier())
+    .clamp(0.45, 1.15);
     let cortical_porosity_delta = endocrine.cortical_porosity_delta();
     let disc_hydration_permill = age.disc_hydration_permill();
     let neural_drive_factor = age.neural_drive_factor();
@@ -907,7 +924,8 @@ pub fn apply_physiological_modifiers_to_density(
     let mut out_bone = bone.clone();
     out_bone.trabecular_apparent_density_g_cm3 =
         (bone.trabecular_apparent_density_g_cm3 * trabecular_bmd_multiplier).max(0.01);
-    out_bone.trabecular_bv_tv = (bone.trabecular_bv_tv * trabecular_bmd_multiplier).clamp(0.01, 1.0);
+    out_bone.trabecular_bv_tv =
+        (bone.trabecular_bv_tv * trabecular_bmd_multiplier).clamp(0.01, 1.0);
     out_bone.cortical_thickness_mm =
         (bone.cortical_thickness_mm * side_hypertrophy_multiplier * age_trab_mult.sqrt()).max(0.2);
     out_bone.cortical_porosity_ratio =
@@ -919,7 +937,11 @@ pub fn apply_physiological_modifiers_to_density(
 
     let mut out_muscle = muscle.clone();
     out_muscle.pcsa_cm2 = muscle.pcsa_cm2 * side_hypertrophy_multiplier;
-    let gc_imat_shift = if endocrine.glucocorticoid_exposure { 0.06 } else { 0.0 };
+    let gc_imat_shift = if endocrine.glucocorticoid_exposure {
+        0.06
+    } else {
+        0.0
+    };
     out_muscle.imat_fraction = (muscle.imat_fraction + gc_imat_shift).clamp(0.0, 1.0);
     out_muscle.neural_activation_factor =
         (muscle.neural_activation_factor * neural_drive_factor).clamp(0.0, 1.0);
@@ -1157,14 +1179,12 @@ mod tests {
                 .unwrap();
 
         // Third-trimester pregnancy increases relaxin ligament laxity scale > 1.0.
-        let preg = EndocrineOsteoState::for_phase(ReproductiveEndocrinePhase::Pregnant(
-            Trimester::Third,
-        ));
+        let preg =
+            EndocrineOsteoState::for_phase(ReproductiveEndocrinePhase::Pregnant(Trimester::Third));
         assert!(preg.ligament_laxity_scale().unwrap() > 1.25);
 
         // Postmenopausal + 72y vs young adult dominant side.
-        let postmeno =
-            EndocrineOsteoState::for_phase(ReproductiveEndocrinePhase::PostMenopause);
+        let postmeno = EndocrineOsteoState::for_phase(ReproductiveEndocrinePhase::PostMenopause);
         let elderly_age = AgeOntogenyProfile::from_age_months(72 * 12).unwrap();
         assert_eq!(elderly_age.life_stage, OntogeneticStage::Senescent);
         assert_eq!(
@@ -1214,7 +1234,10 @@ mod tests {
 
         // Pediatric bone age preserves open physis and lower secondary mineralization.
         let child = AgeOntogenyProfile::from_age_months(10 * 12).unwrap();
-        assert_eq!(child.physeal_status, PhysealFusionStatus::OpenCartilaginousPhysis);
+        assert_eq!(
+            child.physeal_status,
+            PhysealFusionStatus::OpenCartilaginousPhysis
+        );
         assert!(child.pediatric_mineralization_mu() < 1.0);
     }
 }

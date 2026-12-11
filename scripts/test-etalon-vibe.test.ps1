@@ -9,7 +9,7 @@ foreach ($name in @('Read-LogTail', 'Get-ProductTestSelection', 'Toml-String', '
     . ([scriptblock]::Create($function.Extent.Text))
 }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$packageNames = @('wgpu', 'naga', 'etalon', 'etalon-agent', 'etalon-wgsl-forge', 'etalon-nquin', 'etalon-tensor', 'etalon-render', 'etalon-wasm',
+$packageNames = @('wgpu', 'prism', 'etalon', 'etalon-agent', 'etalon-wgsl-forge', 'etalon-nquin', 'etalon-tensor', 'etalon-render', 'etalon-wasm',
     'etalon-model', 'etalon-resources', 'etalon-diagnostics', 'etalon-inference', 'future-etalon-package')
 $packages = @($packageNames | ForEach-Object { @{ name = $_; id = "path+file:///etalon/$_#0.0.2"; manifest_path = (Join-Path $root "target/fixture-etalon/$_/Cargo.toml") } })
 $metadata = @{ packages = $packages; workspace_members = @($packages | ForEach-Object { $_.id }) }

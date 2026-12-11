@@ -14,7 +14,7 @@ anvil-core = { path = "../anvil/crates/anvil-core" }
 anvil-gpu = { path = "../anvil/crates/anvil-gpu" }
 
 [patch."https://github.com/mediaprophet/etalon.git"]
-naga = { path = "../etalon/naga" }
+prism = { path = "../etalon/prism" }
 etalon = { path = "../etalon/etalon" }
 etalon-diagnostics = { path = "../etalon/crates/etalon-diagnostics" }
 etalon-agent = { path = "../etalon/crates/etalon-agent" }

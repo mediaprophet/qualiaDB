@@ -237,7 +237,7 @@ surface, and should **adopt the better capabilities the new version offers**, no
   off-limits lane, **flag it** (a `NOTICES.md` line + report to Timothy) rather than reaching in.
   Fix-along-the-way is not a licence to barge.
 
-The concrete modernization items (wgpu 29, naga 29, arkworks 0.6, reqwest 0.13, …) are tracked in
+The concrete modernization items (wgpu 29, prism 29, arkworks 0.6, reqwest 0.13, …) are tracked in
 [`DEPENDENCY_MODERNIZATION.md`](DEPENDENCY_MODERNIZATION.md).
 
 ## 14. Spawn sub-agents for appropriate work (PROJECT RULE — Timothy, 2026-06-26)

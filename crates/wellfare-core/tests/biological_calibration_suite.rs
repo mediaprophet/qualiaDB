@@ -8,8 +8,9 @@ use wellfare_core::anatomy::{
     AgeOntogenyProfile, AnatomicalCalibrationInput, AnatomicalObservationRecord, BodyConstitution,
     BodyMeasurements, CalibrationObservation, EndocrineOsteoState, Karyotype, LateralityProfile,
     MobilityTaskInput, MuscleQualityProfile, ReproductiveEndocrinePhase, SkeletalDensityProfile,
-    SpeciesDensitometryPreset, Trimester, WhoDensityCategory, apply_physiological_modifiers_to_density,
-    derive_anatomical_calibration, evaluate_mobility_and_fracture_risk, harmonic_tps_organ_transfer,
+    SpeciesDensitometryPreset, Trimester, WhoDensityCategory,
+    apply_physiological_modifiers_to_density, derive_anatomical_calibration,
+    evaluate_mobility_and_fracture_risk, harmonic_tps_organ_transfer,
 };
 use wellfare_core::clinical::ClaimStatus;
 
@@ -30,7 +31,10 @@ fn epistemic_provenance_decay_and_restricted_envelope_sealing() {
         Some("http://purl.obolibrary.org/obo/UBERON_0000916".into()),
     )
     .expect("valid tape measure observation");
-    assert_eq!(tape.evidence.epistemic_tier, Some(EpistemicTier::DirectlyObserved));
+    assert_eq!(
+        tape.evidence.epistemic_tier,
+        Some(EpistemicTier::DirectlyObserved)
+    );
     assert_eq!(
         tape.evidence.observation_method,
         Some(ObservationMethod::FlexibleTapeCircumference)
@@ -60,8 +64,14 @@ fn epistemic_provenance_decay_and_restricted_envelope_sealing() {
         half_life_days: Some(730.0),
     };
     let dexa_30d = dexa_axis.compute_decayed_confidence(t0 + 30 * day_ms);
-    assert!(dexa_30d > 0.97, "DEXA 730d half-life should barely decay over 30d");
-    assert!(dexa_30d > tape_30d, "DEXA confidence must outlast subacute tape measure at 30d");
+    assert!(
+        dexa_30d > 0.97,
+        "DEXA 730d half-life should barely decay over 30d"
+    );
+    assert!(
+        dexa_30d > tape_30d,
+        "DEXA confidence must outlast subacute tape measure at 30d"
+    );
 
     // 3. Clinical EHR/FHIR record extraction (ExtractedFromRecord)
     let ehr = AnatomicalObservationRecord::from_clinical_record(
@@ -79,12 +89,30 @@ fn epistemic_provenance_decay_and_restricted_envelope_sealing() {
         "src:fhir:DiagnosticReport/42",
     )
     .expect("valid FHIR clinical record observation");
-    assert_eq!(ehr.evidence.epistemic_tier, Some(EpistemicTier::ExtractedFromRecord));
+    assert_eq!(
+        ehr.evidence.epistemic_tier,
+        Some(EpistemicTier::ExtractedFromRecord)
+    );
 
     // Seal into RecordEnvelope: must enforce SensitivityClass::Restricted (never Public).
-    let tape_env = tape.seal_into_envelope("did:q42:subject:alice", "did:q42:clinician:1", 1_700_000_000, None);
-    let dexa_env = dexa.seal_into_envelope("did:q42:subject:alice", "did:q42:clinician:1", 1_700_000_000, None);
-    let ehr_env = ehr.seal_into_envelope("did:q42:subject:alice", "did:q42:curator:1", 1_700_000_000, None);
+    let tape_env = tape.seal_into_envelope(
+        "did:q42:subject:alice",
+        "did:q42:clinician:1",
+        1_700_000_000,
+        None,
+    );
+    let dexa_env = dexa.seal_into_envelope(
+        "did:q42:subject:alice",
+        "did:q42:clinician:1",
+        1_700_000_000,
+        None,
+    );
+    let ehr_env = ehr.seal_into_envelope(
+        "did:q42:subject:alice",
+        "did:q42:curator:1",
+        1_700_000_000,
+        None,
+    );
 
     assert_eq!(tape_env.sensitivity, SensitivityClass::Restricted);
     assert_eq!(dexa_env.sensitivity, SensitivityClass::Restricted);
@@ -100,11 +128,17 @@ fn young_adult_female_relaxin_vs_postmenopausal_osteoporotic_myosteatosis() {
     let osteo_bone = SpeciesDensitometryPreset::HumanPostmenopausalOsteoporotic.to_profile();
 
     assert_eq!(young_bone.who_category(), Some(WhoDensityCategory::Normal));
-    assert_eq!(osteo_bone.who_category(), Some(WhoDensityCategory::Osteoporosis));
+    assert_eq!(
+        osteo_bone.who_category(),
+        Some(WhoDensityCategory::Osteoporosis)
+    );
 
     let young_e = young_bone.effective_cortical_modulus_gpa(0.01).unwrap();
     let osteo_e = osteo_bone.effective_cortical_modulus_gpa(0.01).unwrap();
-    assert!(young_e > osteo_e, "young cortical modulus ({young_e}) > osteoporotic ({osteo_e})");
+    assert!(
+        young_e > osteo_e,
+        "young cortical modulus ({young_e}) > osteoporotic ({osteo_e})"
+    );
 
     let young_yield = young_bone.effective_trabecular_yield_mpa().unwrap();
     let osteo_yield = osteo_bone.effective_trabecular_yield_mpa().unwrap();
@@ -188,7 +222,10 @@ fn young_adult_female_relaxin_vs_postmenopausal_osteoporotic_myosteatosis() {
         "osteoporotic hip Phi must exceed young adult"
     );
     assert!(osteo_report.myosteatosis_present);
-    assert!(young_report.hof_margin_of_stability_m < 0.0 || young_report.hof_margin_of_stability_m > -1.0);
+    assert!(
+        young_report.hof_margin_of_stability_m < 0.0
+            || young_report.hof_margin_of_stability_m > -1.0
+    );
 }
 
 #[test]
@@ -210,7 +247,10 @@ fn comparative_cross_kingdom_densitometry_presets_validate_and_order_physically(
     // Sirenian pachyosteosclerotic rib is denser than cetacean osteoporotic spongiosa
     let sirenian = profiles[1].trabecular_apparent_density_g_cm3;
     let cetacean = profiles[2].trabecular_apparent_density_g_cm3;
-    assert!(sirenian > cetacean, "sirenian ({sirenian}) > cetacean ({cetacean})");
+    assert!(
+        sirenian > cetacean,
+        "sirenian ({sirenian}) > cetacean ({cetacean})"
+    );
 }
 
 #[test]
@@ -237,7 +277,10 @@ fn three_stage_ssdm_and_harmonic_tps_calibration_preserves_organ_volume() {
         constitution: &constitution,
         physiological_state: None,
         observations: &obs,
-        organ_query_points: &[("heart", [0.02, 1.28, 0.04]), ("liver", [-0.06, 1.14, 0.03])],
+        organ_query_points: &[
+            ("heart", [0.02, 1.28, 0.04]),
+            ("liver", [-0.06, 1.14, 0.03]),
+        ],
         basis: None,
     };
 
@@ -275,7 +318,11 @@ fn three_stage_ssdm_and_harmonic_tps_calibration_preserves_organ_volume() {
         [-0.21, 1.42, 0.11],
         [0.21, 1.42, 0.11],
     ];
-    let (deformed, det_j) = harmonic_tps_organ_transfer(&control_cage, &displaced_cage, [0.0, 1.25, 0.0]);
+    let (deformed, det_j) =
+        harmonic_tps_organ_transfer(&control_cage, &displaced_cage, [0.0, 1.25, 0.0]);
     assert!(deformed.iter().all(|v| v.is_finite()));
-    assert!(det_j > 0.0, "harmonic_tps_organ_transfer must preserve orientation (det_j={det_j})");
+    assert!(
+        det_j > 0.0,
+        "harmonic_tps_organ_transfer must preserve orientation (det_j={det_j})"
+    );
 }

@@ -249,15 +249,15 @@ mod tests {
             ("INDIRECT_CULL_WGSL", viewport::INDIRECT_CULL_WGSL),
             ("WATER_SURFACE_WGSL", viewport::WATER_SURFACE_WGSL),
         ] {
-            let module = naga::front::wgsl::parse_str(src)
-                .unwrap_or_else(|e| panic!("viewport::{name} failed Naga WGSL frontend parse: {e}"));
-            let mut validator = naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::all(),
+            let module = prism::front::wgsl::parse_str(src)
+                .unwrap_or_else(|e| panic!("viewport::{name} failed Prism WGSL frontend parse: {e}"));
+            let mut validator = prism::valid::Validator::new(
+                prism::valid::ValidationFlags::all(),
+                prism::valid::Capabilities::all(),
             );
             validator
                 .validate(&module)
-                .unwrap_or_else(|e| panic!("viewport::{name} failed Naga validation: {e}"));
+                .unwrap_or_else(|e| panic!("viewport::{name} failed Prism validation: {e}"));
         }
     }
 
@@ -291,15 +291,15 @@ mod tests {
             ("gemm_substrate.wgsl", GEMM_SUBSTRATE_WGSL),
             ("topk_reduction.wgsl", TOPK_REDUCTION_WGSL),
         ] {
-            let module = naga::front::wgsl::parse_str(wgsl)
+            let module = prism::front::wgsl::parse_str(wgsl)
                 .unwrap_or_else(|e| panic!("RM-03 shader {name} failed WGSL parse: {e}"));
-            let mut validator = naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::all(),
+            let mut validator = prism::valid::Validator::new(
+                prism::valid::ValidationFlags::all(),
+                prism::valid::Capabilities::all(),
             );
             validator
                 .validate(&module)
-                .unwrap_or_else(|e| panic!("RM-03 shader {name} failed Naga validation: {e}"));
+                .unwrap_or_else(|e| panic!("RM-03 shader {name} failed Prism validation: {e}"));
         }
     }
 }

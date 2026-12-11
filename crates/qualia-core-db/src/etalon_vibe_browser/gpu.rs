@@ -73,7 +73,7 @@ pub(super) async fn run() -> Json {
         "element_counts": [1,63,64,65,257], "dispatches": dispatches,
         "sparse_zero_initialization_verified": true, "submission_index": null,
         "native_render_gpu_capabilities": "unsupported on this browser bridge",
-        "native_hal_or_naga_coverage": false,
+        "native_hal_or_prism_coverage": false,
     }));
     device.destroy();
     case("etalon_browser_compute_readback", "gpu", result)

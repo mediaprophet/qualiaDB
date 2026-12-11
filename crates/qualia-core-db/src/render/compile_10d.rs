@@ -2038,7 +2038,32 @@ pub fn convert_3d_asset_or_scene_with_license(
 
     // Build Symbolic RDF CBOR-LD payload (CBLD 0x0305) carrying UTF-8 provenance & license terms
     let subj_hash = q_hash(asset_uri);
-    let creator_iri = format!("urn:qualia:agent:{}", license.creator_name_or_did.trim());
+    let raw_creator = license.creator_name_or_did.trim();
+    let creator_iri = if (raw_creator.starts_with("http://")
+        || raw_creator.starts_with("https://")
+        || raw_creator.starts_with("did:")
+        || raw_creator.starts_with("urn:"))
+        && !raw_creator.chars().any(char::is_whitespace)
+    {
+        raw_creator.to_string()
+    } else {
+        let mut slug = String::with_capacity(raw_creator.len());
+        let mut prev_dash = false;
+        for ch in raw_creator.chars() {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' {
+                slug.push(ch.to_ascii_lowercase());
+                prev_dash = false;
+            } else if !prev_dash && !slug.is_empty() {
+                slug.push('-');
+                prev_dash = true;
+            }
+        }
+        let clean = slug.trim_end_matches('-');
+        format!(
+            "urn:qualia:agent:{}",
+            if clean.is_empty() { "unknown" } else { clean }
+        )
+    };
     let creator_hash = q_hash(&creator_iri);
     let tier_hash = q_hash(license_tier.iri());
     let p_derived_from = q_hash("http://www.w3.org/ns/prov#wasDerivedFrom");
@@ -2046,7 +2071,8 @@ pub fn convert_3d_asset_or_scene_with_license(
     let p_license_tier = q_hash("https://ns.webcivics.net/source-asset-licensing/licenseTier");
     let p_spdx = q_hash("https://ns.webcivics.net/source-asset-licensing/spdxIdentifier");
     let p_src_crc = q_hash("https://ns.webcivics.net/source-asset-licensing/sourceCrc32c");
-    let spdx_hash = q_hash(license.spdx_license.trim());
+    let spdx_iri = format!("https://spdx.org/licenses/{}", license.spdx_license.trim());
+    let spdx_hash = q_hash(&spdx_iri);
     let src_node_iri = format!("{asset_uri}#source");
     let src_node_hash = q_hash(&src_node_iri);
     let ctx_hash = q_hash("https://ns.webcivics.net/source-asset-licensing/");
@@ -2085,7 +2111,7 @@ pub fn convert_3d_asset_or_scene_with_license(
             },
             MultilingualLexicalTerm {
                 term_hash: spdx_hash,
-                iri_utf8: format!("https://spdx.org/licenses/{}", license.spdx_license.trim()),
+                iri_utf8: spdx_iri.clone(),
                 lang_bcp47: None,
                 label_utf8: license.spdx_license.trim().to_string(),
             },
@@ -2955,6 +2981,38 @@ mod tests {
         assert!(fields[..fcount]
             .iter()
             .any(|f| f.kind == FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE));
+
+        // Verify CBLD inside PRV1 has RFC-valid creator/SPDX IRIs and matching 60-bit q_hash term_hashes
+        let prv_desc = descs
+            .iter()
+            .find(|d| d.typ() == Some(SectionType::ProvenanceSidecar))
+            .unwrap();
+        let prv_slice =
+            &pkg.archetype_10d[prv_desc.byte_offset as usize..][..prv_desc.byte_length as usize];
+        let cbld_pos = prv_slice
+            .windows(4)
+            .position(|w| w == b"CBLD")
+            .expect("CBLD embedded inside PRV1");
+        let cbld_len = 16
+            + u32::from_le_bytes(prv_slice[cbld_pos + 8..cbld_pos + 12].try_into().unwrap())
+                as usize;
+        let cbld = crate::container_10d::decode_symbolic_rdf_cbor_ld(
+            &prv_slice[cbld_pos..cbld_pos + cbld_len],
+        )
+        .expect("decode embedded CBLD");
+        for term in &cbld.lexicon {
+            assert!(
+                !term.iri_utf8.chars().any(char::is_whitespace),
+                "CBLD lexicon IRI must not contain whitespace: {}",
+                term.iri_utf8
+            );
+            assert_eq!(
+                term.term_hash,
+                crate::q_hash(&term.iri_utf8),
+                "CBLD lexicon term_hash must match q_hash(iri_utf8) for {}",
+                term.iri_utf8
+            );
+        }
     }
 
     #[test]

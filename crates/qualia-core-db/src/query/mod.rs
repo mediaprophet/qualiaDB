@@ -66,7 +66,11 @@ pub use geometry_asset_shacl::{
     validate_holistic_twin_quins_zero_heap, GeometryShaclVerdict, GeometryShaclViolation,
 };
 pub use sdmx_cube::{
-    compile_observation_to_quins, ingest_sdmx_csv_to_quins, parse_conf_status, parse_sdmx_csv_into,
-    ConfidentialityMark, SdmxObservation, QB_CONF_STATUS, QB_DATASET, QB_OBSERVATION, QB_OBS_VALUE,
-    QB_REF_AREA, QB_TIME_PERIOD,
+    civil_to_unix_secs, compile_observation_to_quins, compile_observation_v2_to_quins,
+    filter_by_observer_standpoint, hash_edition_scoped_region, ingest_sdmx_csv_to_quins,
+    parse_conf_status, parse_iso8601_time_period, parse_sdmx_csv_into, parse_sdmx_csv_v2_into,
+    split_rfc4180_csv_line, ConfidentialityMark, ObserverStandpoint, ObserverViewMode,
+    SdmxObservation, SdmxObservationV2, TemporalMatchQuality, OBS_KNOWLEDGE_HORIZON,
+    PROV_GENERATED_AT_TIME, QB_CONF_STATUS, QB_DATASET, QB_OBSERVATION, QB_OBS_VALUE, QB_REF_AREA,
+    QB_TIME_PERIOD, STAT_SPATIAL_EDITION, STAT_UNIT_MEASURE, STAT_VALID_FROM, STAT_VALID_TO,
 };

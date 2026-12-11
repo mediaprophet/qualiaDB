@@ -1,6 +1,6 @@
 //! WGSL Forge & Shaders VibeScript invoke seam (`WgslForge.*` and `Shaders.list`).
 //!
-//! Exposes deterministic WGSL/SPIR-V/HLSL/PTX/CUDA/MSL kernel generation, Naga
+//! Exposes deterministic WGSL/SPIR-V/HLSL/PTX/CUDA/MSL kernel generation, Prism
 //! validation, Roofline arithmetic-intensity analysis, schedule pruning, and
 //! causal-attention synthesis to VibeScript and POET Studio.
 //! Follows `AGENTS.md` §0-B (<500 lines).
@@ -140,7 +140,7 @@ pub fn validate(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
     };
 
     let report = validate_wgsl(&source_owned)
-        .map_err(|e| args::bad(span, format!("WgslForge.validate Naga error: {e}")))?;
+        .map_err(|e| args::bad(span, format!("WgslForge.validate Prism error: {e}")))?;
     let entry_points: Vec<Value> = report
         .entry_points
         .into_iter()
@@ -150,7 +150,7 @@ pub fn validate(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
     Ok(args::record([
         ("op", Value::String("validate".into())),
         ("id", Value::String(ids::WGSL_FORGE_VALIDATE.into())),
-        ("naga_validated", Value::Bool(report.naga_validated)),
+        ("prism_validated", Value::Bool(report.prism_validated)),
         ("binding_count", Value::U64(report.binding_count as u64)),
         ("entry_points", Value::List(entry_points)),
     ]))
@@ -263,8 +263,8 @@ pub fn attention_synthesize(args_v: &Value, span: Span) -> Result<Value, Diagnos
             Value::U64(shader.schedule.workgroup_size as u64),
         ),
         (
-            "naga_validated",
-            Value::Bool(shader.validation.naga_validated),
+            "prism_validated",
+            Value::Bool(shader.validation.prism_validated),
         ),
         (
             "binding_count",
@@ -316,7 +316,7 @@ mod tests {
         .unwrap() else {
             panic!("expected record");
         };
-        assert_eq!(v.get("naga_validated"), Some(&Value::Bool(true)));
+        assert_eq!(v.get("prism_validated"), Some(&Value::Bool(true)));
     }
 }
 

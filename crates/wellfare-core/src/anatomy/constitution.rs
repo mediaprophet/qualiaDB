@@ -570,8 +570,8 @@ impl SsdmBasis {
                 id: "overall_stature_allometry".to_string(),
                 eigenvalue: 1.0,
                 feature_loadings: [
-                    0.78, 0.04, 0.06, 0.56, 0.16, 0.10, 0.06, 0.10, 0.00, 0.04, 0.04, 0.04,
-                    -0.06, 0.00,
+                    0.78, 0.04, 0.06, 0.56, 0.16, 0.10, 0.06, 0.10, 0.00, 0.04, 0.04, 0.04, -0.06,
+                    0.00,
                 ],
                 bone_loadings: vec![
                     loading("cranium", [0.22, 0.24, 0.22]),
@@ -611,8 +611,8 @@ impl SsdmBasis {
                 id: "shoulder_thoracic_frame".to_string(),
                 eigenvalue: 0.40,
                 feature_loadings: [
-                    0.05, 0.02, -0.02, 0.26, 0.78, 0.52, 0.14, 0.06, 0.08, 0.04, 0.02, 0.14,
-                    0.00, 0.00,
+                    0.05, 0.02, -0.02, 0.26, 0.78, 0.52, 0.14, 0.06, 0.08, 0.04, 0.02, 0.14, 0.00,
+                    0.00,
                 ],
                 bone_loadings: vec![
                     loading("thoracic_ribcage", [0.74, 0.08, 0.52]),
@@ -627,8 +627,8 @@ impl SsdmBasis {
                 id: "pelvic_hip_dimorphism".to_string(),
                 eigenvalue: 0.35,
                 feature_loadings: [
-                    0.00, 0.02, -0.02, 0.00, -0.10, 0.08, 0.34, 0.80, 0.22, 0.32, 0.10, 0.04,
-                    0.04, 0.28,
+                    0.00, 0.02, -0.02, 0.00, -0.10, 0.08, 0.34, 0.80, 0.22, 0.32, 0.10, 0.04, 0.04,
+                    0.28,
                 ],
                 bone_loadings: vec![
                     loading("pelvis", [0.76, 0.08, 0.58]),
@@ -642,8 +642,8 @@ impl SsdmBasis {
                 id: "adiposity_soft_tissue_mass".to_string(),
                 eigenvalue: 0.50,
                 feature_loadings: [
-                    -0.02, 0.00, 0.00, 0.00, 0.08, 0.34, 0.72, 0.38, 0.38, 0.20, 0.10, 0.12,
-                    0.06, 0.18,
+                    -0.02, 0.00, 0.00, 0.00, 0.08, 0.34, 0.72, 0.38, 0.38, 0.20, 0.10, 0.12, 0.06,
+                    0.18,
                 ],
                 bone_loadings: vec![
                     loading("thoracic_ribcage", [0.16, 0.00, 0.24]),
@@ -656,8 +656,8 @@ impl SsdmBasis {
                 id: "appendicular_muscularity".to_string(),
                 eigenvalue: 0.30,
                 feature_loadings: [
-                    0.02, 0.00, 0.00, 0.12, 0.20, 0.22, -0.10, 0.08, 0.32, 0.54, 0.48, 0.52,
-                    -0.04, 0.00,
+                    0.02, 0.00, 0.00, 0.12, 0.20, 0.22, -0.10, 0.08, 0.32, 0.54, 0.48, 0.52, -0.04,
+                    0.00,
                 ],
                 bone_loadings: vec![
                     loading("femur_l", [0.28, 0.02, 0.28]),
@@ -989,20 +989,24 @@ impl HarmonicTpsField {
         let eps = 1e-3;
         let norm_cage: Vec<[f64; 3]> = control_cage
             .iter()
-            .map(|p| [
-                (p[0] - centroid[0]) / scale,
-                (p[1] - centroid[1]) / scale,
-                (p[2] - centroid[2]) / scale,
-            ])
+            .map(|p| {
+                [
+                    (p[0] - centroid[0]) / scale,
+                    (p[1] - centroid[1]) / scale,
+                    (p[2] - centroid[2]) / scale,
+                ]
+            })
             .collect();
         let norm_disp: Vec<[f64; 3]> = displaced_cage
             .iter()
             .zip(control_cage.iter())
-            .map(|(d, c)| [
-                (d[0] - c[0]) / scale,
-                (d[1] - c[1]) / scale,
-                (d[2] - c[2]) / scale,
-            ])
+            .map(|(d, c)| {
+                [
+                    (d[0] - c[0]) / scale,
+                    (d[1] - c[1]) / scale,
+                    (d[2] - c[2]) / scale,
+                ]
+            })
             .collect();
 
         // Build orthonormal polynomial columns Q1 (N x r, r <= 4) from [1, x, y, z] via modified Gram-Schmidt
@@ -1256,19 +1260,31 @@ fn extract_ssdm_observations(
     let mut feats: Vec<(usize, f64, f64)> = Vec::new();
     let stature_mm = m.stature_mm.map(|v| v as f64);
     if let Some(h) = stature_mm {
-        feats.push((0, (h / basis.mean_stature_mm) - 1.0, obs_weight("stature_mm")));
+        feats.push((
+            0,
+            (h / basis.mean_stature_mm) - 1.0,
+            obs_weight("stature_mm"),
+        ));
     }
     let eff_stature = stature_mm.unwrap_or(basis.mean_stature_mm);
     if let Some(sit) = m.sitting_height_mm {
         let delta = (sit as f64 / eff_stature) - REF_SITTING_RATIO as f64;
-        feats.push((1, delta / REF_SITTING_RATIO as f64, obs_weight("sitting_height_mm")));
+        feats.push((
+            1,
+            delta / REF_SITTING_RATIO as f64,
+            obs_weight("sitting_height_mm"),
+        ));
     }
     if let Some(ins) = m.inseam_mm {
         let delta = (ins as f64 / eff_stature) - REF_INSEAM_RATIO as f64;
         feats.push((2, delta / REF_INSEAM_RATIO as f64, obs_weight("inseam_mm")));
     }
     if let Some(span) = m.arm_span_mm {
-        feats.push((3, (span as f64 / eff_stature) - 1.0, obs_weight("arm_span_mm")));
+        feats.push((
+            3,
+            (span as f64 / eff_stature) - 1.0,
+            obs_weight("arm_span_mm"),
+        ));
     }
     if let Some(sh) = m.shoulder_width_mm {
         feats.push((
@@ -1429,8 +1445,8 @@ pub fn derive_anatomical_calibration(
         let raw = dm.age_loading * age_z.max(0.0)
             + dm.endocrine_loading * endocrine_z
             + dm.mass_loading * mass_z;
-        density_weights[k] = (raw / (1.0 + basis.regularization_lambda / dm.eigenvalue.max(1e-4)))
-            .clamp(-2.5, 2.5);
+        density_weights[k] =
+            (raw / (1.0 + basis.regularization_lambda / dm.eigenvalue.max(1e-4))).clamp(-2.5, 2.5);
     }
 
     // Stage 1C: Compute non-uniform bone scaling tensors S_b = diag(s_x, s_y, s_z) and E(rho_app)
@@ -1453,7 +1469,11 @@ pub fn derive_anatomical_calibration(
 
         let mut delta_rho = 0.0_f64;
         for (k, dm) in basis.density_modes.iter().enumerate() {
-            if let Some((_, loading)) = dm.regional_bmd_loadings.iter().find(|(id, _)| id == bone_id) {
+            if let Some((_, loading)) = dm
+                .regional_bmd_loadings
+                .iter()
+                .find(|(id, _)| id == bone_id)
+            {
                 delta_rho += density_weights[k] * *loading;
             }
         }
@@ -1461,12 +1481,14 @@ pub fn derive_anatomical_calibration(
         // Dominant side upper-limb cortical hypertrophy (+8% cortical thickness, +4% BMD)
         let dom_mult = match input.constitution.characteristics.dominant_side {
             Some(DominantSide::Left)
-                if bone_id.ends_with("_l") && (bone_id.starts_with("humerus") || bone_id.starts_with("radius")) =>
+                if bone_id.ends_with("_l")
+                    && (bone_id.starts_with("humerus") || bone_id.starts_with("radius")) =>
             {
                 1.04
             }
             Some(DominantSide::Right)
-                if bone_id.ends_with("_r") && (bone_id.starts_with("humerus") || bone_id.starts_with("radius")) =>
+                if bone_id.ends_with("_r")
+                    && (bone_id.starts_with("humerus") || bone_id.starts_with("radius")) =>
             {
                 1.04
             }
@@ -1488,7 +1510,11 @@ pub fn derive_anatomical_calibration(
 
     // Stage 2: Locally affine stiffness-penalized per-bone registration
     // Relaxin modifier during pregnancy increases pelvic/lumbar compliance slightly.
-    let pelvic_relaxin_factor = if pregnancy_override.is_some() { 0.72 } else { 1.0 };
+    let pelvic_relaxin_factor = if pregnancy_override.is_some() {
+        0.72
+    } else {
+        1.0
+    };
 
     let mut bone_corrections = Vec::with_capacity(CANONICAL_BONES.len());
     let mut control_cage = Vec::with_capacity(CANONICAL_BONES.len());
@@ -1530,10 +1556,7 @@ pub fn derive_anatomical_calibration(
         let mut total_conf = 0.0_f64;
         let mut weighted_disp = [0.0_f64; 3];
         for obs in input.observations {
-            let matches_bone = obs
-                .region_bone_id
-                .as_deref()
-                .is_some_and(|b| b == bone_id)
+            let matches_bone = obs.region_bone_id.as_deref().is_some_and(|b| b == bone_id)
                 || obs.feature_id == bone_id;
             if matches_bone {
                 let w = obs.decayed_confidence();
@@ -1987,10 +2010,9 @@ mod tests {
         let mut with_eth = BodyConstitution::default();
         with_eth.measurements.stature_mm = Some(1740);
         with_eth.measurements.waist_mm = Some(810);
-        with_eth
-            .knowledge
-            .ethnicities
-            .push(super::super::knowledge_context::EthnicityAffiliation::declared("Greek").unwrap());
+        with_eth.knowledge.ethnicities.push(
+            super::super::knowledge_context::EthnicityAffiliation::declared("Greek").unwrap(),
+        );
 
         let mut without_eth = BodyConstitution::default();
         without_eth.measurements.stature_mm = Some(1740);

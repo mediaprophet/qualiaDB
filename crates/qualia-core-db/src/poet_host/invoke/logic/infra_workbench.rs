@@ -207,7 +207,7 @@ fn forge(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
         }
         "certify" | "autotune" | "validate" => Err(args::bad(
             span,
-            "Kernel certification, auto-tune, and Naga validation require a live WGSL Forge GPU session",
+            "Kernel certification, auto-tune, and Prism validation require a live WGSL Forge GPU session",
         )),
         other => Err(args::bad(span, format!("unknown forge operation `{other}`"))),
     }

@@ -75,7 +75,7 @@ struct QualiaComputeProfile {
     engine_version: String,
     forge_schema_version: u32,
     wgpu_api_version: String,
-    naga_api_version: String,
+    prism_api_version: String,
     cudarc_api_version: String,
     backend_override: Option<String>,
     adapter_name: String,

@@ -172,8 +172,11 @@ impl QPUJobManager {
         // Find empty slot in active jobs
         for i in 0..64 {
             if self.active_jobs[i].job_id[0] == 0 {
-                // Generate unique job ID
-                let job_id = self.generate_job_id(i);
+                // Generate unique job ID and reserve the slot in Queued state
+                let mut job_id = self.generate_job_id(i);
+                job_id[0] |= 1; // Ensure non-zero occupied sentinel
+                self.active_jobs[i].job_id = job_id;
+                self.active_jobs[i].status = QPUJobStatus::Queued;
                 return Ok(job_id);
             }
         }
@@ -228,7 +231,7 @@ impl QPUJobManager {
 
         // Clear active slot
         self.active_jobs[active_index] = QPUJob::default();
-        self.job_counters.running_jobs -= 1;
+        self.job_counters.running_jobs = self.job_counters.running_jobs.saturating_sub(1);
     }
 
     fn generate_job_id(&self, slot_index: usize) -> [u8; 64] {

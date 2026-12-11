@@ -672,3 +672,47 @@ fn test_rhf_unsupported_returns_not_implemented() {
         Err(ChemistryError::NotImplemented(_))
     ));
 }
+
+#[test]
+fn test_ks_dft_h2_and_he_sto3g_execution() {
+    let mut calc = QuantumCalculator::new();
+
+    // Real KS-LDA (SVWN) DFT on H2 at R = 1.4 bohr
+    let h2 = molecule(vec![
+        atom("Ha", "H", 1, [0.0, 0.0, 0.0]),
+        atom("Hb", "H", 1, [1.4, 0.0, 0.0]),
+    ]);
+    let dft_h2 = calc
+        .calculate_properties(&h2, QuantumMethodType::DFT)
+        .expect("H2 KS-DFT should converge");
+    let rhf_h2 = calc
+        .calculate_properties(&h2, QuantumMethodType::HartreeFock)
+        .expect("H2 RHF should converge");
+    assert!(
+        dft_h2.total_energy.is_finite() && dft_h2.total_energy < -1.0 && dft_h2.total_energy > -1.3,
+        "H2 KS-LDA total energy out of physical range: {}",
+        dft_h2.total_energy
+    );
+    // KS-LDA includes VWN correlation + Slater exchange so energy differs from RHF
+    assert!(
+        (dft_h2.total_energy - rhf_h2.total_energy).abs() > 1e-4,
+        "KS-DFT energy {} should differ from RHF {}",
+        dft_h2.total_energy,
+        rhf_h2.total_energy
+    );
+    assert!(dft_h2.gap > 0.0, "H2 KS-DFT HOMO-LUMO gap must be positive");
+    assert!(dft_h2.dipole_moment < 1e-6);
+
+    // Real KS-LDA (SVWN) DFT on He atom
+    let he = molecule(vec![atom("He", "He", 2, [0.0, 0.0, 0.0])]);
+    let dft_he = calc
+        .calculate_properties(&he, QuantumMethodType::DFT)
+        .expect("He KS-DFT should converge");
+    assert!(
+        dft_he.total_energy.is_finite() && dft_he.total_energy < -2.6 && dft_he.total_energy > -3.1,
+        "He KS-LDA total energy out of physical range: {}",
+        dft_he.total_energy
+    );
+    assert!(dft_he.homo_energy < 0.0);
+    assert!(dft_he.dipole_moment < 1e-9);
+}

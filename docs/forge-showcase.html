@@ -104,7 +104,7 @@
                 <i class="fas fa-microchip"></i> v0.0.41 · etalon-wgsl-forge &amp; qualia-core-db::wgsl_forge::etalon_bridge · WebGPU + WebGL2 Mobile
             </div>
             <h1 class="text-5xl font-semibold tracking-tighter mb-4">WGSL Forge</h1>
-            <p class="text-xl text-slate-400 max-w-4xl">A deterministic GPU-kernel compiler, Naga AST validator, and CPU-oracle correctness certifier powered by <code class="text-cyan-300">etalon-wgsl-forge</code>. It lowers typed <code class="text-cyan-300">KernelSpec</code> + <code class="text-cyan-300">Schedule</code> graphs into multi-backend shaders (<strong>WebGPU WGSL</strong>, <strong>Mobile WebGL2 GLSL ES 3.0</strong>, <strong>SPIR-V</strong>, <strong>HLSL</strong>, and <strong>MSL</strong>) without LLM heuristics.</p>
+            <p class="text-xl text-slate-400 max-w-4xl">A deterministic GPU-kernel compiler, Prism AST validator, and CPU-oracle correctness certifier powered by <code class="text-cyan-300">etalon-wgsl-forge</code>. It lowers typed <code class="text-cyan-300">KernelSpec</code> + <code class="text-cyan-300">Schedule</code> graphs into multi-backend shaders (<strong>WebGPU WGSL</strong>, <strong>Mobile WebGL2 GLSL ES 3.0</strong>, <strong>SPIR-V</strong>, <strong>HLSL</strong>, and <strong>MSL</strong>) without LLM heuristics.</p>
         </div>
 
         <!-- FLAGSHIP INTERACTIVE SECTION: Interactive WGSL Forge & VibeScript Schedule Certification Studio -->
@@ -325,7 +325,7 @@
                     </div>
                     <canvas id="forge-oracle-canvas" width="720" height="215" class="interactive-canvas rounded-xl bg-slate-950 border border-white/10 mb-3"></canvas>
                     <div class="text-[11px] font-mono text-white/40 mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <span id="forge-shader-lang-label">Live Synthesized Naga-Validated WGSL Module</span>
+                        <span id="forge-shader-lang-label">Live Synthesized Prism-Validated WGSL Module</span>
                         <span id="forge-wgsl-meta" class="text-cyan-400">@compute @workgroup_size(16, 16, 1)</span>
                     </div>
                     <pre id="forge-wgsl-code" class="text-[11px] text-cyan-200 max-h-36 overflow-y-auto m-0 leading-relaxed"></pre>
@@ -340,12 +340,12 @@
                 1. The Five-Stage Pipeline &amp; Architectural Boundary: <code class="text-cyan-300">etalon-wgsl-forge</code> Compiles &amp; Certifies; the Engine Executes
             </h2>
             <p class="text-white/70 mb-6">
-                Whether you are browsing high-level system design or auditing GPU execution safety, the core architectural separation is strict: <strong>QualiaDB</strong> owns domain semantics, policy admissibility (`ExactnessProfile` / `ADR 0003`), and weight containers (`P64`), while <strong><code>etalon-wgsl-forge</code></strong> owns deterministic shader lowering, Naga AST validation, and hardware-vs-CPU oracle certification:
+                Whether you are browsing high-level system design or auditing GPU execution safety, the core architectural separation is strict: <strong>QualiaDB</strong> owns domain semantics, policy admissibility (`ExactnessProfile` / `ADR 0003`), and weight containers (`P64`), while <strong><code>etalon-wgsl-forge</code></strong> owns deterministic shader lowering, Prism AST validation, and hardware-vs-CPU oracle certification:
             </p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-2">
                 <div class="bg-black/20 rounded-xl p-5 border border-cyan-500/20">
                     <h3 class="font-medium text-cyan-400 mb-2"><i class="fas fa-industry mr-2"></i>Forge — Deterministic Producer &amp; Certifier (<code>etalon-wgsl-forge</code>)</h3>
-                    <p class="text-white/60 text-sm">Compiles GPU compute kernels from a typed mathematical specification (<code class="text-cyan-300">KernelSpec</code>) and an orthogonal hardware execution schedule (<code class="text-cyan-300">Schedule</code>), validates the generated shader AST via <strong>Naga</strong>, and <span class="text-white">certifies every kernel on real GPU silicon against an independent CPU reference oracle</span>. Also transcodes GGUF/Safetensors weights into the 64-byte aligned <code class="text-cyan-300">p64</code> container.</p>
+                    <p class="text-white/60 text-sm">Compiles GPU compute kernels from a typed mathematical specification (<code class="text-cyan-300">KernelSpec</code>) and an orthogonal hardware execution schedule (<code class="text-cyan-300">Schedule</code>), validates the generated shader AST via <strong>Prism</strong>, and <span class="text-white">certifies every kernel on real GPU silicon against an independent CPU reference oracle</span>. Also transcodes GGUF/Safetensors weights into the 64-byte aligned <code class="text-cyan-300">p64</code> container.</p>
                 </div>
                 <div class="bg-black/20 rounded-xl p-5 border border-emerald-500/20">
                     <h3 class="font-medium text-emerald-400 mb-2"><i class="fas fa-microchip mr-2"></i>Runtime Engine — Governed Dispatch (<code>qualia-core-db</code> &amp; <code>etalon</code>)</h3>
@@ -361,7 +361,7 @@
                 Typed <code>KernelSpec</code> + <code>Schedule</code> IR Across Target Backends
             </h2>
             <p class="text-white/70 mb-6">
-                In <code class="text-cyan-300">etalon-wgsl-forge</code>, a compute kernel is declared once as a pure mathematical DAG (<code class="text-cyan-300">KernelSpec</code>). Tiling, workgroup dimensions, shared-memory staging, and vectorization width live in a separate <code class="text-cyan-300">Schedule</code> descriptor so hardware tuning can never silently alter mathematical semantics. Every lowered shader is parsed and type-checked through <strong>Naga AST validation</strong> before emission to target backends:
+                In <code class="text-cyan-300">etalon-wgsl-forge</code>, a compute kernel is declared once as a pure mathematical DAG (<code class="text-cyan-300">KernelSpec</code>). Tiling, workgroup dimensions, shared-memory staging, and vectorization width live in a separate <code class="text-cyan-300">Schedule</code> descriptor so hardware tuning can never silently alter mathematical semantics. Every lowered shader is parsed and type-checked through <strong>Prism AST validation</strong> before emission to target backends:
             </p>
             <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6 text-center text-sm">
                 <div class="bg-emerald-500/10 rounded-xl p-3 border border-emerald-500/20"><div class="font-medium text-emerald-400">WGSL</div><div class="text-white/40 text-xs">WebGPU &amp; wgpu native</div></div>
@@ -371,7 +371,7 @@
                 <div class="bg-black/20 rounded-xl p-3 border border-white/10"><div class="font-medium text-blue-300">MSL</div><div class="text-white/40 text-xs">Apple Metal</div></div>
                 <div class="bg-black/20 rounded-xl p-3 border border-white/10"><div class="font-medium text-blue-300">CUDA-C</div><div class="text-white/40 text-xs">NVRTC / Tensor Core WMMA</div></div>
             </div>
-            <p class="text-white/70 mb-2">Generated, Naga-validated, and oracle-certified kernel families include:</p>
+            <p class="text-white/70 mb-2">Generated, Prism-validated, and oracle-certified kernel families include:</p>
             <ul class="text-white/60 text-sm space-y-1.5 list-disc list-inside mb-4">
                 <li><span class="text-white/85">Dense Linear Algebra (<code class="text-cyan-300">ETA-14</code>)</span> — Tiled GEMM, GEMV, transposed-B GEMM for native <code class="text-cyan-300">[out, in]</code> weights, and double-single (<code class="text-cyan-300">df64</code>) emulated 64-bit floating-point GEMM on GPUs lacking native FP64.</li>
                 <li><span class="text-white/85">Spectral Transforms &amp; Wavefield DSP</span> — Radix-2 Stockham/Cooley–Tukey FFT and STFT kernels feeding <code class="text-cyan-300">etalon-signal</code> and spatial HRTF audio.</li>
@@ -428,7 +428,7 @@ QUALIA_WGPU_BACKEND=vulkan   # default, full compute &amp; graphics certificatio
 QUALIA_WGPU_BACKEND=dx12     # Windows DirectX 12 hardware lane
 QUALIA_WGPU_BACKEND=metal    # Apple Silicon / macOS Metal lane</code></pre>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                <div class="bg-emerald-500/10 rounded-xl p-4 border border-emerald-500/20"><div class="font-medium text-emerald-400">Vulkan</div><div class="text-white/50 text-xs mt-1">Default vendor-neutral path with full Naga SPIR-V validation and hardware timestamp profiling.</div></div>
+                <div class="bg-emerald-500/10 rounded-xl p-4 border border-emerald-500/20"><div class="font-medium text-emerald-400">Vulkan</div><div class="text-white/50 text-xs mt-1">Default vendor-neutral path with full Prism SPIR-V validation and hardware timestamp profiling.</div></div>
                 <div class="bg-black/20 rounded-xl p-4 border border-white/10"><div class="font-medium text-blue-300">DirectX 12</div><div class="text-white/50 text-xs mt-1">Windows-native HLSL/DXC pipeline with Etalon device-loss recovery and queue stewardship.</div></div>
                 <div class="bg-black/20 rounded-xl p-4 border border-white/10"><div class="font-medium text-purple-300">Metal, WebGPU &amp; Mobile WebGL2</div><div class="text-white/50 text-xs mt-1">Apple MSL backend, browser <code>wasm32-unknown-unknown</code> WGSL execution via <code>etalon-wasm</code>, and GLSL ES 3.0 mobile fallback.</div></div>
             </div>
@@ -619,7 +619,7 @@ void main() {
 }`;
             }
             if (activeTier === 'spirv') {
-                return `; SPIR-V 1.6 (Naga Lowered · OpCapability Shader / Vulkan Memory Model)
+                return `; SPIR-V 1.6 (Prism Lowered · OpCapability Shader / Vulkan Memory Model)
 ; EntryPoint GLCompute %main "main" %global_invocation_id %local_invocation_id
 ; ExecutionMode %main LocalSize ${p.wx} ${p.wy} ${p.wz}
 ; Workgroup Shared Memory: ${(p.tm * p.tk + p.tk * p.tn) * 4} bytes · Subgroup=${p.subgroup}
@@ -994,7 +994,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
                     ? 'Live Synthesized WebGL2 Mobile GLSL ES 3.0 Fragment Kernel'
                     : activeTier === 'spirv'
                         ? 'Live Lowered Vulkan SPIR-V 1.6 Disassembly'
-                        : 'Live Synthesized Naga-Validated WGSL Module';
+                        : 'Live Synthesized Prism-Validated WGSL Module';
             }
             el('forge-wgsl-meta').textContent = activeTier === 'webgl2'
                 ? `#version 300 es · WebGL2 Verified=${webgl2OraclePassed}`

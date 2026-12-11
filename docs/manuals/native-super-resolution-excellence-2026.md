@@ -29,7 +29,7 @@ SR must **not** invent a parallel GPU story. Wire to what Qualia already runs fo
 | **Shared device** | `qualia_core_db::gpu_context::shared_gpu()` — one process-wide `wgpu` Device/Queue | All native GPU SR; same instance as inference + `PortalGpu` / volumetric renderer |
 | **Backends via wgpu** | Vulkan, DX12 (**DirectML** on Windows), Metal, GL, WebGPU (WASM) | Portable compute shaders for classical SR + light CNN; `QUALIA_WGPU_BACKEND` env already selects |
 | **CUDA** | Optional `cuda` feature on core (LLM fused decode / weight cache) | Heavy SR or custom GEMM/conv when CUDA present; **not** required for default product |
-| **WGSL Forge** | Typed kernel IR, Naga validate, CPU oracle, adapter-keyed cache, CLI `shader` | Generate/certify `sr_bicubic`, `sr_depth2space`, tile blend; promote only after oracle match |
+| **WGSL Forge** | Typed kernel IR, Prism validate, CPU oracle, adapter-keyed cache, CLI `shader` | Generate/certify `sr_bicubic`, `sr_depth2space`, tile blend; promote only after oracle match |
 | **Renderer** | `render::gpu`, `webizen-render` volumetric / mesh | Preview enhanced frames; optional post-process pass in studio pipeline |
 | **Thermal / universe** | `ThermalGovernor`, queue lanes / compute universe tags | Cap concurrent SR tiles when LLM decode is Active; fail closed or degrade to CPU classical |
 | **VRAM accounting** | `gpu_context` VRAM used/total | Tile planner reads budget; refuse full-frame ESRGAN when headroom &lt; estimate |
@@ -320,7 +320,7 @@ vendor/vision/sr/
 
 ### Wave SR5 — GPU backplane (not optional polish — core path)
 
-- [ ] Classical bicubic/Lanczos **WGSL** via Forge: Naga validate + CPU oracle + adapter-keyed cache  
+- [ ] Classical bicubic/Lanczos **WGSL** via Forge: Prism validate + CPU oracle + adapter-keyed cache  
 - [ ] Bind to `gpu_context::shared_gpu()` only (no second device)  
 - [ ] Tile blend compute shader (or CPU blend with GPU tiles)  
 - [ ] DirectML / Vulkan / Metal smoke (whatever adapter is present)  

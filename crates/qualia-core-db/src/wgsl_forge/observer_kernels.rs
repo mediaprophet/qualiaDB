@@ -291,7 +291,7 @@ pub fn get_observer_kernel_wgsl(kernel_mode: u8) -> Result<&'static str, Observe
     }
 }
 
-/// Validates all 5 normative observer projection kernels through Naga.
+/// Validates all 5 normative observer projection kernels through Prism.
 pub fn validate_all_observer_kernels() -> Result<[ValidationReport; 5], ForgeError> {
     let r0 = validate_wgsl(WGSL_KERNEL_PBR)?;
     let r1 = validate_wgsl(WGSL_KERNEL_TOON)?;
@@ -306,11 +306,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_all_five_observer_kernels_naga_validation() {
-        let reports = validate_all_observer_kernels().expect("all 5 kernels must parse and validate via Naga");
+    fn test_all_five_observer_kernels_prism_validation() {
+        let reports = validate_all_observer_kernels().expect("all 5 kernels must parse and validate via Prism");
         assert_eq!(reports.len(), 5);
         for report in &reports {
-            assert!(report.naga_validated);
+            assert!(report.prism_validated);
             assert_eq!(report.entry_points, vec!["fs_main"]);
         }
     }

@@ -82,7 +82,7 @@
 | `POET-STU-005` | Material & Lighting Inspector | `[ ]` | `material_editor.rs` | None | PBR material property sliders and light controls. |
 | `POET-STU-006` | 10D Manifold Projector | `[ ]` | `spatial_10d.rs`, `manifold/project.rs`| Unit stub test | Replace projection stub with real presentation morphism. |
 | `POET-STU-007` | Dual Studio Live Environment | `[x]` | `dual_studio.rs` | Component test | Split editor + 60 FPS animation player verified. |
-| `POET-STU-008` | WGSL Shader Forge Pipeline | `[x]` | `shader_pipelines.rs` | Shader execution test | Naga validation & GPU execution verified. |
+| `POET-STU-008` | WGSL Shader Forge Pipeline | `[x]` | `shader_pipelines.rs` | Shader execution test | Prism validation & GPU execution verified. |
 | `POET-STU-009` | Spatial Audio & HRTF Control | `[ ]` | `spatial_audio.rs` | None | 3D listener positioning and binaural parameters. |
 
 ---

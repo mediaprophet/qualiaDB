@@ -19,6 +19,7 @@ pub mod package;
 pub mod reference;
 pub mod resolve;
 pub mod rpl;
+pub mod statistical_sphere;
 pub mod visual;
 
 pub use attestation::{
@@ -57,4 +58,8 @@ pub use resolve::{
     plan_resolution, CatalogRecord, DependencyLock, DependencyReq, InstalledRelease, LocalRegistry,
 };
 pub use rpl::{evaluate_rpl, maybe_issue_award, EvidenceBasis, EvidenceItem, GapResult};
+pub use statistical_sphere::{
+    evaluate_statistical_instrument, StatisticalEvalOutcome, StatisticalExecutionReceipt,
+    StatisticalInstrumentSpec, StatisticalMethodKind, StatisticalResultClaim,
+};
 pub use visual::{demo_badge_10d, VISUAL_MEDIA_TYPE};

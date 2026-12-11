@@ -167,12 +167,12 @@ mod tests {
 
     #[cfg(any(feature = "wgsl-forge", feature = "webgl2"))]
     #[test]
-    fn temporal_shaders_pass_naga_validation() {
+    fn temporal_shaders_pass_prism_validation() {
         fn validate(source: &str) {
-            let module = naga::front::wgsl::parse_str(source).expect("WGSL parse");
-            naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::all(),
+            let module = prism::front::wgsl::parse_str(source).expect("WGSL parse");
+            prism::valid::Validator::new(
+                prism::valid::ValidationFlags::all(),
+                prism::valid::Capabilities::all(),
             )
             .validate(&module)
             .expect("WGSL validation");

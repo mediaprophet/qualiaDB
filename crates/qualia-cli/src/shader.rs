@@ -74,7 +74,7 @@ pub enum ShaderAction {
         #[arg(long)]
         json: bool,
     },
-    /// Run Naga parsing and semantic validation.
+    /// Run Prism parsing and semantic validation.
     Validate {
         /// Validate an existing WGSL file; otherwise generate the selected kernel.
         #[arg(long)]
@@ -86,7 +86,7 @@ pub enum ShaderAction {
         target: String,
         #[command(flatten)]
         schedule: ScheduleArgs,
-        /// Write a Naga-level certification manifest.
+        /// Write a Prism-level certification manifest.
         #[arg(long)]
         manifest: Option<PathBuf>,
         #[arg(long)]
@@ -323,7 +323,7 @@ pub fn run(action: &ShaderAction) -> Result<(), Box<dyn std::error::Error>> {
             // §2 automatic fallback: validation runs a real native compile (DXC for
             // HLSL, NVRTC/nvcc for PTX/CUDA-C, xcrun for MSL). If that toolchain is
             // absent on this host, drop the *validation pipeline* to WGSL (always
-            // available, naga-validated in-process) instead of erroring. WGSL/SPIR-V
+            // available, prism-validated in-process) instead of erroring. WGSL/SPIR-V
             // need no native toolchain, so they never downgrade. This affects only
             // the execution/validation pipeline — `shader generate --target ptx`
             // still emits PTX source unchanged.
@@ -347,9 +347,9 @@ pub fn run(action: &ShaderAction) -> Result<(), Box<dyn std::error::Error>> {
                 Some(validate_wgsl(&source)?)
             } else if target_backend == TargetBackend::Spirv {
                 // SPIR-V is emitted by parsing+validating the generated WGSL
-                // through naga, so the artifact is already naga-validated. To
+                // through prism, so the artifact is already prism-validated. To
                 // surface a real entry-point/binding report we validate the WGSL
-                // form (the canonical IR naga checks) rather than the opaque
+                // form (the canonical IR prism checks) rather than the opaque
                 // decimal-word blob in `source`.
                 if let Some(builtin) = parse_kernel(kernel).ok() {
                     let wgsl = generate_builtin(builtin, schedule.schedule(), TargetBackend::Wgsl)?;
@@ -376,7 +376,7 @@ pub fn run(action: &ShaderAction) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 })?;
                 if let Some(report) = report.clone() {
-                    let record = CertificationManifest::naga_only(&generated, report);
+                    let record = CertificationManifest::prism_only(&generated, report);
                     write_json(path, &record)?;
                 } else {
                     eprintln!("Warning: Validation manifest generation is currently only supported for WGSL targets.");
@@ -398,7 +398,7 @@ pub fn run(action: &ShaderAction) -> Result<(), Box<dyn std::error::Error>> {
                         );
                     } else {
                         println!(
-                            "Validation success (via Naga): entry points = {:?}",
+                            "Validation success (via Prism): entry points = {:?}",
                             report.entry_points
                         );
                     }
@@ -427,8 +427,8 @@ pub fn run(action: &ShaderAction) -> Result<(), Box<dyn std::error::Error>> {
                 let schedule_ok = sched.validate(&spec, &constraints).is_ok();
                 let adapter_ok = constraints.supports_kernel(&spec).is_ok();
                 println!(
-                    "DRY-RUN certify {}: naga={} ({} bindings), schedule_valid={}, adapter_supported(portable)={}, gpu_oracle={}",
-                    builtin.name(), report.naga_validated, report.binding_count, schedule_ok, adapter_ok, builtin.has_gpu_oracle()
+                    "DRY-RUN certify {}: prism={} ({} bindings), schedule_valid={}, adapter_supported(portable)={}, gpu_oracle={}",
+                    builtin.name(), report.prism_validated, report.binding_count, schedule_ok, adapter_ok, builtin.has_gpu_oracle()
                 );
                 return Ok(());
             }
@@ -779,7 +779,7 @@ fn read_gpu_temperature_celsius() -> Option<f32> {
 fn check_native_toolchain(target: TargetBackend) -> Result<(), String> {
     use std::process::Command;
     match target {
-        // Naga handles these in-process; no external compiler required.
+        // Prism handles these in-process; no external compiler required.
         TargetBackend::Wgsl | TargetBackend::Spirv => Ok(()),
         TargetBackend::Hlsl => {
             let dxc = std::env::var("QUALIA_DXC_PATH").unwrap_or_else(|_| "dxc".to_string());

@@ -131,21 +131,21 @@ pub fn symbolic_logic_infer(args: &[u8]) -> Result<String, McpSystemError> {
     }
 }
 
-/// MCP tool: dispatches a logic-modality evaluation.
+/// MCP tool: dispatches a logic-modality evaluation across all 42 formal logic
+/// modalities defined in `LOGIC_MODALITY_SHAPES`.
 pub fn evaluate_modality(args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(args)?;
-    let modality = json_str(&v, "modality", "unknown");
+    let raw_modality = json_str(&v, "modality", "unknown");
+    let modality = super::logic_modalities::normalize_modality(raw_modality);
 
     match modality {
         "ltl" => {
-            use crate::modalities::temporal_ltl::evaluate_ltl_trace;
-            let trace = if let Ok(quins) = parse_quin_slice(&v, "trace") {
-                quins
-            } else {
-                vec![]
+            use crate::modalities::temporal_ltl::{evaluate_ltl_trace, LtlFormula};
+            let trace = parse_quin_slice(&v, "trace").unwrap_or_default();
+            let formula = match v.get("formula") {
+                Some(f) => parse_ltl_formula(f)?,
+                None => LtlFormula::Globally(0),
             };
-            let formula =
-                parse_ltl_formula(v.get("formula").ok_or(McpSystemError::InvalidParameters)?)?;
             let ok = evaluate_ltl_trace(&trace, &formula);
             Ok(json!({"modality": "ltl", "result": ok}).to_string())
         }
@@ -206,18 +206,69 @@ pub fn evaluate_modality(args: &[u8]) -> Result<String, McpSystemError> {
             .to_string())
         }
         "argumentation" => {
-            use crate::modalities::argumentation::ArgumentationFramework;
-            let fw = ArgumentationFramework::new();
+            use crate::modalities::argumentation::{
+                Argument, ArgumentationFramework, Attack, AttackType,
+            };
+            let mut fw = ArgumentationFramework::new();
+            if let Some(args_arr) = v.get("arguments").and_then(Value::as_array) {
+                for (idx, a) in args_arr.iter().enumerate() {
+                    let (id, content, strength) = if let Some(id_num) = a.as_u64() {
+                        (id_num, format!("arg_{id_num}"), 1.0_f32)
+                    } else {
+                        let id = json_u64(a, "id", idx as u64 + 1);
+                        let content = json_str(a, "content", "").to_string();
+                        let strength = json_f64(a, "strength", 1.0) as f32;
+                        (id, content, strength)
+                    };
+                    fw.add_argument(Argument::with_strength(
+                        id,
+                        content,
+                        Vec::new(),
+                        NQuin::default(),
+                        strength,
+                    ));
+                }
+            }
+            if let Some(attacks_arr) = v.get("attacks").and_then(Value::as_array) {
+                for atk in attacks_arr {
+                    let (attacker, target, attack_type, strength) =
+                        if let Some(pair) = atk.as_array() {
+                            let a = pair.first().and_then(Value::as_u64).unwrap_or(0);
+                            let t = pair.get(1).and_then(Value::as_u64).unwrap_or(0);
+                            (a, t, AttackType::Rebuttal, 1.0_f32)
+                        } else {
+                            let a = json_u64(atk, "attacker", json_u64(atk, "from", 0));
+                            let t = json_u64(atk, "target", json_u64(atk, "to", 0));
+                            let ty = match json_str(atk, "attack_type", "rebuttal") {
+                                "undercut" => AttackType::Undercut,
+                                "undermine" => AttackType::Undermine,
+                                _ => AttackType::Rebuttal,
+                            };
+                            let s = json_f64(atk, "strength", 1.0) as f32;
+                            (a, t, ty, s)
+                        };
+                    fw.add_attack(Attack {
+                        attacker,
+                        target,
+                        attack_type,
+                        strength,
+                    });
+                }
+            }
+            let mut grounded: Vec<u64> = fw.grounded_extension().into_iter().collect();
+            grounded.sort_unstable();
             Ok(json!({
                 "modality": "argumentation",
-                "grounded_extension_size": fw.grounded_extension().len()
+                "argument_count": fw.arguments.len(),
+                "attack_count": fw.attacks.len(),
+                "grounded_extension": grounded,
+                "grounded_extension_size": grounded.len()
             })
             .to_string())
         }
         "deontic" => {
             use crate::modalities::logic::deontic::{evaluate_deontic_contract, DeonticVerdict};
-            let quins = parse_quin_slice(&v, "quins")?;
-            let mut quins = quins;
+            let mut quins = parse_quin_slice(&v, "quins").unwrap_or_default();
             for q in &mut quins {
                 ensure_parity(q);
             }
@@ -241,7 +292,7 @@ pub fn evaluate_modality(args: &[u8]) -> Result<String, McpSystemError> {
         }
         "epistemic" => {
             use crate::modalities::epistemic::{evaluate_epistemic_frame, EpistemicVerdict};
-            let quins = parse_quin_slice(&v, "quins")?;
+            let quins = parse_quin_slice(&v, "quins").unwrap_or_default();
             let agent = json_u64(&v, "agent_did_hash", 0);
             let world = json_u64(&v, "world_hash", 0);
             let mut out = vec![
@@ -281,7 +332,7 @@ pub fn evaluate_modality(args: &[u8]) -> Result<String, McpSystemError> {
         }
         "paraconsistent" => {
             use crate::modalities::paraconsistent::route_paraconsistent;
-            let quins = parse_quin_slice(&v, "quins")?;
+            let quins = parse_quin_slice(&v, "quins").unwrap_or_default();
             let mut consistent = vec![NQuin::default(); quins.len().max(8)];
             let mut isolated = vec![NQuin::default(); quins.len().max(8)];
             let (c, i) = route_paraconsistent(&quins, &mut consistent, &mut isolated)
@@ -293,7 +344,15 @@ pub fn evaluate_modality(args: &[u8]) -> Result<String, McpSystemError> {
             })
             .to_string())
         }
-        _ => Err(McpSystemError::InvalidParameters),
+        other => {
+            if let Some(res) = super::logic_modalities::eval_extended_core_modality(other, &v) {
+                return res;
+            }
+            if let Some(res) = super::logic_legal::eval_sdl_and_legal_modality(other, &v) {
+                return res;
+            }
+            Err(McpSystemError::InvalidParameters)
+        }
     }
 }
 
@@ -394,4 +453,40 @@ pub fn evaluate_logic_rules(args: &[u8]) -> Result<String, McpSystemError> {
         "results": results_json,
     })
     .to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modalities::logic::logic_modalities_shacl::LOGIC_MODALITY_SHAPES;
+
+    #[test]
+    fn all_42_logic_modality_shapes_dispatch_in_evaluate_modality() {
+        assert_eq!(LOGIC_MODALITY_SHAPES.len(), 42);
+        for shape in LOGIC_MODALITY_SHAPES {
+            for candidate in [shape.to_string(), format!("q42:{shape}")] {
+                let payload = json!({ "modality": candidate }).to_string();
+                let out = evaluate_modality(payload.as_bytes())
+                    .unwrap_or_else(|e| panic!("evaluate_modality failed for {candidate}: {e:?}"));
+                let parsed: Value = serde_json::from_str(&out).expect("valid json");
+                assert!(parsed.get("modality").and_then(Value::as_str).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn argumentation_parses_arguments_and_attacks() {
+        let payload = json!({
+            "modality": "argumentation",
+            "arguments": [{"id": 1, "content": "A"}, {"id": 2, "content": "B"}, {"id": 3, "content": "C"}],
+            "attacks": [{"attacker": 1, "target": 2}, {"attacker": 2, "target": 3}]
+        })
+        .to_string();
+        let parsed: Value =
+            serde_json::from_str(&evaluate_modality(payload.as_bytes()).expect("ok")).unwrap();
+        assert_eq!(parsed["argument_count"], 3);
+        assert_eq!(parsed["attack_count"], 2);
+        assert_eq!(parsed["grounded_extension"], json!([1, 3]));
+        assert_eq!(parsed["grounded_extension_size"], 2);
+    }
 }

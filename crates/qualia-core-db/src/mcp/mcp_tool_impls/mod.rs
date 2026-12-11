@@ -19,6 +19,8 @@ mod engineering;
 mod geometry;
 mod governance;
 mod logic;
+mod logic_legal;
+mod logic_modalities;
 mod medical;
 mod ml_finance;
 mod physics;

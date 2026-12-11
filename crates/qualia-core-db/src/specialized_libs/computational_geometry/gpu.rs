@@ -429,7 +429,7 @@ mod tests {
 
     #[cfg(feature = "wgsl-forge")]
     #[test]
-    fn shader_passes_naga_validation() {
+    fn shader_passes_prism_validation() {
         let source = emit_geometry_wgsl(
             GeometryGpuKernel::Orientation2F32,
             GeometryGpuSchedule::default(),
@@ -469,7 +469,7 @@ mod tests {
 
     #[cfg(feature = "wgsl-forge")]
     #[test]
-    fn orient3d_shader_passes_naga_validation() {
+    fn orient3d_shader_passes_prism_validation() {
         let source = emit_geometry_wgsl(
             GeometryGpuKernel::Orient3dF32,
             GeometryGpuSchedule::default(),
@@ -550,7 +550,7 @@ mod tests {
 
     #[cfg(feature = "wgsl-forge")]
     #[test]
-    fn incircle_shader_passes_naga_validation() {
+    fn incircle_shader_passes_prism_validation() {
         let source = emit_geometry_wgsl(
             GeometryGpuKernel::IncircleF32,
             GeometryGpuSchedule::default(),

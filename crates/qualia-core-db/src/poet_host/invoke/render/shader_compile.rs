@@ -2,9 +2,9 @@
 //! `Render.gpu_compile_shader` invoke handlers — runtime WGSL compilation,
 //! validation, and hot-reload support (plan §7.3 W7).
 //!
-//! These handlers expose the naga WGSL → IR → GLSL ES 300 compilation pipeline
+//! These handlers expose the prism WGSL → IR → GLSL ES 300 compilation pipeline
 //! to VibeScript, enabling live shader editing in Studio. Validation and
-//! GLSL cross-compilation work on all targets (pure naga, no GPU device
+//! GLSL cross-compilation work on all targets (pure prism, no GPU device
 //! required); native shader module compilation requires a portal handle.
 //!
 //! ## Invoke surface
@@ -19,13 +19,13 @@ use super::super::args;
 use vibe::{Diagnostic, Span, Value};
 
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-use crate::render::naga_bridge::{compile_wgsl_to_glsl_es300, CompileError};
+use crate::render::prism_bridge::{compile_wgsl_to_glsl_es300, CompileError};
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-use crate::render::naga_sanitize;
+use crate::render::prism_sanitize;
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-use naga::ShaderStage;
+use prism::ShaderStage;
 
-/// Parse a stage string ("vertex"/"fragment"/"compute") into a naga ShaderStage.
+/// Parse a stage string ("vertex"/"fragment"/"compute") into a prism ShaderStage.
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
 fn parse_stage(s: &str) -> Result<ShaderStage, String> {
     match s {
@@ -38,7 +38,7 @@ fn parse_stage(s: &str) -> Result<ShaderStage, String> {
     }
 }
 
-/// Convert a naga CompileError into a diagnostic string.
+/// Convert a prism CompileError into a diagnostic string.
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
 fn compile_err_string(e: &CompileError) -> String {
     e.to_string()
@@ -46,7 +46,7 @@ fn compile_err_string(e: &CompileError) -> String {
 
 /// `Render.gpu_validate_shader` — validate WGSL source without compiling.
 ///
-/// Parses the WGSL, runs naga validation + WebGL2 sanitization, and returns
+/// Parses the WGSL, runs prism validation + WebGL2 sanitization, and returns
 /// the list of entry points and any validation errors. Works on all targets
 /// (no GPU device required).
 pub fn gpu_validate_shader(args: &Value, span: Span) -> Result<Value, Diagnostic> {
@@ -55,7 +55,7 @@ pub fn gpu_validate_shader(args: &Value, span: Span) -> Result<Value, Diagnostic
         let wgsl = args::rec_str(args, "wgsl")
             .ok_or_else(|| args::bad(span, "gpu_validate_shader needs { wgsl: string }"))?;
 
-        let module = match naga::front::wgsl::parse_str(wgsl) {
+        let module = match prism::front::wgsl::parse_str(wgsl) {
             Ok(m) => m,
             Err(e) => {
                 return Ok(args::record([
@@ -87,20 +87,20 @@ pub fn gpu_validate_shader(args: &Value, span: Span) -> Result<Value, Diagnostic
             })
             .collect();
 
-        // Run naga validation.
-        let mut validator = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
+        // Run prism validation.
+        let mut validator = prism::valid::Validator::new(
+            prism::valid::ValidationFlags::all(),
+            prism::valid::Capabilities::all(),
         );
         let mut errors: Vec<String> = Vec::new();
         if let Err(e) = validator.validate(&module) {
-            errors.push(format!("naga validation: {e}"));
+            errors.push(format!("prism validation: {e}"));
         }
 
         // Run WebGL2 sanitization on each entry point (catches f64, oversized
         // uniform blocks, workgroup-in-vertex, etc.).
         for ep in &module.entry_points {
-            if let Err(e) = naga_sanitize::sanitize(&module, ep.name.as_str(), ep.stage) {
+            if let Err(e) = prism_sanitize::sanitize(&module, ep.name.as_str(), ep.stage) {
                 errors.push(format!("sanitize [{}]: {e}", ep.name));
             }
         }
@@ -130,7 +130,7 @@ pub fn gpu_validate_shader(args: &Value, span: Span) -> Result<Value, Diagnostic
 /// Takes WGSL source, an entry point name, and a stage, and returns the
 /// compiled GLSL ES 300 source string. This is the WebGL2 fallback path:
 /// Studio can request GLSL output for browsers without WebGPU. Works on all
-/// targets (pure naga, no GPU device required).
+/// targets (pure prism, no GPU device required).
 pub fn gpu_compile_to_glsl(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
     {
@@ -179,15 +179,15 @@ pub fn gpu_compile_shader(args: &Value, span: Span) -> Result<Value, Diagnostic>
         let entry = args::rec_str(args, "entry").unwrap_or("main").to_string();
 
         // Validate first (catch errors before GPU shader creation).
-        let module = naga::front::wgsl::parse_str(wgsl)
+        let module = prism::front::wgsl::parse_str(wgsl)
             .map_err(|e| args::bad(span, format!("gpu_compile_shader: WGSL parse error: {e}")))?;
-        let mut validator = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
+        let mut validator = prism::valid::Validator::new(
+            prism::valid::ValidationFlags::all(),
+            prism::valid::Capabilities::all(),
         );
         validator
             .validate(&module)
-            .map_err(|e| args::bad(span, format!("gpu_compile_shader: naga validation: {e}")))?;
+            .map_err(|e| args::bad(span, format!("gpu_compile_shader: prism validation: {e}")))?;
 
         let shader_id =
             super::gpu::slot_with(handle, |portal| portal.compile_shader_module(wgsl, &entry))

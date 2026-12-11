@@ -259,7 +259,7 @@ function Get-EtalonPatchBlock($Metadata) {
         $names[$package.name] = $true
         "$($package.name) = { path = $(Toml-String (Split-Path $package.manifest_path)) }"
     }
-    foreach ($required in @('wgpu', 'naga', 'etalon', 'etalon-agent', 'etalon-wgsl-forge', 'etalon-nquin', 'etalon-tensor', 'etalon-render', 'etalon-wasm')) {
+    foreach ($required in @('wgpu', 'prism', 'etalon', 'etalon-agent', 'etalon-wgsl-forge', 'etalon-nquin', 'etalon-tensor', 'etalon-render', 'etalon-wasm')) {
         if (-not $names.ContainsKey($required)) { throw "Expected one local Etalon package named $required" }
     }
     return '[patch."https://github.com/mediaprophet/etalon.git"]' + [Environment]::NewLine + ($patches -join [Environment]::NewLine)

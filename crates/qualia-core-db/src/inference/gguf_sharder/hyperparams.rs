@@ -80,9 +80,16 @@ impl GgufHyperparams {
         etalon_model::inference::ModelHyperparams::from(*self).architecture_name()
     }
     pub fn decode_supported(&self) -> Result<(), String> {
-        etalon_model::inference::ModelHyperparams::from(*self).decode_supported_with_override(
-            std::env::var_os("QUALIA_LLM_FORCE_UNSUPPORTED_ARCH").is_some(),
-        )
+        let allow_unsupported = std::env::var_os("QUALIA_LLM_FORCE_UNSUPPORTED_ARCH").is_some();
+        if !allow_unsupported && self.architecture == crate::gguf_sharder::ARCH_GEMMA4 {
+            return Err(
+                "architecture 'gemma4' requires PLE, sliding-window attention, and shared KV layers; \
+                 the generic Llama-shaped decode path refuses it fail-closed (use Gemma4Family / Gemma4Plan)."
+                    .into(),
+            );
+        }
+        etalon_model::inference::ModelHyperparams::from(*self)
+            .decode_supported_with_override(allow_unsupported)
     }
 }
 

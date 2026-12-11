@@ -14,7 +14,7 @@ export function etalonDependencyIdentity(cargo, lock) {
     if (line.startsWith('[')) section = line;
     if (line.startsWith('#')) continue;
     if (/^\[(?:workspace\.dependencies|patch\.[^\]]+)\]$/.test(section)
-      && /^(?:etalon(?:-[\w-]+)?|wgpu|naga)\s*=/.test(line)
+      && /^(?:etalon(?:-[\w-]+)?|wgpu|prism)\s*=/.test(line)
       && !line.includes(repository)) {
       throw new Error('Production Etalon dependencies require reviewed git identities; local overrides require --etalon-path');
     }

@@ -84,10 +84,7 @@ impl FractureCallusState {
     }
 
     /// Construct from canonical healing stage `0..=4` and optional days post-injury.
-    pub fn from_stage_with_days(
-        stage: u8,
-        post_injury_days: Option<f32>,
-    ) -> Result<Self, String> {
+    pub fn from_stage_with_days(stage: u8, post_injury_days: Option<f32>) -> Result<Self, String> {
         if let Some(d) = post_injury_days {
             if !d.is_finite() || d < 0.0 {
                 return Err("post_injury_days must be finite and non-negative".into());
@@ -650,8 +647,9 @@ impl MuscleQualityProfile {
     /// Recompute `effective_quality_eta` after field modification (e.g., physiological modifier).
     pub fn recompute_quality_eta(&mut self) {
         let hu_quality = ((self.muscle_radiodensity_hu + 20.0) / 60.0).clamp(0.0, 1.0);
-        self.effective_quality_eta =
-            (1.0 - self.imat_fraction.clamp(0.0, 1.0)) * hu_quality * self.neural_activation_factor.clamp(0.0, 1.0);
+        self.effective_quality_eta = (1.0 - self.imat_fraction.clamp(0.0, 1.0))
+            * hu_quality
+            * self.neural_activation_factor.clamp(0.0, 1.0);
     }
 
     /// Peak isometric force in Newtons along the tendon line of action:
@@ -821,9 +819,8 @@ mod tests {
             let p = SkeletalDensityProfile::from_preset(*preset);
             p.validate().expect("preset must validate");
         }
-        let young = SkeletalDensityProfile::from_preset(
-            SpeciesDensitometryPreset::HumanYoungAdultFemale,
-        );
+        let young =
+            SkeletalDensityProfile::from_preset(SpeciesDensitometryPreset::HumanYoungAdultFemale);
         let osteo = SkeletalDensityProfile::from_preset(
             SpeciesDensitometryPreset::HumanPostmenopausalOsteoporotic,
         );
@@ -868,9 +865,8 @@ mod tests {
 
     #[test]
     fn coupled_osteosarcopenia_raises_effort_and_fracture_risk() {
-        let young_bone = SkeletalDensityProfile::from_preset(
-            SpeciesDensitometryPreset::HumanYoungAdultFemale,
-        );
+        let young_bone =
+            SkeletalDensityProfile::from_preset(SpeciesDensitometryPreset::HumanYoungAdultFemale);
         let osteo_bone = SkeletalDensityProfile::from_preset(
             SpeciesDensitometryPreset::HumanPostmenopausalOsteoporotic,
         );
@@ -897,7 +893,8 @@ mod tests {
             applied_femoral_neck_stress_mpa: 2.2,
         };
 
-        let r_young = evaluate_mobility_and_fracture_risk(&young_bone, &healthy_muscle, &task).unwrap();
+        let r_young =
+            evaluate_mobility_and_fracture_risk(&young_bone, &healthy_muscle, &task).unwrap();
         let r_osteo = evaluate_mobility_and_fracture_risk(&osteo_bone, &myo_muscle, &task).unwrap();
 
         assert_eq!(r_young.epistemic_status, EpistemicStatus::Hypothesis);
@@ -908,9 +905,8 @@ mod tests {
 
     #[test]
     fn missing_t_score_never_fabricates_who_category() {
-        let mut p = SkeletalDensityProfile::from_preset(
-            SpeciesDensitometryPreset::HumanYoungAdultFemale,
-        );
+        let mut p =
+            SkeletalDensityProfile::from_preset(SpeciesDensitometryPreset::HumanYoungAdultFemale);
         p.dexa_t_score = None;
         assert_eq!(p.who_category(), None);
     }

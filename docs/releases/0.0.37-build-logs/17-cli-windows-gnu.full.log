@@ -226,13 +226,13 @@ CMD: cargo check -p qualia-cli --target x86_64-pc-windows-gnu
    Compiling crc32fast v1.5.0
     Checking ark-ff v0.6.0
    Compiling time-macros v0.2.32
-    Checking naga-types v30.0.0
+    Checking prism-types v30.0.0
     Checking termcolor v1.4.1
     Checking windows-targets v0.52.6
     Checking chacha20 v0.10.1
     Checking unicode-normalization v0.1.25
     Checking hashlink v0.10.0
-   Compiling naga v30.0.0
+   Compiling prism v30.0.0
    Compiling enum-as-inner v0.6.1
    Compiling libp2p-swarm-derive v0.35.1
     Checking quick-xml v0.37.5
@@ -305,7 +305,7 @@ CMD: cargo check -p qualia-cli --target x86_64-pc-windows-gnu
     Checking oxjsonld v0.2.5
     Checking equator v0.4.2
     Checking sparopt v0.3.6
-    Checking wgpu-naga-bridge v30.0.0
+    Checking wgpu-prism-bridge v30.0.0
     Checking hyper-util v0.1.20
     Checking hickory-proto v0.25.2
     Checking sparesults v0.3.3

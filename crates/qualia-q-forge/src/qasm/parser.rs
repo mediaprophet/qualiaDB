@@ -168,13 +168,17 @@ impl<'a> Parser<'a> {
         let mut body_count = 0u8;
 
         while self.pos < self.input.len() && !self.input[self.pos..].starts_with('}') {
-            let op_name = self.parse_identifier().ok_or("Expected gate name inside body")?;
+            let op_name = self
+                .parse_identifier()
+                .ok_or("Expected gate name inside body")?;
             self.skip_whitespace();
             let mut target_indices = [0u8; 4];
             let mut num_targets = 0u8;
 
             while self.pos < self.input.len() && !self.input[self.pos..].starts_with(';') {
-                let target_name = self.parse_identifier().ok_or("Expected target qubit name")?;
+                let target_name = self
+                    .parse_identifier()
+                    .ok_or("Expected target qubit name")?;
                 let idx = qubit_params[..num_qubits as usize]
                     .iter()
                     .position(|&p| p == target_name)
@@ -392,7 +396,12 @@ mod tests {
         // 4: GateCall (cx q[0], q[1])
         assert_eq!(expanded.statement_count, 5);
         match expanded.statements[3] {
-            QasmStatement::GateCall { name_hash, target_qubits, num_targets, .. } => {
+            QasmStatement::GateCall {
+                name_hash,
+                target_qubits,
+                num_targets,
+                ..
+            } => {
                 assert_eq!(name_hash, q_hash("h"));
                 assert_eq!(target_qubits[0], 0);
                 assert_eq!(num_targets, 1);
@@ -400,7 +409,12 @@ mod tests {
             _ => panic!("Expected GateCall for h"),
         }
         match expanded.statements[4] {
-            QasmStatement::GateCall { name_hash, target_qubits, num_targets, .. } => {
+            QasmStatement::GateCall {
+                name_hash,
+                target_qubits,
+                num_targets,
+                ..
+            } => {
                 assert_eq!(name_hash, q_hash("cx"));
                 assert_eq!(target_qubits[0], 0);
                 assert_eq!(target_qubits[1], 1);

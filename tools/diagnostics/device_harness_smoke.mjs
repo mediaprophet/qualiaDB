@@ -41,7 +41,7 @@ const receipt = {
   test: 'actual source-linked browser UI and downloaded report',
   viewport: { width: 390, height: 844, mobile_emulation: true },
   limitations: ['Viewport emulation is not physical phone hardware coverage',
-    'Browser WebGPU execution is not native Etalon HAL or Naga validation'],
+    'Browser WebGPU execution is not native Etalon HAL or Prism validation'],
   adapter_refusal_fixture: refusalMode ?? null,
 };
 const server = createDocsServer();
@@ -144,7 +144,7 @@ navigator.gpu.requestAdapter = options => ++requestCount === 1 ? Promise.resolve
     assert.deepEqual(gpu.details.element_counts, [1, 63, 64, 65, 257]);
     assert.equal(gpu.details.sparse_zero_initialization_verified, true);
     assert.equal(gpu.details.submission_index, null);
-    assert.equal(gpu.details.native_hal_or_naga_coverage, false);
+    assert.equal(gpu.details.native_hal_or_prism_coverage, false);
   }
   if (refusalMode) {
     const classifications = {

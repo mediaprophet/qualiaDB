@@ -209,7 +209,7 @@ CMD: cargo check -p webizen-desktop --target x86_64-pc-windows-gnu
     Checking quick-xml v0.37.5
    Compiling ark-serialize-derive v0.6.0
     Checking unicode-segmentation v1.13.3
-    Checking naga-types v30.0.0
+    Checking prism-types v30.0.0
     Checking ark-serialize v0.6.0
    Compiling tauri-winres v0.3.6
     Checking der v0.7.10
@@ -248,7 +248,7 @@ CMD: cargo check -p webizen-desktop --target x86_64-pc-windows-gnu
     Checking option-ext v0.2.0
     Checking peg v0.8.6
     Checking dashmap v6.2.1
-    Checking naga v30.0.0
+    Checking prism v30.0.0
     Checking subsecond v0.8.0-alpha.1
     Checking libp2p-swarm v0.47.1
     Checking ark-poly v0.6.0
@@ -266,7 +266,7 @@ CMD: cargo check -p webizen-desktop --target x86_64-pc-windows-gnu
     Checking base16ct v0.2.0
     Checking sec1 v0.7.3
     Checking aether-core v0.8.0-alpha.1
-    Checking wgpu-naga-bridge v30.0.0
+    Checking wgpu-prism-bridge v30.0.0
     Checking group v0.13.0
     Checking spargebra v0.4.6
     Checking rand v0.10.2

@@ -324,7 +324,7 @@ cargo check --locked -p qualia-core-db -p qualia-client-core -p qualia-cli -p qu
 │                      │ 3D FDTD CFL electromagnetics, rPPG sensing  │ + qualia-etalon-sensing-bridge  │
 │ etalon-nquin         │ Single-submit 8-pass GpuRadixSorter +       │ query::graph_accel::gpu         │
 │                      │ Warp-transposed uvec4 GpuQuinSieve (48B)    │ (Zero intermediate readbacks)   │
-│ etalon-wgsl-forge    │ Typed KernelSpec + Schedule IR, Naga AST    │ wgsl_forge::etalon_bridge       │
+│ etalon-wgsl-forge    │ Typed KernelSpec + Schedule IR, Prism AST    │ wgsl_forge::etalon_bridge       │
 │                      │ certification (WGSL / SPIR-V / PTX / HLSL)  │ generate_and_certify_via_...    │
 │ etalon-agent         │ HalComputeLane, QualiaSlabAllocator,        │ gpu_context::SharedGpuContext   │
 │                      │ SubmissionLease, SiliconCapability          │ try_shared_etalon_hal_lane()    │
@@ -367,7 +367,7 @@ cargo check --locked -p qualia-core-db -p qualia-client-core -p qualia-cli -p qu
                     <ul>
                         <li><strong><code>ForwardArena</code> &amp; <code>PagedKvBlockTable</code>:</strong> Pre-allocated zero-heap transformer forward-pass scratch buffers and paged KV cache block tables with device-identity and liveness guards.</li>
                         <li><strong><code>FusedAttentionPipeline</code> &amp; <code>TopkReductionPipeline</code>:</strong> Online softmax rescaling with an explicit all-masked guard (<code>prev_max == -INFINITY &amp;&amp; block_max == -INFINITY</code>) and 80-byte aligned <code>LogitMaskHeader</code>.</li>
-                        <li><strong><code>generate_and_certify_via_etalon</code>:</strong> Compiles <code>BuiltinKernel</code> + <code>Schedule</code> to WGSL/SPIR-V/PTX/HLSL and runs Naga AST validation before dispatch.</li>
+                        <li><strong><code>generate_and_certify_via_etalon</code>:</strong> Compiles <code>BuiltinKernel</code> + <code>Schedule</code> to WGSL/SPIR-V/PTX/HLSL and runs Prism AST validation before dispatch.</li>
                     </ul>
                 </div>
 
@@ -589,7 +589,7 @@ try {
                     <tr><td><code>etalon</code> &amp; <code>etalon-agent</code></td><td><code>wgpu 30.0.0-etalon</code> WebGPU/Vulkan/DX12/Metal backend, <code>HalComputeLane</code>, <code>QualiaSlabAllocator</code>, <code>SubmissionLease</code> foreign-queue rejection, and retained-device liveness checks.</td><td>Bound through <code>SharedGpuContext</code> and <code>PortalGpu</code> while preserving the 42 MiB Sentinel ceiling and explicit cold-construction budgets.</td></tr>
                     <tr><td><code>etalon-render</code> &amp; <code>etalon-wasm</code></td><td><code>VolumetricPipeline</code>, <code>EmfPipeline</code>, 128-node zero-heap Flexbox <code>UiLayoutTree</code>, <code>WorkerSteward</code> transport negotiation (<code>SharedArrayBufferRing</code> vs. <code>TransferableMessageTransport</code>), and generation-tracked device-loss recovery.</td><td>Integrated into <code>qualia-core-db::render</code>, <code>webizen-render</code>, and <code>webizen-web::QualiaPortal</code> with verified DOM canvas replacement and WebGPU recovery.</td></tr>
                     <tr><td><code>etalon-sim</code> &amp; <code>etalon-signal</code></td><td>Canonical <code>scene_graph_10d</code> (<code>.10d</code> living containers), <code>pga_skinning</code> (Motor dual-quaternions, ABSM, Two-Bone/FABRIK IK), <code>physics_3d_xpbd</code> (rank-2 Cauchy stress cleavage), <code>ecopunk_world</code>, <code>holosonic_audio</code> (HRTF/modal/Woodhouse), and 3D FDTD CFL electromagnetics.</td><td>Adapted into QualiaDB semantic graphs and simulation loops via <code>qualia-core-db</code>, <code>qualia-sim</code>, and <code>qualia-etalon-sensing-bridge</code>.</td></tr>
-                    <tr><td><code>etalon-nquin</code>, <code>etalon-tensor</code> &amp; <code>etalon-wgsl-forge</code></td><td>Single-submit 8-pass GPU LSD radix sort, warp-transposed <code>uvec4</code> 48-byte Quin sieve, device-guarded <code>ForwardArena</code> / <code>PagedKvBlockTable</code>, <code>FusedAttentionPipeline</code>, and Naga-certified WGSL/SPIR-V/PTX/HLSL kernel generation.</td><td>Wired through <code>query::graph_accel::gpu</code>, <code>inference::etalon_tensor_bridge</code>, and <code>wgsl_forge::etalon_bridge</code>.</td></tr>
+                    <tr><td><code>etalon-nquin</code>, <code>etalon-tensor</code> &amp; <code>etalon-wgsl-forge</code></td><td>Single-submit 8-pass GPU LSD radix sort, warp-transposed <code>uvec4</code> 48-byte Quin sieve, device-guarded <code>ForwardArena</code> / <code>PagedKvBlockTable</code>, <code>FusedAttentionPipeline</code>, and Prism-certified WGSL/SPIR-V/PTX/HLSL kernel generation.</td><td>Wired through <code>query::graph_accel::gpu</code>, <code>inference::etalon_tensor_bridge</code>, and <code>wgsl_forge::etalon_bridge</code>.</td></tr>
                 </tbody>
             </table></div>
 

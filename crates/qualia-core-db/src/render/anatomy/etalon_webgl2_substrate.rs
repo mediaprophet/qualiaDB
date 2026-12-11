@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Timothy Charles Holborn.
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
-//! Naga-validated canonical WGSL -> WebGL2 GLSL ES 300 substrate and fail-closed
+//! Prism-validated canonical WGSL -> WebGL2 GLSL ES 300 substrate and fail-closed
 //! `EmfObserverStandpoint` epistemic gate shared across browser and native renderers.
 
-pub use crate::etalon_render::naga_webgl2::{
+pub use crate::etalon_render::prism_webgl2::{
     compile_all_entry_points, CompiledGlsl, EmulatedStorageBinding,
     MAX_WEBGL2_COMBINED_TEXTURE_UNITS,
 };
@@ -431,7 +431,7 @@ fn fs_anatomy_emf(
 }
 "#;
 
-/// Validates [`ANATOMY_EMF_UNIFIED_WGSL`] with Naga and compiles it to WebGL2 `#version 300 es`
+/// Validates [`ANATOMY_EMF_UNIFIED_WGSL`] with Prism and compiles it to WebGL2 `#version 300 es`
 /// vertex + fragment GLSL strings, returning `(vertex_glsl, fragment_glsl, combined_texture_units)`
 /// while asserting `combined_texture_units <= 14`.
 pub fn validate_and_translate_anatomy_webgl2_es300() -> Result<(String, String, usize), String> {
@@ -471,7 +471,7 @@ pub fn validate_and_translate_anatomy_webgl2_es300() -> Result<(String, String, 
                 && (trimmed.contains("sampler2D")
                     || trimmed.contains("sampler3D")
                     || trimmed.contains("samplerCube"))
-                && !trimmed.contains("_naga_ro_")
+                && !trimmed.contains("_prism_ro_")
                 && !non_emulated_samplers
                     .iter()
                     .any(|existing| existing.as_str() == trimmed)
@@ -496,7 +496,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn naga_translates_anatomy_emf_wgsl_to_webgl2_es300_within_14_units() {
+    fn prism_translates_anatomy_emf_wgsl_to_webgl2_es300_within_14_units() {
         let (vs_glsl, fs_glsl, combined_units) = validate_and_translate_anatomy_webgl2_es300()
             .expect("ANATOMY_EMF_UNIFIED_WGSL must translate cleanly to GLSL ES 300");
 

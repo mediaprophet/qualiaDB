@@ -664,7 +664,7 @@ qualification.
 The publication dependency graph pins all 19 Etalon workspace dependencies and
 compatibility patches to `cf5c195d68ba805065e42c6ac74420245a7d6db6` from
 `https://github.com/mediaprophet/etalon.git`. Windows-filtered Cargo metadata
-resolves 25 Etalon/Naga/wgpu packages to this single source. All 1,477 package
+resolves 25 Etalon/Prism/wgpu packages to this single source. All 1,477 package
 versions are unchanged from the tested local-path lockfile; gpu-allocator keeps
 its Windows 0.62.2 dependency. Locked offline Rust 1.96.1 checks passed for
 qualia-core-db, qualia-client-core, qualia-cli and qualia-mcp in 6m28s.

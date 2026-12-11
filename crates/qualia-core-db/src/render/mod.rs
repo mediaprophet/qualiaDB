@@ -202,12 +202,12 @@ pub mod rdf_holograph;
 /// VibeScript theatre adapter: eval `construct_theatre`, pack via `layout_placed_into`.
 #[cfg(feature = "gpu-runtime")]
 pub mod rdf_holograph_vibe;
-/// Naga bridge: WGSL → naga IR → GLSL ES 300 compilation.
+/// Prism bridge: WGSL → prism IR → GLSL ES 300 compilation.
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-pub mod naga_bridge;
-/// Naga IR sanitizer for WebGL2 (GLSL ES 300) compatibility.
+pub mod prism_bridge;
+/// Prism IR sanitizer for WebGL2 (GLSL ES 300) compatibility.
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-pub mod naga_sanitize;
+pub mod prism_sanitize;
 /// The `#[wasm_bindgen]` portal facade (`QualiaPortal`) driving the browser viewport.
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
 pub mod portal;

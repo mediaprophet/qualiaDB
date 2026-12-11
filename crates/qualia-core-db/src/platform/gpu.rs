@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn calculus_shader_is_portable_and_semantically_named() {
         let source = etalon_wgsl_forge::numerical::compute_passes::calculus::CALCULUS_WGSL;
-        crate::wgsl_forge::validate_wgsl(source).expect("calculus WGSL must Naga-validate");
+        crate::wgsl_forge::validate_wgsl(source).expect("calculus WGSL must Prism-validate");
         assert!(!source.contains("array<f64>"));
         assert!(!source.contains(": f64"));
         assert!(!source.contains("rk4_step"));

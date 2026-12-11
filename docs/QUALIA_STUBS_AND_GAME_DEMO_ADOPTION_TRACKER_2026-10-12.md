@@ -297,7 +297,7 @@ This track establishes the multi-modal virtual entity architecture replacing the
 ### Workstream 6.2: Shaders & Continuous Physical Perceptions
 - [x] **Task 6.2.1 (WGSL Deferred Resolve Compute Kernel & CPU Reference Oracle):**
   - **Location:** `crates/qualia-core-db/src/shaders/viewport/deferred_resolve.wgsl`, `src/shaders/viewport/mod.rs`, `src/render/deferred_resolve.rs`, `src/render/mod.rs`
-  - **Status:** Complete. Implemented update-frequency bind group layout (Groups 0, 1, 2) leaving Group 3 free for dynamic probes. Decoupled Wyman CMF weights from the light loop, accumulating hero spectral radiance directly in 4 FMAs per light (< 32 registers per invocation for 100% occupancy on mobile TBDR architectures). Implemented CPU reference oracle in `render/deferred_resolve.rs` with Naga WGSL syntax verification tests.
+  - **Status:** Complete. Implemented update-frequency bind group layout (Groups 0, 1, 2) leaving Group 3 free for dynamic probes. Decoupled Wyman CMF weights from the light loop, accumulating hero spectral radiance directly in 4 FMAs per light (< 32 registers per invocation for 100% occupancy on mobile TBDR architectures). Implemented CPU reference oracle in `render/deferred_resolve.rs` with Prism WGSL syntax verification tests.
 - [x] **Task 6.2.2 (Instanced Surfel Quad Vertex & Fragment Pipeline):**
   - **Location:** `crates/qualia-core-db/src/shaders/viewport/surfel_instanced.wgsl`
   - **Status:** Complete. Expands 32-byte Section 20 SURF1 primitives into world-space oriented elliptical quads via the vertex_index trick. Applies stochastic blue-noise discard for order-independent transparency without 64-bit atomics.

@@ -167,7 +167,7 @@ pub fn gpu_filter_point_in_tetra_f32(packed: &[f32], out: &mut [i8]) -> Result<u
     Ok(count)
 }
 
-/// Emit the Naga-valid WGSL compute shader for the point-in-tetra fast path. One invocation
+/// Emit the Prism-valid WGSL compute shader for the point-in-tetra fast path. One invocation
 /// per 15-f32 query; writes `0/1/3` (outside/inside/uncertain) into `result_out`.
 pub fn point_in_tetra_wgsl(workgroup_size: u32) -> String {
     etalon_wgsl_forge::geometry_specs::tetrahedron::point_in_tetra_wgsl(workgroup_size, [
@@ -305,10 +305,10 @@ mod tests {
 
     #[test]
     #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
-    fn wgsl_is_naga_valid() {
+    fn wgsl_is_prism_valid() {
         let src = point_in_tetra_wgsl(128);
         crate::wgsl_forge::validate_wgsl(&src)
-            .expect("point_in_tetra WGSL should pass Naga validation");
+            .expect("point_in_tetra WGSL should pass Prism validation");
     }
 
     #[test]

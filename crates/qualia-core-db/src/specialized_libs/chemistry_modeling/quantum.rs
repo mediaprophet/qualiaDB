@@ -1,5 +1,6 @@
+use super::dft::DftIntegrator;
 use super::integrals::{GtoPrimitive, IntegralEngine};
-use super::scf::solve_rhf_scf_4index;
+use super::scf::{solve_ks_dft_scf_4index, solve_rhf_scf_4index};
 use super::*;
 use crate::specialized_libs::shared::zero_heap_algebra::ZeroHeapMatrix;
 use core::f64::consts::PI;
@@ -131,13 +132,164 @@ fn c_dipole(a: &ContractedS, b: &ContractedS) -> [f64; 3] {
     v
 }
 
-/// Run closed-shell RHF over `N` contracted s-type basis functions and assemble
-/// the electronic-structure observables. Real integrals, real 4-index Fock build,
-/// real diagonalization — no fabricated numbers.
-fn run_rhf<const N: usize>(
+/// Evaluate a contracted s-type STO-3G basis function at Cartesian point `r`.
+fn eval_contracted_s(shell: &ContractedS, r: [f64; 3]) -> f64 {
+    let mut sum = 0.0;
+    for p in &shell.prims {
+        let dx = r[0] - p.origin[0];
+        let dy = r[1] - p.origin[1];
+        let dz = r[2] - p.origin[2];
+        let r2 = dx * dx + dy * dy + dz * dz;
+        sum += p.coefficient * (-p.exponent * r2).exp();
+    }
+    sum
+}
+
+/// 3-iteration Becke fuzzy-cell step function `s(mu) = 0.5 * (1 - p(p(p(mu))))`.
+#[inline]
+fn becke_step(mut mu: f64) -> f64 {
+    for _ in 0..3 {
+        mu = 1.5 * mu - 0.5 * mu * mu * mu;
+    }
+    0.5 * (1.0 - mu)
+}
+
+/// Build an atom-centered molecular quadrature grid (Gauss-Chebyshev radial × Lebedev
+/// angular with Becke fuzzy-cell partitioning) fitting within `DftIntegrator`'s 500-point
+/// zero-heap budget, and pre-evaluate all `N` basis functions at each grid point.
+fn build_molecular_dft_grid<const N: usize>(
+    shells: &[ContractedS; N],
+    nuclei: &[([f64; 3], f64)],
+) -> (DftIntegrator, [[f64; N]; 500]) {
+    // 14-point Lebedev angular grid (exact up to l = 5, total weight = 4π).
+    const INV_SQRT3: f64 = 0.577_350_269_189_625_8;
+    const W_OCT: f64 = 4.0 * PI / 15.0;
+    const W_CUBE: f64 = 3.0 * PI / 10.0;
+    const LEBEDEV_14: [([f64; 3], f64); 14] = [
+        ([1.0, 0.0, 0.0], W_OCT),
+        ([-1.0, 0.0, 0.0], W_OCT),
+        ([0.0, 1.0, 0.0], W_OCT),
+        ([0.0, -1.0, 0.0], W_OCT),
+        ([0.0, 0.0, 1.0], W_OCT),
+        ([0.0, 0.0, -1.0], W_OCT),
+        ([INV_SQRT3, INV_SQRT3, INV_SQRT3], W_CUBE),
+        ([INV_SQRT3, INV_SQRT3, -INV_SQRT3], W_CUBE),
+        ([INV_SQRT3, -INV_SQRT3, INV_SQRT3], W_CUBE),
+        ([INV_SQRT3, -INV_SQRT3, -INV_SQRT3], W_CUBE),
+        ([-INV_SQRT3, INV_SQRT3, INV_SQRT3], W_CUBE),
+        ([-INV_SQRT3, INV_SQRT3, -INV_SQRT3], W_CUBE),
+        ([-INV_SQRT3, -INV_SQRT3, INV_SQRT3], W_CUBE),
+        ([-INV_SQRT3, -INV_SQRT3, -INV_SQRT3], W_CUBE),
+    ];
+    // 6-point octahedral fallback for larger molecules (> 6 atoms) within 500 points.
+    const W_OCT6: f64 = 4.0 * PI / 6.0;
+    const OCT_6: [([f64; 3], f64); 6] = [
+        ([1.0, 0.0, 0.0], W_OCT6),
+        ([-1.0, 0.0, 0.0], W_OCT6),
+        ([0.0, 1.0, 0.0], W_OCT6),
+        ([0.0, -1.0, 0.0], W_OCT6),
+        ([0.0, 0.0, 1.0], W_OCT6),
+        ([0.0, 0.0, -1.0], W_OCT6),
+    ];
+
+    let mut integrator = DftIntegrator::new();
+    let mut basis_at_grid = [[0.0_f64; N]; 500];
+    let n_atoms = nuclei.len();
+    if n_atoms == 0 {
+        return (integrator, basis_at_grid);
+    }
+
+    let ang_grid: &[([f64; 3], f64)] = if n_atoms * 14 * 4 <= 500 {
+        &LEBEDEV_14
+    } else {
+        &OCT_6
+    };
+    let n_ang = ang_grid.len();
+    let n_rad = (500 / (n_atoms * n_ang)).clamp(4, 30);
+    let r_mid = 0.8_f64; // Becke midpoint scale for H/He in bohr
+
+    let mut idx = 0usize;
+    for (atom_a, &(center_a, _za)) in nuclei.iter().enumerate() {
+        for ir in 1..=n_rad {
+            let theta = (ir as f64) * PI / ((n_rad + 1) as f64);
+            let x = theta.cos();
+            let sin_t = theta.sin();
+            let one_minus_x = (1.0 - x).max(1e-12);
+            let r = r_mid * (1.0 + x) / one_minus_x;
+            let dr_dx = 2.0 * r_mid / (one_minus_x * one_minus_x);
+            let w_rad = (PI / ((n_rad + 1) as f64)) * sin_t * dr_dx * r * r;
+
+            for &(dir, w_ang) in ang_grid {
+                if idx >= 500 {
+                    break;
+                }
+                let pt = [
+                    center_a[0] + r * dir[0],
+                    center_a[1] + r * dir[1],
+                    center_a[2] + r * dir[2],
+                ];
+
+                // Becke fuzzy-cell weight for multi-atom molecules
+                let becke_w = if n_atoms == 1 {
+                    1.0
+                } else {
+                    let mut p_vals = [1.0_f64; 16];
+                    let mut p_sum = 0.0;
+                    for i in 0..n_atoms {
+                        let ci = nuclei[i].0;
+                        let ri = ((pt[0] - ci[0]).powi(2)
+                            + (pt[1] - ci[1]).powi(2)
+                            + (pt[2] - ci[2]).powi(2))
+                        .sqrt();
+                        let mut pi = 1.0;
+                        for j in 0..n_atoms {
+                            if i == j {
+                                continue;
+                            }
+                            let cj = nuclei[j].0;
+                            let rj = ((pt[0] - cj[0]).powi(2)
+                                + (pt[1] - cj[1]).powi(2)
+                                + (pt[2] - cj[2]).powi(2))
+                            .sqrt();
+                            let rij = ((ci[0] - cj[0]).powi(2)
+                                + (ci[1] - cj[1]).powi(2)
+                                + (ci[2] - cj[2]).powi(2))
+                            .sqrt()
+                            .max(1e-12);
+                            let mu = ((ri - rj) / rij).clamp(-1.0, 1.0);
+                            pi *= becke_step(mu);
+                        }
+                        p_vals[i] = pi;
+                        p_sum += pi;
+                    }
+                    if p_sum > 1e-30 {
+                        p_vals[atom_a] / p_sum
+                    } else {
+                        1.0 / (n_atoms as f64)
+                    }
+                };
+
+                integrator.grid_points[idx] = pt;
+                integrator.grid_weights[idx] = becke_w * w_rad * w_ang;
+                for mu in 0..N {
+                    basis_at_grid[idx][mu] = eval_contracted_s(&shells[mu], pt);
+                }
+                idx += 1;
+            }
+        }
+    }
+    integrator.n_points = idx;
+    (integrator, basis_at_grid)
+}
+
+/// Run closed-shell RHF or Kohn-Sham LDA DFT (SVWN) over `N` contracted s-type basis
+/// functions and assemble the electronic-structure observables. Real integrals, real
+/// 4-index contraction, real autodiff XC grid (for DFT), real diagonalization — no fabricated numbers.
+fn run_scf<const N: usize>(
     shells: &[ContractedS; N],
     nuclei: &[([f64; 3], f64)],
     n_elec: usize,
+    use_ks_dft: bool,
 ) -> Result<QuantumProperties, ChemistryError> {
     // Assemble overlap S, core Hamiltonian H = T + V_nuc, and the 4-index ERI.
     let mut s = ZeroHeapMatrix::<f64, N, N>::zeros();
@@ -163,9 +315,16 @@ fn run_rhf<const N: usize>(
         }
     }
 
-    let res = solve_rhf_scf_4index(&h, &s, &eri, n_elec).map_err(|e| {
-        ChemistryError::ConvergenceError(format!("RHF SCF did not converge: {:?}", e))
-    })?;
+    let res = if use_ks_dft {
+        let (integrator, basis_at_grid) = build_molecular_dft_grid(shells, nuclei);
+        solve_ks_dft_scf_4index(&h, &s, &eri, &integrator, &basis_at_grid, n_elec).map_err(|e| {
+            ChemistryError::ConvergenceError(format!("KS-DFT SCF did not converge: {:?}", e))
+        })?
+    } else {
+        solve_rhf_scf_4index(&h, &s, &eri, n_elec).map_err(|e| {
+            ChemistryError::ConvergenceError(format!("RHF SCF did not converge: {:?}", e))
+        })?
+    };
 
     // Nuclear repulsion (coordinates assumed in bohr) → total energy.
     let mut e_nn = 0.0;
@@ -419,16 +578,17 @@ impl QuantumCalculator {
         molecule: &Molecule,
         method: QuantumMethodType,
     ) -> Result<QuantumProperties, ChemistryError> {
-        match method {
-            QuantumMethodType::HartreeFock | QuantumMethodType::AbInitio => {}
+        let use_ks_dft = match method {
+            QuantumMethodType::HartreeFock | QuantumMethodType::AbInitio => false,
+            QuantumMethodType::DFT => true,
             other => {
                 return Err(ChemistryError::NotImplemented(format!(
-                    "electronic structure: only closed-shell RHF (HartreeFock) is implemented; \
-                     {:?} would require a correlated/DFT method that is not yet built",
+                    "electronic structure: only closed-shell RHF (HartreeFock) and KS-LDA DFT are implemented; \
+                     {:?} is not yet built",
                     other
                 )));
             }
-        }
+        };
 
         if molecule.atoms.is_empty() {
             return Err(ChemistryError::ValidationError(
@@ -477,7 +637,7 @@ impl QuantumCalculator {
         }
 
         let n_bf = shells.len();
-        // Dispatch to the const-generic RHF driver for the supported basis sizes.
+        // Dispatch to the const-generic RHF / KS-DFT driver for the supported basis sizes.
         macro_rules! dispatch {
             ($($n:literal),+ $(,)?) => {
                 match n_bf {
@@ -485,11 +645,11 @@ impl QuantumCalculator {
                         $n => {
                             let mut arr = [shells[0]; $n];
                             for i in 0..$n { arr[i] = shells[i]; }
-                            run_rhf::<$n>(&arr, &nuclei, n_elec)
+                            run_scf::<$n>(&arr, &nuclei, n_elec, use_ks_dft)
                         }
                     )+
                     _ => Err(ChemistryError::NotImplemented(format!(
-                        "electronic structure: STO-3G RHF currently supports 1–16 s-type basis \
+                        "electronic structure: STO-3G RHF/DFT currently supports 1–16 s-type basis \
                          functions (H/He atoms) within the zero-heap 4-index stack budget; this molecule needs {}",
                         n_bf
                     ))),

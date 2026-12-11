@@ -197,7 +197,7 @@ CMD: cargo build --release -p qualia-cli --target x86_64-pc-windows-gnu
    Compiling crc32fast v1.5.0
    Compiling serde_json v1.0.151
    Compiling gl_generator v0.14.0
-   Compiling naga-types v30.0.0
+   Compiling prism-types v30.0.0
    Compiling ark-ff v0.6.0
    Compiling termcolor v1.4.1
    Compiling windows-targets v0.52.6
@@ -228,7 +228,7 @@ CMD: cargo build --release -p qualia-cli --target x86_64-pc-windows-gnu
    Compiling want v0.3.1
    Compiling ark-poly v0.6.0
    Compiling libp2p-swarm v0.47.1
-   Compiling naga v30.0.0
+   Compiling prism v30.0.0
    Compiling windows-sys v0.52.0
    Compiling codespan-reporting v0.13.1
    Compiling glutin_wgl_sys v0.6.1
@@ -272,7 +272,7 @@ CMD: cargo build --release -p qualia-cli --target x86_64-pc-windows-gnu
    Compiling zstd-sys v2.0.16+zstd.1.5.7
    Compiling wgpu-hal v30.0.0
    Compiling sparopt v0.3.6
-   Compiling wgpu-naga-bridge v30.0.0
+   Compiling wgpu-prism-bridge v30.0.0
    Compiling hyper-util v0.1.20
    Compiling hickory-proto v0.25.2
    Compiling mime_guess v2.0.5

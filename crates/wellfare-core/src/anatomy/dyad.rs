@@ -105,12 +105,14 @@ impl Parentage {
         v
     }
 
-    /// The **known** adult principals involved (genetic + intended) — the parties an emerging child must
-    /// never be collapsed into. Donors/unknowns contribute no principal here.
-    fn known_adults(&self) -> Vec<&PrincipalRef> {
-        let mut v = self.known_genetic_parents();
-        v.extend(self.intended_parents.iter());
-        v
+    /// Zero-allocation iterator over all known adult principals (genetic + intended) — the parties
+    /// an emerging child must never be collapsed into. Donors/unknowns contribute no principal.
+    pub fn iter_known_adults(&self) -> impl Iterator<Item = &PrincipalRef> {
+        self.ovum_source
+            .known()
+            .into_iter()
+            .chain(self.sperm_source.known())
+            .chain(self.intended_parents.iter())
     }
 }
 
@@ -273,8 +275,7 @@ impl MaternalFetalDyad {
             || self
                 .child
                 .parentage
-                .known_adults()
-                .iter()
+                .iter_known_adults()
                 .any(|a| a.did.trim() == child)
         {
             return Err(DyadInvalid::ChildIdentityCollapsed);

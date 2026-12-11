@@ -10,9 +10,9 @@
 //! removes `serde_json` from the vault entirely (records + container both CBOR).
 //!
 //! **Honest scope:** CBOR is binary but self-describing — this is *consistency + not-text-editor-
-//! readable*, not cryptographic hiding (a decoder still recovers the structure). The reserved padding
-//! layers here carry empty blobs; making them **byte-indistinguishable** from real layers (size-matched
-//! random ciphertext) is finished in S5. What S3 fixes is the *structural* shape.
+//! readable*, not cryptographic hiding (a decoder still recovers the structure). Reserved padding
+//! layers are filled with CSPRNG size-matched ciphertext bytes, auth tags, and a matching KDF
+//! descriptor so they are structurally and byte-size indistinguishable from active layers.
 
 use serde::{Deserialize, Serialize};
 
@@ -31,8 +31,24 @@ pub struct EncBlob {
     pub tag_hex: String,
 }
 
-/// Per-layer KDF descriptor. Every real/decoy layer carries one (Argon2id in production); `None` only
-/// on reserved padding, which is never opened.
+/// Default ciphertext sizes for standalone reserved padding slots when no active template layer
+/// is supplied (matches typical active verifier/record AEAD payloads).
+const DEFAULT_RESERVED_VERIFIER_CT_BYTES: usize = 32;
+const DEFAULT_RESERVED_TAG_BYTES: usize = 16;
+const DEFAULT_RESERVED_RECORDS_CT_BYTES: usize = 256;
+const DEFAULT_RESERVED_PUBKEY_BYTES: usize = 32;
+
+/// Default Argon2id KDF descriptor for standalone reserved padding slots.
+fn default_reserved_kdf() -> KdfDescriptor {
+    KdfDescriptor::Argon2id {
+        m_cost_kib: 65536,
+        t_cost: 3,
+        p_cost: 1,
+    }
+}
+
+/// Per-layer KDF descriptor. Every layer (real, decoy, and reserved padding) carries one so
+/// reserved slots are structurally indistinguishable from active slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "algo")]
 pub enum KdfDescriptor {
@@ -90,17 +106,48 @@ impl Layer {
         self.wrapped_keys.iter().find(|w| w.purpose == purpose)
     }
 
-    /// A reserved padding layer: fresh random salt, empty blobs. (S5 makes these byte-indistinguishable.)
+    /// A reserved padding layer filled with CSPRNG size-matched ciphertext blobs and a matching
+    /// KDF descriptor so it is structurally and size-indistinguishable from active layers.
     pub fn reserved(index: usize) -> Self {
+        Self::reserved_matching(
+            index,
+            default_reserved_kdf(),
+            DEFAULT_RESERVED_VERIFIER_CT_BYTES,
+            DEFAULT_RESERVED_TAG_BYTES,
+            DEFAULT_RESERVED_RECORDS_CT_BYTES,
+            DEFAULT_RESERVED_TAG_BYTES,
+            1,
+        )
+    }
+
+    /// Build a reserved padding layer whose KDF descriptor and AEAD ciphertext/tag byte lengths
+    /// match the active layers in the container.
+    pub fn reserved_matching(
+        index: usize,
+        kdf: KdfDescriptor,
+        verifier_ct_bytes: usize,
+        verifier_tag_bytes: usize,
+        records_ct_bytes: usize,
+        records_tag_bytes: usize,
+        next_counter: u64,
+    ) -> Self {
         Layer {
             id: format!("reserved:{index}"),
             role: LayerRole::Reserved,
             salt_hex: random_salt_hex(),
-            kdf: None,
-            verifier: EncBlob::default(),
-            records: EncBlob::default(),
-            next_counter: 0,
-            audit_pubkey_hex: None,
+            kdf: Some(kdf),
+            verifier: EncBlob {
+                chunk_index: u64::MAX,
+                ct_hex: random_bytes_hex(verifier_ct_bytes.max(1)),
+                tag_hex: random_bytes_hex(verifier_tag_bytes.max(1)),
+            },
+            records: EncBlob {
+                chunk_index: 0,
+                ct_hex: random_bytes_hex(records_ct_bytes.max(1)),
+                tag_hex: random_bytes_hex(records_tag_bytes.max(1)),
+            },
+            next_counter: next_counter.max(1),
+            audit_pubkey_hex: Some(random_bytes_hex(DEFAULT_RESERVED_PUBKEY_BYTES)),
             wrapped_keys: Vec::new(),
         }
     }
@@ -121,6 +168,10 @@ pub struct VaultContainerV2 {
     /// encrypted records) is what makes truncation / rewrite of the *witnessed* prefix detectable.
     #[serde(default)]
     pub audit_log: Vec<AuditRecord>,
+    /// Set to `true` on duress/decoy unlock to silently freeze all external specialist disclosure
+    /// leases without alerting a coercing observer.
+    #[serde(default)]
+    pub specialist_leases_frozen: bool,
 }
 
 impl VaultContainerV2 {
@@ -140,9 +191,25 @@ impl VaultContainerV2 {
             keychain_wrapped,
             vault_id,
             audit_log: Vec::new(),
+            specialist_leases_frozen: false,
         };
         container.pad_to_constant_shape();
         Ok(container)
+    }
+
+    /// Silently freeze all external specialist disclosure leases (called on duress/decoy unlock).
+    pub fn freeze_specialist_leases_for_duress(&mut self) {
+        self.specialist_leases_frozen = true;
+    }
+
+    /// Clear the duress specialist-lease freeze after an authenticated real-lane unlock.
+    pub fn unfreeze_specialist_leases(&mut self) {
+        self.specialist_leases_frozen = false;
+    }
+
+    /// Returns `true` when external specialist leases are frozen due to a duress unlock.
+    pub fn are_specialist_leases_frozen(&self) -> bool {
+        self.specialist_leases_frozen
     }
 
     /// Serialize to CBOR bytes.
@@ -162,17 +229,77 @@ impl VaultContainerV2 {
         self.layers.iter().find(|l| l.role == role)
     }
 
-    /// Pad with reserved layers up to [`CONTAINER_SLOTS`] so the layer count is constant.
+    /// Pad with reserved layers up to [`CONTAINER_SLOTS`] so the layer count is constant and every
+    /// reserved slot carries a KDF descriptor and CSPRNG ciphertext/tag blobs size-matched to the
+    /// active slots.
     pub fn pad_to_constant_shape(&mut self) {
+        let mut ref_kdf: Option<KdfDescriptor> = None;
+        let mut verifier_ct_bytes = 0usize;
+        let mut verifier_tag_bytes = 0usize;
+        let mut records_ct_bytes = 0usize;
+        let mut records_tag_bytes = 0usize;
+        let mut max_counter = 1u64;
+
+        for layer in self.layers.iter().filter(|l| l.role != LayerRole::Reserved) {
+            if ref_kdf.is_none() {
+                ref_kdf = layer.kdf.clone();
+            }
+            verifier_ct_bytes = verifier_ct_bytes.max(layer.verifier.ct_hex.len() / 2);
+            verifier_tag_bytes = verifier_tag_bytes.max(layer.verifier.tag_hex.len() / 2);
+            records_ct_bytes = records_ct_bytes.max(layer.records.ct_hex.len() / 2);
+            records_tag_bytes = records_tag_bytes.max(layer.records.tag_hex.len() / 2);
+            max_counter = max_counter.max(layer.next_counter);
+        }
+
+        let kdf = ref_kdf.unwrap_or_else(default_reserved_kdf);
+        let v_ct = if verifier_ct_bytes > 0 {
+            verifier_ct_bytes
+        } else {
+            DEFAULT_RESERVED_VERIFIER_CT_BYTES
+        };
+        let v_tag = if verifier_tag_bytes > 0 {
+            verifier_tag_bytes
+        } else {
+            DEFAULT_RESERVED_TAG_BYTES
+        };
+        let r_ct = if records_ct_bytes > 0 {
+            records_ct_bytes
+        } else {
+            DEFAULT_RESERVED_RECORDS_CT_BYTES
+        };
+        let r_tag = if records_tag_bytes > 0 {
+            records_tag_bytes
+        } else {
+            DEFAULT_RESERVED_TAG_BYTES
+        };
+
         while self.layers.len() < CONTAINER_SLOTS {
-            self.layers.push(Layer::reserved(self.layers.len()));
+            self.layers.push(Layer::reserved_matching(
+                self.layers.len(),
+                kdf.clone(),
+                v_ct,
+                v_tag,
+                r_ct,
+                r_tag,
+                max_counter,
+            ));
         }
     }
 }
 
 fn random_salt_hex() -> String {
     // uuid v4 is CSPRNG-backed; 16 bytes of salt is ample.
-    hex::encode(uuid::Uuid::new_v4().into_bytes())
+    random_bytes_hex(16)
+}
+
+fn random_bytes_hex(byte_len: usize) -> String {
+    let mut out = Vec::with_capacity(byte_len);
+    while out.len() < byte_len {
+        let chunk = uuid::Uuid::new_v4().into_bytes();
+        let take = (byte_len - out.len()).min(chunk.len());
+        out.extend_from_slice(&chunk[..take]);
+    }
+    hex::encode(out)
 }
 
 #[cfg(test)]
@@ -239,14 +366,42 @@ mod tests {
                 .count(),
             CONTAINER_SLOTS - 2
         );
-        // Each reserved layer has a distinct random salt.
-        let reserved_salts: std::collections::HashSet<_> = c
+        // Each reserved layer has a distinct random salt, matching KDF descriptor, and
+        // size-matched CSPRNG ciphertext/tag blobs indistinguishable from active layers.
+        let real = c.layer_by_role(LayerRole::Real).unwrap();
+        let reserved_layers: Vec<_> = c
             .layers
             .iter()
             .filter(|l| l.role == LayerRole::Reserved)
+            .collect();
+        let reserved_salts: std::collections::HashSet<_> = reserved_layers
+            .iter()
             .map(|l| l.salt_hex.clone())
             .collect();
         assert_eq!(reserved_salts.len(), CONTAINER_SLOTS - 2);
+        for r in reserved_layers {
+            assert_eq!(r.kdf, real.kdf);
+            assert_eq!(r.verifier.ct_hex.len(), real.verifier.ct_hex.len());
+            assert_eq!(r.verifier.tag_hex.len(), real.verifier.tag_hex.len());
+            assert_eq!(r.records.ct_hex.len(), real.records.ct_hex.len());
+            assert_eq!(r.records.tag_hex.len(), real.records.tag_hex.len());
+            assert_eq!(r.verifier.chunk_index, u64::MAX);
+            assert!(r.audit_pubkey_hex.is_some());
+        }
+    }
+
+    #[test]
+    fn duress_freeze_toggles_and_round_trips_cbor() {
+        let mut c = sample_container();
+        assert!(!c.are_specialist_leases_frozen());
+        c.freeze_specialist_leases_for_duress();
+        assert!(c.are_specialist_leases_frozen());
+        let bytes = c.to_cbor().unwrap();
+        let back = VaultContainerV2::from_cbor(&bytes).unwrap();
+        assert!(back.are_specialist_leases_frozen());
+        let mut unfrozen = back;
+        unfrozen.unfreeze_specialist_leases();
+        assert!(!unfrozen.are_specialist_leases_frozen());
     }
 
     #[test]

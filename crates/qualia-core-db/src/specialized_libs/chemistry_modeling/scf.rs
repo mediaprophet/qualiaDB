@@ -209,156 +209,29 @@ pub fn orthogonalization_matrix<const N: usize>(
     Ok(x)
 }
 
-/// Perform a full Restricted Hartree-Fock SCF iteration with DIIS
+/// Simplified 2D-ERI compatibility wrapper around [`solve_rhf_scf_4index`].
+///
+/// Production electronic-structure calculations MUST call [`solve_rhf_scf_4index`]
+/// (or [`solve_ks_dft_scf_4index`] for Kohn-Sham DFT) with genuine 4-index two-electron
+/// integrals `(μν|λσ)`. This helper lifts a 2D test matrix into a 4-index tensor and
+/// delegates directly to [`solve_rhf_scf_4index`].
 pub fn solve_rhf_scf<const N: usize>(
     h_core: &ZeroHeapMatrix<f64, N, N>, // One-electron Hamiltonian
     s: &ZeroHeapMatrix<f64, N, N>,      // Overlap Matrix
-    eri: &ZeroHeapMatrix<f64, N, N>, // Two-electron repulsion integrals (mock 2D mapped for test)
-    num_electrons: usize,            // Total electrons
+    eri: &ZeroHeapMatrix<f64, N, N>,    // Simplified 2D ERI test matrix
+    num_electrons: usize,               // Total electrons
 ) -> Result<f64, ScfError> {
-    let x = orthogonalization_matrix(s)?;
-    let x_t = transpose(&x);
-    let mut density = ZeroHeapMatrix::<f64, N, N>::zeros();
-    let mut old_energy = 0.0;
-
-    // DIIS History arrays (Zero heap constraint)
-    let mut error_vectors = [ZeroHeapMatrix::<f64, N, N>::zeros(); DIIS_SUBSPACE_SIZE];
-    let mut fock_history = [ZeroHeapMatrix::<f64, N, N>::zeros(); DIIS_SUBSPACE_SIZE];
-    let mut diis_count = 0;
-    let mut diis_index = 0;
-
-    for iter in 0..MAX_SCF_ITERATIONS {
-        // 1. Build Fock Matrix (F = H + G(P))
-        let mut fock = *h_core;
-        for mu in 0..N {
-            for nu in 0..N {
-                let mut g = 0.0;
-                for lam in 0..N {
-                    for sig in 0..N {
-                        // Normally this would index a 4D ERI tensor (mu, nu | lam, sig).
-                        // In this mock, we map it to 2D for demonstration by collapsing indices.
-                        let eri_val = eri.get((mu + lam) % N, (nu + sig) % N);
-                        // J - 0.5 * K (Coulomb - Exchange)
-                        g += density.get(lam, sig)
-                            * (eri_val - 0.5 * eri.get((mu + sig) % N, (nu + lam) % N));
-                    }
-                }
-                fock.set(mu, nu, fock.get(mu, nu) + g);
-            }
-        }
-
-        // 2. Compute DIIS error vector: e = FDS - SDF
-        let fds = fock * density * (*s);
-        let sdf = (*s) * density * fock;
-        let mut err_vec = ZeroHeapMatrix::<f64, N, N>::zeros();
-        for i in 0..N {
-            for j in 0..N {
-                err_vec.set(i, j, fds.get(i, j) - sdf.get(i, j));
-            }
-        }
-
-        // Transform error vector to orthogonal basis: e' = X^T * e * X
-        let err_ortho = x_t * err_vec * x;
-        let mut max_err: f64 = 0.0;
-        for i in 0..N {
-            for j in 0..N {
-                max_err = max_err.max(err_ortho.get(i, j).abs());
-            }
-        }
-
-        // 3. DIIS Extrapolation
-        fock_history[diis_index] = fock;
-        error_vectors[diis_index] = err_ortho;
-        if diis_count < DIIS_SUBSPACE_SIZE {
-            diis_count += 1;
-        }
-        diis_index = (diis_index + 1) % DIIS_SUBSPACE_SIZE;
-
-        let mut fock_extrapolated = fock;
-        if diis_count > 1 {
-            // Build Pulay matrix B
-            let _b_size = diis_count + 1;
-            let mut b_matrix = ZeroHeapMatrix::<
-                f64,
-                { DIIS_SUBSPACE_SIZE + 1 },
-                { DIIS_SUBSPACE_SIZE + 1 },
-            >::zeros();
-            for i in 0..diis_count {
-                for j in 0..diis_count {
-                    let mut dot = 0.0;
-                    for mu in 0..N {
-                        for nu in 0..N {
-                            dot += error_vectors[i].get(mu, nu) * error_vectors[j].get(mu, nu);
-                        }
-                    }
-                    b_matrix.set(i, j, dot);
-                }
-                b_matrix.set(i, diis_count, -1.0);
-                b_matrix.set(diis_count, i, -1.0);
-            }
-            b_matrix.set(diis_count, diis_count, 0.0);
-
-            let mut rhs = [0.0; DIIS_SUBSPACE_SIZE + 1];
-            rhs[diis_count] = -1.0;
-
-            // Use our Gaussian elimination to solve B * c = rhs
-            if let Ok(c) = gaussian_elimination(b_matrix, rhs) {
-                fock_extrapolated = ZeroHeapMatrix::<f64, N, N>::zeros();
-                for i in 0..diis_count {
-                    for mu in 0..N {
-                        for nu in 0..N {
-                            fock_extrapolated.set(
-                                mu,
-                                nu,
-                                fock_extrapolated.get(mu, nu) + c[i] * fock_history[i].get(mu, nu),
-                            );
-                        }
-                    }
+    let mut eri_4 = [[[[0.0_f64; N]; N]; N]; N];
+    for mu in 0..N {
+        for nu in 0..N {
+            for lam in 0..N {
+                for sig in 0..N {
+                    eri_4[mu][nu][lam][sig] = eri.get((mu + lam) % N, (nu + sig) % N);
                 }
             }
         }
-
-        // 4. Transform Fock matrix to orthogonal basis: F' = X^T * F * X
-        let f_prime = x_t * fock_extrapolated * x;
-
-        // 5. Diagonalize F' to get eigenvalues and C'
-        let (_evals, c_prime) = jacobi_diagonalization(&f_prime)?;
-
-        // 6. Back transform C' to original basis: C = X * C'
-        let c = x * c_prime;
-
-        // 7. Build new density matrix P = 2 * C_occ * C_occ^T
-        let mut new_density = ZeroHeapMatrix::<f64, N, N>::zeros();
-        let num_occ = num_electrons / 2;
-        for mu in 0..N {
-            for nu in 0..N {
-                let mut sum = 0.0;
-                for a in 0..num_occ {
-                    sum += c.get(mu, a) * c.get(nu, a);
-                }
-                new_density.set(mu, nu, 2.0 * sum);
-            }
-        }
-
-        // 8. Calculate Electronic Energy
-        let mut energy = 0.0;
-        for mu in 0..N {
-            for nu in 0..N {
-                energy += 0.5
-                    * new_density.get(mu, nu)
-                    * (h_core.get(mu, nu) + fock_extrapolated.get(mu, nu));
-            }
-        }
-
-        // Check both Energy and DIIS error convergence
-        if iter > 0 && (energy - old_energy).abs() < SCF_CONVERGENCE_THRESHOLD && max_err < 1e-6 {
-            return Ok(energy);
-        }
-        old_energy = energy;
-        density = new_density;
     }
-
-    Err(ScfError::ConvergenceFailed)
+    solve_rhf_scf_4index(h_core, s, &eri_4, num_electrons).map(|r| r.electronic_energy)
 }
 
 /// Converged RHF result: the electronic energy plus everything a caller needs to
@@ -535,6 +408,176 @@ pub fn solve_rhf_scf_4index<const N: usize>(
                     * (h_core.get(mu, nu) + fock_for_energy.get(mu, nu));
             }
         }
+
+        if iter > 0 && (energy - old_energy).abs() < SCF_CONVERGENCE_THRESHOLD && max_err < 1e-6 {
+            return Ok(RhfResult {
+                electronic_energy: energy,
+                orbital_energies: evals,
+                density: new_density,
+                coefficients: c,
+                num_occ,
+                iterations: iter + 1,
+            });
+        }
+        old_energy = energy;
+        density = new_density;
+    }
+
+    Err(ScfError::ConvergenceFailed)
+}
+
+/// Closed-shell Kohn-Sham DFT SCF driver (SVWN: Slater LDA exchange + VWN5 LDA correlation
+/// via Rust forward-mode autodiff in [`super::dft::DftIntegrator`]) with real 4-index Coulomb
+/// contraction and DIIS acceleration.
+///
+/// Builds `F_KS = H_core + J(P) + V_xc(P)` and evaluates the exact Kohn-Sham electronic energy
+/// `E_KS = Tr[P H_core] + ½ Tr[P J(P)] + E_xc[ρ]`.
+pub fn solve_ks_dft_scf_4index<const N: usize>(
+    h_core: &ZeroHeapMatrix<f64, N, N>,
+    s: &ZeroHeapMatrix<f64, N, N>,
+    eri: &[[[[f64; N]; N]; N]; N],
+    dft_integrator: &super::dft::DftIntegrator,
+    basis_values_at_grid: &[[f64; N]; 500],
+    num_electrons: usize,
+) -> Result<RhfResult<N>, ScfError> {
+    let x = orthogonalization_matrix(s)?;
+    let x_t = transpose(&x);
+    let mut density = ZeroHeapMatrix::<f64, N, N>::zeros();
+    let mut old_energy = 0.0;
+    let num_occ = num_electrons / 2;
+
+    let mut error_vectors = [ZeroHeapMatrix::<f64, N, N>::zeros(); DIIS_SUBSPACE_SIZE];
+    let mut fock_history = [ZeroHeapMatrix::<f64, N, N>::zeros(); DIIS_SUBSPACE_SIZE];
+    let mut diis_count = 0;
+    let mut diis_index = 0;
+
+    for iter in 0..MAX_SCF_ITERATIONS {
+        // 1. Build Coulomb J(P) + Exchange-Correlation V_xc(P) -> F_KS = H + J + V_xc
+        let mut j_mat = ZeroHeapMatrix::<f64, N, N>::zeros();
+        for mu in 0..N {
+            for nu in 0..N {
+                let mut j_val = 0.0;
+                for lam in 0..N {
+                    for sig in 0..N {
+                        j_val += density.get(lam, sig) * eri[mu][nu][lam][sig];
+                    }
+                }
+                j_mat.set(mu, nu, j_val);
+            }
+        }
+        let (_exc_cur, vxc) = dft_integrator.build_vxc(&density, basis_values_at_grid);
+        let mut fock = ZeroHeapMatrix::<f64, N, N>::zeros();
+        for mu in 0..N {
+            for nu in 0..N {
+                fock.set(
+                    mu,
+                    nu,
+                    h_core.get(mu, nu) + j_mat.get(mu, nu) + vxc.get(mu, nu),
+                );
+            }
+        }
+
+        // 2. DIIS error vector e = F_KS P S - S P F_KS in orthogonal basis
+        let fds = fock * density * (*s);
+        let sdf = (*s) * density * fock;
+        let mut err_vec = ZeroHeapMatrix::<f64, N, N>::zeros();
+        for i in 0..N {
+            for j in 0..N {
+                err_vec.set(i, j, fds.get(i, j) - sdf.get(i, j));
+            }
+        }
+        let err_ortho = x_t * err_vec * x;
+        let mut max_err: f64 = 0.0;
+        for i in 0..N {
+            for j in 0..N {
+                max_err = max_err.max(err_ortho.get(i, j).abs());
+            }
+        }
+
+        // 3. DIIS extrapolation
+        fock_history[diis_index] = fock;
+        error_vectors[diis_index] = err_ortho;
+        if diis_count < DIIS_SUBSPACE_SIZE {
+            diis_count += 1;
+        }
+        diis_index = (diis_index + 1) % DIIS_SUBSPACE_SIZE;
+
+        let mut fock_extrapolated = fock;
+        if diis_count > 1 {
+            let mut b_matrix = ZeroHeapMatrix::<
+                f64,
+                { DIIS_SUBSPACE_SIZE + 1 },
+                { DIIS_SUBSPACE_SIZE + 1 },
+            >::zeros();
+            for i in 0..diis_count {
+                for j in 0..diis_count {
+                    let mut dot = 0.0;
+                    for mu in 0..N {
+                        for nu in 0..N {
+                            dot += error_vectors[i].get(mu, nu) * error_vectors[j].get(mu, nu);
+                        }
+                    }
+                    b_matrix.set(i, j, dot);
+                }
+                b_matrix.set(i, diis_count, -1.0);
+                b_matrix.set(diis_count, i, -1.0);
+            }
+            b_matrix.set(diis_count, diis_count, 0.0);
+
+            let mut rhs = [0.0; DIIS_SUBSPACE_SIZE + 1];
+            rhs[diis_count] = -1.0;
+
+            if let Ok(c) = gaussian_elimination(b_matrix, rhs) {
+                fock_extrapolated = ZeroHeapMatrix::<f64, N, N>::zeros();
+                for i in 0..diis_count {
+                    for mu in 0..N {
+                        for nu in 0..N {
+                            fock_extrapolated.set(
+                                mu,
+                                nu,
+                                fock_extrapolated.get(mu, nu) + c[i] * fock_history[i].get(mu, nu),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Diagonalize F'_KS = X^T F_KS X and back-transform C = X C'
+        let f_prime = x_t * fock_extrapolated * x;
+        let (evals, c_prime) = jacobi_diagonalization(&f_prime)?;
+        let c = x * c_prime;
+
+        // 5. Build new density P = 2 Σ_a^occ C_μa C_νa
+        let mut new_density = ZeroHeapMatrix::<f64, N, N>::zeros();
+        for mu in 0..N {
+            for nu in 0..N {
+                let mut sum = 0.0;
+                for a in 0..num_occ {
+                    sum += c.get(mu, a) * c.get(nu, a);
+                }
+                new_density.set(mu, nu, 2.0 * sum);
+            }
+        }
+
+        // 6. Exact Kohn-Sham electronic energy: E = Tr[P H] + 0.5 Tr[P J(P)] + E_xc[ρ]
+        let mut e_one = 0.0;
+        let mut e_coul = 0.0;
+        for mu in 0..N {
+            for nu in 0..N {
+                let p_mn = new_density.get(mu, nu);
+                e_one += p_mn * h_core.get(mu, nu);
+                let mut j_mn = 0.0;
+                for lam in 0..N {
+                    for sig in 0..N {
+                        j_mn += new_density.get(lam, sig) * eri[mu][nu][lam][sig];
+                    }
+                }
+                e_coul += 0.5 * p_mn * j_mn;
+            }
+        }
+        let (exc_new, _vxc_new) = dft_integrator.build_vxc(&new_density, basis_values_at_grid);
+        let energy = e_one + e_coul + exc_new;
 
         if iter > 0 && (energy - old_energy).abs() < SCF_CONVERGENCE_THRESHOLD && max_err < 1e-6 {
             return Ok(RhfResult {

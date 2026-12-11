@@ -254,7 +254,7 @@ impl ShaclCompiler {
                 opcodes.push(SlgOpcode::NativeCalcSimpsons(0, 0, 0, 0));
             }
             ShaclConstraint::GraphConstraint { .. } => {
-                opcodes.push(SlgOpcode::NativeAllenInterval(0));
+                opcodes.push(SlgOpcode::CheckTable);
             }
             ShaclConstraint::ArgumentationConstraint { .. } => {
                 opcodes.push(SlgOpcode::NativeUnless);
@@ -265,8 +265,12 @@ impl ShaclCompiler {
             ShaclConstraint::AspConstraint { .. } => {
                 opcodes.push(SlgOpcode::NativeAspStableModels);
             }
-            ShaclConstraint::ProbabilisticConstraint { .. } => {
-                opcodes.push(SlgOpcode::NativeEconomics);
+            ShaclConstraint::ProbabilisticConstraint {
+                confidence_threshold,
+            } => {
+                opcodes.push(SlgOpcode::NativeProbabilisticThreshold(
+                    confidence_threshold.to_bits(),
+                ));
             }
             ShaclConstraint::DiffusionConstraint { .. } => {
                 opcodes.push(SlgOpcode::NativeThermodynamics);
@@ -457,5 +461,24 @@ mod tests {
                 .any(|o| matches!(o, SlgOpcode::NativeEpistemicEval(m) if *m == 255)),
             "CommonKnowledge must emit NativeEpistemicEval with certainty 255 (max)"
         );
+    }
+
+    #[test]
+    fn probabilistic_and_graph_constraints_emit_proper_opcodes() {
+        let mut prob_ops = Vec::new();
+        ShaclCompiler::push_constraint(
+            &ShaclConstraint::ProbabilisticConstraint { confidence_threshold: 0.75 },
+            &mut prob_ops,
+        );
+        assert!(prob_ops.contains(&SlgOpcode::NativeProbabilisticThreshold(0.75_f32.to_bits())));
+        assert!(!prob_ops.contains(&SlgOpcode::NativeEconomics));
+
+        let mut graph_ops = Vec::new();
+        ShaclCompiler::push_constraint(
+            &ShaclConstraint::GraphConstraint { algorithm: "pagerank".into(), parameter: 0.85 },
+            &mut graph_ops,
+        );
+        assert!(!graph_ops.iter().any(|o| matches!(o, SlgOpcode::NativeAllenInterval(_))));
+        assert!(graph_ops.contains(&SlgOpcode::CheckTable));
     }
 }

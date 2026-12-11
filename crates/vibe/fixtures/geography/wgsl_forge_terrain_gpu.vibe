@@ -10,7 +10,7 @@
 // 7. WgslForge.geo_emit_viewshed_hillshade (analytical multi-directional hillshading and line-of-sight viewshed)
 // 8. WgslForge.geo_compile_cell_map_algebra (compilation of pure VibeScript cell formulas to zero-heap WGSL)
 // 9. WgslForge.geo_emit_sentinel2_biome_splat (323-biome Sentinel-2 spectral LUT and Whittaker classification)
-// 10. WgslForge.geo_certify_and_dispatch (Naga AST certification, SHA-256 digest, CPU oracle, and GPU dispatch)
+// 10. WgslForge.geo_certify_and_dispatch (Prism AST certification, SHA-256 digest, CPU oracle, and GPU dispatch)
 module <https://qualiadb.org/modules/geography/wgsl_forge_terrain_gpu>;
 using WgslForge;
 using Topology;
@@ -25,7 +25,7 @@ topology snowy_wgsl_forge_pipeline : WgslGeoKernelComplex {
     states: [
         "AstCellProgram",
         "WgslSourceEmitted",
-        "NagaAndHashCertified",
+        "PrismAndHashCertified",
         "CpuOracleVerified",
         "GpuDispatched"
     ];
@@ -39,7 +39,7 @@ topology snowy_wgsl_forge_pipeline : WgslGeoKernelComplex {
         "DeterministicShaderDigest",
         "ZeroHeapWorkgroupDispatch",
         "CpuGpuOracleParity",
-        "NagaAstValidationCertified"
+        "PrismAstValidationCertified"
     ];
     boundary {
         min_easting: 609000.0;
@@ -177,7 +177,7 @@ effect fn run_snowy_wgsl_forge_terrain_gpu_pipeline() -> Record {
         s2_config.elevation_lapse_rate
     );
 
-    // 10. Certify & Dispatch: validate via Naga AST, verify SHA-256 digest & CPU oracle, and dispatch GPU workgroups
+    // 10. Certify & Dispatch: validate via Prism AST, verify SHA-256 digest & CPU oracle, and dispatch GPU workgroups
     let dispatch_outcome = WgslForge.geo_certify_and_dispatch(
         multifractal_kernel.wgsl_source,
         "main",

@@ -117,8 +117,8 @@
   - [x] `hydrologic_optics.wgsl`: Multi-spectral CASE-2 IOPs, Cauchy chromatic dispersion, and Henyey-Greenstein anisotropic scattering.
   - [x] `sun_shadow.wgsl`: Cascaded shadow map receiver evaluation.
   - [x] `bloom.wgsl` & `output_transform.wgsl`: Dual-filter bloom pyramid and Khronos PBR Neutral tonemapping.
-- [x] **Task 3.2: Naga Certification Unit Tests**:
-  - [x] Write `test_all_viewport_shaders_naga_parse` asserting zero parser or validation errors across all 28 viewport shaders (`crates/qualia-core-db/tests/viewport_shader_naga_tests.rs`).
+- [x] **Task 3.2: Prism Certification Unit Tests**:
+  - [x] Write `test_all_viewport_shaders_prism_parse` asserting zero parser or validation errors across all 28 viewport shaders (`crates/qualia-core-db/tests/viewport_shader_prism_tests.rs`).
   - [x] Zero heap allocations in shader evaluator methods.
 - [x] **Task 3.3: In-Viewport Glassmorphic HUD Integration**:
   - [x] Render telemetry dials (speedometer, wattmeter, inclinometer) directly in WebGPU pass via analytic SDF shaders (`render/hud`).

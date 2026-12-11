@@ -47,6 +47,7 @@ pub mod operator_converter;
 pub mod operator_package;
 pub mod operator_runtime;
 pub mod orchestrator;
+pub mod p64_model_library;
 pub mod qwen;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod residency_planner;

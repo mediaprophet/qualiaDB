@@ -36,6 +36,7 @@ mod pathway;
 mod physiology;
 mod registry;
 mod scorecard;
+pub mod sentinel_knowledge;
 mod systems;
 mod temporal;
 pub mod zero_heap_sentinel;
@@ -56,12 +57,18 @@ pub use constitution::{
     AGE_MONTHS_RANGE, AbsenceReason, AbsentPart, AnatomicalCalibrationInput,
     AnatomicalCalibrationResult, BodyAttributes, BodyCharacteristics, BodyConstitution, BodyFit,
     BodyMeasurements, BoneAffineCorrection, BoneScaleLoading, BoneScaleTensor,
-    CalibrationObservation, DominantSide, OrganCavityTransfer, REF_INSEAM_RATIO,
-    REF_SITTING_RATIO, ReferenceGirths, SSDM_FEATURE_COUNT, SsdmBasis, SsdmDensityMode,
-    SsdmShapeMode, VH_FEMALE_STATURE_MM, VH_MALE_STATURE_MM, derive_anatomical_calibration,
+    CalibrationObservation, DominantSide, OrganCavityTransfer, REF_INSEAM_RATIO, REF_SITTING_RATIO,
+    ReferenceGirths, SSDM_FEATURE_COUNT, SsdmBasis, SsdmDensityMode, SsdmShapeMode,
+    VH_FEMALE_STATURE_MM, VH_MALE_STATURE_MM, derive_anatomical_calibration,
     harmonic_tps_organ_transfer,
 };
 pub use coverage::{SystemCoverage, seed_system_coverage, seed_system_coverage_markdown};
+pub use densitometry::{
+    CallusHealingPhase, FractureCallusState, MobilityAndFractureRiskReport, MobilityTaskInput,
+    MuscleQualityProfile, MyologicalQualityProfile, PhysealFusionStatus,
+    SkeletalDensitometryProfile, SkeletalDensityProfile, SpeciesDensitometryPreset,
+    WhoDensityCategory, evaluate_mobility_and_fracture_risk,
+};
 pub use dyad::{
     ConsiderationKind, DyadConsideration, DyadInvalid, EmergingChild, InterfaceKind, MaternalBody,
     MaternalFetalDyad, Parentage, PrincipalRef, Progenitor, RightsStage, SocialRightsThreshold,
@@ -85,12 +92,6 @@ pub use model::{
     AnatomyModel, Karyotype, SystemRepresentation, body_system_for_organ, normalize_organ_key,
     overlay_host_systems, system_memberships_for_organ, system_representation,
 };
-pub use densitometry::{
-    CallusHealingPhase, FractureCallusState, MobilityAndFractureRiskReport, MobilityTaskInput,
-    MuscleQualityProfile, MyologicalQualityProfile, PhysealFusionStatus,
-    SkeletalDensitometryProfile, SkeletalDensityProfile, SpeciesDensitometryPreset,
-    WhoDensityCategory, evaluate_mobility_and_fracture_risk,
-};
 pub use observations::{
     AnatomicalObservationRecord, BodyObservation, InstrumentKind, KNOWN_OBSERVATION_CODES,
     KnownObservationCode, RepresentationBind, bind_for_code, is_known_code,
@@ -113,6 +114,12 @@ pub use registry::{
 pub use scorecard::{
     Aspect, AspectScore, Contribution, ContributionKind, ForumClass, ScoreBand, ScoreCard,
     SystemAspectWeight, WeightModel, score_card, seed_weight_model,
+};
+pub use sentinel_knowledge::{
+    KnowledgeQuinSlice, PRED_FACTOR_SYSTEM_TARGET, PRED_KNOWLEDGE_SOURCE_CEILING,
+    ZeroHeapFactorEventSample, ZeroHeapFactorTargetHit, compile_constitution_quins,
+    compile_context_pack_edges, compile_dyad_quins, compile_knowledge_base_quins,
+    pack_factor_target_payload, unpack_factor_target_payload,
 };
 pub use systems::{BODY_SYSTEMS, BodySystem, body_system, body_system_by_label};
 pub use temporal::{

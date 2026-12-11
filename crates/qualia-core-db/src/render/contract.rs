@@ -67,7 +67,7 @@ pub fn assert_wgsl_bindings_covered(
 
 #[cfg(test)]
 fn validate_wgsl_smoke(label: &str, source: &str) {
-    use naga::front::wgsl::Frontend;
+    use prism::front::wgsl::Frontend;
 
     // Validate the complete module on native CI, including WGSL semantics, resource
     // declarations and entry-point interfaces. This is stronger than syntax parsing
@@ -75,9 +75,9 @@ fn validate_wgsl_smoke(label: &str, source: &str) {
     let module = Frontend::new()
         .parse(source)
         .unwrap_or_else(|e| panic!("{label}: WGSL parse failed: {e:?}"));
-    naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::all(),
+    prism::valid::Validator::new(
+        prism::valid::ValidationFlags::all(),
+        prism::valid::Capabilities::all(),
     )
     .validate(&module)
     .unwrap_or_else(|e| panic!("{label}: WGSL validation failed: {e:?}"));

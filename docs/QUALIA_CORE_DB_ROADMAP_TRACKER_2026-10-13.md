@@ -389,9 +389,9 @@ Finalize changes in `crates/qualia-core-db/src/q42_lex_ns.rs` to guarantee deter
 - **Normative Playbook:** Documented in `docs/manuals/ENTITY_VIRTUALIZATION_PLAYBOOK.md` with operational forwarding notices on legacy references.
 
 ### 9.19 Deferred Resolve Reference Oracle & Zero-Stub PoetHost Registry Certification
-- **Deferred Resolve Reference Oracle & Naga Certification (`render/deferred_resolve.rs`, `render/mod.rs`):**
+- **Deferred Resolve Reference Oracle & Prism Certification (`render/deferred_resolve.rs`, `render/mod.rs`):**
   - Built CPU reference oracle verifying hero wavelength dispersion ($\lambda_i = 380.0 + \text{frac}(\xi + i/4) \times 400.0$), Jakob & Hanika spectral reflectance polynomial evaluation, 3-component Gaussian CIE 1931 CMF matching curves ($\bar{x}, \bar{y}, \bar{z}$), and CIE XYZ to linear sRGB matrix transform.
-  - Implemented unit tests validating WGSL shader syntax and bind group compatibility via Naga front-end parsing against `DEFERRED_RESOLVE_WGSL`.
+  - Implemented unit tests validating WGSL shader syntax and bind group compatibility via Prism front-end parsing against `DEFERRED_RESOLVE_WGSL`.
 - **PoetHost Keyword-Stub Elimination & Registry Certification (`poet_host/invoke/`):**
   - Promoted `econ_aggregate_wealth` (`computational_economics.rs:1007`) to certified implementation computing total, mean, min, max, and Gini coefficient via `specialized_libs::computational_economics::welfare::gini_coefficient`.
   - Promoted `econ_narrative_divergence` (`computational_economics.rs:1945`) to certified implementation, parsing multi-dimensional `NquinVector` traces (`physical`, `psychological`, `social_safety`, `agency`, `temporal`) and calculating divergence cost and maintenance flags via `specialized_libs::computational_economics::forensic_economics::compute_narrative_divergence`.

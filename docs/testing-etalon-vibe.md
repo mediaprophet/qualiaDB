@@ -259,7 +259,7 @@ with its JSON attachment when ready.
 This dedicated browser compute bridge is separate from the native product
 `Render.gpu_*` path, which remains unsupported on WASM. The browser implements
 WebGPU beneath Etalon's Rust browser frontend; the report does not establish
-native HAL, native Naga validation, CTS or NPU execution coverage. CPU and GPU
+native HAL, native Prism validation, CTS or NPU execution coverage. CPU and GPU
 case outcomes remain separate, and unsupported outcomes do not add passes.
 Browser NPU hardware/runtime states remain unknown/unprobed with execution
 `not_run`.

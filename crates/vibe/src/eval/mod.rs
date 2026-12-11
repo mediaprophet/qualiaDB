@@ -131,6 +131,7 @@ pub const VIBE_0_1_NAMESPACES: &[&str] = &[
     "memory",
     "simd",
     "channel",
+    "world",
 ];
 
 /// Populate `env.aliases` from a program's import declarations.

@@ -142,10 +142,10 @@ mod tests {
         let src = crate::shaders::viewport::HOLOGRAPHIC_WGSL;
         assert!(src.contains("proc_voronoi_f1_3d"));
         assert!(src.contains("@builtin(frag_depth)"));
-        let module = naga::front::wgsl::parse_str(src).expect("HOLOGRAPHIC_WGSL must parse");
-        let mut validator = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
+        let module = prism::front::wgsl::parse_str(src).expect("HOLOGRAPHIC_WGSL must parse");
+        let mut validator = prism::valid::Validator::new(
+            prism::valid::ValidationFlags::all(),
+            prism::valid::Capabilities::all(),
         );
         validator
             .validate(&module)

@@ -444,10 +444,10 @@ mod tests {
 
     #[test]
     fn ternary_gemm_wgsl_parses() {
-        // naga parse-smoke (same gate render::contract uses for the viewport shaders): catches
+        // prism parse-smoke (same gate render::contract uses for the viewport shaders): catches
         // syntax/type regressions in the kernel on native CI. GPU pipeline validation is the
         // wasm `portal`/`wasm-full` build when the kernel is wired into a dispatch.
-        naga::front::wgsl::Frontend::new()
+        prism::front::wgsl::Frontend::new()
             .parse(TERNARY_GEMM_WGSL)
             .unwrap_or_else(|e| panic!("ternary_gemm.wgsl parse failed: {e:?}"));
     }

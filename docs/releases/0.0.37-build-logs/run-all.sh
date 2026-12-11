@@ -20,7 +20,7 @@ import re, sys
 from pathlib import Path
 src, dst = Path(sys.argv[1]), Path(sys.argv[2])
 text = src.read_text(encoding="utf-8", errors="replace")
-# Cargo / rustc diagnostic lines plus wasm-pack / naga / linker failures.
+# Cargo / rustc diagnostic lines plus wasm-pack / prism / linker failures.
 pat = re.compile(
     r"^(error(\[[A-Z0-9]+\])?:|warning(\[[A-Z0-9]+\])?:|"
     r"error: |warning: |error\[|warning\[|"

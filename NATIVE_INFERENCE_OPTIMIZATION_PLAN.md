@@ -17,10 +17,10 @@ The forge `TargetBackend` enum (`emit/mod.rs:32-43`) defines 6 backends. WGSL is
 | **HLSL** | `Hlsl` | DXC → SPIR-V → wgpu resident mega-pass | 99.23 | Working, kernel quality ceiling |
 | **MSL** | `Msl` | Metal → wgpu (or native Metal) | — | Emitter exists, no execution bridge |
 | **PTX** | `Ptx` | Direct PTX assembly → CUDA driver | — | Emitter skeleton, no kernels |
-| **SPIR-V** | `Spirv` | naga WGSL → SPIR-V binary → wgpu | ~49 | Same as WGSL path, pre-compiled |
-| ~~WGSL~~ | ~~`Wgsl`~~ | ~~naga → wgpu~~ | ~~48.87~~ | ~~Excluded (fallback/web)~~ |
+| **SPIR-V** | `Spirv` | prism WGSL → SPIR-V binary → wgpu | ~49 | Same as WGSL path, pre-compiled |
+| ~~WGSL~~ | ~~`Wgsl`~~ | ~~prism → wgpu~~ | ~~48.87~~ | ~~Excluded (fallback/web)~~ |
 
-**Tier 1 — wgpu-resident** (HLSL, SPIR-V, MSL): All go through the `resident_decode.rs` mega-pass. They differ only in shader compilation quality. HLSL→DXC produces 19% better SPIR-V than naga.
+**Tier 1 — wgpu-resident** (HLSL, SPIR-V, MSL): All go through the `resident_decode.rs` mega-pass. They differ only in shader compilation quality. HLSL→DXC produces 19% better SPIR-V than prism.
 
 **Tier 2 — Native** (CUDA-C, PTX): Bypass wgpu entirely. Direct GPU control via CUDA driver API. Currently layer-by-layer with D2H readbacks.
 
@@ -39,9 +39,9 @@ The forge `TargetBackend` enum (`emit/mod.rs:32-43`) defines 6 backends. WGSL is
 
 **Root cause of CUDA-C slowness:** 2 blocking D2H readbacks per layer + CPU-side RMSNorm/residual between every kernel. The GPU idles through every CPU turnaround. 28 layers × 3 blocking ops = 84 serial stalls per token.
 
-**Root cause of wgpu/HLSL ceiling:** No tensor cores on DX12 (`coopmat=false` on A2000 wgpu DX12), naga SPIR-V quality gap (19% slower than DXC), no flash attention fusion. **Resolved:** Vulkan backend selection (`new_for_coopmat()`) now exposes `VK_KHR_cooperative_matrix` on NVIDIA, un-gating coopmat.
+**Root cause of wgpu/HLSL ceiling:** No tensor cores on DX12 (`coopmat=false` on A2000 wgpu DX12), prism SPIR-V quality gap (19% slower than DXC), no flash attention fusion. **Resolved:** Vulkan backend selection (`new_for_coopmat()`) now exposes `VK_KHR_cooperative_matrix` on NVIDIA, un-gating coopmat.
 
-**Root cause of MSL/PTX/SPIR-V gaps:** MSL has emitters but no execution bridge. PTX has only skeleton emission. SPIR-V is functionally identical to WGSL (same naga backend, just pre-compiled).
+**Root cause of MSL/PTX/SPIR-V gaps:** MSL has emitters but no execution bridge. PTX has only skeleton emission. SPIR-V is functionally identical to WGSL (same prism backend, just pre-compiled).
 
 ---
 
@@ -111,7 +111,7 @@ Gigatoken (`C:\Projects\gigatoken-main`) is a CPU-side BPE tokenizer — differe
 
 ### 2A. HLSL dedicated decode kernel emitters
 
-- [x] **HLSL→DXC→SPIR-V pipeline** — already implemented, 19% win over naga WGSL  
+- [x] **HLSL→DXC→SPIR-V pipeline** — already implemented, 19% win over prism WGSL  
   File: `crates/qualia-core-db/src/wgsl_forge/runtime.rs:109-121`
 
 - [x] **HLSL dedicated emitters for all decode kernels** — wave-intrinsic emitters in `hlsl_wave.rs` for `gemv` (`WaveActiveSum` cooperative reduction), `fused_ffn` (wave-cooperative SwiGLU), `topk` (groupshared tree reduction). Scalar fallbacks in `hlsl.rs`. Routing: `workgroup_size % 32 == 0` selects wave path.
@@ -199,7 +199,7 @@ Gigatoken (`C:\Projects\gigatoken-main`) is a CPU-side BPE tokenizer — differe
 
 ## Phase 5: SPIR-V Profile Optimization (pre-compiled binary)
 
-**Goal:** The SPIR-V profile (`spirv.rs`) currently produces the same naga-quality SPIR-V as the WGSL path, just pre-compiled. The win is skipping naga parse/validate at runtime. Optimize by using DXC-produced SPIR-V instead.
+**Goal:** The SPIR-V profile (`spirv.rs`) currently produces the same prism-quality SPIR-V as the WGSL path, just pre-compiled. The win is skipping prism parse/validate at runtime. Optimize by using DXC-produced SPIR-V instead.
 
 ### 5A. DXC SPIR-V caching
 
@@ -211,7 +211,7 @@ Gigatoken (`C:\Projects\gigatoken-main`) is a CPU-side BPE tokenizer — differe
 
 ### 5B. SPIR-V specialization constants
 
-- [x] **Binary-patch `OpExecutionMode LocalSize` for workgroup size** — alternative to `OpSpecConstant` since naga doesn't support specialization constants for `@workgroup_size` and wgpu doesn't expose `VkSpecializationInfo`. `patch_spirv_workgroup_size` modifies the 3 literal words in the SPIR-V binary directly, enabling workgroup-size variants without re-running naga parse + validate + spv-out. Also wired `TargetBackend::Spirv` through `WgpuPipeline::compile_spirv` so the SPIR-V backend actually executes instead of falling back to WGSL.
+- [x] **Binary-patch `OpExecutionMode LocalSize` for workgroup size** — alternative to `OpSpecConstant` since prism doesn't support specialization constants for `@workgroup_size` and wgpu doesn't expose `VkSpecializationInfo`. `patch_spirv_workgroup_size` modifies the 3 literal words in the SPIR-V binary directly, enabling workgroup-size variants without re-running prism parse + validate + spv-out. Also wired `TargetBackend::Spirv` through `WgpuPipeline::compile_spirv` so the SPIR-V backend actually executes instead of falling back to WGSL.
   Files: `crates/qualia-core-db/src/wgsl_forge/emit/spirv.rs`, `crates/qualia-core-db/src/wgsl_forge/runtime.rs`
 
 ---
@@ -302,7 +302,7 @@ Gigatoken (`C:\Projects\gigatoken-main`) is a CPU-side BPE tokenizer — differe
 - [x] **MSL mega-pass vs wgpu mega-pass** — MSL emitter tests verify kernel constructs. Full token-identical assertion requires Apple Silicon.  
   File: `crates/qualia-cli/tests/differential.rs`
 
-- [x] **HLSL vs SPIR-V (DXC) vs SPIR-V (naga)** — HLSL/WGSL cross-profile emission tests verify all backends produce valid source. Numerical comparison requires GPU.  
+- [x] **HLSL vs SPIR-V (DXC) vs SPIR-V (prism)** — HLSL/WGSL cross-profile emission tests verify all backends produce valid source. Numerical comparison requires GPU.  
   File: `crates/qualia-cli/tests/differential.rs`
 
 ### 8B. Performance regression matrix
@@ -357,7 +357,7 @@ Gigatoken (`C:\Projects\gigatoken-main`) is a CPU-side BPE tokenizer — differe
 
 **Tier 1 — wgpu-resident** (HLSL, SPIR-V, MSL-via-wgpu):
 - All go through `resident_decode.rs` mega-pass (single fence, zero D2H)
-- Differ only in shader compilation quality (DXC > naga)
+- Differ only in shader compilation quality (DXC > prism)
 - Tensor cores available via Vulkan coopmat (`new_for_coopmat()` un-gates on NVIDIA)
 - No shared memory control (wgpu abstracts it away)
 - Ceiling: ~100-120 tok/s without tensor cores

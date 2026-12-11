@@ -20,7 +20,7 @@ The POET Creative Studio provides an integrated spatial environment for sonic co
 |  - Transport controls (Play/Stop/Rec)  - Lighting, materials, camera orbits       |
 |                                                                                   |
 |  [WGSL Shader & Forge Runner]    <===> [Dual Studio Synchronized Viewport]        |
-|  - Naga-validated WGSL pipelines       - Live VibeScript / Rust code editor       |
+|  - Prism-validated WGSL pipelines       - Live VibeScript / Rust code editor       |
 |  - Zero-heap GPU execution             - 60 FPS real-time animated player         |
 |  - Real-time latency telemetry         - AST 3-way merge and parameter scrubbing  |
 +-----------------------------------------------------------------------------------+
@@ -73,7 +73,7 @@ The spatial workspace enables authoring of complex multi-dimensional scenes:
 Dual Studio bridges code and immediate visual feedback:
 - **Synchronized Split View:** Left pane features a syntax-highlighted VibeScript/WGSL editor; right pane renders the live 60 FPS viewport.
 - **Parameter Scrubbing:** Dragging numbers in code immediately updates the live viewport parameters.
-- **WGSL Shader Pipeline:** Live compilation and execution of Naga-validated WGSL shaders on the GPU with frame time metrics and zero-heap verification.
+- **WGSL Shader Pipeline:** Live compilation and execution of Prism-validated WGSL shaders on the GPU with frame time metrics and zero-heap verification.
 
 ---
 
@@ -88,5 +88,5 @@ Dual Studio bridges code and immediate visual feedback:
 | `POET-STU-005` | **Material & Lighting Inspector** | Property editor for PBR materials (roughness, metalness, color) and light source parameters. | `material_editor.rs`, `lighting_editor.rs` |
 | `POET-STU-006` | **10D Manifold Projector** | Visual projection controls translating 10D tensor manifolds into 3D renderable surfaces. | `spatial_10d.rs`, `tensor_inspector.rs` |
 | `POET-STU-007` | **Dual Studio Live Environment** | Synchronized code editor + 60 FPS viewport with AST parameter scrubbing and hot reload. | `dual_studio.rs` |
-| `POET-STU-008` | **WGSL Shader Forge Pipeline** | Interactive WGSL shader editor with Naga compilation, GPU execution, and latency telemetry. | `shader_pipelines.rs` |
+| `POET-STU-008` | **WGSL Shader Forge Pipeline** | Interactive WGSL shader editor with Prism compilation, GPU execution, and latency telemetry. | `shader_pipelines.rs` |
 | `POET-STU-009` | **Spatial Audio & HRTF Control** | 3D audio listener positioning and binaural HRTF personalization parameters. | `spatial_audio.rs`, `hrtf_personalization.rs` |

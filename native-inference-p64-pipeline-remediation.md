@@ -26,7 +26,7 @@ the *operating manuals* for optim are the specialized docs below.
 |--------|----------------|
 | `docs/manuals/qualia_db_functionality_manual.md` | Full-ecosystem map (engine, client, desktop, extensions) — **what exists** |
 | `docs/manuals/p64-q42-inference-pipeline.md` | Canonical runtime path: source → P64 → residency → prefill/decode; **Forge boundary** (§10) |
-| `docs/manuals/wgsl-forge.md` | Generate → Naga validate → CPU/GPU oracle → **certify** → **tune** → adapter-keyed cache |
+| `docs/manuals/wgsl-forge.md` | Generate → Prism validate → CPU/GPU oracle → **certify** → **tune** → adapter-keyed cache |
 | `docs/manuals/inference-tuning.md` | Production decode toggles (resident decode/weights, FFN fusion, coop GEMV, GPU top-k, …) + smoke gates |
 | `docs/manuals/model-compression.md` | Container-agnostic PTQ / prune / distill — convert-time weight policy |
 | `docs/plans/acceleration-integration-map.md` | Inventory: which shaders migrate to certified forge kernels |

@@ -79,7 +79,7 @@ pub enum Maturity {
     Implemented,
     /// Implemented AND cleared every applicable acceptance gate: golden
     /// vectors pass (degenerate + near-degenerate included), CPU scalar
-    /// oracle matches, CPU/GPU differential is bit-clean, Naga-validated if
+    /// oracle matches, CPU/GPU differential is bit-clean, Prism-validated if
     /// it has a shader, determinism/canonical-bytes hold.
     Verified,
     /// Verified AND integrated into every target surface the task promised

@@ -144,11 +144,11 @@ const ETALON_SUBSYSTEMS = [
         id: 'gpu-core',
         badge: 'Core WebGPU & HAL',
         color: 'cyan',
-        crates: ['etalon', 'etalon-core', 'etalon-hal', 'etalon-types', 'etalon-sync', 'etalon-core-remote', 'etalon-core-remote-types', 'naga', 'naga-types', 'etalon-naga-bridge'],
+        crates: ['etalon', 'etalon-core', 'etalon-hal', 'etalon-types', 'etalon-sync', 'etalon-core-remote', 'etalon-core-remote-types', 'prism', 'prism-types', 'etalon-prism-bridge'],
         summary: 'Pure-Rust GPU validation and execution stack across Vulkan, DirectX 12, Metal, WebGPU, and WebGL2 fallback.',
         highlights: [
             'Authoritative runtime backend verification via portal_gpu_backend() after adapter negotiation (never trusting navigator.gpu presence alone).',
-            'Safe validation boundary in etalon-core and naga shader translation (WGSL -> SPIR-V / DXIL / MSL / GLSL).',
+            'Safe validation boundary in etalon-core and prism shader translation (WGSL -> SPIR-V / DXIL / MSL / GLSL).',
             'Strict 0-heap hot-path command encoding and deterministic resource residency.'
         ]
     },

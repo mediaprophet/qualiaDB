@@ -329,7 +329,7 @@ VibeScript `capability.invoke("Render.gpu_*", ...)`
     ┌────┴────┐
     ▼         ▼
  WebGPU     WebGL2
- (wgpu)     (naga→GLSL ES 300)
+ (wgpu)     (prism→GLSL ES 300)
     │         │
     ▼         ▼
  PortalGpu  AnatomyWebGl2
@@ -348,30 +348,30 @@ The source plan is architecturally sound. The following corrections should be ap
 
 2. **Import namespace validity:** The example Vibe code uses `import "vibe:0.1/render"`, `import "vibe:0.1/physics"`, `import "vibe:0.1/dag"`, `import "vibe:0.1/agent"`, `import "vibe:0.1/vector"`. The 0.1 checker (`check.rs`) only allows: `math`, `rdf`, `quin`, `graph`, `aura`, `pulse`, `capability`, `time`. These new namespaces require grammar extensions (post-0.1) or should use `capability.invoke` for 0.1 compliance. The plan's `vibeAnimation.webgl.*` calls should be `capability.invoke("Render.gpu_*", ...)` until the `vibeAnimation` namespace is formally added to the grammar.
 
-3. **Naga GLSL output feature — ✅ DONE:** The `Cargo.toml` now has `naga = { version = "30", features = ["wgsl-in", "spv-out", "glsl-out"], optional = true }` under a `webgl2` feature gate.
+3. **Prism GLSL output feature — ✅ DONE:** The `Cargo.toml` now has `prism = { version = "30", features = ["wgsl-in", "spv-out", "glsl-out"], optional = true }` under a `webgl2` feature gate.
 
 4. **Existing paraconsistent module:** `crates/qualia-core-db/src/modalities/paraconsistent.rs` already implements opcodes 0x30–0x32 (isolate, contradiction_score, paraconsistent_merge) with routing logic. The Eτ evidential logic should extend this module rather than creating a new `evidential_etau.rs` — or the new module should import and build on the existing contradiction routing.
 
-5. **Existing render infrastructure:** `crates/qualia-core-db/src/render/` already has `gpu/` (PortalGpu), `anatomy/webgl2.rs`, `spectral_kernel.rs`, `gamut.rs`, `compile_10d.rs`, `contract.rs`, etc. The WebGL2 modules (`naga_sanitize.rs`, `naga_bridge.rs`) have been added under `render/` alongside the existing wgpu/WebGPU code.
+5. **Existing render infrastructure:** `crates/qualia-core-db/src/render/` already has `gpu/` (PortalGpu), `anatomy/webgl2.rs`, `spectral_kernel.rs`, `gamut.rs`, `compile_10d.rs`, `contract.rs`, etc. The WebGL2 modules (`prism_sanitize.rs`, `prism_bridge.rs`) have been added under `render/` alongside the existing wgpu/WebGPU code.
 
 6. **`vibe-0.2` grammar extension:** The plan references `vibe-agent-0.2.ebnf` — this should be `vibe-0.2` (the next minor version), not a separate agent-specific grammar. The agent extensions (DAGs, blackboard, skills) should be part of the unified 0.2 grammar.
 
-7. **WebGPU is not WebGL2:** The source plan conflates WebGPU and WebGL2. They are distinct APIs with different capability profiles. WebGPU (wgpu) is the primary backend — it runs natively (Vulkan/Metal/D3D12) and in browsers with WebGPU support. WebGL2 (GLSL ES 300 via naga) is the fallback for browsers without WebGPU. The invoke surface must cover both, with automatic backend selection.
+7. **WebGPU is not WebGL2:** The source plan conflates WebGPU and WebGL2. They are distinct APIs with different capability profiles. WebGPU (wgpu) is the primary backend — it runs natively (Vulkan/Metal/D3D12) and in browsers with WebGPU support. WebGL2 (GLSL ES 300 via prism) is the fallback for browsers without WebGPU. The invoke surface must cover both, with automatic backend selection.
 
 8. **Existing PortalGpu must be exposed:** The `render/gpu/mod.rs` `PortalGpu` struct already has `new_offscreen`, `new_surface`, `try_new_async`, `render`, `read_rgba8_into`, `set_artefact_joint`, `upload_mesh`, `upload_tensor_nodes`, camera control, and picking. This is a complete WebGPU renderer — it just needs `capability.invoke` wrappers to be callable from VibeScript.
 
 9. **Zero-heap constraint (AGENTS.md §0):** The render frame loop is a hot path. GPU invoke handlers that marshal arguments are cold (Tier 2), but the render dispatch itself must not allocate. Buffer views and uniform uploads must use caller-supplied `&mut [u8]` slices, not `Vec`.
 
-10. **Shader source management:** The engine already has WGSL shaders in `crates/qualia-core-db/src/shaders/` (viewport, fused_ffn, etc.). The naga bridge can compile these to GLSL ES 300 at build time or runtime. VibeScript should be able to request shader compilation and receive diagnostic feedback.
+10. **Shader source management:** The engine already has WGSL shaders in `crates/qualia-core-db/src/shaders/` (viewport, fused_ffn, etc.). The prism bridge can compile these to GLSL ES 300 at build time or runtime. VibeScript should be able to request shader compilation and receive diagnostic feedback.
 
 ### 7.2 Phase 1: WebGPU Invoke Surface + WebGL2 Sanitizer
 
 | Phase | Description | Deliverables | Target Files | Dependencies | Status |
 |---|---|---|---|---|---|
 | **W0** | WebGPU Capability Invoke Surface | `Render.gpu_adapter_info`, `Render.gpu_init`, `Render.gpu_render_frame`, `Render.gpu_upload_mesh`, `Render.gpu_upload_tensor`, `Render.gpu_set_camera`, `Render.gpu_read_pixels`, `Render.gpu_pick` invoke handlers wrapping existing `PortalGpu`. | `poet_host/invoke/render/gpu.rs`, `ids.rs`, `invoke/mod.rs`, `invoke/render/mod.rs` | PortalGpu (exists) | **✅ Done** |
-| **W1** | Naga IR-Level WebGL2 Sanitizer | In-memory Naga Module IR transform: validate WGSL for WebGL2 compatibility, compile to GLSL ES 300. Add `glsl-out` feature to naga dep. | `render/naga_sanitize.rs`, `render/naga_bridge.rs` | naga `glsl-out` feature | **✅ Done** |
+| **W1** | Prism IR-Level WebGL2 Sanitizer | In-memory Prism Module IR transform: validate WGSL for WebGL2 compatibility, compile to GLSL ES 300. Add `glsl-out` feature to prism dep. | `render/prism_sanitize.rs`, `render/prism_bridge.rs` | prism `glsl-out` feature | **✅ Done** |
 | **W2** | Zero-Copy WASM Buffer Views & std140 Structs | `Float32Array::view` streaming with `#[repr(C, align(16))]` compile-time verified layouts. std140 layout calculator integrated. | `webizen-render/src/zero_copy_views.rs`, `render/anatomy/webgl2.rs` | W1 | **✅ Done** |
-| **W3** | Unified GPU Capability Invoke (WebGL2 fallback) | `Render.gpu_init` detects WebGPU availability; falls back to WebGL2 via naga-compiled GLSL ES 300. Same invoke IDs, transparent backend selection. | `poet_host/invoke/render/gpu.rs` (extend), `render/naga_bridge.rs` (runtime compile) | W0, W1, W2 | **✅ Done** |
+| **W3** | Unified GPU Capability Invoke (WebGL2 fallback) | `Render.gpu_init` detects WebGPU availability; falls back to WebGL2 via prism-compiled GLSL ES 300. Same invoke IDs, transparent backend selection. | `poet_host/invoke/render/gpu.rs` (extend), `render/prism_bridge.rs` (runtime compile) | W0, W1, W2 | **✅ Done** |
 | **A1** | Homoiconic CBOR-LD AST Codec (Tag 4200) | Zero-copy bidirectional serialization between `vibe::ast` and CBOR-LD 1.0 binary trees. | `vibe/src/cbor_ast.rs`, `lib.rs` | None (independent) | **✅ Done** |
 | **A2** | Speculative Constrained Decoding (DOMINO) | Subword-aligned prefix-trie token masking integrated into in-process `QTensorEngine`. | `inference/speculative_decode.rs`, `vibe/src/grammar/` | A1 (AST representation) | **✅ Done** |
 | **A3** | Dynamic Reflection & Self-Healing Loop | 3-stage reflection: Stage 1 search match, Stage 2 semantic shape linting, Stage 3 dry-run state injection. Configurable retry budget. | `vibe/src/reflection.rs`, `diagnose.rs` | A1, A2 | **✅ Done** |
@@ -380,10 +380,10 @@ The source plan is architecturally sound. The following corrections should be ap
 
 | Phase | Description | Deliverables | Target Files | Dependencies | Status |
 |---|---|---|---|---|---|
-| **W4** | 5D EMF & 10D Manifold Visualizer | Volumetric raymarching and slice rendering via WebGPU compute + fragment shaders driven by `Physics.emf_field_grid_3d` and `ManifoldCoordinate10D`. WebGL2 fallback uses naga-translated GLSL. | `shaders/emf_volumetric.wgsl`, `render/gpu/emf_pipeline.rs` | W0, W3, Phase C (EMF) | **✅ Done** |
+| **W4** | 5D EMF & 10D Manifold Visualizer | Volumetric raymarching and slice rendering via WebGPU compute + fragment shaders driven by `Physics.emf_field_grid_3d` and `ManifoldCoordinate10D`. WebGL2 fallback uses prism-translated GLSL. | `shaders/emf_volumetric.wgsl`, `render/gpu/emf_pipeline.rs` | W0, W3, Phase C (EMF) | **✅ Done** |
 | **W5** | Declarative `<q-viewport>` Integration | WebGPU canvas mounting, resizing, event binding, and reactive frame loops in Studio & HyperCanvas. Drives `on tick()` hooks into `Render.gpu_render_frame`. | `webizen-studio/src/render/`, `webizen-render/` | W4 | **✅ Done** |
-| **W6** | WebGPU Compute Pipeline Invoke | `Render.gpu_compute_dispatch` — exposes WebGPU compute shaders to VibeScript for GPU-accelerated physics (wave equation, N-body, CFD on GPU). Compute shader source from WGSL, validated by naga. | `poet_host/invoke/render/gpu_compute.rs`, `shaders/compute/*.wgsl` | W0 | **✅ Done** |
-| **W7** | Runtime Shader Compilation & Hot-Reload | `Render.gpu_compile_shader` — VibeScript can submit WGSL source at runtime, validated by naga sanitizer, compiled to backend-specific shader (wgpu SPIR-V or GLSL ES 300). Enables live shader editing in Studio. | `poet_host/invoke/render/shader_compile.rs`, `render/naga_bridge.rs` (extend) | W0, W1 | **✅ Done** |
+| **W6** | WebGPU Compute Pipeline Invoke | `Render.gpu_compute_dispatch` — exposes WebGPU compute shaders to VibeScript for GPU-accelerated physics (wave equation, N-body, CFD on GPU). Compute shader source from WGSL, validated by prism. | `poet_host/invoke/render/gpu_compute.rs`, `shaders/compute/*.wgsl` | W0 | **✅ Done** |
+| **W7** | Runtime Shader Compilation & Hot-Reload | `Render.gpu_compile_shader` — VibeScript can submit WGSL source at runtime, validated by prism sanitizer, compiled to backend-specific shader (wgpu SPIR-V or GLSL ES 300). Enables live shader editing in Studio. | `poet_host/invoke/render/shader_compile.rs`, `render/prism_bridge.rs` (extend) | W0, W1 | **✅ Done** |
 | **W8** | Automatic Backend Detection & Fallback | `Render.gpu_backend_info` — probes WebGPU adapter availability; if absent, falls back to WebGL2. Returns backend type, capabilities, limits, texture format support. VibeScript scripts can query capabilities and adapt. | `poet_host/invoke/render/backend.rs` | W0, W3 | **✅ Done** |
 | **A4** | Structural AST Query Engine | S-expression query engine enforcing static architectural policies (mandatory `take:` limits, forbidden API calls). | `vibe/src/ast_query.rs` | A1 | **✅ Done** |
 | **A5** | Q42 Semantic Blackboard & Constraint Context | Observable state channels on Q42 CRDT graphs with pinned hard/soft constraint propagation. | `modalities/blackboard.rs` | None | **✅ Done** |
@@ -430,7 +430,7 @@ Phase G (golden corpus) ◄─────────────────�
                                                                          │
   W0 (WebGPU invoke) ──┬──► W3 (unified GPU invoke + WebGL2 fallback) ──► W4 (EMF visualizer) ──► W5 (q-viewport)
                         │                    │                             │
-  W1 (Naga sanitize) ✅ ┘                    │                             W6 (compute dispatch)
+  W1 (Prism sanitize) ✅ ┘                    │                             W6 (compute dispatch)
                         │                    │                             W7 (shader hot-reload)
   W2 (zero-copy buffers) ────────────────────┘                             W8 (backend detection)
                                                                          │
@@ -447,7 +447,7 @@ Phase G (golden corpus) ◄─────────────────�
 | # | Criterion | Status | Tests |
 |---|-----------|--------|-------|
 | 1 | **Visual oracle:** CIEDE2000 ΔE < 2.0 and SSIM > 0.98 | **Verified** | `spectral_kernel::tests::vc1_*` (8 tests: CIEDE2000 self/similar/different/sweep, SSIM identical/noisy/different, EMF pipeline determinism) |
-| 2 | **GLSL ES 300 invariant:** No `noperspective`; std140 alignment | **Verified** | `naga_bridge::tests::vc2_*` (2 tests: noperspective rejection, mixed-type std140 offsets) |
+| 2 | **GLSL ES 300 invariant:** No `noperspective`; std140 alignment | **Verified** | `prism_bridge::tests::vc2_*` (2 tests: noperspective rejection, mixed-type std140 offsets) |
 | 3 | **Zero hot-path allocation:** render frame loops + tick hooks | **Partially verified** | `gpu::compute::tests::vc3_render_frame_zero_alloc_after_warmup` + `vc3_compute_dispatch_pooled_after_warmup` + `uniform_belt::tests::uniform_belt_zero_alloc_after_warmup` (3 tests, all passing): Our code is zero-alloc via `UniformBelt` (pre-allocated mapped buffer ring) + compute resource pool (cached binding buffers + bind groups + staging). Remaining allocations are wgpu API internals: ~22/frame baseline (encoder+submit+poll), ~13 per map_async re-map cycle, ~278 render pass recording (begin_render_pass, set_pipeline, draw). These can only be eliminated with a custom GPU backend (direct Vulkan/Metal/DX12) — logged as future task §F1. |
 | 4 | **Backend transparency:** Same code on WebGPU and WebGL2 | **Verified** | `backend::tests::vc4_*` (2 tests: backend info reports capabilities, same invoke IDs available regardless of backend) |
 | 5 | **Deontic hard-stop:** F(φ) breach revokes + aborts < 1µs | **Verified** | `deontic_interrupt::tests::vc5_*` (2 tests: trigger_interrupt < 1µs, global_halt < 100µs for 64 agents) |

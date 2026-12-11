@@ -578,7 +578,7 @@ function buildSemanticContext(userMsg) {
         },
         {
             topic: 'Etalon 7-Crate Compute & GPU Stack',
-            content: 'QualiaDB Etalon engine consists of 7 modular crates: qualia-core-db (zero-heap SLG arena, 42MB sentinel, logic engines), qualia-codegen (Naga/WGSL shader forge), qualia-tensor (10D manifold, fused WGSL tensor contractions), qualia-graph (NQuin indexes, CRDT, SPARQL), qualia-crypto (Ed25519 author Merkle root, BFV HE, DP), qualia-network (WebRTC, Nym mixnet bridge), and qualia-cli (daemon, GGUF/P64 weight container compiler).'
+            content: 'QualiaDB Etalon engine consists of 7 modular crates: qualia-core-db (zero-heap SLG arena, 42MB sentinel, logic engines), qualia-codegen (Prism/WGSL shader forge), qualia-tensor (10D manifold, fused WGSL tensor contractions), qualia-graph (NQuin indexes, CRDT, SPARQL), qualia-crypto (Ed25519 author Merkle root, BFV HE, DP), qualia-network (WebRTC, Nym mixnet bridge), and qualia-cli (daemon, GGUF/P64 weight container compiler).'
         }
     ];
 
@@ -644,7 +644,7 @@ If an anomaly (e.g. byte signature \`0x99\`) or policy violation is detected, th
     } else if (/etalon|crate|gpu|wgsl|shader|stack/i.test(q)) {
         intro = 'The **Etalon 7-Crate Engine Stack** powers QualiaDB’s end-to-end edge AI and knowledge architecture:';
         body = `\n\n1. \`qualia-core-db\` — 42MB Prolog Sentinel arena, zero-heap evaluation loops, Deontic/Epistemic/LTL solvers.
-2. \`qualia-codegen\` — WGSL Forge certified shader generator with Naga offline validation and CPU differential testing.
+2. \`qualia-codegen\` — WGSL Forge certified shader generator with Prism offline validation and CPU differential testing.
 3. \`qualia-tensor\` — 10D manifold projections and high-throughput \`fused_tensor_contraction.wgsl\` (64 threads/workgroup, 4096 FMA ops/thread).
 4. \`qualia-graph\` — Super-Quin indexes, CRDT conflict-free resolution, and SPARQL 1.1 query engine.
 5. \`qualia-crypto\` — Ed25519 author Merkle trees, BFV homomorphic encryption, and calibrated differential privacy.

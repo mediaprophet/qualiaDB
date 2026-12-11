@@ -37,9 +37,9 @@ fn generate_subcommand_path_emits_wgsl_for_all_builtins_without_gpu() {
 }
 
 /// `shader validate <kernel> --target wgsl` path: the generated WGSL passes the same
-/// Naga parse + semantic validation the CLI runs, headless.
+/// Prism parse + semantic validation the CLI runs, headless.
 #[test]
-fn validate_subcommand_path_naga_validates_generated_wgsl_without_gpu() {
+fn validate_subcommand_path_prism_validates_generated_wgsl_without_gpu() {
     // affine-f32 is the CLI default kernel; exercise that exact default path.
     let generated = generate_builtin(
         BuiltinKernel::AffineF32,
@@ -47,15 +47,15 @@ fn validate_subcommand_path_naga_validates_generated_wgsl_without_gpu() {
         TargetBackend::Wgsl,
     )
     .expect("generate affine-f32");
-    let report = validate_wgsl(&generated.source).expect("naga validate affine-f32");
-    assert!(report.naga_validated);
+    let report = validate_wgsl(&generated.source).expect("prism validate affine-f32");
+    assert!(report.prism_validated);
     assert!(report.binding_count >= 1, "expected at least one binding");
     assert!(
         report.entry_points.iter().any(|e| e == "affine_f32"),
         "expected the affine_f32 entry point, got {:?}",
         report.entry_points
     );
-    // Hermetic: validation is in-process Naga, no native tool invoked.
+    // Hermetic: validation is in-process Prism, no native tool invoked.
     assert!(report.native_tool_validated.is_none());
 }
 
@@ -70,8 +70,8 @@ fn generate_then_validate_pipeline_holds_for_all_builtins_without_gpu() {
         let report = validate_wgsl(&generated.source)
             .unwrap_or_else(|e| panic!("validate {} failed: {e}", builtin.name()));
         assert!(
-            report.naga_validated,
-            "{} not naga-validated",
+            report.prism_validated,
+            "{} not prism-validated",
             builtin.name()
         );
     }

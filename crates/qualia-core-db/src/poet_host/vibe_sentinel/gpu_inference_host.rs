@@ -143,7 +143,7 @@ pub fn execute_wgpu_forge_affine_f32_with_cleanup(
         let generated = emit_shader(&kernel, schedule, TargetBackend::Wgsl)
             .map_err(|_| VibeTrap::NumericalDomainError)?;
         let report = validate_wgsl(&generated.source).map_err(|_| VibeTrap::NumericalDomainError)?;
-        if !report.naga_validated {
+        if !report.prism_validated {
             return Err(VibeTrap::NumericalDomainError);
         }
 

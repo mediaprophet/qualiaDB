@@ -22,6 +22,7 @@ pub mod num_and_autodiff;
 pub mod reflect_and_types;
 pub mod text_and_collections;
 pub mod topology_and_manifold;
+pub mod ui_vec_surface;
 
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,7 @@ pub use text_and_collections::{
     call_text_and_collections, split_graphemes, TEXT_AND_COLLECTIONS_BINDINGS,
 };
 pub use topology_and_manifold::{call_topology_and_manifold, TOPOLOGY_AND_MANIFOLD_BINDINGS};
+pub use ui_vec_surface::{call_ui_vec_surface, UI_VEC_SURFACE_BINDINGS};
 
 use crate::error::Diagnostic;
 use crate::span::Span;
@@ -53,6 +55,9 @@ pub fn call_stdlib_v2(
         return Ok(Some(v));
     }
     if let Some(v) = call_topology_and_manifold(path, args, span)? {
+        return Ok(Some(v));
+    }
+    if let Some(v) = call_ui_vec_surface(path, args, span)? {
         return Ok(Some(v));
     }
     Ok(None)

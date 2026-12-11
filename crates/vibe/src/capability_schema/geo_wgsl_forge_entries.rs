@@ -5,7 +5,7 @@
 //! column erosion, D8/D-infinity hydrological routing, multifractal procedural noise cascades,
 //! non-linear morphological landform filters, 323-biome Sentinel-2 spectral LUT splatting,
 //! pure VibeScript cell map algebra compilation, analytical viewshed and hillshading,
-//! Horn's 3x3 slope/aspect, TWI, and 10 geomorphons, and Naga/SHA-256 shader certification
+//! Horn's 3x3 slope/aspect, TWI, and 10 geomorphons, and Prism/SHA-256 shader certification
 //! and GPU workgroup dispatch.
 
 use super::{EffectClass, HonestyLabel, SchemaArg, SchemaEntry};
@@ -148,7 +148,7 @@ pub fn wgsl_geo_kernel_complex_decl() -> ComplexDecl {
         vec![
             "AstCellProgram".into(),
             "WgslSourceEmitted".into(),
-            "NagaAndHashCertified".into(),
+            "PrismAndHashCertified".into(),
             "CpuOracleVerified".into(),
             "GpuDispatched".into(),
         ],
@@ -162,7 +162,7 @@ pub fn wgsl_geo_kernel_complex_decl() -> ComplexDecl {
             "DeterministicShaderDigest".into(),
             "ZeroHeapWorkgroupDispatch".into(),
             "CpuGpuOracleParity".into(),
-            "NagaAstValidationCertified".into(),
+            "PrismAstValidationCertified".into(),
         ],
         "AstCellProgram",
         "GpuDispatched",
@@ -232,7 +232,7 @@ pub const GEO_WGSL_FORGE_RAW: &[GeoWgslForgeSpec] = &[
         "Compiles a pure VibeScript cell mathematical formula or AST into an optimized, zero-heap WGSL compute kernel.", &[
             p("formula", ParamType::Str, true, "Pure mathematical formula or cell AST expression"),
             p("raster_inputs", ParamType::Record, true, "Named dictionary of input raster bind groups"),
-            p("target_format", ParamType::Str, true, "Target output backend: wgsl or naga_ir"),
+            p("target_format", ParamType::Str, true, "Target output backend: wgsl or prism_ir"),
         ]),
     // 8. Viewshed and hillshade
     spec("WgslForge.geo_emit_viewshed_hillshade", "wgsl_forge.geo_emit_viewshed_hillshade", Effect::Cold, "Record",
@@ -251,7 +251,7 @@ pub const GEO_WGSL_FORGE_RAW: &[GeoWgslForgeSpec] = &[
         ]),
     // 10. Certify and dispatch
     spec("WgslForge.geo_certify_and_dispatch", "wgsl_forge.geo_certify_and_dispatch", Effect::Compute, "Record",
-        "Certifies WGSL shader via Naga AST validation and SHA-256 digest, verifies against CPU oracle, and dispatches GPU workgroups.", &[
+        "Certifies WGSL shader via Prism AST validation and SHA-256 digest, verifies against CPU oracle, and dispatches GPU workgroups.", &[
             p("wgsl_source", ParamType::Str, true, "WGSL shader source text to validate and execute"),
             p("entry_point", ParamType::Str, true, "Compute shader entry point function name"),
             p("workgroup_dispatch", ParamType::Record, true, "Grid dispatch counts (x, y, z)"),

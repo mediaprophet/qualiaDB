@@ -277,7 +277,10 @@ mod tests {
         let count = sim.sample(&sv, 100, &mut samples).unwrap();
         assert_eq!(count, 100);
         for &s in samples.iter() {
-            assert!(s == 0 || s == 3, "Outcome must be 0 or 3 in Bell state, got {s}");
+            assert!(
+                s == 0 || s == 3,
+                "Outcome must be 0 or 3 in Bell state, got {s}"
+            );
         }
     }
 

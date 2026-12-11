@@ -327,9 +327,7 @@ impl AnatomicalObservationRecord {
         let subject_uri = subject_uri.into();
         let property_iri = property_iri.into();
         let root_source_id = root_source_id.into();
-        if id.trim().is_empty()
-            || subject_uri.trim().is_empty()
-            || root_source_id.trim().is_empty()
+        if id.trim().is_empty() || subject_uri.trim().is_empty() || root_source_id.trim().is_empty()
         {
             return Err("id, subject_uri, and root_source_id are required".into());
         }
@@ -391,9 +389,7 @@ impl AnatomicalObservationRecord {
         let subject_uri = subject_uri.into();
         let property_iri = property_iri.into();
         let root_source_id = root_source_id.into();
-        if id.trim().is_empty()
-            || subject_uri.trim().is_empty()
-            || root_source_id.trim().is_empty()
+        if id.trim().is_empty() || subject_uri.trim().is_empty() || root_source_id.trim().is_empty()
         {
             return Err("id, subject_uri, and root_source_id are required".into());
         }
@@ -570,7 +566,9 @@ impl AnatomicalObservationRecord {
             Some(ClaimStatus::ClinicianConfirmed) => {
                 (EpistemicStatus::Asserted, EvidenceType::ClinicianObserved)
             }
-            Some(ClaimStatus::Superseded) => (EpistemicStatus::Asserted, EvidenceType::SelfReported),
+            Some(ClaimStatus::Superseded) => {
+                (EpistemicStatus::Asserted, EvidenceType::SelfReported)
+            }
             None => match self.evidence.epistemic_tier {
                 Some(EpistemicTier::DirectlyObserved) => match self.evidence.observer_role {
                     Some(ObserverRole::ClinicianMeasured | ObserverRole::IsakCertified) => {
@@ -856,7 +854,10 @@ mod tests {
             tape.evidence.observation_method,
             Some(ObservationMethod::FlexibleTapeCircumference)
         );
-        assert_eq!(tape.evidence.observer_role, Some(ObserverRole::SelfMeasured));
+        assert_eq!(
+            tape.evidence.observer_role,
+            Some(ObserverRole::SelfMeasured)
+        );
         assert_eq!(tape.sensitivity, SensitivityClass::Restricted);
 
         let dexa = AnatomicalObservationRecord::from_dexa_scan(
@@ -927,7 +928,10 @@ mod tests {
         );
         assert_eq!(unconfirmed_env.evidence_type, EvidenceType::SelfReported);
         assert_eq!(unconfirmed_env.sensitivity, SensitivityClass::Restricted);
-        assert_eq!(unconfirmed_env.epistemic_status, EpistemicStatus::Hypothesis);
+        assert_eq!(
+            unconfirmed_env.epistemic_status,
+            EpistemicStatus::Hypothesis
+        );
 
         // Disputed clinical claim must stay SelfReported and EpistemicStatus::Disputed.
         let disputed = AnatomicalObservationRecord::from_clinical_record(

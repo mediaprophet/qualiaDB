@@ -449,7 +449,7 @@ Furthermore, physical execution benchmarks and the 7-Gate Parity Release have be
 
 2. **Track 2: WGSL Forge Specialized Attention Compute Shaders**:
    - *Problem*: Current GPU raw decode uses a blocked GEMV compute shader. Attention operations currently execute through scalar or fused transformer blocks.
-   - *Work*: Synthesize, validate (Naga), and certify custom fused FlashAttention / PagedAttention WGSL compute shaders via `wgsl_forge` for Ampere SM 8.6 to optimize decode step latency.
+   - *Work*: Synthesize, validate (Prism), and certify custom fused FlashAttention / PagedAttention WGSL compute shaders via `wgsl_forge` for Ampere SM 8.6 to optimize decode step latency.
 
 3. **Track 3: Real Sharded MoE Execution Seam Wiring**:
    - *Problem*: Wave 7 completed the zero-heap SwiGLU expert and clustered shared gate/up/down operators in `operator_runtime::moe_operator` and `inference/moe/dispatch.rs`. The forward pass seams in `gguf_bridge/ffn.rs` and `gguf_bridge/load.rs` remain unwired to preserve the frozen tree during the swarm.

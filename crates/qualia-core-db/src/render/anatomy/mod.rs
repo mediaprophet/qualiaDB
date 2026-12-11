@@ -3,7 +3,7 @@
 //! Pack decoding and mixer semantics remain owned by the shared renderer. This
 //! directory owns only target-specific presentation of the decoded mesh.
 
-/// Naga-validated canonical WGSL -> WebGL2 GLSL ES 300 substrate and standpoint gate.
+/// Prism-validated canonical WGSL -> WebGL2 GLSL ES 300 substrate and standpoint gate.
 pub mod etalon_webgl2_substrate;
 #[cfg(target_arch = "wasm32")]
 pub mod webgl2;

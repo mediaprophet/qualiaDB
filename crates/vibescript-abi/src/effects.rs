@@ -163,8 +163,16 @@ impl TargetProfileMask {
     pub const WASM_SANDBOX: Self = Self(1 << 1);
     pub const EDGE_EMBEDDED: Self = Self(1 << 2);
     pub const GPU_COMPUTE: Self = Self(1 << 3);
+    pub const WEBGPU_WASM: Self = Self(1 << 4);
+    pub const WEBGL2_WASM: Self = Self(1 << 5);
     pub const ALL_CPU: Self =
         Self(Self::NATIVE_DESKTOP.0 | Self::WASM_SANDBOX.0 | Self::EDGE_EMBEDDED.0);
+    pub const ALL_TRI_TARGET_3D: Self = Self(
+        Self::NATIVE_DESKTOP.0
+            | Self::GPU_COMPUTE.0
+            | Self::WEBGPU_WASM.0
+            | Self::WEBGL2_WASM.0,
+    );
 
     #[inline]
     pub const fn supports(self, target: Self) -> bool {

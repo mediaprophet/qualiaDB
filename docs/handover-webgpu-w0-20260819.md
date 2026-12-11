@@ -63,7 +63,7 @@ Tests call handlers directly (VibeScript's `Member` expr is namespace resolution
 ## What's Next
 
 ### W3: Unified Invoke with WebGL2 Fallback (high)
-- `Render.gpu_init` auto-detects backend; falls back to WebGL2/Naga path when WebGPU unavailable
+- `Render.gpu_init` auto-detects backend; falls back to WebGL2/Prism path when WebGPU unavailable
 - Requires wiring `render::anatomy::webgl2.rs` as alternate backend behind same invoke IDs
 - May need a `backend` field in `gpu_init` return to indicate which path was selected
 
@@ -95,8 +95,8 @@ Tests call handlers directly (VibeScript's `Member` expr is namespace resolution
 | `crates/qualia-core-db/src/poet_host/invoke/render/gpu.rs` | W0 invoke handlers (new) |
 | `crates/qualia-core-db/src/render/gpu/mod.rs` | `PortalGpu` — core WebGPU renderer |
 | `crates/qualia-core-db/src/render/anatomy/webgl2.rs` | WebGL2 fallback renderer |
-| `crates/qualia-core-db/src/render/naga_bridge.rs` | WGSL → GLSL ES 300 compiler |
-| `crates/qualia-core-db/src/render/naga_sanitize.rs` | Naga IR sanitizer for WebGL2 |
+| `crates/qualia-core-db/src/render/prism_bridge.rs` | WGSL → GLSL ES 300 compiler |
+| `crates/qualia-core-db/src/render/prism_sanitize.rs` | Prism IR sanitizer for WebGL2 |
 | `crates/qualia-core-db/src/gpu_context.rs` | `shared_gpu()`, `SharedGpuContext`, `GpuAdapterCaps` |
 | `crates/qualia-core-db/src/poet_host/invoke/ids.rs` | Invoke ID constants + `ALL_BOUND` + `seam_for` |
 | `crates/qualia-core-db/src/poet_host/invoke/mod.rs` | Dispatch switch |

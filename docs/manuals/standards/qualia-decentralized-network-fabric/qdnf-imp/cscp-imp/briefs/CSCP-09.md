@@ -35,7 +35,7 @@ Tests (in the same file `#[cfg(test)]`):
 4. Unknown critical type rejected; unknown non-critical skipped or rejected with a distinct error — pick one, document it, test it.
 5. Do not claim MASQUE Internet.
 
-Do not import wgpu, naga, or identity modules. Isolated cargo:
+Do not import wgpu, prism, or identity modules. Isolated cargo:
 
 ```
 CARGO_TARGET_DIR=/tmp/qdnf-continue-target

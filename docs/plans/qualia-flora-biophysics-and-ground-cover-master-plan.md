@@ -116,5 +116,5 @@ $$S = \sigma_v^2 (T \otimes T) + \sigma_t^2 (I - T \otimes T)$$
 | **Flora Archetypes** | `crates/qualia-sim/src/flora_archetype.rs` | Unit tests verify herb hydrostat buckling and Raunkiær frost dieback. |
 | **Ground Cover LOD** | `crates/qualia-sim/src/ground_cover.rs` | Unit tests verify toroidal wrapping, trample injection, and SGGX fiber rotation. |
 | **10D Botany Modality** | `crates/qualia-core-db/src/modalities/botany.rs` | Opcodes `0x57`–`0x5C` verified with round-trip NQuin packing and parity ECC. |
-| **SGGX Microflake Shader** | `crates/qualia-core-db/src/shaders/viewport/sggx_microflake.wgsl` | Naga WGSL parse & validation certified. |
-| **Foliage LOD Shader** | `crates/qualia-core-db/src/shaders/viewport/foliage_lod.wgsl` | Naga WGSL compute pass certified. |
+| **SGGX Microflake Shader** | `crates/qualia-core-db/src/shaders/viewport/sggx_microflake.wgsl` | Prism WGSL parse & validation certified. |
+| **Foliage LOD Shader** | `crates/qualia-core-db/src/shaders/viewport/foliage_lod.wgsl` | Prism WGSL compute pass certified. |

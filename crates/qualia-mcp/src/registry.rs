@@ -114,7 +114,7 @@ pub fn stable_mcp_tools() -> &'static [McpToolDescriptor] {
         },
         McpToolDescriptor {
             name: "wgsl_forge",
-            description: "Deterministic WGSL generation, Naga validation, Roofline arithmetic intensity, schedule pruning, and attention synthesis.",
+            description: "Deterministic WGSL generation, Prism validation, Roofline arithmetic intensity, schedule pruning, and attention synthesis.",
             input_schema: r#"{"type":"object","properties":{"op":{"type":"string","enum":["list_kernels","generate","validate","roofline","schedule_candidates","attention_synthesize"]},"kernel":{"type":"string"},"target":{"type":"string"},"workgroup_size":{"type":"integer"},"items_per_invocation":{"type":"integer"},"vector_width":{"type":"integer"},"source":{"type":"string"},"n":{"type":"integer"},"head_dim":{"type":"integer"},"head_count":{"type":"integer"},"context_tokens":{"type":"integer"},"batch_tokens":{"type":"integer"},"mode":{"type":"string"}}}"#,
         },
         McpToolDescriptor {

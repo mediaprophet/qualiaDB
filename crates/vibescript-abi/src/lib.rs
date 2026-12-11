@@ -10,6 +10,7 @@ pub mod identity;
 pub mod lifecycle;
 pub mod memory;
 pub mod sdk;
+pub mod ui_vec_sdk;
 pub mod version;
 
 pub use descriptor::{

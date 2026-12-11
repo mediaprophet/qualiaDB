@@ -365,7 +365,7 @@ that static/read-only specialist surfaces were complete.
   Laplace/Gaussian plus aggregation quorum, ModelLifecycle transitions,
   default byte-level tokenizer encode, and P64 magic/layout inspection.
   LLM telemetry and BFV ciphertext ops fail closed with the exact session
-  prerequisite. Forge certify/autotune/Naga validate require a live GPU
+  prerequisite. Forge certify/autotune/Prism validate require a live GPU
   Forge session.
 - [x] Complete all ten P2 infrastructure-extension panels through
   `InfraExtLogic.compute`: LWW CRDT plus delegation window, author-scoped

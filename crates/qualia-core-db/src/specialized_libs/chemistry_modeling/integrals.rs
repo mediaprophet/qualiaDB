@@ -184,7 +184,7 @@ impl IntegralEngine {
     }
 
     /// Head-Gordon-Pople algorithm for ERIs
-    fn hgp_eri(a: &GtoPrimitive, b: &GtoPrimitive, c: &GtoPrimitive, d: &GtoPrimitive) -> f64 {
+    pub(crate) fn hgp_eri(a: &GtoPrimitive, b: &GtoPrimitive, c: &GtoPrimitive, d: &GtoPrimitive) -> f64 {
         let alpha = a.exponent;
         let beta = b.exponent;
         let gamma = c.exponent;
@@ -233,7 +233,7 @@ impl IntegralEngine {
     }
 
     /// Rys Quadrature for high-angular ERIs using zero-heap roots and weights
-    fn rys_eri(a: &GtoPrimitive, b: &GtoPrimitive, c: &GtoPrimitive, d: &GtoPrimitive) -> f64 {
+    pub(crate) fn rys_eri(a: &GtoPrimitive, b: &GtoPrimitive, c: &GtoPrimitive, d: &GtoPrimitive) -> f64 {
         let l_total = a.total_angular_momentum()
             + b.total_angular_momentum()
             + c.total_angular_momentum()
@@ -251,7 +251,32 @@ impl IntegralEngine {
         let delta = d.exponent;
         let p = alpha + beta;
         let q = gamma + delta;
-        let t = (p * q) / (p + q); // Simplified T for root finding
+        let alpha_p = (alpha * beta) / p;
+        let alpha_q = (gamma * delta) / q;
+
+        // Compute Gaussian product centers P (from a,b) and Q (from c,d).
+        let r_p = [
+            (alpha * a.origin[0] + beta * b.origin[0]) / p,
+            (alpha * a.origin[1] + beta * b.origin[1]) / p,
+            (alpha * a.origin[2] + beta * b.origin[2]) / p,
+        ];
+        let r_q = [
+            (gamma * c.origin[0] + delta * d.origin[0]) / q,
+            (gamma * c.origin[1] + delta * d.origin[1]) / q,
+            (gamma * c.origin[2] + delta * d.origin[2]) / q,
+        ];
+
+        let ab2 = (a.origin[0] - b.origin[0]).powi(2)
+            + (a.origin[1] - b.origin[1]).powi(2)
+            + (a.origin[2] - b.origin[2]).powi(2);
+        let cd2 = (c.origin[0] - d.origin[0]).powi(2)
+            + (c.origin[1] - d.origin[1]).powi(2)
+            + (c.origin[2] - d.origin[2]).powi(2);
+        let pq2 = (r_p[0] - r_q[0]).powi(2)
+            + (r_p[1] - r_q[1]).powi(2)
+            + (r_p[2] - r_q[2]).powi(2);
+
+        let t = (p * q / (p + q)) * pq2;
 
         // Generate Boys function values needed for the Jacobi matrix (F_0 to F_{2N})
         let mut f_vals = [0.0; 17]; // max 2*8 = 16
@@ -302,7 +327,7 @@ impl IntegralEngine {
                         t_mat.set(i + 1, i, off_diag);
                     }
                 } else {
-                    t_mat.set(i, i, 1.0); // Dummy for unused dimensions
+                    t_mat.set(i, i, 2.0); // Strictly above all Rys roots in (0, 1)
                 }
             }
 
@@ -325,27 +350,11 @@ impl IntegralEngine {
 
         let mut eri = 0.0;
 
-        // Compute Gaussian product centers P (from a,b) and Q (from c,d).
-        let r_p = [
-            (alpha * a.origin[0] + beta * b.origin[0]) / p,
-            (alpha * a.origin[1] + beta * b.origin[1]) / p,
-            (alpha * a.origin[2] + beta * b.origin[2]) / p,
-        ];
-        let r_q = [
-            (gamma * c.origin[0] + delta * d.origin[0]) / q,
-            (gamma * c.origin[1] + delta * d.origin[1]) / q,
-            (gamma * c.origin[2] + delta * d.origin[2]) / q,
-        ];
-
         for i in 0..n_roots {
             // Evaluates the 1D Hermite integrals over the Rys roots
             let u2 = roots[i];
             let w = weights[i];
 
-            // For each Cartesian dimension, compute the Hermite vertical recurrence.
-            // For s-type (l=0): I = 1.0
-            // For p-type (l=1): I = u * displacement
-            // Higher angular momentum would need the full VRR recurrence.
             let ix = Self::hermite_1d(
                 u2,
                 r_p[0] - a.origin[0],
@@ -383,7 +392,10 @@ impl IntegralEngine {
             eri += w * ix * iy * iz;
         }
 
-        eri * a.coefficient * b.coefficient * c.coefficient * d.coefficient
+        let prefactor = 2.0 * PI.powf(2.5) / (p * q * (p + q).sqrt())
+            * (-alpha_p * ab2 - alpha_q * cd2).exp();
+
+        prefactor * eri * a.coefficient * b.coefficient * c.coefficient * d.coefficient
     }
 
     /// 1D Hermite integral for a single Cartesian dimension in Rys quadrature.
@@ -542,6 +554,54 @@ mod tests {
             "Overlap mismatch: expected {}, got {}",
             expected,
             val
+        );
+    }
+
+    #[test]
+    fn test_rys_eri_matches_hgp_eri_for_ssss() {
+        let a = GtoPrimitive {
+            origin: [0.0, 0.0, 0.0],
+            exponent: 0.8,
+            l: [0, 0, 0],
+            coefficient: 0.6,
+        };
+        let b = GtoPrimitive {
+            origin: [0.7, 0.2, -0.1],
+            exponent: 1.2,
+            l: [0, 0, 0],
+            coefficient: 0.9,
+        };
+        let c = GtoPrimitive {
+            origin: [1.4, -0.3, 0.5],
+            exponent: 0.5,
+            l: [0, 0, 0],
+            coefficient: 0.75,
+        };
+        let d = GtoPrimitive {
+            origin: [1.8, 0.1, 0.2],
+            exponent: 1.5,
+            l: [0, 0, 0],
+            coefficient: 0.85,
+        };
+
+        // General separated 4-center (ss|ss) integral
+        let hgp = IntegralEngine::hgp_eri(&a, &b, &c, &d);
+        let rys = IntegralEngine::rys_eri(&a, &b, &c, &d);
+        assert!(
+            (rys - hgp).abs() < 1e-12,
+            "4-center (ss|ss) mismatch: rys = {}, hgp = {}",
+            rys,
+            hgp
+        );
+
+        // Concentric (ss|ss) integral (pq2 = 0)
+        let hgp0 = IntegralEngine::hgp_eri(&a, &a, &a, &a);
+        let rys0 = IntegralEngine::rys_eri(&a, &a, &a, &a);
+        assert!(
+            (rys0 - hgp0).abs() < 1e-12,
+            "concentric (ss|ss) mismatch: rys = {}, hgp = {}",
+            rys0,
+            hgp0
         );
     }
 }

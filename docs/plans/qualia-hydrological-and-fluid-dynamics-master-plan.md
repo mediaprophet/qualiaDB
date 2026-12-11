@@ -717,7 +717,7 @@ To manage scope and ensure system stability under our zero-heap, 42MB Sentinel, 
   - Camera-anchored precipitation particle compute pass with scene depth occlusion.
 - [ ] Update `crates/qualia-core-db/src/shaders/viewport/water.wgsl`:
   - Incorporate Beer-Lambert wavelength extinction, screen-space refraction, and Jacobian crest foam.
-- [ ] Add unit tests verifying WGSL shader compilation and Naga validation.
+- [ ] Add unit tests verifying WGSL shader compilation and Prism validation.
 
 ### Phase 4: Full Character Locomotion Coupling & Dynamic Wakes
 - [ ] Extend `CharacterController` in `crates/qualia-sim/src/character.rs`:

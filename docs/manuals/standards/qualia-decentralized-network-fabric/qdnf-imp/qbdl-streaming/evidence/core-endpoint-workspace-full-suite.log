@@ -4651,7 +4651,7 @@ test render::gpu::temporal_resolve_gpu::tests::linear_depth_producer_rejects_inv
 test render::gpu::temporal_resolve_gpu::tests::producer_availability_requires_every_real_input ... ok
 test render::gpu::temporal_resolve_gpu::tests::target_budget_is_bounded_and_format_aware ... ok
 test render::gpu::temporal_resolve_gpu::tests::temporal_controls_fail_closed_for_reset_and_missing_history ... ok
-test render::gpu::temporal_resolve_gpu::tests::temporal_shaders_pass_naga_validation ... ok
+test render::gpu::temporal_resolve_gpu::tests::temporal_shaders_pass_prism_validation ... ok
 test render::gpu::texture_residency::tests::mip_chain_budget_covers_odd_edges_and_rejects_colour_space_mismatch ... ok
 test render::gpu::texture_residency::tests::upload_admission_checks_dimensions_and_exact_rgba_bytes ... ok
 test render::gpu::uniform_belt::tests::pure_slab_and_uniform_ring_zero_alloc ... ok
@@ -7531,13 +7531,13 @@ test specialized_libs::computational_geometry::gpu::tests::orient3d_batch_oracle
 test specialized_libs::computational_geometry::gpu::tests::orient3d_batch_rejects_small_output ... ok
 test specialized_libs::computational_geometry::gpu::tests::orient3d_batch_rejects_wrong_input_length ... ok
 test specialized_libs::computational_geometry::gpu::tests::orient3d_gpu_certain_lanes_match_cpu_exact ... ok
-test specialized_libs::computational_geometry::gpu::tests::incircle_shader_passes_naga_validation ... ok
+test specialized_libs::computational_geometry::gpu::tests::incircle_shader_passes_prism_validation ... ok
 test specialized_libs::computational_geometry::gpu::tests::orient3d_gpu_uncertain_lanes_flagged_near_degeneracy ... ok
 test specialized_libs::computational_geometry::gpu::tests::orient3d_shader_generation_is_deterministic ... ok
 test specialized_libs::computational_geometry::gpu::tests::point_aabb_dist_sq_shader_generation_is_deterministic ... ok
 test specialized_libs::computational_geometry::gpu::tests::shader_generation_is_typed_and_deterministic ... ok
-test specialized_libs::computational_geometry::gpu::tests::orient3d_shader_passes_naga_validation ... ok
-test specialized_libs::computational_geometry::gpu::tests::shader_passes_naga_validation ... ok
+test specialized_libs::computational_geometry::gpu::tests::orient3d_shader_passes_prism_validation ... ok
+test specialized_libs::computational_geometry::gpu::tests::shader_passes_prism_validation ... ok
 test specialized_libs::computational_geometry::gpu_3d::tests::batch_and_length_errors ... ok
 test specialized_libs::computational_geometry::gpu_3d::tests::degenerate_tetra_has_no_interior ... ok
 test specialized_libs::computational_geometry::gpu_3d::tests::deterministic ... ok
@@ -7551,7 +7551,7 @@ test specialized_libs::computational_geometry::gpu_oracle::tests::batch_circumra
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_circumradius_unit_triangle ... ok
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_density_deterministic ... ok
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_pairwise_distances_deterministic ... ok
-test specialized_libs::computational_geometry::gpu_3d::tests::wgsl_is_naga_valid ... ok
+test specialized_libs::computational_geometry::gpu_3d::tests::wgsl_is_prism_valid ... ok
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_pairwise_distances_diagonal_zero ... ok
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_pairwise_distances_symmetric ... ok
 test specialized_libs::computational_geometry::gpu_oracle::tests::batch_query_distances_deterministic ... ok
@@ -10334,7 +10334,7 @@ test wgsl_forge::ir::q42_bridge::tests::oversize_shape_dim_errors_not_truncates 
 test wgsl_forge::ir::q42_bridge::tests::softmax_graph_roundtrips_identically ... ok
 test wgsl_forge::ir::q42_bridge::tests::verify_gpu_against_cpu_oracle_requires_zero_mismatches ... ok
 test wgsl_forge::observer_kernels::tests::test_get_observer_kernel_wgsl_and_errors ... ok
-test wgsl_forge::observer_kernels::tests::test_all_five_observer_kernels_naga_validation ... ok
+test wgsl_forge::observer_kernels::tests::test_all_five_observer_kernels_prism_validation ... ok
 test zns_storage::tests::test_io_scheduler ... ok
 test zns_storage::tests::test_zone_allocation ... ok
 test zns_storage::tests::test_zone_stats ... ok

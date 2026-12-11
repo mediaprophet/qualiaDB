@@ -34,12 +34,12 @@ gpu-runtime = [
     "etalon-diagnostics/gpu",
     "etalon-inference/gpu-attention",
     "etalon-inference/native-metal-gpu",
-    "dep:naga",
+    "dep:prism",
     "dep:etalon",
     "dep:etalon-agent",
     "etalon-wgsl-forge/std",
     "etalon-wgsl-forge/wgsl",
-    "etalon-wgsl-forge/naga-validate",
+    "etalon-wgsl-forge/prism-validate",
     "etalon-wgsl-forge/runtime",
     "etalon-render/gpu",
     "dep:etalon-wasm",
@@ -51,9 +51,9 @@ gpu-runtime = [
 gpu-native-dx12 = ["etalon?/dx12", "etalon-wgsl-forge/gpu-native-dx12"]
 gpu-native-portable = []
 metal-native = []
-wgsl-forge = ["gpu-runtime", "dep:naga", "dxc"]
+wgsl-forge = ["gpu-runtime", "dep:prism", "dxc"]
 wgsl-forge-cuda = ["wgsl-forge", "cuda"]
-webgl2 = ["dep:naga"]
+webgl2 = ["dep:prism"]
 cuda = ["dep:cudarc", "etalon-wgsl-forge/cuda", "etalon-inference/cuda"]
 # W7 (ADR-pending): real NVIDIA GPU thermal/power telemetry via NVML (nvml-wrapper dlopens the
 # driver's NVML at runtime — no CUDA SDK needed to build). Opt-in; the base build is unaffected and
@@ -282,7 +282,7 @@ etalon-tensor = { workspace = true }
 etalon-render = { workspace = true }
 etalon-sim = { workspace = true }
 etalon-wasm = { workspace = true, optional = true }
-naga = { workspace = true, features = ["wgsl-in", "spv-out", "glsl-out"], optional = true }
+prism = { workspace = true, features = ["wgsl-in", "spv-out", "glsl-out"], optional = true }
 raw-window-handle = { workspace = true, optional = true }
 cudarc = { version = "0.19", optional = true, features = ["cuda-13030"] }
 
@@ -435,7 +435,7 @@ oxiri = { workspace = true }
 rio_api = { workspace = true }
 rio_turtle = { workspace = true }
 rio_xml = { workspace = true }
-naga = { workspace = true, features = ["wgsl-in", "spv-out"] }
+prism = { workspace = true, features = ["wgsl-in", "spv-out"] }
 ciborium = { workspace = true }
 dhat = { workspace = true }
 proptest = { version = "1.11.0", default-features = false, features = ["std"] }

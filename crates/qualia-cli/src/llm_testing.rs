@@ -2023,7 +2023,7 @@ pub fn run_gpu_capability_campaign(
 
     // ── SPIR-V (DXC) native shader row (forge SPIR-V → DXC → wgpu) ──────────
     // Exercises the forge's SPIR-V emitter with DXC-produced SPIR-V.
-    // Same wgpu pipeline, but pre-compiled SPIR-V from DXC instead of naga.
+    // Same wgpu pipeline, but pre-compiled SPIR-V from DXC instead of prism.
     if dxc_cli {
         let spirv_backends: &[&str] = if cfg!(target_os = "macos") {
             &["metal"]

@@ -24,7 +24,7 @@ use serde_json::Value;
 pub enum ViewportBackend {
     /// Native wgpu (DirectML/Vulkan/Metal) or browser WebGPU.
     Webgpu,
-    /// Browser WebGL2 fallback (naga-translated GLSL ES 300).
+    /// Browser WebGL2 fallback (prism-translated GLSL ES 300).
     Webgl2,
     /// Canvas 2D fallback (no GPU acceleration).
     Canvas2d,

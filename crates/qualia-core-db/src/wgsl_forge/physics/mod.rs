@@ -1,5 +1,5 @@
 //! Certified physics forge kernels — complete, deterministic compute shaders with exact
-//! CPU oracles, naga validation, and GPU certification.
+//! CPU oracles, prism validation, and GPU certification.
 //!
 //! These formalise the previously-orphan `src/shaders/{molecular_dynamics,kinematics}.wgsl`:
 //! nothing in the codebase loaded them, and as written they were incomplete or unsafe —

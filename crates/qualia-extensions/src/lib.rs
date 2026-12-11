@@ -374,6 +374,7 @@ pub extern "C" fn extension_manager_free(manager: *mut ExtensionManager) {
 
 // Module declarations
 pub mod pinn_extension;
+pub mod qpu_commons;
 pub mod qpu_extension;
 pub mod snn_extension;
 pub mod webgpu_extension;

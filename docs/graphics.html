@@ -488,7 +488,7 @@ let reactive_mask = max(alpha_reactive, water_reactive);</div>
               <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">Shader Compiler</span>
             </div>
             <p class="text-xs text-white/60 leading-relaxed">
-              Typed <code>KernelSpec</code> + <code>Schedule</code> IR compiler. Validates shaders via Naga AST and certifies GPU dispatches against the independent CPU reference oracle (<code>ETA-14</code>) across WGSL, SPIR-V, HLSL, and MSL.
+              Typed <code>KernelSpec</code> + <code>Schedule</code> IR compiler. Validates shaders via Prism AST and certifies GPU dispatches against the independent CPU reference oracle (<code>ETA-14</code>) across WGSL, SPIR-V, HLSL, and MSL.
             </p>
           </div>
           <div class="glass-panel p-5 rounded-2xl border border-white/10">
@@ -823,14 +823,14 @@ HrtfFilter::synthesize_binaural(
           <h2 class="text-2xl sm:text-3xl font-semibold mt-2 text-white">Etalon Silicon Steward, 10D Living Containers &amp; EcoPunk Biological Continuum</h2>
         </div>
         <div class="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-cyan-300">
-          etalon 0.0.2 · Naga 0.0.2 · vibe-0.1 (.qbc VBC1)
+          etalon 0.0.2 · Prism 0.0.2 · vibe-0.1 (.qbc VBC1)
         </div>
       </div>
       <div class="grid md:grid-cols-3 gap-5 mb-6">
         <div class="glass-panel p-5 rounded-2xl border border-white/10">
           <h3 class="text-sm font-semibold text-cyan-300 mb-2"><i class="fa-solid fa-microchip mr-1.5"></i> Etalon Pure-Rust Accelerator Stack</h3>
           <p class="text-xs text-white/65 leading-relaxed">
-            Backed by <code class="text-cyan-300 font-mono">etalon</code>, <code class="text-cyan-300 font-mono">etalon-render</code> (volumetric/EMF/HUD substrate), <code class="text-cyan-300 font-mono">etalon-sim</code> (3D FDTD Maxwell &amp; 2D SWE continuum physics), <code class="text-cyan-300 font-mono">etalon-signal</code> (wavefield DSP &amp; sensor conditioning), <code class="text-cyan-300 font-mono">etalon-wgsl-forge</code> (deterministic Naga shader validation &amp; multi-target emission), <code class="text-cyan-300 font-mono">etalon-nquin</code> (48-byte GPU warp-scan sieve &amp; LSD radix sort), and <code class="text-cyan-300 font-mono">etalon-wasm</code> (OffscreenCanvas worker steward). Feature-gated under <code class="font-mono">gpu-runtime</code> so <code class="font-mono">wasm-ontology</code> stays below 800 KiB while <code class="font-mono">portal</code> and <code class="font-mono">wasm-full</code> ship full hardware WebGPU acceleration.
+            Backed by <code class="text-cyan-300 font-mono">etalon</code>, <code class="text-cyan-300 font-mono">etalon-render</code> (volumetric/EMF/HUD substrate), <code class="text-cyan-300 font-mono">etalon-sim</code> (3D FDTD Maxwell &amp; 2D SWE continuum physics), <code class="text-cyan-300 font-mono">etalon-signal</code> (wavefield DSP &amp; sensor conditioning), <code class="text-cyan-300 font-mono">etalon-wgsl-forge</code> (deterministic Prism shader validation &amp; multi-target emission), <code class="text-cyan-300 font-mono">etalon-nquin</code> (48-byte GPU warp-scan sieve &amp; LSD radix sort), and <code class="text-cyan-300 font-mono">etalon-wasm</code> (OffscreenCanvas worker steward). Feature-gated under <code class="font-mono">gpu-runtime</code> so <code class="font-mono">wasm-ontology</code> stays below 800 KiB while <code class="font-mono">portal</code> and <code class="font-mono">wasm-full</code> ship full hardware WebGPU acceleration.
           </p>
         </div>
         <div class="glass-panel p-5 rounded-2xl border border-white/10">

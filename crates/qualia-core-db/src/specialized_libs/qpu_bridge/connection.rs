@@ -82,6 +82,8 @@ pub struct QPUAPIConfig {
     pub(crate) timeout: u32,
     /// Maximum retries
     pub(crate) max_retries: u8,
+    /// Explicit opt-in flag for optional remote QPU submission (default: false)
+    pub(crate) remote_enabled: bool,
 }
 
 #[repr(u8)]
@@ -113,8 +115,12 @@ impl QPUBridgeManager {
         api_endpoint: &[u8],
         auth_token: &[u8],
     ) -> Result<(), QPUBridgeError> {
-        // Validate inputs
-        if api_endpoint.len() > 256 || auth_token.len() > 256 {
+        // Validate inputs: endpoint and token must be non-empty and within bounds
+        if api_endpoint.is_empty()
+            || auth_token.is_empty()
+            || api_endpoint.len() > 256
+            || auth_token.len() > 256
+        {
             return Err(QPUBridgeError::InvalidConfiguration);
         }
 
@@ -166,6 +172,53 @@ impl QPUBridgeManager {
         }
     }
 
+    /// Explicitly opt in or out of optional remote QPU submission.
+    pub fn enable_remote_submission(&mut self, enabled: bool) {
+        self.auth_manager.api_config.remote_enabled = enabled;
+    }
+
+    /// Transition an active job from `Queued` -> `Running`.
+    pub fn mark_job_running(&mut self, job_id: &[u8; 64]) -> Result<(), QPUBridgeError> {
+        let idx = self.job_manager.find_active_job(job_id)?;
+        if self.job_manager.active_jobs[idx].status != QPUJobStatus::Queued {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+        self.job_manager.active_jobs[idx].status = QPUJobStatus::Running;
+        self.job_manager.submission_state = QPUSubmissionState::Waiting;
+        Ok(())
+    }
+
+    /// Transition an active job from `Running` -> `Completed` with result pointer and size.
+    pub fn mark_job_completed(
+        &mut self,
+        job_id: &[u8; 64],
+        result_data: *const u8,
+        result_size: usize,
+    ) -> Result<(), QPUBridgeError> {
+        let idx = self.job_manager.find_active_job(job_id)?;
+        if self.job_manager.active_jobs[idx].status != QPUJobStatus::Running {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+        self.job_manager.active_jobs[idx].status = QPUJobStatus::Completed;
+        self.job_manager.active_jobs[idx].result_data = result_data;
+        self.job_manager.active_jobs[idx].result_size = result_size;
+        self.job_manager.submission_state = QPUSubmissionState::Retrieving;
+        Ok(())
+    }
+
+    /// Transition an active job from `Queued` or `Running` -> `Failed`.
+    pub fn mark_job_failed(&mut self, job_id: &[u8; 64]) -> Result<(), QPUBridgeError> {
+        let idx = self.job_manager.find_active_job(job_id)?;
+        match self.job_manager.active_jobs[idx].status {
+            QPUJobStatus::Queued | QPUJobStatus::Running => {
+                self.job_manager.active_jobs[idx].status = QPUJobStatus::Failed;
+                self.job_manager.submission_state = QPUSubmissionState::Idle;
+                Ok(())
+            }
+            _ => Err(QPUBridgeError::InvalidInput),
+        }
+    }
+
     /// Submit quantum job to QPU
     pub fn submit_job(
         &mut self,
@@ -183,11 +236,12 @@ impl QPUBridgeManager {
             return Err(QPUBridgeError::RateLimited);
         }
 
-        // Find available job slot
+        // Find available job slot (initialized in Queued state)
         let job_id = self.job_manager.allocate_job_slot()?;
+        self.job_manager.submission_state = QPUSubmissionState::Submitting;
 
-        // Create job structure
-        let job = QPUJob {
+        // Create job structure in Queued state
+        let mut job = QPUJob {
             job_id,
             job_type: params.job_type,
             priority: params.priority,
@@ -201,9 +255,11 @@ impl QPUBridgeManager {
         // Submit job to quantum service
         match self.submit_quantum_job(&job, params) {
             Ok(_) => {
-                // Update job manager
+                // Transition Queued -> Running on successful submission
+                job.status = QPUJobStatus::Running;
                 self.job_manager.add_active_job(job);
                 self.job_manager.job_counters.total_submitted += 1;
+                self.job_manager.submission_state = QPUSubmissionState::Waiting;
 
                 // Update metrics
                 self.metrics
@@ -217,8 +273,13 @@ impl QPUBridgeManager {
                 Ok(job_id)
             }
             Err(e) => {
-                // Release job slot
+                // Transition failed submission and release job slot
+                self.job_manager.submission_state = QPUSubmissionState::Idle;
                 self.job_manager.release_job_slot(job_id);
+                self.job_manager.job_counters.total_failed += 1;
+                self.metrics
+                    .failed_operations
+                    .fetch_add(1, Ordering::Relaxed);
                 Err(e)
             }
         }
@@ -338,42 +399,46 @@ impl QPUBridgeManager {
         &self,
         job_id: &[u8; 64],
     ) -> Result<QPUJobResult, QPUBridgeError> {
-        // This would integrate with the NativeQuantumDft module
-        // For now, simulate successful result
-
-        let result = QPUJobResult {
+        let idx = self.job_manager.find_active_job(job_id)?;
+        let job = &self.job_manager.active_jobs[idx];
+        if job.status != QPUJobStatus::Completed {
+            return Err(QPUBridgeError::JobNotCompleted);
+        }
+        let elapsed_us = self.get_timestamp().saturating_sub(job.submitted_at);
+        Ok(QPUJobResult {
             job_id: *job_id,
             success: true,
-            result_data: ptr::null(), // Would point to actual result data
-            result_size: 1024,
-            execution_time_us: 1000000, // 1 second
-            quantum_volume: 100,
+            result_data: job.result_data,
+            result_size: job.result_size,
+            execution_time_us: elapsed_us,
+            quantum_volume: 0,
             error_code: QPUErrorCode::Success,
-        };
-
-        Ok(result)
+        })
     }
 
-    /// Submit to IBM Quantum API
+    /// Submit to optional remote IBM Quantum API.
+    ///
+    /// Fails closed unless remote submission is explicitly enabled (`remote_enabled == true`),
+    /// authenticated, and configured with a non-empty endpoint. Never returns a fabricated
+    /// success stub when unconfigured or offline.
     fn submit_to_ibm_quantum(
         &self,
         _job_id: &[u8; 64],
         circuit: &QuantumCircuit,
     ) -> Result<(), QPUBridgeError> {
-        // This would make actual HTTP request to IBM Quantum API
-        // For now, simulate success
+        if !self.auth_manager.api_config.remote_enabled
+            || self.auth_manager.auth_state != QPUAuthState::Authenticated
+            || self.auth_manager.api_config.endpoint[0] == 0
+        {
+            return Err(QPUBridgeError::InvalidConfiguration);
+        }
 
-        // Create authentication header
+        // Create authentication header and serialize circuit to validate payload
         let _auth_header = self.auth_manager.create_auth_header()?;
+        let _circuit_json = self.serialize_circuit(circuit, 1024)?;
 
-        // Serialize quantum circuit
-        let _circuit_json = self.serialize_circuit(circuit)?;
-
-        // Submit job
-        // In production, this would be an HTTP POST request
-        // For now, simulate success
-
-        Ok(())
+        // Zero-heap core has no live HTTP transport attached; fail closed instead of faking success.
+        Err(QPUBridgeError::NetworkError)
     }
 
     /// Prepare Hamiltonian mapping circuit parameters
@@ -381,7 +446,7 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
-        if params.input_size < 64 {
+        if params.input_data.is_null() || params.input_size < 64 {
             return Err(QPUBridgeError::InvalidInput);
         }
 
@@ -413,6 +478,10 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
+        if params.input_data.is_null() || params.input_size < 8 {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+
         unsafe {
             let _input_data = core::slice::from_raw_parts(params.input_data, params.input_size);
 
@@ -439,6 +508,10 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
+        if params.input_data.is_null() || params.input_size < 8 {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+
         unsafe {
             let _input_data = core::slice::from_raw_parts(params.input_data, params.input_size);
 
@@ -465,6 +538,10 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
+        if params.input_data.is_null() || params.input_size < 8 {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+
         unsafe {
             let input_data = core::slice::from_raw_parts(params.input_data, params.input_size);
 
@@ -474,7 +551,7 @@ impl QPUBridgeManager {
             let depth =
                 u32::from_le_bytes([input_data[4], input_data[5], input_data[6], input_data[7]]);
 
-            if num_qubits > 20 || depth > 1000 {
+            if num_qubits == 0 || num_qubits > 20 || depth > 1000 {
                 return Err(QPUBridgeError::InvalidInput);
             }
 
@@ -494,6 +571,10 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
+        if params.input_data.is_null() || params.input_size < 8 {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+
         unsafe {
             let input_data = core::slice::from_raw_parts(params.input_data, params.input_size);
 
@@ -503,7 +584,7 @@ impl QPUBridgeManager {
             let num_layers =
                 u32::from_le_bytes([input_data[4], input_data[5], input_data[6], input_data[7]]);
 
-            if num_qubits > 20 || num_layers > 100 {
+            if num_qubits == 0 || num_qubits > 20 || num_layers > 100 {
                 return Err(QPUBridgeError::InvalidInput);
             }
 
@@ -523,6 +604,10 @@ impl QPUBridgeManager {
         &self,
         params: QPUJobSubmissionParams,
     ) -> Result<QuantumCircuitParams, QPUBridgeError> {
+        if params.input_data.is_null() || params.input_size < 8 {
+            return Err(QPUBridgeError::InvalidInput);
+        }
+
         unsafe {
             let input_data = core::slice::from_raw_parts(params.input_data, params.input_size);
 
@@ -532,7 +617,7 @@ impl QPUBridgeManager {
             let num_layers =
                 u32::from_le_bytes([input_data[4], input_data[5], input_data[6], input_data[7]]);
 
-            if num_qubits > 20 || num_layers > 50 {
+            if num_qubits == 0 || num_qubits > 20 || num_layers > 50 {
                 return Err(QPUBridgeError::InvalidInput);
             }
 
@@ -547,12 +632,62 @@ impl QPUBridgeManager {
         }
     }
 
-    /// Serialize quantum circuit to JSON
-    fn serialize_circuit(&self, circuit: &QuantumCircuit) -> Result<[u8; 1024], QPUBridgeError> {
+    /// Serialize quantum circuit metadata, actual gate list, and shots to JSON.
+    pub fn serialize_circuit(
+        &self,
+        circuit: &QuantumCircuit,
+        shots: u32,
+    ) -> Result<[u8; 1024], QPUBridgeError> {
+        use core::fmt::Write;
+        let endpoint_len = self
+            .auth_manager
+            .api_config
+            .endpoint
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(self.auth_manager.api_config.endpoint.len());
+        let endpoint_str = core::str::from_utf8(&self.auth_manager.api_config.endpoint[..endpoint_len])
+            .unwrap_or("unconfigured");
+        let circuit_type_name = match circuit.circuit_type {
+            QuantumCircuitType::Hamiltonian => "Hamiltonian",
+            QuantumCircuitType::StatePreparation => "StatePreparation",
+            QuantumCircuitType::Measurement => "Measurement",
+            QuantumCircuitType::General => "General",
+            QuantumCircuitType::VQE => "VQE",
+            QuantumCircuitType::QAOA => "QAOA",
+        };
+        let gate_count = core::cmp::min(circuit.depth as usize, circuit.gates.len());
+        let mut gates_json = String::from("[");
+        for (i, gate) in circuit.gates.iter().take(gate_count).enumerate() {
+            if i > 0 {
+                gates_json.push(',');
+            }
+            let gname = match gate.gate_type {
+                QuantumGateType::H => "H",
+                QuantumGateType::X => "X",
+                QuantumGateType::Y => "Y",
+                QuantumGateType::Z => "Z",
+                QuantumGateType::CNOT => "CNOT",
+                QuantumGateType::RX => "RX",
+                QuantumGateType::RY => "RY",
+                QuantumGateType::RZ => "RZ",
+                QuantumGateType::CZ => "CZ",
+            };
+            let _ = write!(
+                &mut gates_json,
+                "{{\"op\":\"{}\",\"t\":{},\"c\":{},\"p0\":{:.4}}}",
+                gname, gate.target_qubit, gate.control_qubit, gate.parameters[0]
+            );
+            if gates_json.len() > 700 {
+                break;
+            }
+        }
+        gates_json.push(']');
+
         let mut json_buffer = [0u8; 1024];
         let json_str = format!(
-            "{{\"backend\":\"ibmq_qasm_simulator\",\"num_qubits\":{},\"depth\":{},\"circuit_type\":{},\"shots\":1000}}",
-            circuit.num_qubits, circuit.depth, circuit.circuit_type as u8
+            "{{\"endpoint\":\"{}\",\"circuit_type\":\"{}\",\"num_qubits\":{},\"depth\":{},\"shots\":{},\"gates\":{}}}",
+            endpoint_str, circuit_type_name, circuit.num_qubits, circuit.depth, shots, gates_json
         );
         let copy_len = core::cmp::min(json_str.len(), 1024);
         json_buffer[..copy_len].copy_from_slice(&json_str.as_bytes()[..copy_len]);
@@ -628,6 +763,7 @@ impl QPUAuthManager {
             version: 1,
             timeout: 30,
             max_retries: 3,
+            remote_enabled: false,
         };
 
         // Hash authentication token
@@ -639,10 +775,12 @@ impl QPUAuthManager {
         Ok(())
     }
 
-    /// Authenticates the QPU connection.
+    /// Authenticates the QPU connection; fails closed if endpoint or token hash is unset.
     pub fn authenticate(&mut self) -> Result<(), QPUBridgeError> {
-        // This would perform actual authentication
-        // For now, simulate success
+        if self.api_config.endpoint[0] == 0 || self.auth_hash == [0u8; 32] {
+            self.auth_state = QPUAuthState::Unauthenticated;
+            return Err(QPUBridgeError::AuthenticationFailed);
+        }
         self.auth_state = QPUAuthState::Authenticated;
         Ok(())
     }
@@ -671,6 +809,143 @@ impl QPUAPIConfig {
             version: 1,
             timeout: 30,
             max_retries: 3,
+            remote_enabled: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_null_and_short_input_guards() {
+        let bridge = QPUBridgeManager::new();
+        let null_params = QPUJobSubmissionParams {
+            job_type: QPUJobType::QuantumCircuitExecution,
+            priority: QPUJobPriority::Normal,
+            input_data: ptr::null(),
+            input_size: 16,
+            expected_output_size: 16,
+            timeout: 10,
+        };
+        assert_eq!(
+            bridge.prepare_circuit_execution(null_params).err(),
+            Some(QPUBridgeError::InvalidInput)
+        );
+
+        let short_buf = [1u8; 4];
+        let short_params = QPUJobSubmissionParams {
+            job_type: QPUJobType::VariationalQuantumEigensolver,
+            priority: QPUJobPriority::Normal,
+            input_data: short_buf.as_ptr(),
+            input_size: short_buf.len(),
+            expected_output_size: 16,
+            timeout: 10,
+        };
+        assert_eq!(
+            bridge.prepare_vqe_circuit(short_params).err(),
+            Some(QPUBridgeError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn test_optional_remote_ibm_fails_closed() {
+        let mut bridge = QPUBridgeManager::new();
+        // Empty config rejected
+        assert_eq!(
+            bridge.initialize(b"", b"tok"),
+            Err(QPUBridgeError::InvalidConfiguration)
+        );
+
+        bridge
+            .initialize(b"https://api.quantum.ibm.com", b"secret-token")
+            .unwrap();
+        bridge.connect().unwrap();
+
+        let mut buf = [0u8; 8];
+        buf[0..4].copy_from_slice(&2u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&4u32.to_le_bytes());
+
+        // Remote submission is disabled by default -> fail closed with InvalidConfiguration
+        let err = bridge
+            .submit_job(QPUJobSubmissionParams {
+                job_type: QPUJobType::QuantumCircuitExecution,
+                priority: QPUJobPriority::Normal,
+                input_data: buf.as_ptr(),
+                input_size: buf.len(),
+                expected_output_size: 64,
+                timeout: 10,
+            })
+            .unwrap_err();
+        assert_eq!(err, QPUBridgeError::InvalidConfiguration);
+
+        // Even when explicitly enabled, no live HTTP transport is attached -> NetworkError (never fake Ok)
+        bridge.enable_remote_submission(true);
+        let err2 = bridge
+            .submit_job(QPUJobSubmissionParams {
+                job_type: QPUJobType::QuantumCircuitExecution,
+                priority: QPUJobPriority::Normal,
+                input_data: buf.as_ptr(),
+                input_size: buf.len(),
+                expected_output_size: 64,
+                timeout: 10,
+            })
+            .unwrap_err();
+        assert_eq!(err2, QPUBridgeError::NetworkError);
+    }
+
+    #[test]
+    fn test_job_lifecycle_transitions_and_circuit_serialization() {
+        let mut bridge = QPUBridgeManager::new();
+        bridge
+            .initialize(b"https://api.quantum.ibm.com", b"secret-token")
+            .unwrap();
+
+        // Queued -> Running -> Completed
+        let job_id = bridge.job_manager.allocate_job_slot().unwrap();
+        // Cannot skip Running to Completed
+        assert_eq!(
+            bridge.mark_job_completed(&job_id, ptr::null(), 0),
+            Err(QPUBridgeError::InvalidInput)
+        );
+        bridge.mark_job_running(&job_id).unwrap();
+        let payload = [42u8; 16];
+        bridge
+            .mark_job_completed(&job_id, payload.as_ptr(), payload.len())
+            .unwrap();
+        let res = bridge.get_job_result(&job_id).unwrap();
+        assert!(res.success);
+        assert_eq!(res.result_size, 16);
+
+        // Serialize circuit includes real endpoint, circuit type, gates, and shots
+        let mut circuit = QuantumCircuit::from_params(&QuantumCircuitParams {
+            circuit_type: QuantumCircuitType::VQE,
+            num_qubits: 2,
+            depth: 2,
+            parameters: [0.0; 64],
+        })
+        .unwrap();
+        circuit.gates[0] = QuantumGate {
+            gate_type: QuantumGateType::RY,
+            target_qubit: 0,
+            control_qubit: 0,
+            parameters: [1.25, 0.0, 0.0, 0.0],
+        };
+        circuit.gates[1] = QuantumGate {
+            gate_type: QuantumGateType::CNOT,
+            target_qubit: 1,
+            control_qubit: 0,
+            parameters: [0.0; 4],
+        };
+        let buf = bridge.serialize_circuit(&circuit, 2048).unwrap();
+        let s = core::str::from_utf8(&buf)
+            .unwrap()
+            .trim_end_matches('\0');
+        assert!(s.contains("\"endpoint\":\"https://api.quantum.ibm.com\""));
+        assert!(s.contains("\"circuit_type\":\"VQE\""));
+        assert!(s.contains("\"shots\":2048"));
+        assert!(s.contains("\"op\":\"RY\""));
+        assert!(s.contains("\"op\":\"CNOT\""));
     }
 }

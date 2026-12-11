@@ -45,10 +45,10 @@ human-controlled applications.
 - Native GGUF/P64 inference runs in-process with real autoregressive decode—no Python or
   separate model server is required for the local path. Browser builds provide Rust→WASM
   WebGPU decode with OPFS-cached model containers.
-- The workspace uses wgpu/naga 30 across core inference, extensions, rendering, and the
+- The workspace uses wgpu/prism 30 across core inference, extensions, rendering, and the
   simulation runtime. Device capabilities are negotiated per adapter rather than assumed.
 - WGSL Forge provides typed kernel and schedule IR, deterministic shader generation,
-  Naga validation, CPU differential oracles, bounded autotuning, pipeline caching, and
+  Prism validation, CPU differential oracles, bounded autotuning, pipeline caching, and
   WGSL/HLSL/MSL/PTX/CUDA-C/SPIR-V targets.
 - Cooperative-matrix and ray-query paths are explicit experimental opt-ins. A runtime
   oracle prevents a broken driver primitive from returning corrupt inference output;

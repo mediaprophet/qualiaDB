@@ -19,7 +19,7 @@ Ingest is **honest and lossless by intent**: `IngestMode::Complete` interns ever
 > ⚠ **Capability envelope migration**: CogAI Chunks remain `.chk` text files. QCHK capability envelopes are migrating to `.qchk`; legacy `.chk` QCHK files are compatibility-only. Use the `QCHK` magic bytes to detect old profile files during migration.
 
 ### 2. GPU Sieve (Geometric Pruning)
-Graph nodes are mapped into Minkowski space within continuous 128 KB memory-mapped `QualiaSuperBlocks`. The GPU calculates bounding-hull collisions to retrieve data at sub-microsecond speeds without loading unrelated blocks. The WGSL compute shader (`shaders/fused_tensor_contraction.wgsl`) runs 64 threads/workgroup across DirectML / Vulkan / Metal / WebGPU via **`wgpu` 30** (migrated from 29; `naga` 30, `PollType` API, and the wgpu-30 `RequestAdapterOptions` surface).
+Graph nodes are mapped into Minkowski space within continuous 128 KB memory-mapped `QualiaSuperBlocks`. The GPU calculates bounding-hull collisions to retrieve data at sub-microsecond speeds without loading unrelated blocks. The WGSL compute shader (`shaders/fused_tensor_contraction.wgsl`) runs 64 threads/workgroup across DirectML / Vulkan / Metal / WebGPU via **`wgpu` 30** (migrated from 29; `prism` 30, `PollType` API, and the wgpu-30 `RequestAdapterOptions` surface).
 
 
 ### 2.5. 10D Volumetric Tensor System (Zero-Heap Geometric Processing)

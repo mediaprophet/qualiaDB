@@ -1,11 +1,11 @@
-//! Viewport Shaders Naga Validation Test Suite (`viewport_shader_naga_tests.rs`)
+//! Viewport Shaders Prism Validation Test Suite (`viewport_shader_prism_tests.rs`)
 //!
-//! Validates that all viewport WGSL shaders parse and validate cleanly via Naga.
+//! Validates that all viewport WGSL shaders parse and validate cleanly via Prism.
 
 use qualia_core_db::shaders::viewport::*;
 
 #[test]
-fn test_all_viewport_shaders_naga_parse() {
+fn test_all_viewport_shaders_prism_parse() {
     let shaders: &[(&str, &str)] = &[
         ("SPECTRAL", SPECTRAL_WGSL),
         ("AMBIENT", AMBIENT_WGSL),
@@ -42,17 +42,17 @@ fn test_all_viewport_shaders_naga_parse() {
     ];
 
     for (name, source) in shaders {
-        let module = naga::front::wgsl::parse_str(source)
-            .unwrap_or_else(|err| panic!("Shader `{name}` failed Naga WGSL parsing:\n{err:?}"));
+        let module = prism::front::wgsl::parse_str(source)
+            .unwrap_or_else(|err| panic!("Shader `{name}` failed Prism WGSL parsing:\n{err:?}"));
 
-        let mut validator = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
+        let mut validator = prism::valid::Validator::new(
+            prism::valid::ValidationFlags::all(),
+            prism::valid::Capabilities::all(),
         );
 
         let info = validator
             .validate(&module)
-            .unwrap_or_else(|err| panic!("Shader `{name}` failed Naga validation:\n{err:?}"));
+            .unwrap_or_else(|err| panic!("Shader `{name}` failed Prism validation:\n{err:?}"));
 
         assert!(
             !module.entry_points.is_empty() || source.contains("fn ") || source.contains("struct "),

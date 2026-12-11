@@ -15,7 +15,7 @@ fn generated_wgsl_retains_actual_validation_evidence() {
     assert_eq!(report, certify_etalon_kernel(&shader.source).unwrap());
     assert_eq!(report.source_hash, shader.source_hash);
     assert_eq!(report.native_tool_validated, None);
-    if report.naga_validated {
+    if report.prism_validated {
         assert_eq!(report.entry_points, ["affine_f32"]);
         assert!(report.binding_count > 0);
     } else {
@@ -63,7 +63,7 @@ fn supplied_wgsl_uses_validation_without_forge_ir() {
         blake3::hash(source.as_bytes()).to_hex().to_string()
     );
     assert_eq!(report.native_tool_validated, None);
-    if report.naga_validated {
+    if report.prism_validated {
         assert_eq!(report.entry_points, ["supplied_entry"]);
         assert_eq!(report.binding_count, 0);
         assert!(certify_etalon_kernel("invalid WGSL").is_err());
@@ -71,7 +71,7 @@ fn supplied_wgsl_uses_validation_without_forge_ir() {
         assert!(
             !certify_etalon_kernel("invalid WGSL")
                 .unwrap()
-                .naga_validated
+                .prism_validated
         );
     }
 }
