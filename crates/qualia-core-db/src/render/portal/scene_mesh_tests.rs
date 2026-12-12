@@ -200,3 +200,23 @@ fn nonuniform_body_fit_reframes_tangents_with_normals() {
         assert_eq!(t[3].abs(), 1.);
     }
 }
+
+#[test]
+fn skl2_skeletal_section_v2_is_admitted_without_refusal() {
+    use crate::render::skeletal::fauna_rig::{FaunaBiomechanicalArchetype, FaunaSkeletalRig10d};
+    let base = material_asset(101, 0.42, 0.0);
+    let rig = FaunaSkeletalRig10d::new(FaunaBiomechanicalArchetype::DasyuridPredator);
+    let skl2_bytes = rig.to_skl2_payload().to_bytes_v2().expect("encode skl2 v2");
+    let mut container = vec![0u8; base.len() + skl2_bytes.len() + 512];
+    let len = crate::container_10d::skeletal_container::attach_skeletal_section_into(
+        &base,
+        &skl2_bytes,
+        &mut container,
+    )
+    .expect("attach skl2 section");
+    let mut scene = SceneMeshAccum::new();
+    scene.append_asset_10d(&container[..len], [1.0; 4]);
+    assert_eq!(scene.assets_loaded, 1);
+    assert_eq!(scene.assets_refused, 0);
+    assert_eq!(scene.total_triangles, 1);
+}

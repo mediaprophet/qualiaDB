@@ -255,7 +255,7 @@ impl SceneMeshAccum {
         // An optional rig must be valid and vertex-aligned even before runtime
         // playback is armed. Never silently admit malformed animation content.
         if had_explicit_mesh {
-            match container_10d::skeletal_container::read_skeletal_section(&bytes) {
+            match container_10d::skeletal_container::read_skeletal_section_payload(&bytes) {
                 Ok(_) | Err(container_10d::skeletal_container::SkeletalContainerError::Missing) => {}
                 Err(_) => {
                     self.assets_refused += 1;
@@ -453,8 +453,8 @@ impl SceneMeshAccum {
         let actor = if !had_explicit_mesh {
             None
         } else {
-            match container_10d::skeletal_container::read_skeletal_section(&bytes) {
-                Ok(section) => {
+            match container_10d::skeletal_container::read_skeletal_section_payload(&bytes) {
+                Ok(container_10d::skeletal_container::ContainerSkeletalSection::Skl1(section)) => {
                     if self.animation.actors.len() >= 256 {
                         self.assets_refused += 1;
                         return;
@@ -480,6 +480,7 @@ impl SceneMeshAccum {
                         }
                     }
                 }
+                Ok(container_10d::skeletal_container::ContainerSkeletalSection::Skl2(_)) => None,
                 Err(container_10d::skeletal_container::SkeletalContainerError::Missing) => None,
                 Err(_) => {
                     self.assets_refused += 1;
