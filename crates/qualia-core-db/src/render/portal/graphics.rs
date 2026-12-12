@@ -10,6 +10,8 @@ use crate::render::gpu::PortalGpu;
 use crate::render::lighting::environment_lighting::{
     EnvironmentProbe, EnvironmentProbeSet, ENVIRONMENT_SPECULAR_LEVELS,
 };
+use crate::render::portal_water_state::PortalWaterState;
+use crate::render::water_surface::AquaRegime;
 
 pub(crate) struct PortalGraphicsState {
     pub(crate) auto_temporal_enabled: bool,
@@ -21,10 +23,7 @@ pub(crate) struct PortalGraphicsState {
     screen_space_ao_samples: u32,
     environment_probes: Option<EnvironmentProbeSet>,
     environment_fallback_radiance: [f32; 3],
-    water_positions: Vec<[f32; 3]>,
-    water_indices: Vec<u32>,
-    water_surface: [f32; 6],
-    water_quality: u32,
+    water: PortalWaterState,
 }
 
 impl Default for PortalGraphicsState {
@@ -39,10 +38,7 @@ impl Default for PortalGraphicsState {
             screen_space_ao_samples: 8,
             environment_probes: None,
             environment_fallback_radiance: [0.18, 0.22, 0.26],
-            water_positions: Vec::new(),
-            water_indices: Vec::new(),
-            water_surface: [0.16, 0.38, 0.42, 0.78, 0.025, 1.0],
-            water_quality: 1,
+            water: PortalWaterState::default(),
         }
     }
 }
@@ -216,14 +212,14 @@ impl PortalGraphicsState {
             } else {
                 gpu.upload_water_geometry(&positions, indices)
                     .map_err(|error| JsValue::from_str(&error))?;
-                self.apply_water_surface(gpu);
+                self.water.apply_surface_to_gpu(gpu);
             }
-            self.water_positions = positions;
-            self.water_indices = indices.to_vec();
+            self.water.positions = positions;
+            self.water.indices = indices.to_vec();
             Ok(true)
         } else {
-            self.water_positions = positions;
-            self.water_indices = indices.to_vec();
+            self.water.positions = positions;
+            self.water.indices = indices.to_vec();
             Ok(false)
         }
     }
@@ -235,25 +231,145 @@ impl PortalGraphicsState {
         quality: u32,
         gpu: Option<&mut PortalGpu>,
     ) {
-        self.water_surface = surface;
-        self.water_quality = quality;
+        self.water.set_surface(surface, quality);
         if let Some(gpu) = gpu {
-            self.apply_water_surface(gpu);
+            self.water.apply_surface_to_gpu(gpu);
         }
     }
 
-    fn apply_water_surface(&self, gpu: &mut PortalGpu) {
-        gpu.set_water_surface(
-            [
-                self.water_surface[0],
-                self.water_surface[1],
-                self.water_surface[2],
-            ],
-            self.water_surface[3],
-            self.water_surface[4],
-            self.water_surface[5],
-        );
-        gpu.set_water_quality(self.water_quality);
+    pub(crate) fn set_water_regime(
+        &mut self,
+        regime: AquaRegime,
+        flow_angle_rad: Option<f32>,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<(), &'static str> {
+        self.water.set_regime(regime, flow_angle_rad)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_water_regime_named(
+        &mut self,
+        regime_name: &str,
+        flow_angle_rad: Option<f32>,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<AquaRegime, &'static str> {
+        let regime = self.water.set_regime_by_name(regime_name, flow_angle_rad)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(regime)
+    }
+
+    pub(crate) fn set_water_profile(
+        &mut self,
+        profile: &str,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<AquaRegime, &'static str> {
+        let regime = self.water.set_profile(profile)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(regime)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn set_water_constituents(
+        &mut self,
+        cdom_tannin_g_m3: f32,
+        tripton_clay_g_m3: f32,
+        chlorophyll_mg_m3: f32,
+        dissolved_air: f32,
+        water_temp_c: f32,
+        salinity_psu: f32,
+        thin_film_nm: f32,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<(), &'static str> {
+        self.water.set_constituents(
+            cdom_tannin_g_m3,
+            tripton_clay_g_m3,
+            chlorophyll_mg_m3,
+            dissolved_air,
+            water_temp_c,
+            salinity_psu,
+            thin_film_nm,
+        )?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_water_emf_band(
+        &mut self,
+        band_id: u32,
+        stokes_polarizer_gain: f32,
+        analyzer_angle_rad: f32,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<(), &'static str> {
+        self.water
+            .set_emf_band(band_id, stokes_polarizer_gain, analyzer_angle_rad)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_water_weather(
+        &mut self,
+        rain_intensity: f32,
+        wind_speed_m_s: f32,
+        wind_gustiness: f32,
+        wind_angle_rad: f32,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<(), &'static str> {
+        self.water
+            .set_weather(rain_intensity, wind_speed_m_s, wind_gustiness, wind_angle_rad)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_water_cascade(
+        &mut self,
+        cascade_gain: f32,
+        plunge_pool_y: f32,
+        plunge_pool_radius_m: f32,
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<(), &'static str> {
+        self.water
+            .set_cascade(cascade_gain, plunge_pool_y, plunge_pool_radius_m)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_water_obstacles_packed(
+        &mut self,
+        packed_f32x8: &[f32],
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<usize, &'static str> {
+        let count = self.water.set_obstacles_packed(packed_f32x8)?;
+        if let Some(gpu) = gpu {
+            gpu.set_water_obstacles(&self.water.obstacles);
+        }
+        Ok(count)
+    }
+
+    pub(crate) fn set_water_wakes_packed(
+        &mut self,
+        packed_f32x8: &[f32],
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<usize, &'static str> {
+        let count = self.water.set_wakes_packed(packed_f32x8)?;
+        if let Some(gpu) = gpu {
+            gpu.set_water_wakes(&self.water.wakes);
+        }
+        Ok(count)
     }
 
     /// Applies the full graphics state (camera, lighting, AO, shadows, water, environment) to `gpu`.
@@ -267,10 +383,10 @@ impl PortalGraphicsState {
         );
         gpu.set_screen_space_ao_sample_count(self.screen_space_ao_samples);
         self.apply_environment_to_gpu(gpu);
-        if !self.water_positions.is_empty() && !self.water_indices.is_empty() {
-            let _ = gpu.upload_water_geometry(&self.water_positions, &self.water_indices);
-            self.apply_water_surface(gpu);
+        if !self.water.positions.is_empty() && !self.water.indices.is_empty() {
+            let _ = gpu.upload_water_geometry(&self.water.positions, &self.water.indices);
         }
+        self.water.apply_surface_to_gpu(gpu);
     }
 
     /// Records whether the temporal pass executed this frame for receipt reporting.
