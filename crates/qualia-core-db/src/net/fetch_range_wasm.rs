@@ -7,8 +7,15 @@ use crate::net::disclosure::NetworkDisclosureRegistry;
 /// Adapter id used for live GIS / non-prefix egress consent.
 pub const EWM_RANGE_ADAPTER: &str = "ewm_static";
 
-/// Same-origin static prefixes that skip an empty disclosure registry (PR1).
-pub const STATIC_PREFIXES: &[&str] = &["/packages/", "/production/"];
+/// Same-origin static prefixes that skip an empty disclosure registry (standalone HMC v2 mounts + realm volumes).
+pub const STATIC_PREFIXES: &[&str] = &[
+    "/packages/",
+    "/intenteco/",
+    "/poiesis/",
+    "/manifolds/",
+    "/realms/",
+    "/data/ewm/",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetchRangeError {
@@ -33,7 +40,7 @@ impl core::fmt::Display for FetchRangeError {
     }
 }
 
-/// World-host same-origin rules plus `/packages/` or `/production/` prefix.
+/// World-host same-origin rules plus approved static streaming prefixes (`/packages/`, `/intenteco/`, `/poiesis/`, `/manifolds/`, `/realms/`, `/data/ewm/`).
 pub fn same_origin_static_bypass(url: &str) -> bool {
     if !url.starts_with('/') || url.starts_with("//") || url.contains("..") || url.contains('\\') {
         return false;

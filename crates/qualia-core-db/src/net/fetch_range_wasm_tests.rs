@@ -3,13 +3,37 @@ use crate::bundle::stream::http::{FallbackPolicy, LEGACY_FULL_OBJECT_FALLBACK_BY
 use crate::net::disclosure::NetworkDisclosureRegistry;
 
 #[test]
-fn empty_registry_allows_packages_and_production() {
+fn empty_registry_allows_standalone_repo_and_realm_mounts() {
     let reg = NetworkDisclosureRegistry::new();
     assert!(authorize_url(&reg, EWM_RANGE_ADAPTER, "/packages/qbdl/base.hmc").is_ok());
     assert!(authorize_url(
         &reg,
         EWM_RANGE_ADAPTER,
-        "/production/lush-woodland/scene.json"
+        "/intenteco/eucalyptus-melliodora/dist/eucalyptus-melliodora.hmc"
+    )
+    .is_ok());
+    assert!(authorize_url(
+        &reg,
+        EWM_RANGE_ADAPTER,
+        "/poiesis/community-grounds-kit/dist/zones/community-grounds.hmc"
+    )
+    .is_ok());
+    assert!(authorize_url(
+        &reg,
+        EWM_RANGE_ADAPTER,
+        "/realms/public-construct.vibe"
+    )
+    .is_ok());
+    assert!(authorize_url(
+        &reg,
+        EWM_RANGE_ADAPTER,
+        "/manifolds/cotter/index.q42"
+    )
+    .is_ok());
+    assert!(authorize_url(
+        &reg,
+        EWM_RANGE_ADAPTER,
+        "/data/ewm/construct-graph.q42"
     )
     .is_ok());
 }
@@ -22,7 +46,7 @@ fn https_and_other_prefixes_fail_closed() {
         Err(FetchRangeError::Denied)
     );
     assert_eq!(
-        authorize_url(&reg, EWM_RANGE_ADAPTER, "/data/ewm/first-paint.json"),
+        authorize_url(&reg, EWM_RANGE_ADAPTER, "/unapproved/private.q42"),
         Err(FetchRangeError::Denied)
     );
 }
