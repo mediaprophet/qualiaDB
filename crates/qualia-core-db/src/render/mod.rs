@@ -222,6 +222,8 @@ pub mod portal_load_emf;
 pub mod portal_emf_binding;
 /// Bounded field ownership and GPU adoption/recovery state, testable natively.
 pub mod portal_emf_state;
+/// Bounded water shader, CASE-2 bio-geo-optical, obstacle, and wake state, testable natively.
+pub mod portal_water_state;
 /// Admitted current QAC source and bounded exact-sample windows.
 pub mod portal_qac;
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]

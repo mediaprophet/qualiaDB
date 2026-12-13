@@ -31,6 +31,7 @@ use crate::gpu_context::{ambient_draw_instances, global_vram_ledger, Operational
 use crate::render::atmosphere::AtmospherePreset;
 use crate::render::camera::CameraState;
 mod camera_lens;
+mod water_controls;
 #[path = "../portal_emf_metadata.rs"]
 mod emf_metadata;
 mod emf_preview;
