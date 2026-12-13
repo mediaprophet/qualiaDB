@@ -317,6 +317,25 @@ impl PortalGraphicsState {
         Ok(())
     }
 
+    pub(crate) fn set_water_emf_envelope(
+        &mut self,
+        emf_bytes: &[u8],
+        gpu: Option<&mut PortalGpu>,
+    ) -> Result<u32, &'static str> {
+        let receipt = self.water.admit_emf_optics_envelope(emf_bytes)?;
+        if let Some(gpu) = gpu {
+            self.water.apply_surface_to_gpu(gpu);
+        }
+        Ok(receipt.entry_count)
+    }
+
+    pub(crate) fn water_emf_bricks(&self) -> u32 {
+        self.water
+            .emf_receipt
+            .map(|r| r.entry_count)
+            .unwrap_or(0)
+    }
+
     pub(crate) fn set_water_weather(
         &mut self,
         rain_intensity: f32,

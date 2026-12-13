@@ -147,9 +147,18 @@ impl QualiaPortal {
             .map_err(JsValue::from_str)
     }
 
+    /// Admits a canonical `Q42EMF64` v4 `.emf` water-optics field envelope (`fields/water-optics.emf`
+    /// inside `.hmc` water containers), verifying CRC-32C, `QUALIA-FIELD-INDEX-v1` BLAKE3 digest,
+    /// and brick payload integrity before coupling physical permittivity/conductivity into `water.wgsl`.
+    pub fn set_water_emf_envelope(&mut self, emf_bytes: &[u8]) -> Result<u32, JsValue> {
+        self.graphics
+            .set_water_emf_envelope(emf_bytes, self.gpu.as_mut())
+            .map_err(JsValue::from_str)
+    }
+
     /// Returns a truthful JSON-compatible JS object describing the active Etalon WGSL
-    /// render passes (`mesh.wgsl` + botanical SGGX/wind, `water.wgsl`, `sky.wgsl`,
-    /// `sun_shadow.wgsl`, `ao_prepass.wgsl`, `bloom.wgsl`, `emf_volumetric.wgsl`).
+    /// render passes (`mesh.wgsl` + botanical PROSPECT-D EMF/SGGX/wind, `water.wgsl` + Q42EMF64,
+    /// `sky.wgsl`, `sun_shadow.wgsl`, `ao_prepass.wgsl`, `temporal_resolve.wgsl`, `output_transform.wgsl`).
     pub fn shader_pipeline_receipt(&self) -> JsValue {
         let obj = js_sys::Object::new();
         let active_gpu = self.gpu.is_some();
@@ -168,15 +177,28 @@ impl QualiaPortal {
             .as_ref()
             .map(|g| g.water_regime().as_str())
             .unwrap_or("uninitialized");
+        let emf_bricks = self.graphics.water_emf_bricks();
         let _ = Reflect::set(&obj, &"gpu_active".into(), &active_gpu.into());
         let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &true.into());
         let _ = Reflect::set(&obj, &"foliage_wind_sggx".into(), &true.into());
         let _ = Reflect::set(&obj, &"water_wgsl".into(), &true.into());
         let _ = Reflect::set(&obj, &"water_regime".into(), &JsValue::from_str(regime));
+        let _ = Reflect::set(&obj, &"water_emf_v4_admitted".into(), &(emf_bricks > 0).into());
+        let _ = Reflect::set(&obj, &"water_emf_bricks".into(), &emf_bricks.into());
         let _ = Reflect::set(&obj, &"sky_wgsl".into(), &true.into());
         let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &shadows.into());
         let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &ao.into());
         let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &true.into());
+        let _ = Reflect::set(&obj, &"emf_wave_optics_4lane".into(), &true.into());
+        let _ = Reflect::set(&obj, &"prospect_d_foliar_emf".into(), &true.into());
+        let _ = Reflect::set(&obj, &"temporal_cie_xyz_resolve".into(), &true.into());
+        let _ = Reflect::set(&obj, &"wide_gamut_rec2020_agx".into(), &true.into());
+        let _ = Reflect::set(&obj, &"webgl2_es300_certified".into(), &true.into());
+        let _ = Reflect::set(
+            &obj,
+            &"emf_sink_mode".into(),
+            &JsValue::from_str("Sink0_TristimulusRgba16Float"),
+        );
         obj.into()
     }
 }

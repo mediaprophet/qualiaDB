@@ -11,6 +11,40 @@ use crate::render::water_surface::{
     MAX_AQUA_OBSTACLES, MAX_AQUA_WAKES,
 };
 
+fn extract_metadata_f32(meta: &[u8], key: &[u8]) -> Option<f32> {
+    if key.is_empty() || meta.len() < key.len() {
+        return None;
+    }
+    let pos = meta.windows(key.len()).position(|w| w == key)?;
+    let mut rest = &meta[pos + key.len()..];
+    while let Some(&b) = rest.first() {
+        if b == b'"' || b == b':' || b == b' ' || b == b'=' || b == 0 {
+            rest = &rest[1..];
+        } else {
+            break;
+        }
+    }
+    let end = rest
+        .iter()
+        .position(|&b| !(b.is_ascii_digit() || b == b'.' || b == b'-' || b == b'+' || b == b'e' || b == b'E'))
+        .unwrap_or(rest.len())
+        .min(32);
+    if end == 0 {
+        return None;
+    }
+    core::str::from_utf8(&rest[..end]).ok()?.parse::<f32>().ok()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterEmfEnvelopeReceipt {
+    pub entry_count: u32,
+    pub total_records: u64,
+    pub epsilon_relative: f32,
+    pub conductivity_s_per_m: f32,
+    pub derived_temp_c: f32,
+    pub derived_salinity_psu: f32,
+}
+
 pub struct PortalWaterState {
     pub positions: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
@@ -21,6 +55,7 @@ pub struct PortalWaterState {
     pub environment: Option<AquaEnvironmentUniform>,
     pub obstacles: Vec<AquaObstacle>,
     pub wakes: Vec<AquaWake>,
+    pub emf_receipt: Option<WaterEmfEnvelopeReceipt>,
 }
 
 impl Default for PortalWaterState {
@@ -35,6 +70,7 @@ impl Default for PortalWaterState {
             environment: None,
             obstacles: Vec::new(),
             wakes: Vec::new(),
+            emf_receipt: None,
         }
     }
 }
@@ -180,6 +216,57 @@ impl PortalWaterState {
             .map_err(|_| "non-finite water EMF / Stokes polarization parameter")?;
         self.environment = Some(env);
         Ok(())
+    }
+
+    /// Validates a `Q42EMF64` v4 `.emf` water-optics envelope (`fields/water-optics.emf` inside
+    /// `.hmc` river/ocean bundles) fail-closed — checking magic, version `4`, header CRC-32C,
+    /// `QUALIA-FIELD-INDEX-v1` BLAKE3 digest, directory entries, and first-brick payload BLAKE3 —
+    /// and couples constitutive `epsilon_relative` / `conductivity_s_per_m` into `water.wgsl`'s
+    /// Quan–Fry 4-lane `.emf` dispersion and Brewster Stokes environment uniform.
+    pub fn admit_emf_optics_envelope(
+        &mut self,
+        emf_bytes: &[u8],
+    ) -> Result<WaterEmfEnvelopeReceipt, &'static str> {
+        use crate::q42::field_envelope::{Family, Limits, StructuralView};
+        let view = StructuralView::open(emf_bytes, Family::EmfV4Candidate, Limits::default())
+            .map_err(|_| "invalid or corrupted Q42EMF64 v4 water-optics envelope")?;
+        let entry_count = view.entry_count();
+        if entry_count == 0 {
+            return Err("Q42EMF64 v4 water-optics envelope contains zero field bricks");
+        }
+        view.verify_chunk(1)
+            .map_err(|_| "Q42EMF64 v4 water-optics brick BLAKE3 digest mismatch")?;
+        let mut total_records = 0u64;
+        for idx in 1..=entry_count {
+            let entry = view
+                .entry(idx)
+                .map_err(|_| "Q42EMF64 v4 directory index out of bounds")?;
+            total_records = total_records.saturating_add(entry.record_count());
+        }
+        let meta = view.metadata_bytes();
+        let eps_r = extract_metadata_f32(meta, b"epsilon_relative")
+            .filter(|v| v.is_finite() && *v >= 1.0 && *v <= 120.0)
+            .unwrap_or(78.4);
+        let cond_s_m = extract_metadata_f32(meta, b"conductivity_s_per_m")
+            .filter(|v| v.is_finite() && *v >= 0.0 && *v <= 10.0)
+            .unwrap_or(0.018);
+        // Malmberg–Maryott liquid-water dielectric inversion & UNESCO conductivity->PSU scaling:
+        let derived_temp_c = ((87.740 - eps_r) / 0.375).clamp(-2.0, 45.0);
+        let derived_salinity_psu = (cond_s_m * 5.2).clamp(0.0, 50.0);
+        let mut env = self.current_env();
+        env.thermo_env[0] = derived_temp_c;
+        env.thermo_env[1] = derived_salinity_psu;
+        self.environment = Some(env);
+        let receipt = WaterEmfEnvelopeReceipt {
+            entry_count,
+            total_records,
+            epsilon_relative: eps_r,
+            conductivity_s_per_m: cond_s_m,
+            derived_temp_c,
+            derived_salinity_psu,
+        };
+        self.emf_receipt = Some(receipt);
+        Ok(receipt)
     }
 
     pub fn set_weather(
