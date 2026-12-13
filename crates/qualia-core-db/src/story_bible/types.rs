@@ -1,4 +1,4 @@
-use crate::{q_hash, NQuin};
+use crate::{NQuin, q_hash};
 
 /// Exact Facebook/Oculus integer flick rate (`1` flick = `1 / 705,600,000` second).
 /// Exact integer divisor for `24`, `25`, `30`, `48`, `50`, `60`, `90`, `120` fps and `44.1` / `48` / `96` / `192` kHz audio.
@@ -182,7 +182,13 @@ pub struct StoryBibleAuditVerdict {
 }
 
 #[inline]
-const fn make_story_quin(subject: u64, predicate: u64, object: u64, context: u64, sensitivity: u64) -> NQuin {
+const fn make_story_quin(
+    subject: u64,
+    predicate: u64,
+    object: u64,
+    context: u64,
+    sensitivity: u64,
+) -> NQuin {
     let s = subject & PAYLOAD_60BIT_MASK;
     let p = (predicate << 8) | 0x20;
     let c = (context & 0x00FF_FFFF_FFFF_FFFF) | ((sensitivity & 0xFF) << 56);
@@ -213,15 +219,27 @@ pub fn pack_story_shot_quins(
         if cursor + 2 > out_quins.len() {
             break;
         }
-        let tainted = shot.direct_sanctuary_taint
-            || (idx < 64 && ((tainted_shot_mask >> idx) & 1) == 1);
+        let tainted =
+            shot.direct_sanctuary_taint || (idx < 64 && ((tainted_shot_mask >> idx) & 1) == 1);
         let sens = if tainted { 1 } else { 0 };
         let dur_obj = INLINE_TAG_INTEGER | (shot.duration_flicks & PAYLOAD_60BIT_MASK);
         let burst_allowed = !tainted && shot.requests_external_cloud_burst;
         let burst_obj = INLINE_TAG_BOOLEAN | u64::from(burst_allowed);
 
-        out_quins[cursor] = make_story_quin(shot.shot_did_hash, pred_dur, dur_obj, project_did_hash, sens);
-        out_quins[cursor + 1] = make_story_quin(shot.shot_did_hash, pred_burst, burst_obj, project_did_hash, sens);
+        out_quins[cursor] = make_story_quin(
+            shot.shot_did_hash,
+            pred_dur,
+            dur_obj,
+            project_did_hash,
+            sens,
+        );
+        out_quins[cursor + 1] = make_story_quin(
+            shot.shot_did_hash,
+            pred_burst,
+            burst_obj,
+            project_did_hash,
+            sens,
+        );
         cursor += 2;
     }
     cursor

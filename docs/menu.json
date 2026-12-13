@@ -68,6 +68,13 @@
       "group": "Studio"
     },
     {
+      "label": "WESL .emf & Story Studio (256)",
+      "href": "wesl-emf-storytelling-studio.html",
+      "icon": "fa-film",
+      "highlight": true,
+      "group": "Studio"
+    },
+    {
       "label": "Qualia-Vision (rPPG)",
       "href": "vision-showcase.html",
       "icon": "fa-eye",

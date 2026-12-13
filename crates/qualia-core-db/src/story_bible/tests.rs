@@ -1,5 +1,5 @@
 use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
-use crate::{q_hash, NQuin};
+use crate::{NQuin, q_hash};
 
 use super::*;
 
@@ -275,4 +275,153 @@ fn fail_closed_rejects_missing_mldsa87_consent_sanctuary_burst_hex_rgb_and_copyl
     assert!(codes.contains(&StoryViolationCode::AudienceMissingMandatoryCausalNode));
     assert!(codes.contains(&StoryViolationCode::SanctuaryTaintedExternalBurstForbidden));
     assert!(codes.contains(&StoryViolationCode::LineOfAction180AxisViolation));
+}
+
+#[test]
+fn qecp87_voice_consent_vault_verifies_zero_heap_and_rejects_single_algo_forgery() {
+    use crate::crypto::network::qecp::QecpSecretKey87;
+
+    let (sk, pk) = QecpSecretKey87::derive_from_master_seed(&[0x5A; 32], b"actor-voice-vault-01");
+    let project_did = q_hash("did:q42:Project_River_Story");
+    let actor_did = q_hash("did:q42:Actor_Miriam");
+    let grant = VoiceConsentGrant {
+        principal_did_hash: actor_did,
+        character_did_hash: actor_did,
+        project_did_hash: project_did,
+        issued_at_unix: 1_760_000_000,
+        expires_at_unix: 1_900_000_000,
+        scope_flags: CONSENT_SCOPE_VOICE_SYNTHESIS | CONSENT_SCOPE_LIKENESS_RENDER,
+        depicts_living_natural_person: true,
+        typed_as_owl_thing_or_artifact: false,
+        revoked: false,
+        _pad: 0,
+    };
+
+    let signed = SignedVoiceConsentVaultEntry::sign_deterministic(&sk, grant)
+        .expect("sign QECP-87 voice/likeness consent grant");
+    let mut wire = [0u8; SIGNED_VOICE_CONSENT_WIRE_LEN];
+    signed.encode_into(&mut wire);
+    let decoded =
+        SignedVoiceConsentVaultEntry::decode_slice(&wire).expect("decode QECP-87 consent wire");
+    let expected_fp = pk.fingerprint32();
+
+    let mut verified_claim = CharacterConsentClaim {
+        character_did_hash: 0,
+        consent_scope_project_did_hash: 0,
+        depicts_living_natural_person: false,
+        typed_as_owl_thing_or_artifact: false,
+        qecp_ed25519_verified: false,
+        qecp_ml_dsa_87_verified: false,
+        consent_revoked: true,
+        _pad: [0; 3],
+    };
+    assert_zero_alloc("verify_to_consent_claim_zero_heap", || {
+        verified_claim = decoded.verify_to_consent_claim_zero_heap(
+            1_800_000_000,
+            CONSENT_SCOPE_VOICE_SYNTHESIS,
+            Some(&expected_fp),
+        );
+    });
+    assert!(verified_claim.qecp_ed25519_verified);
+    assert!(verified_claim.qecp_ml_dsa_87_verified);
+    assert!(!verified_claim.consent_revoked);
+
+    // Tamper ONLY ML-DSA-87 signature while leaving Ed25519 intact -> single_algorithm_is_enough == false
+    let mut forged_pq = decoded;
+    forged_pq.proof.mldsa87_sig[17] ^= 0xFF;
+    let forged_claim = forged_pq.verify_to_consent_claim_zero_heap(
+        1_800_000_000,
+        CONSENT_SCOPE_VOICE_SYNTHESIS,
+        Some(&expected_fp),
+    );
+    assert!(forged_claim.qecp_ed25519_verified);
+    assert!(!forged_claim.qecp_ml_dsa_87_verified);
+}
+
+#[test]
+fn story_bible_and_concept_dag_compile_to_unified_binary_q42_volumes_and_merge_into_hmc_model() {
+    use crate::bundle::semantic_model::SemanticModelBuilder;
+
+    let concepts = vec![
+        ConceptDagCompilerNode {
+            concept_iri: "urn:qualia:story:concept:cotter-flow-baseline".to_string(),
+            parent_iris: vec![],
+            citation_iri: Some("https://doi.org/10.1000/cotter-hydrology-2026".to_string()),
+            qudt_unit_iri: Some("http://qudt.org/vocab/unit/M3-PER-SEC".to_string()),
+            branch_graph_iri: Some(STORY_BRANCH_A_GRAPH.to_string()),
+            license: StoryLicenseRegime::PermissiveCommonsPaydown1,
+            track: EpistemicTrack::Empirical,
+            mandatory_core_causal: true,
+            sanctuary_tainted: false,
+        },
+        ConceptDagCompilerNode {
+            concept_iri: "urn:qualia:story:concept:cotter-drought-counterfactual".to_string(),
+            parent_iris: vec!["urn:qualia:story:concept:cotter-flow-baseline".to_string()],
+            citation_iri: Some("https://doi.org/10.1000/cotter-hydrology-2026".to_string()),
+            qudt_unit_iri: Some("http://qudt.org/vocab/unit/M3-PER-SEC".to_string()),
+            branch_graph_iri: Some(STORY_BRANCH_B_GRAPH.to_string()),
+            license: StoryLicenseRegime::PermissiveCommonsPaydown1,
+            track: EpistemicTrack::Empirical,
+            mandatory_core_causal: false,
+            sanctuary_tainted: false,
+        },
+    ];
+
+    let (dag_bytes, dag_receipt) = compile_concept_dag_to_q42_volume(
+        "urn:qualia:story:project:cotter-chronicle",
+        &concepts,
+        false,
+    )
+    .expect("compile binary concept_dag.q42");
+    assert!(dag_receipt.is_unified_volume);
+    assert!(dag_receipt.quin_count >= 9);
+
+    let spec = StoryBibleVolumeSpec {
+        project_iri: "urn:qualia:story:project:cotter-chronicle".to_string(),
+        sanctuary_restricted: false,
+        concepts,
+        characters: vec![StoryBibleCharacterEntry {
+            character_iri: "urn:qualia:story:character:miriam".to_string(),
+            depicts_living_natural_person: true,
+            consent_grant_iri: Some("urn:qualia:consent:miriam-qecp87".to_string()),
+        }],
+        styles: vec![StoryBibleStyleEntry {
+            style_iri: "urn:qualia:story:style:eucalyptus-twilight".to_string(),
+            emf_profile_iri: "qualia://emf/eucalyptus-twilight-v4.emf".to_string(),
+            key_illuminant_kelvin: 5600,
+        }],
+        locations: vec![StoryBibleLocationEntry {
+            location_iri: "urn:qualia:story:location:cotter-bend".to_string(),
+            crs_iri: "urn:ogc:def:crs:EPSG::7844".to_string(),
+            aqua_profile_iri: Some("qualia://aqua/eucalyptus-blackwater".to_string()),
+        }],
+        shots: vec![StoryBibleShotEntry {
+            shot_iri: "urn:qualia:story:shot:s01-sh01".to_string(),
+            character_iri: "urn:qualia:story:character:miriam".to_string(),
+            style_iri: "urn:qualia:story:style:eucalyptus-twilight".to_string(),
+            location_iri: Some("urn:qualia:story:location:cotter-bend".to_string()),
+            start_flick: 0,
+            duration_flicks: FLICKS_PER_SECOND * 3,
+            concept_iris: vec!["urn:qualia:story:concept:cotter-flow-baseline".to_string()],
+        }],
+    };
+
+    let (bible_bytes, bible_receipt) =
+        compile_story_bible_to_q42_volume(&spec).expect("compile binary story_bible.q42");
+    assert!(bible_receipt.is_unified_volume);
+    assert!(bible_receipt.quin_count >= 18);
+
+    // Must merge cleanly into SemanticModelBuilder for StoryMaster.hmc (QBDL v1)!
+    let merged_model = SemanticModelBuilder::new(8 * 1024 * 1024)
+        .identify_package("urn:qualia:story:package:cotter-chronicle-hmc")
+        .unwrap()
+        .merge_q42(&dag_bytes)
+        .expect("merge concept_dag.q42 into HMC semantic model")
+        .merge_q42(&bible_bytes)
+        .expect("merge story_bible.q42 into HMC semantic model")
+        .finish()
+        .expect("seal combined HMC semantic_model.q42");
+    let merged_receipt =
+        verify_story_q42_volume(&merged_model, None).expect("verify merged semantic_model.q42");
+    assert!(merged_receipt.quin_count >= bible_receipt.quin_count);
 }

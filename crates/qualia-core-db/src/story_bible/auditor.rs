@@ -1,10 +1,10 @@
 use crate::NQuin;
 
 use super::types::{
-    pack_story_shot_quins, AudienceProportionalityClaim, CausalConceptNode, CharacterConsentClaim,
-    EpistemicTrack, ShotAuditRecord, StoryBibleAuditVerdict, StoryBibleViolation,
-    StoryViolationCode, StyleEmfClaim, FLICKS_PER_SECOND, MAX_CONCEPT_DAG_NODES,
-    SENTINEL_42MIB_BYTES,
+    AudienceProportionalityClaim, CausalConceptNode, CharacterConsentClaim, EpistemicTrack,
+    FLICKS_PER_SECOND, MAX_CONCEPT_DAG_NODES, SENTINEL_42MIB_BYTES, ShotAuditRecord,
+    StoryBibleAuditVerdict, StoryBibleViolation, StoryViolationCode, StyleEmfClaim,
+    pack_story_shot_quins,
 };
 
 #[repr(C)]
@@ -37,9 +37,7 @@ fn push_violation(
 }
 
 /// Iterative fixed-stack (`64`-bit) transitive Sanctuary taint & cycle closure over `CausalConceptNode`s.
-fn compute_concept_taint_and_cycle_mask(
-    concepts: &[CausalConceptNode],
-) -> (u64, Option<u64>) {
+fn compute_concept_taint_and_cycle_mask(concepts: &[CausalConceptNode]) -> (u64, Option<u64>) {
     let n = concepts.len().min(MAX_CONCEPT_DAG_NODES);
     let mut tainted_mask: u64 = 0;
     for (i, node) in concepts.iter().take(n).enumerate() {
@@ -198,7 +196,10 @@ pub fn audit_story_bible_zero_heap(
 
     // 4. Parametric .emf Style Bible validation (prohibits empirical RGB hex truth)
     for st in input.styles {
-        if st.uses_legacy_hex_color_truth || st.emf_profile_uri_hash == 0 || !st.schema134_biophysical_valid {
+        if st.uses_legacy_hex_color_truth
+            || st.emf_profile_uri_hash == 0
+            || !st.schema134_biophysical_valid
+        {
             push_violation(
                 out_violations,
                 &mut v_count,
@@ -286,8 +287,8 @@ pub fn audit_story_bible_zero_heap(
             );
         }
 
-        let is_tainted =
-            shot.direct_sanctuary_taint || ((shot.concept_source_mask_u64 & tainted_concept_mask) != 0);
+        let is_tainted = shot.direct_sanctuary_taint
+            || ((shot.concept_source_mask_u64 & tainted_concept_mask) != 0);
         if is_tainted && idx < 64 {
             tainted_shot_mask |= 1u64 << idx;
         }
@@ -302,7 +303,12 @@ pub fn audit_story_bible_zero_heap(
     }
 
     let emitted_quin_count = if v_count == 0 {
-        pack_story_shot_quins(input.project_did_hash, input.shots, tainted_shot_mask, out_quins)
+        pack_story_shot_quins(
+            input.project_did_hash,
+            input.shots,
+            tainted_shot_mask,
+            out_quins,
+        )
     } else {
         0
     };

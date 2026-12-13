@@ -6,13 +6,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use qualia_core_db::story_bible::{
-    audit_story_bible_zero_heap, AudiencePresetKind, AudienceProportionalityClaim,
-    CausalConceptNode, CharacterConsentClaim, EpistemicTrack, ShotAuditRecord,
-    StoryBibleAuditVerdict, StoryBibleViolation, StoryLicenseRegime, StoryProjectAuditInput,
-    StoryViolationCode, StyleEmfClaim, FLICKS_PER_SECOND, SYNTH_STORY_BIBLE_N3,
-    SYNTH_STORY_BIBLE_SHACL_N3,
+    AudiencePresetKind, AudienceProportionalityClaim, CausalConceptNode, CharacterConsentClaim,
+    EpistemicTrack, FLICKS_PER_SECOND, SYNTH_STORY_BIBLE_N3, SYNTH_STORY_BIBLE_SHACL_N3,
+    ShotAuditRecord, StoryBibleAuditVerdict, StoryBibleViolation, StoryLicenseRegime,
+    StoryProjectAuditInput, StoryViolationCode, StyleEmfClaim, audit_story_bible_zero_heap,
 };
-use qualia_core_db::{q_hash, NQuin};
+use qualia_core_db::{NQuin, q_hash};
 
 struct CountingAlloc;
 
@@ -301,4 +300,137 @@ fn story_bible_sentinel_end_to_end_zero_heap_and_shacl_guards() {
     assert!(codes.contains(&StoryViolationCode::AudienceMissingMandatoryCausalNode));
     assert!(codes.contains(&StoryViolationCode::SanctuaryTaintedExternalBurstForbidden));
     assert!(codes.contains(&StoryViolationCode::LineOfAction180AxisViolation));
+}
+
+#[test]
+fn story_bible_qecp87_vault_and_binary_q42_volumes_end_to_end() {
+    use qualia_core_db::bundle::semantic_model::SemanticModelBuilder;
+    use qualia_core_db::crypto::network::qecp::QecpSecretKey87;
+    use qualia_core_db::story_bible::{
+        CONSENT_SCOPE_LIKENESS_RENDER, CONSENT_SCOPE_VOICE_SYNTHESIS, ConceptDagCompilerNode,
+        SIGNED_VOICE_CONSENT_WIRE_LEN, STORY_BRANCH_A_GRAPH, STORY_BRANCH_B_GRAPH,
+        SignedVoiceConsentVaultEntry, StoryBibleCharacterEntry, StoryBibleLocationEntry,
+        StoryBibleShotEntry, StoryBibleStyleEntry, StoryBibleVolumeSpec, VoiceConsentGrant,
+        compile_concept_dag_to_q42_volume, compile_story_bible_to_q42_volume,
+        verify_story_q42_volume,
+    };
+
+    let (sk, pk) = QecpSecretKey87::derive_from_master_seed(&[0x5A; 32], b"sentinel-voice-vault");
+    let project_did = q_hash("did:q42:Project_Cotter_0x55");
+    let actor_did = q_hash("did:q42:Actor_Miriam");
+    let grant = VoiceConsentGrant {
+        principal_did_hash: actor_did,
+        character_did_hash: actor_did,
+        project_did_hash: project_did,
+        issued_at_unix: 1_760_000_000,
+        expires_at_unix: 1_950_000_000,
+        scope_flags: CONSENT_SCOPE_VOICE_SYNTHESIS | CONSENT_SCOPE_LIKENESS_RENDER,
+        depicts_living_natural_person: true,
+        typed_as_owl_thing_or_artifact: false,
+        revoked: false,
+        _pad: 0,
+    };
+    let signed = SignedVoiceConsentVaultEntry::sign_deterministic(&sk, grant).unwrap();
+    let mut wire = [0u8; SIGNED_VOICE_CONSENT_WIRE_LEN];
+    signed.encode_into(&mut wire);
+    let decoded = SignedVoiceConsentVaultEntry::decode_slice(&wire).unwrap();
+    let fp = pk.fingerprint32();
+
+    let mut claim = CharacterConsentClaim {
+        character_did_hash: 0,
+        consent_scope_project_did_hash: 0,
+        depicts_living_natural_person: false,
+        typed_as_owl_thing_or_artifact: false,
+        qecp_ed25519_verified: false,
+        qecp_ml_dsa_87_verified: false,
+        consent_revoked: true,
+        _pad: [0; 3],
+    };
+    assert_zero_heap_window("qecp87_verify_to_consent_claim_zero_heap", || {
+        claim = decoded.verify_to_consent_claim_zero_heap(
+            1_800_000_000,
+            CONSENT_SCOPE_VOICE_SYNTHESIS,
+            Some(&fp),
+        );
+    });
+    assert!(claim.qecp_ed25519_verified && claim.qecp_ml_dsa_87_verified && !claim.consent_revoked);
+
+    let mut forged = decoded;
+    forged.proof.mldsa87_sig[11] ^= 0x55;
+    let forged_claim = forged.verify_to_consent_claim_zero_heap(
+        1_800_000_000,
+        CONSENT_SCOPE_VOICE_SYNTHESIS,
+        Some(&fp),
+    );
+    assert!(forged_claim.qecp_ed25519_verified && !forged_claim.qecp_ml_dsa_87_verified);
+
+    let concepts = vec![
+        ConceptDagCompilerNode {
+            concept_iri: "urn:qualia:story:concept:alpha".into(),
+            parent_iris: vec![],
+            citation_iri: Some("https://doi.org/10.1000/cotter-2026".into()),
+            qudt_unit_iri: Some("http://qudt.org/vocab/unit/K".into()),
+            branch_graph_iri: Some(STORY_BRANCH_A_GRAPH.into()),
+            license: StoryLicenseRegime::PermissiveCommonsPaydown1,
+            track: EpistemicTrack::Empirical,
+            mandatory_core_causal: true,
+            sanctuary_tainted: false,
+        },
+        ConceptDagCompilerNode {
+            concept_iri: "urn:qualia:story:concept:beta".into(),
+            parent_iris: vec!["urn:qualia:story:concept:alpha".into()],
+            citation_iri: Some("https://doi.org/10.1000/cotter-2026".into()),
+            qudt_unit_iri: Some("http://qudt.org/vocab/unit/K".into()),
+            branch_graph_iri: Some(STORY_BRANCH_B_GRAPH.into()),
+            license: StoryLicenseRegime::PermissiveCommonsPaydown1,
+            track: EpistemicTrack::Empirical,
+            mandatory_core_causal: false,
+            sanctuary_tainted: false,
+        },
+    ];
+    let (dag_q42, dag_rcpt) =
+        compile_concept_dag_to_q42_volume("urn:qualia:story:project:cotter", &concepts, false)
+            .unwrap();
+    assert!(dag_rcpt.is_unified_volume && dag_rcpt.quin_count >= 9);
+
+    let spec = StoryBibleVolumeSpec {
+        project_iri: "urn:qualia:story:project:cotter".into(),
+        sanctuary_restricted: false,
+        concepts,
+        characters: vec![StoryBibleCharacterEntry {
+            character_iri: "urn:qualia:story:character:miriam".into(),
+            depicts_living_natural_person: true,
+            consent_grant_iri: Some("urn:qualia:consent:miriam".into()),
+        }],
+        styles: vec![StoryBibleStyleEntry {
+            style_iri: "urn:qualia:story:style:twilight".into(),
+            emf_profile_iri: "qualia://emf/twilight-v4.emf".into(),
+            key_illuminant_kelvin: 5600,
+        }],
+        locations: vec![StoryBibleLocationEntry {
+            location_iri: "urn:qualia:story:location:cotter".into(),
+            crs_iri: "urn:ogc:def:crs:EPSG::7844".into(),
+            aqua_profile_iri: Some("qualia://aqua/eucalyptus-blackwater".into()),
+        }],
+        shots: vec![StoryBibleShotEntry {
+            shot_iri: "urn:qualia:story:shot:001".into(),
+            character_iri: "urn:qualia:story:character:miriam".into(),
+            style_iri: "urn:qualia:story:style:twilight".into(),
+            location_iri: Some("urn:qualia:story:location:cotter".into()),
+            start_flick: 0,
+            duration_flicks: FLICKS_PER_SECOND * 2,
+            concept_iris: vec!["urn:qualia:story:concept:alpha".into()],
+        }],
+    };
+    let (bible_q42, bible_rcpt) = compile_story_bible_to_q42_volume(&spec).unwrap();
+    let merged = SemanticModelBuilder::new(8 * 1024 * 1024)
+        .identify_package("urn:qualia:story:package:cotter-hmc")
+        .unwrap()
+        .merge_q42(&dag_q42)
+        .unwrap()
+        .merge_q42(&bible_q42)
+        .unwrap()
+        .finish()
+        .unwrap();
+    assert!(verify_story_q42_volume(&merged, None).unwrap().quin_count >= bible_rcpt.quin_count);
 }
