@@ -34,6 +34,13 @@ fn portal_viewport_shaders_carry_online_emf_prospect_d_cie_xyz_and_compile_to_we
         viewport::OUTPUT_WGSL.contains("tonemap_agx_ot"),
         "OUTPUT_WGSL must carry AgX / wide-gamut display transform"
     );
+    assert_eq!(
+        viewport::BLOOM_WGSL
+            .matches("scene_linear * exposure * white_balance_gains")
+            .count(),
+        1,
+        "exposure and white balance belong to one shared output transform"
+    );
 
     // 2. Verify every upgraded QualiaPortal shader compiles cleanly through prism WGSL AND
     //    etalon_render::prism_webgl2 (`#version 300 es` mobile WebGL2 with override lowering).
