@@ -37,16 +37,15 @@ mod source_frame;
 pub use holographic::{HolographicNodeGpu, HolographicPipelineGpu, HolographicPrimitive};
 pub mod ibl_cubemap;
 pub use ibl_cubemap::{
-    cubemap_face_uv_to_direction, eval_procedural_sky_radiance_zero_heap,
-    integrate_split_sum_brdf_zero_heap, IblCubemapGenerator, IblCubemapParams,
-    IBL_CUBEMAP_CONVOLVE_WGSL,
+    IBL_CUBEMAP_CONVOLVE_WGSL, IblCubemapGenerator, IblCubemapParams, cubemap_face_uv_to_direction,
+    eval_procedural_sky_radiance_zero_heap, integrate_split_sum_brdf_zero_heap,
 };
 pub mod indirect_cull;
 pub use indirect_cull::{
+    CullUniformsGpu, DrawIndexedIndirectCommand, HzbPyramidView, IndirectCullPipelineGpu,
+    IndirectCullStreamCounts, InstanceCullDescriptor, RepresentationPolicy,
     build_hzb_mip_chain_zero_heap, cull_and_select_lod_indirect_zero_heap,
-    select_lod_tier_with_hysteresis, CullUniformsGpu, DrawIndexedIndirectCommand, HzbPyramidView,
-    IndirectCullPipelineGpu, IndirectCullStreamCounts, InstanceCullDescriptor,
-    RepresentationPolicy,
+    select_lod_tier_with_hysteresis,
 };
 pub mod mesh_slab;
 pub use mesh_slab::{
@@ -59,8 +58,8 @@ pub use portal_gpu::lighting_passes::{
     DielectricVolumeIopGpu, FoliageLodPipelineGpu,
 };
 pub use shadows::{
+    CSM_4_CASCADE_COUNT, Csm4ShadowUniform, ShadowAtlasAllocator, SpotPointShadowAtlasSlot,
     camera_csm_4_sun_view_projections, compute_csm_4_splits_zero_heap, csm_cascade_blend_factor,
-    Csm4ShadowUniform, ShadowAtlasAllocator, SpotPointShadowAtlasSlot, CSM_4_CASCADE_COUNT,
 };
 pub mod emf_cue_bridge;
 pub mod frame_lock;
@@ -78,16 +77,16 @@ mod water;
 pub use frame_lock::*;
 
 use crate::gpu_context::{
-    ambient_draw_instances, global_vram_ledger, universe_orchestrator, ComputeUniverse,
-    OperationalMode,
+    ComputeUniverse, OperationalMode, ambient_draw_instances, global_vram_ledger,
+    universe_orchestrator,
 };
 use crate::render::camera::CameraState;
-use crate::render::pga::{motor_to_mat4_col, Motor};
+use crate::render::pga::{Motor, motor_to_mat4_col};
 use crate::render::physics::{Aabb, Joint};
 use crate::render::telemetry::{
     AmbientUniforms, CameraUniform, ObserverStandpoint, ParticleInstance, SystemTelemetry,
 };
-use crate::tensor::buffer_export::{read_tensor_at, tensor_node_count, TENSOR_STRIDE};
+use crate::tensor::buffer_export::{TENSOR_STRIDE, read_tensor_at, tensor_node_count};
 
 use std::sync::Arc;
 
@@ -572,11 +571,16 @@ impl PortalGpu {
         self.temporal_producers.take();
         self.scene_depth.replace(&self.device, width, height);
         if temporal_was_enabled {
+            let temporal_scene_format = if probe_hdr_format(&self.device) {
+                HDR_FORMAT
+            } else {
+                self.color_format
+            };
             self.temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
                 &self.device,
                 width,
                 height,
-                self.color_format,
+                temporal_scene_format,
                 self.color_format,
             );
             self.temporal_producers = self.temporal_resolve.as_ref().and_then(|_| {
@@ -687,8 +691,8 @@ impl PortalGpu {
 
 // Phase 0.2a: render/gpu submodules (bloom post-pass, resource builders, particle field).
 mod bloom;
-mod debug_snapshot;
 mod compute;
+mod debug_snapshot;
 mod emf_pipeline;
 #[cfg(target_arch = "wasm32")]
 mod emf_present;
@@ -705,10 +709,10 @@ pub const MAX_GPU_MATERIAL_DRAWS: usize = 65_536;
 use bloom::*;
 pub use compute::{ComputeBinding, ComputeBufferKind};
 pub use emf_pipeline::{
+    EMF_VOLUMETRIC_WGSL, EmfFieldCell, EmfPipeline, EmfPipelineDesc, EmfSliceUniform,
     checked_field_bytes, checked_grid_cell_count, emf_cells_from_loaded,
     emf_field_cell_from_display, emf_field_cell_from_optical, emf_field_cell_from_record64,
-    evaluate_display_slice_rgba8, full_spectrum_sigma_to_linear_rgb, EmfFieldCell, EmfPipeline,
-    EmfPipelineDesc, EmfSliceUniform, EMF_VOLUMETRIC_WGSL,
+    evaluate_display_slice_rgba8, full_spectrum_sigma_to_linear_rgb,
 };
 pub use particles::particle_cap_for_mode;
 use particles::*;

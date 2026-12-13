@@ -65,8 +65,17 @@ impl PortalGpu {
         let error_scope = device.push_error_scope(etalon::ErrorFilter::Validation);
 
         let scene_depth = scene_depth::SceneDepthOwner::new(&device, width, height);
+        let temporal_scene_format = if probe_hdr_format(&device) {
+            HDR_FORMAT
+        } else {
+            format
+        };
         let temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
-            &device, width, height, format, format,
+            &device,
+            width,
+            height,
+            temporal_scene_format,
+            format,
         );
         let temporal_producers = temporal_resolve.as_ref().and_then(|_| {
             temporal_producers_gpu::TemporalProducersGpu::try_new(

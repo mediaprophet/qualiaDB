@@ -162,6 +162,33 @@ impl QualiaPortal {
     pub fn shader_pipeline_receipt(&self) -> JsValue {
         let obj = js_sys::Object::new();
         let active_gpu = self.gpu.is_some();
+        let backend_name = self
+            .gpu
+            .as_ref()
+            .and_then(|g| g.gpu_timing_adapter_info())
+            .map(|info| match info.backend {
+                etalon::Backend::BrowserWebGpu | etalon::Backend::Vulkan => "webgpu",
+                etalon::Backend::Gl => "webgl2",
+                etalon::Backend::Metal => "metal",
+                etalon::Backend::Dx12 => "dx12",
+                _ => "other",
+            })
+            .unwrap_or("uninitialized");
+        let is_webgl2 = backend_name == "webgl2";
+        let hdr_scene = self
+            .gpu
+            .as_ref()
+            .map(PortalGpu::hdr_scene_available)
+            .unwrap_or(false);
+        let exposure_agx = self
+            .gpu
+            .as_ref()
+            .map(PortalGpu::exposure_transform_available)
+            .unwrap_or(false);
+        let temporal_ready = self.gpu.as_ref().is_some_and(|g| {
+            g.temporal_resolve_gpu().is_some() && g.internal_temporal_producers_available()
+        });
+        let temporal_active = self.graphics.auto_temporal_enabled && temporal_ready;
         let shadows = self
             .gpu
             .as_ref()
@@ -172,33 +199,82 @@ impl QualiaPortal {
             .as_ref()
             .map(PortalGpu::screen_space_ao_enabled)
             .unwrap_or(false);
+        let emf_volumetric_loaded = self
+            .gpu
+            .as_ref()
+            .map(PortalGpu::emf_has_field)
+            .unwrap_or(false);
         let regime = self
             .gpu
             .as_ref()
             .map(|g| g.water_regime().as_str())
             .unwrap_or("uninitialized");
         let emf_bricks = self.graphics.water_emf_bricks();
+        let (emf_band_id, stokes_gain, stokes_angle_rad) = self.graphics.water_emf_band_state();
+        let sink_mode = if hdr_scene {
+            "Sink0_TristimulusRgba16Float"
+        } else {
+            "Sink0_TristimulusSdrDithered"
+        };
         let _ = Reflect::set(&obj, &"gpu_active".into(), &active_gpu.into());
-        let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &true.into());
-        let _ = Reflect::set(&obj, &"foliage_wind_sggx".into(), &true.into());
-        let _ = Reflect::set(&obj, &"water_wgsl".into(), &true.into());
+        let _ = Reflect::set(&obj, &"backend".into(), &JsValue::from_str(backend_name));
+        let _ = Reflect::set(&obj, &"hdr_scene_rgba16f".into(), &hdr_scene.into());
+        let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"foliage_wind_sggx".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"water_wgsl".into(), &active_gpu.into());
         let _ = Reflect::set(&obj, &"water_regime".into(), &JsValue::from_str(regime));
-        let _ = Reflect::set(&obj, &"water_emf_v4_admitted".into(), &(emf_bricks > 0).into());
-        let _ = Reflect::set(&obj, &"water_emf_bricks".into(), &emf_bricks.into());
-        let _ = Reflect::set(&obj, &"sky_wgsl".into(), &true.into());
-        let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &shadows.into());
-        let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &ao.into());
-        let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &true.into());
-        let _ = Reflect::set(&obj, &"emf_wave_optics_4lane".into(), &true.into());
-        let _ = Reflect::set(&obj, &"prospect_d_foliar_emf".into(), &true.into());
-        let _ = Reflect::set(&obj, &"temporal_cie_xyz_resolve".into(), &true.into());
-        let _ = Reflect::set(&obj, &"wide_gamut_rec2020_agx".into(), &true.into());
-        let _ = Reflect::set(&obj, &"webgl2_es300_certified".into(), &true.into());
         let _ = Reflect::set(
             &obj,
-            &"emf_sink_mode".into(),
-            &JsValue::from_str("Sink0_TristimulusRgba16Float"),
+            &"water_emf_v4_admitted".into(),
+            &(emf_bricks > 0).into(),
         );
+        let _ = Reflect::set(&obj, &"water_emf_bricks".into(), &emf_bricks.into());
+        let _ = Reflect::set(&obj, &"water_emf_band_id".into(), &emf_band_id.into());
+        let _ = Reflect::set(
+            &obj,
+            &"stokes_polarizer_gain".into(),
+            &(stokes_gain as f64).into(),
+        );
+        let _ = Reflect::set(
+            &obj,
+            &"stokes_analyzer_angle_rad".into(),
+            &(stokes_angle_rad as f64).into(),
+        );
+        let _ = Reflect::set(&obj, &"sky_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &shadows.into());
+        let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &ao.into());
+        let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(
+            &obj,
+            &"emf_volumetric_field_mounted".into(),
+            &emf_volumetric_loaded.into(),
+        );
+        let _ = Reflect::set(&obj, &"emf_wave_optics_4lane".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"prospect_d_foliar_emf".into(), &active_gpu.into());
+        let _ = Reflect::set(
+            &obj,
+            &"temporal_cie_xyz_resolve".into(),
+            &temporal_active.into(),
+        );
+        let _ = Reflect::set(
+            &obj,
+            &"temporal_cie_xyz_ready".into(),
+            &temporal_ready.into(),
+        );
+        let _ = Reflect::set(
+            &obj,
+            &"temporal_last_frame_executed".into(),
+            &self.graphics.last_temporal_executed().into(),
+        );
+        let _ = Reflect::set(
+            &obj,
+            &"temporal_frames_resolved".into(),
+            &self.graphics.temporal_execution_count().into(),
+        );
+        let _ = Reflect::set(&obj, &"wide_gamut_rec2020_agx".into(), &exposure_agx.into());
+        let _ = Reflect::set(&obj, &"webgl2_es300_active".into(), &is_webgl2.into());
+        let _ = Reflect::set(&obj, &"webgl2_es300_certified".into(), &true.into());
+        let _ = Reflect::set(&obj, &"emf_sink_mode".into(), &JsValue::from_str(sink_mode));
         obj.into()
     }
 }

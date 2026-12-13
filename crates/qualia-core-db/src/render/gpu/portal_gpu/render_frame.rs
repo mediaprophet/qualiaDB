@@ -1,9 +1,9 @@
 //! Frame rendering execution, temporal resolve handoff, and presentation for PortalGpu.
 
 use super::super::{
-    ambient_draw_instances, create_picking_texture, output_pass, portal_bloom_enabled,
-    reserve_view_resources, run_bloom_passes, temporal_resolve_gpu, AmbientUniforms, PortalGpu,
-    TemporalProducerViews,
+    AmbientUniforms, PortalGpu, TemporalProducerViews, ambient_draw_instances,
+    create_picking_texture, output_pass, portal_bloom_enabled, reserve_view_resources,
+    run_bloom_passes, temporal_resolve_gpu,
 };
 use crate::render::telemetry::SystemTelemetry;
 
@@ -149,17 +149,31 @@ impl PortalGpu {
             if fw > 0 && fh > 0 && (fw, fh) != (self.width, self.height) {
                 let (_, _, frame_target_reservation, _) = reserve_view_resources(fw, fh, false)?;
                 let temporal_was_enabled = self.temporal_resolve.take().is_some();
+                self.temporal_producers.take();
                 self.pick_readback.invalidate(false);
                 self.pick_semantic_result = None;
                 self.scene_depth.replace(&self.device, fw, fh);
                 if temporal_was_enabled {
+                    let temporal_scene_format = if super::super::probe_hdr_format(&self.device) {
+                        super::super::HDR_FORMAT
+                    } else {
+                        self.color_format
+                    };
                     self.temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
                         &self.device,
                         fw,
                         fh,
-                        self.color_format,
+                        temporal_scene_format,
                         self.color_format,
                     );
+                    self.temporal_producers = self.temporal_resolve.as_ref().and_then(|_| {
+                        super::super::temporal_producers_gpu::TemporalProducersGpu::try_new(
+                            &self.device,
+                            self.scene_depth.view(),
+                            fw,
+                            fh,
+                        )
+                    });
                 }
                 let (picking_texture, picking_view) = create_picking_texture(&self.device, fw, fh);
                 self.width = fw;

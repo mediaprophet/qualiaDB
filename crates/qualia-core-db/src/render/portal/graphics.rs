@@ -8,7 +8,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::render::gpu::PortalGpu;
 use crate::render::lighting::environment_lighting::{
-    EnvironmentProbe, EnvironmentProbeSet, ENVIRONMENT_SPECULAR_LEVELS,
+    ENVIRONMENT_SPECULAR_LEVELS, EnvironmentProbe, EnvironmentProbeSet,
 };
 use crate::render::portal_water_state::PortalWaterState;
 use crate::render::water_surface::AquaRegime;
@@ -330,10 +330,28 @@ impl PortalGraphicsState {
     }
 
     pub(crate) fn water_emf_bricks(&self) -> u32 {
+        self.water.emf_receipt.map(|r| r.entry_count).unwrap_or(0)
+    }
+
+    pub(crate) fn water_emf_band_state(&self) -> (u32, f32, f32) {
         self.water
-            .emf_receipt
-            .map(|r| r.entry_count)
-            .unwrap_or(0)
+            .environment
+            .map(|env| {
+                (
+                    env.emf_control[0] as u32,
+                    env.emf_control[1],
+                    env.emf_control[2],
+                )
+            })
+            .unwrap_or((0, 0.0, 0.0))
+    }
+
+    pub(crate) fn temporal_execution_count(&self) -> u32 {
+        self.temporal_execution_count
+    }
+
+    pub(crate) fn last_temporal_executed(&self) -> bool {
+        self.last_temporal_execution_observed
     }
 
     pub(crate) fn set_water_weather(
@@ -344,8 +362,12 @@ impl PortalGraphicsState {
         wind_angle_rad: f32,
         gpu: Option<&mut PortalGpu>,
     ) -> Result<(), &'static str> {
-        self.water
-            .set_weather(rain_intensity, wind_speed_m_s, wind_gustiness, wind_angle_rad)?;
+        self.water.set_weather(
+            rain_intensity,
+            wind_speed_m_s,
+            wind_gustiness,
+            wind_angle_rad,
+        )?;
         if let Some(gpu) = gpu {
             self.water.apply_surface_to_gpu(gpu);
         }
