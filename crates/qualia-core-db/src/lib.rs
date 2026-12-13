@@ -22,6 +22,7 @@ compile_error!(
     "wasm-ontology is an exclusive lite profile; build heavier WASM products separately"
 );
 
+pub mod story_bible;
 // --- services/ category (reorg) ---
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]

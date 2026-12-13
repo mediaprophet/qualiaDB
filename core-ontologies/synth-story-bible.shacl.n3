@@ -1,0 +1,174 @@
+@prefix rdf:       <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:      <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:        <http://www.w3.org/ns/shacl#> .
+@prefix xsd:       <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl:       <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms:   <http://purl.org/dc/terms/> .
+@prefix bio:       <https://ns.webcivics.net/biosphere#> .
+@prefix poiesis:   <https://ns.webcivics.net/poiesis#> .
+@prefix hr:        <https://ns.webcivics.net/human-rights#> .
+@prefix story:     <https://ns.webcivics.net/synth-story#> .
+
+# ===========================================================================
+# Webizen AI Synth — Story Bible, Consent & Sanctuary Taint SHACL Shapes
+#
+# Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+# All property shapes and sh:not guards are NAMED resources (zero nested blank
+# nodes) for streaming zero-heap ingestion into .q42 volumes.
+# owl:Thing is referenced ONLY as a forbidden sh:not guard on CharacterSpec.
+# ===========================================================================
+
+story:SynthStoryBibleShapesGraph
+    dcterms:title "Webizen AI Synth Story Bible SHACL Validation Shapes"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en .
+
+# --- Forbidden Class Guards (Living Persons Are Never owl:Thing) -----------
+story:ForbiddenOwlThingGuard a sh:NodeShape ;
+    sh:class owl:Thing .
+
+story:ForbiddenPhysicalArtifactGuard a sh:NodeShape ;
+    sh:class poiesis:PhysicalArtifact .
+
+# --- 1. StoryProjectShape --------------------------------------------------
+story:StoryProjectShape a sh:NodeShape ;
+    sh:targetClass story:StoryProject ;
+    sh:property story:ProjectFlickRateProp ;
+    sh:property story:ProjectStrataMaskProp .
+
+story:ProjectFlickRateProp a sh:PropertyShape ;
+    sh:path story:flickRatePerSecond ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:maxCount 1 ;
+    sh:hasValue 705600000 ;
+    sh:message "StoryProject flickRatePerSecond must equal exact 705600000 flicks/s."@en .
+
+story:ProjectStrataMaskProp a sh:PropertyShape ;
+    sh:path story:computationalStrataMask ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:maxInclusive 127 ;
+    sh:message "StoryProject computationalStrataMask must span L0..L6QuantumPhysics (1..127)."@en .
+
+# --- 2. CharacterSpecShape & VoiceLikenessConsentShape ---------------------
+story:CharacterSpecShape a sh:NodeShape ;
+    sh:targetClass story:CharacterSpec ;
+    hr:groundedInInstrument hr:UDHR_Art1, hr:UDHR_Art12, hr:UDHR_Art27 ;
+    sh:not story:ForbiddenOwlThingGuard ;
+    sh:not story:ForbiddenPhysicalArtifactGuard ;
+    sh:property story:CharacterDepictsLivingProp .
+
+story:CharacterDepictsLivingProp a sh:PropertyShape ;
+    sh:path story:depictsLivingNaturalPerson ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+story:VoiceLikenessConsentShape a sh:NodeShape ;
+    sh:targetClass story:VoiceLikenessConsentRecord ;
+    hr:groundedInInstrument hr:UDHR_Art12, hr:UDHR_Art27, hr:ICESCR_Art15 ;
+    sh:property story:ConsentEd25519Prop ;
+    sh:property story:ConsentMlDsa87Prop ;
+    sh:property story:ConsentNotRevokedProp ;
+    sh:property story:ConsentScopeProjectProp .
+
+story:ConsentEd25519Prop a sh:PropertyShape ;
+    sh:path story:qecpEd25519Verified ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:hasValue true ;
+    sh:message "Living-person voice/likeness consent requires verified QECP Ed25519 signature."@en .
+
+story:ConsentMlDsa87Prop a sh:PropertyShape ;
+    sh:path story:qecpMlDsa87Verified ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:hasValue true ;
+    sh:message "Living-person voice/likeness consent requires verified QECP FIPS 204 ML-DSA-87 post-quantum signature."@en .
+
+story:ConsentNotRevokedProp a sh:PropertyShape ;
+    sh:path story:consentRevoked ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:hasValue false ;
+    sh:message "Revoked voice/likeness consent cannot be used in synthesis or assembly."@en .
+
+story:ConsentScopeProjectProp a sh:PropertyShape ;
+    sh:path story:scopeProjectDid ;
+    sh:datatype xsd:anyURI ;
+    sh:minCount 1 ;
+    sh:maxCount 1 .
+
+# --- 3. StyleBibleSpecShape (.emf Spectral Truth) --------------------------
+story:StyleBibleSpecShape a sh:NodeShape ;
+    sh:targetClass story:StyleBibleSpec ;
+    sh:property story:StyleEmfUriProp ;
+    sh:property story:StyleIlluminantKelvinProp ;
+    sh:property story:StyleNoLegacyHexTruthProp .
+
+story:StyleEmfUriProp a sh:PropertyShape ;
+    sh:path story:emfSurfaceProfileUri ;
+    sh:datatype xsd:anyURI ;
+    sh:minCount 1 .
+
+story:StyleIlluminantKelvinProp a sh:PropertyShape ;
+    sh:path story:emfKeyIlluminantKelvin ;
+    sh:minCount 1 ;
+    sh:minInclusive 1500.0 ;
+    sh:maxInclusive 25000.0 ;
+    sh:message "StyleBibleSpec key illuminant temperature must be physically bounded in [1500, 25000] K."@en .
+
+story:StyleNoLegacyHexTruthProp a sh:PropertyShape ;
+    sh:path story:usesLegacyHexColorTruth ;
+    sh:datatype xsd:boolean ;
+    sh:minCount 1 ;
+    sh:hasValue false ;
+    sh:message "StyleBibleSpec must define .emf spectral profiles rather than empirical RGB hex codes."@en .
+
+# --- 4. AudienceAdaptationProfileShape (< 3.0 Hz Harding Duty-of-Care) -----
+story:AudienceAdaptationProfileShape a sh:NodeShape ;
+    sh:targetClass story:AudienceAdaptationProfile ;
+    sh:property story:AudienceMaxFlashHzProp ;
+    sh:property story:AudiencePacingWpmProp ;
+    sh:property story:AudienceQuantPermilleProp .
+
+story:AudienceMaxFlashHzProp a sh:PropertyShape ;
+    sh:path story:maxFlashHz ;
+    sh:minCount 1 ;
+    sh:minInclusive 0.5 ;
+    sh:maxInclusive 2.95 ;
+    sh:message "AudienceAdaptationProfile maxFlashHz must remain strictly below 3.0 Hz (ITU-R BT.1702 / Harding)."@en .
+
+story:AudiencePacingWpmProp a sh:PropertyShape ;
+    sh:path story:pacingWordsPerMinute ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:minInclusive 60 ;
+    sh:maxInclusive 230 .
+
+story:AudienceQuantPermilleProp a sh:PropertyShape ;
+    sh:path story:quantitativeDensityPermille ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 ;
+    sh:maxInclusive 1000 .
+
+# --- 5. ShotSpecShape (Flick Duration & Continuity) ------------------------
+story:ShotSpecShape a sh:NodeShape ;
+    sh:targetClass story:ShotSpec ;
+    sh:property story:ShotStartFlickProp ;
+    sh:property story:ShotDurationFlicksProp .
+
+story:ShotStartFlickProp a sh:PropertyShape ;
+    sh:path story:startFlick ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:minInclusive 0 .
+
+story:ShotDurationFlicksProp a sh:PropertyShape ;
+    sh:path story:durationFlicks ;
+    sh:datatype xsd:integer ;
+    sh:minCount 1 ;
+    sh:minInclusive 1 ;
+    sh:message "ShotSpec durationFlicks must be a positive integer multiple of 1/705,600,000 s."@en .

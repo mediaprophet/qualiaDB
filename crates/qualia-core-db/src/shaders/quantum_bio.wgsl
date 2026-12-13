@@ -1,422 +1,203 @@
-// Quantum Biology Compute Shader
-// 
-// This WebGPU compute shader performs quantum mechanical calculations for biological systems
-// while maintaining strict memory constraints and zero-allocation principles.
-// 
-// Target capabilities:
-// - Electron tunneling probability calculations
-// - Radical pair mechanism simulations
-// - Quantum state evolution
-// - Drug-receptor binding affinity approximations
+// Quantum Biology Compute Shader (L6QuantumPhysics -> L1/L2 Biophysical Coupling)
+//
+// Evaluates physically parameterized quantum-biological observables with strict 16-byte
+// POD alignment, hardware math intrinsics, and branchless confidence/state evaluation:
+//   0: WKB Electron Tunneling (eV / nm / m_e units: kappa[nm^-1] = 5.123167 * sqrt(m_eff * dV_eV))
+//   1: Cryptochrome Radical-Pair Singlet-Triplet Zeeman & Hyperfine Coherent Mixing (mT / ns)
+//   2: WKB Proton / Hydride Hydrogen-Bond Tunneling (m_p = 1836.15267 * m_e)
+//   3: Ligand-Receptor Boltzmann Free-Energy Occupancy & Dissociation Equilibrium (eV / K)
+//   4: Bell Tunneling-Corrected Eyring-Arrhenius Enzyme Catalysis Rate (eV / K / s^-1)
 
-// Workgroup dimensions
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
-    let thread_id = global_id.x;
-    
-    // Read computation type from uniform buffer
-    let computation_type = uniforms.computation_type;
-    
-    // Dispatch to appropriate quantum computation
-    switch (computation_type) {
-        case 0: // ElectronTunneling
-            compute_electron_tunneling(thread_id);
-        case 1: // RadicalPairMechanism
-            compute_radical_pair(thread_id);
-        case 2: // ProtonTunneling
-            compute_proton_tunneling(thread_id);
-        case 3: // DrugReceptorBinding
-            compute_drug_binding(thread_id);
-        case 4: // EnzymeCatalysis
-            compute_enzyme_catalysis(thread_id);
-        default:
-            // Unknown computation type
-            output_buffer[thread_id].error_code = 1;
-    }
-}
-
-// Uniform buffer for computation parameters
-@group(0) @binding(0)
-var<uniform> uniforms: QuantumUniforms {
-    computation_type: u32,
-    num_particles: u32,
-    time_step: f32,
-    barrier_height: f32,
-    barrier_width: f32,
-    magnetic_field: f32,
-    temperature: f32,
-};
-
-// Input/output buffers
-@group(0) @binding(1)
-var<storage, read> input_buffer: array<QuantumInput, 1024>;
-
-@group(0) @binding(2)
-var<storage, read_write> output_buffer: array<QuantumOutput, 1024>;
-
-@group(0) @binding(3)
-var<storage, read_write> working_buffer: array<f32, 2048>;
-
-// Quantum input structure (fixed size, no dynamic allocation)
-struct QuantumInput {
-    particle_id: u32,
-    position: vec3<f32>,
-    velocity: vec3<f32>,
-    energy: f32,
-    mass: f32,
-    charge: f32,
-    spin: f32,
-    phase: f32,
-    amplitude: vec4<f32>,
-};
-
-// Quantum output structure (fixed size)
-struct QuantumOutput {
-    result_type: u32,
-    primary_value: f32,
-    secondary_value: f32,
-    confidence: f32,
-    computation_time_us: u32,
-    error_code: u32,
-    quantum_state: vec4<f32>,
-};
-
-// Quantum uniform structure
 struct QuantumUniforms {
     computation_type: u32,
     num_particles: u32,
-    time_step: f32,
-    barrier_height: f32,
-    barrier_width: f32,
-    magnetic_field: f32,
-    temperature: f32,
+    time_step_ns: f32,
+    temperature_k: f32,
+    barrier_height_ev: f32,
+    barrier_width_nm: f32,
+    magnetic_field_mt: f32,
+    hyperfine_coupling_mt: f32,
+    singlet_rate_ns: f32,
+    triplet_rate_ns: f32,
+    receptor_affinity_ev: f32,
+    catalytic_prefactor_inv_s: f32,
 };
 
-// Electron tunneling probability calculation
-fn compute_electron_tunneling(thread_id: u32) {
-    if (thread_id >= uniforms.num_particles) {
-        return;
-    }
-    
-    let input = input_buffer[thread_id];
-    var output: QuantumOutput;
-    
-    // WKB approximation for tunneling probability
-    let barrier_height = uniforms.barrier_height;
-    let barrier_width = uniforms.barrier_width;
-    let particle_energy = input.energy;
-    
-    // Calculate tunneling probability using WKB formula
-    // P = exp(-2 * integral(sqrt(2m(V-E)) / hbar) dx)
-    let mass_ratio = input.mass / 9.10938e-31; // Electron mass
-    let energy_ratio = particle_energy / barrier_height;
-    
-    if (energy_ratio >= 1.0) {
-        // Classical case - particle has enough energy
-        output.primary_value = 1.0;
-        output.secondary_value = 0.0;
-    } else {
-        // Quantum tunneling case
-        let kappa = sqrt(2.0 * mass_ratio * (1.0 - energy_ratio));
-        let tunneling_exponent = 2.0 * kappa * barrier_width;
-        let tunneling_probability = exp(-tunneling_exponent);
-        
-        output.primary_value = tunneling_probability;
-        output.secondary_value = tunneling_exponent;
-    }
-    
-    // Calculate confidence based on numerical stability
-    output.confidence = calculate_tunneling_confidence(tunneling_probability, energy_ratio);
-    
-    // Set quantum state for output
-    output.quantum_state = calculate_tunneling_state(input, tunneling_probability);
-    
-    // Set result metadata
-    output.result_type = 0; // TunnelingProbability
-    output.computation_time_us = 100; // Approximate computation time
-    output.error_code = 0; // Success
-    
-    output_buffer[thread_id] = output;
+// 64-byte 16-byte-aligned QuantumInput (eliminates bare vec3<f32> alignment traps)
+struct QuantumInput {
+    position_id: vec4<f32>,    // xyz: nm, w: bitcast<f32>(particle_id)
+    velocity_energy: vec4<f32>,// xyz: nm/ns, w: energy_ev
+    mass_charge_spin_phase: vec4<f32>, // x: mass_me_units, y: charge_e, z: spin_hbar, w: phase_rad
+    amplitude: vec4<f32>,      // Coherent 2-state complex spinor (Re0, Im0, Re1, Im1)
+};
+
+// 32-byte 16-byte-aligned QuantumOutput
+struct QuantumOutput {
+    result_type: u32,
+    computation_steps: u32,
+    error_code: u32,
+    confidence: f32,
+    primary_value: f32,
+    secondary_value: f32,
+    _pad0: vec2<f32>,
+    quantum_state: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> uniforms: QuantumUniforms;
+@group(0) @binding(1) var<storage, read> input_buffer: array<QuantumInput>;
+@group(0) @binding(2) var<storage, read_write> output_buffer: array<QuantumOutput>;
+
+// sqrt(2 * m_e * 1 eV) / hbar = 5.1231672 nm^-1
+const WKB_KAPPA_EV_NM: f32 = 5.1231672;
+// Boltzmann constant in eV / K
+const KB_EV_PER_K: f32 = 8.61733326e-5;
+// Electron gyromagnetic ratio g_e * mu_B / hbar = 0.17608596 rad / (mT * ns)
+const GAMMA_E_RAD_PER_MT_NS: f32 = 0.17608596;
+const PROTON_TO_ELECTRON_MASS: f32 = 1836.15267;
+
+fn branchless_range_confidence(val: f32, lo_soft: f32, hi_soft: f32) -> f32 {
+    let in_lo = smoothstep(lo_soft * 0.1, lo_soft, val);
+    let in_hi = 1.0 - smoothstep(hi_soft, hi_soft * 2.0, val);
+    return clamp(0.50 + 0.45 * in_lo * in_hi, 0.50, 0.95);
 }
 
-// Radical pair mechanism calculation
-fn compute_radical_pair(thread_id: u32) {
-    if (thread_id >= uniforms.num_particles) {
-        return;
-    }
-    
-    let input = input_buffer[thread_id];
-    var output: QuantumOutput;
-    
-    // Radical pair recombination rate calculation
-    let magnetic_field = uniforms.magnetic_field;
-    let singlet_rate = uniforms.barrier_height; // Reuse uniform for singlet rate
-    let triplet_rate = uniforms.barrier_width;  // Reuse uniform for triplet rate
-    
-    // Calculate Zeeman splitting
-    let bohr_magneton = 9.274009994e-24; // J/T
-    let zeeman_splitting = bohr_magneton * magnetic_field;
-    
-    // Calculate singlet-triplet mixing
-    let mixing_angle = zeeman_splitting * uniforms.time_step;
-    let singlet_amplitude = cos(mixing_angle);
-    let triplet_amplitude = sin(mixing_angle);
-    
-    // Calculate recombination rates
-    let total_rate = singlet_rate * singlet_amplitude * singlet_amplitude + 
-                     triplet_rate * triplet_amplitude * triplet_amplitude;
-    
-    // Calculate yield (probability of recombination)
-    let yield = 1.0 - exp(-total_rate * uniforms.time_step);
-    
-    output.primary_value = yield;
-    output.secondary_value = total_rate;
-    output.confidence = calculate_radical_pair_confidence(yield, total_rate);
-    output.quantum_state = vec4<f32>(singlet_amplitude, triplet_amplitude, 0.0, 0.0);
-    
-    output.result_type = 1; // ReactionProbability
-    output.computation_time_us = 200;
-    output.error_code = 0;
-    
-    output_buffer[thread_id] = output;
+fn evaluate_wkb_tunneling(in_p: QuantumInput, mass_me: f32) -> QuantumOutput {
+    let v0_ev = max(uniforms.barrier_height_ev, 1.0e-5);
+    let width_nm = max(uniforms.barrier_width_nm, 1.0e-4);
+    let e_ev = max(in_p.velocity_energy.w, 0.0);
+    let dv_ev = max(v0_ev - e_ev, 0.0);
+    let kappa_nm_inv = WKB_KAPPA_EV_NM * sqrt(max(mass_me, 0.01) * dv_ev);
+    let exponent = clamp(2.0 * kappa_nm_inv * width_nm, 0.0, 80.0);
+    let prob = select(exp(-exponent), 1.0, e_ev >= v0_ev);
+    let eff_exp = select(exponent, 0.0, e_ev >= v0_ev);
+
+    let amp = sqrt(prob);
+    // omega = E / hbar; 1 eV / hbar = 1519.2674 rad / ps = 1.5192674e6 rad / ns (modulo 2*pi via fract)
+    let cycles = fract(e_ev * uniforms.time_step_ns * 241798.92);
+    let phase = in_p.mass_charge_spin_phase.w + cycles * 6.283185307;
+
+    var out: QuantumOutput;
+    out.result_type = 0u;
+    out.computation_steps = 1u;
+    out.error_code = 0u;
+    out.confidence = branchless_range_confidence(e_ev / v0_ev, 0.08, 0.92);
+    out.primary_value = prob;
+    out.secondary_value = eff_exp;
+    out._pad0 = vec2<f32>(0.0);
+    out.quantum_state = vec4<f32>(amp * cos(phase), amp * sin(phase), sqrt(max(1.0 - prob, 0.0)), 0.0);
+    return out;
 }
 
-// Proton tunneling calculation
-fn compute_proton_tunneling(thread_id: u32) {
-    if (thread_id >= uniforms.num_particles) {
-        return;
-    }
-    
-    let input = input_buffer[thread_id];
-    var output: QuantumOutput;
-    
-    // Proton tunneling is similar to electron tunneling but with different mass
-    let proton_mass_ratio = 1836.0; // Proton/electron mass ratio
-    let barrier_height = uniforms.barrier_height;
-    let barrier_width = uniforms.barrier_width;
-    let particle_energy = input.energy;
-    
-    let energy_ratio = particle_energy / barrier_height;
-    
-    if (energy_ratio >= 1.0) {
-        output.primary_value = 1.0;
-        output.secondary_value = 0.0;
-    } else {
-        let kappa = sqrt(2.0 * proton_mass_ratio * (1.0 - energy_ratio));
-        let tunneling_exponent = 2.0 * kappa * barrier_width;
-        let tunneling_probability = exp(-tunneling_exponent);
-        
-        output.primary_value = tunneling_probability;
-        output.secondary_value = tunneling_exponent;
-    }
-    
-    output.confidence = calculate_tunneling_confidence(output.primary_value, energy_ratio);
-    output.quantum_state = calculate_tunneling_state(input, output.primary_value);
-    
-    output.result_type = 0; // TunnelingProbability
-    output.computation_time_us = 150;
-    output.error_code = 0;
-    
-    output_buffer[thread_id] = output;
-}
-
-// Drug-receptor binding affinity calculation
-fn compute_drug_binding(thread_id: u32) {
-    if (thread_id >= uniforms.num_particles) {
-        return;
-    }
-    
-    let input = input_buffer[thread_id];
-    var output: QuantumOutput;
-    
-    // Simplified binding affinity calculation
-    // In practice, this would involve complex quantum chemistry calculations
-    let binding_energy = input.energy;
-    let receptor_affinity = uniforms.barrier_height; // Reuse uniform
-    let drug_concentration = uniforms.barrier_width;  // Reuse uniform
-    
-    // Calculate binding probability using Boltzmann distribution
-    let kT = 1.380649e-23 * uniforms.temperature; // Boltzmann constant * temperature
-    let binding_probability = 1.0 / (1.0 + exp((binding_energy - receptor_affinity) / kT));
-    
-    // Calculate dissociation constant
-    let kd = (1.0 - binding_probability) / binding_probability;
-    
-    output.primary_value = binding_probability;
-    output.secondary_value = kd;
-    output.confidence = calculate_binding_confidence(binding_probability, kd);
-    output.quantum_state = vec4<f32>(binding_probability, kd, 0.0, 0.0);
-    
-    output.result_type = 2; // BindingAffinity
-    output.computation_time_us = 300;
-    output.error_code = 0;
-    
-    output_buffer[thread_id] = output;
-}
-
-// Enzyme catalysis calculation
-fn compute_enzyme_catalysis(thread_id: u32) {
-    if (thread_id >= uniforms.num_particles) {
-        return;
-    }
-    
-    let input = input_buffer[thread_id];
-    var output: QuantumOutput;
-    
-    // Enzyme catalysis rate calculation
-    let activation_energy = input.energy;
-    let temperature = uniforms.temperature;
-    let catalytic_rate = uniforms.barrier_height; // Reuse uniform
-    
-    // Arrhenius equation with quantum tunneling correction
-    let kT = 1.380649e-23 * temperature;
-    let arrhenius_factor = exp(-activation_energy / kT);
-    
-    // Quantum tunneling correction factor
-    let tunneling_correction = calculate_tunneling_correction(activation_energy, temperature);
-    
-    let total_rate = catalytic_rate * arrhenius_factor * tunneling_correction;
-    
-    output.primary_value = total_rate;
-    output.secondary_value = tunneling_correction;
-    output.confidence = calculate_catalysis_confidence(total_rate, tunneling_correction);
-    output.quantum_state = vec4<f32>(total_rate, tunneling_correction, arrhenius_factor, 0.0);
-    
-    output.result_type = 3; // CatalysisRate
-    output.computation_time_us = 250;
-    output.error_code = 0;
-    
-    output_buffer[thread_id] = output;
-}
-
-// Helper functions
-
-fn calculate_tunneling_confidence(probability: f32, energy_ratio: f32) -> f32 {
-    // Higher confidence for well-behaved calculations
-    if (energy_ratio < 0.1 || energy_ratio > 0.9) {
-        return 0.5; // Lower confidence at extremes
-    } else if (probability < 0.001 || probability > 0.999) {
-        return 0.7; // Moderate confidence for extreme probabilities
-    } else {
-        return 0.95; // High confidence for normal range
-    }
-}
-
-fn calculate_radical_pair_confidence(yield: f32, rate: f32) -> f32 {
-    // Confidence based on numerical stability
-    if (rate < 0.001 || rate > 1000.0) {
-        return 0.6;
-    } else if (yield < 0.01 || yield > 0.99) {
-        return 0.8;
-    } else {
-        return 0.9;
-    }
-}
-
-fn calculate_binding_confidence(probability: f32, kd: f32) -> f32 {
-    // Confidence based on binding strength
-    if (kd < 1e-9 || kd > 1e-3) {
-        return 0.7;
-    } else if (probability < 0.1 || probability > 0.9) {
-        return 0.8;
-    } else {
-        return 0.95;
-    }
-}
-
-fn calculate_catalysis_confidence(rate: f32, correction: f32) -> f32 {
-    // Confidence based on catalytic efficiency
-    if (rate < 1e-6 || rate > 1e6) {
-        return 0.6;
-    } else if (correction < 0.1 || correction > 10.0) {
-        return 0.8;
-    } else {
-        return 0.9;
-    }
-}
-
-fn calculate_tunneling_state(input: QuantumInput, probability: f32) -> vec4<f32> {
-    // Calculate quantum state after tunneling
-    let amplitude = sqrt(probability);
-    let phase = input.phase + uniforms.time_step * input.energy;
-    
-    return vec4<f32>(
-        amplitude * cos(phase),
-        amplitude * sin(phase),
-        0.0,
-        0.0
+fn evaluate_radical_pair(in_p: QuantumInput) -> QuantumOutput {
+    let b_eff_mt = sqrt(
+        uniforms.magnetic_field_mt * uniforms.magnetic_field_mt
+        + uniforms.hyperfine_coupling_mt * uniforms.hyperfine_coupling_mt
     );
+    let omega_rad_ns = GAMMA_E_RAD_PER_MT_NS * b_eff_mt;
+    let dt = max(uniforms.time_step_ns, 0.0);
+    let theta = 0.5 * omega_rad_ns * dt;
+    let c_s = cos(theta);
+    let s_t = sin(theta);
+
+    let k_s = max(uniforms.singlet_rate_ns, 1.0e-5);
+    let k_t = max(uniforms.triplet_rate_ns, 1.0e-5);
+    let eff_rate = k_s * c_s * c_s + k_t * s_t * s_t;
+    let singlet_yield = (k_s * c_s * c_s / max(eff_rate, 1.0e-6)) * (1.0 - exp(-clamp(eff_rate * dt, 0.0, 60.0)));
+
+    var out: QuantumOutput;
+    out.result_type = 1u;
+    out.computation_steps = 1u;
+    out.error_code = 0u;
+    out.confidence = branchless_range_confidence(singlet_yield, 0.02, 0.98);
+    out.primary_value = singlet_yield;
+    out.secondary_value = eff_rate;
+    out._pad0 = vec2<f32>(in_p.mass_charge_spin_phase.z, b_eff_mt);
+    out.quantum_state = vec4<f32>(c_s, 0.0, s_t, 0.0);
+    return out;
 }
 
-fn calculate_tunneling_correction(activation_energy: f32, temperature: f32) -> f32 {
-    // Bell's correction for quantum tunneling in enzyme catalysis
-    let kT = 1.380649e-23 * temperature;
-    let reduced_mass = 1.0; // Simplified
-    
-    // WKB tunneling probability at activation energy
-    let tunneling_probability = exp(-sqrt(reduced_mass * activation_energy / kT));
-    
-    return 1.0 + tunneling_probability;
+fn evaluate_drug_binding(in_p: QuantumInput) -> QuantumOutput {
+    let kt_ev = max(KB_EV_PER_K * max(uniforms.temperature_k, 1.0), 1.0e-5);
+    let dg_ev = in_p.velocity_energy.w - uniforms.receptor_affinity_ev;
+    let boltz = exp(clamp(dg_ev / kt_ev, -40.0, 40.0));
+    let occupancy = 1.0 / (1.0 + boltz);
+    let kd_rel = boltz;
+
+    var out: QuantumOutput;
+    out.result_type = 2u;
+    out.computation_steps = 1u;
+    out.error_code = 0u;
+    out.confidence = branchless_range_confidence(occupancy, 0.05, 0.95);
+    out.primary_value = occupancy;
+    out.secondary_value = kd_rel;
+    out._pad0 = vec2<f32>(0.0);
+    out.quantum_state = vec4<f32>(occupancy, 1.0 - occupancy, dg_ev, kt_ev);
+    return out;
 }
 
-// Utility functions
+fn evaluate_enzyme_catalysis(in_p: QuantumInput) -> QuantumOutput {
+    let temp_k = max(uniforms.temperature_k, 10.0);
+    let kt_ev = max(KB_EV_PER_K * temp_k, 1.0e-5);
+    let ea_ev = max(in_p.velocity_energy.w, 1.0e-4);
+    let arrhenius = exp(-clamp(ea_ev / kt_ev, 0.0, 50.0));
 
-fn exp(x: f32) -> f32 {
-    // Approximate exponential function
-    // In practice, this would use the built-in exp() function
-    if (x < -10.0) {
-        return 0.0;
-    } else if (x > 10.0) {
-        return 22026.46579; // exp(10)
-    } else {
-        // Taylor series approximation for small x
-        let result = 1.0 + x + x*x/2.0 + x*x*x/6.0 + x*x*x*x/24.0;
-        return result;
+    // Bell parabolic barrier quantum-tunneling correction Q_t = (u/2) / sin(u/2) bounded smoothly
+    let width_nm = max(uniforms.barrier_width_nm, 0.03);
+    let hbar_omega_b_ev = (2.0 * ea_ev) / max(WKB_KAPPA_EV_NM * sqrt(PROTON_TO_ELECTRON_MASS * ea_ev) * width_nm, 0.5);
+    let u_half = clamp(0.5 * hbar_omega_b_ev / kt_ev, 0.001, 1.48);
+    let bell_q = u_half / max(sin(u_half), 1.0e-3);
+    let k_cat = max(uniforms.catalytic_prefactor_inv_s, 1.0) * arrhenius * bell_q;
+
+    var out: QuantumOutput;
+    out.result_type = 3u;
+    out.computation_steps = 1u;
+    out.error_code = 0u;
+    out.confidence = branchless_range_confidence(u_half, 0.05, 1.35);
+    out.primary_value = k_cat;
+    out.secondary_value = bell_q;
+    out._pad0 = vec2<f32>(0.0);
+    out.quantum_state = vec4<f32>(k_cat, bell_q, arrhenius, u_half);
+    return out;
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
+    let tid = global_id.x;
+    if (tid >= uniforms.num_particles) {
+        return;
     }
-}
 
-fn sqrt(x: f32) -> f32 {
-    // Approximate square root function
-    if (x < 0.0) {
-        return 0.0;
-    } else if (x == 0.0) {
-        return 0.0;
-    } else {
-        // Newton-Raphson method
-        var guess = x;
-        for (var i = 0; i < 10; i++) {
-            guess = 0.5 * (guess + x / guess);
+    let in_p = input_buffer[tid];
+    let mass_me = max(in_p.mass_charge_spin_phase.x, 1.0);
+    var out: QuantumOutput;
+
+    switch (uniforms.computation_type) {
+        case 0u: {
+            out = evaluate_wkb_tunneling(in_p, mass_me);
         }
-        return guess;
+        case 1u: {
+            out = evaluate_radical_pair(in_p);
+        }
+        case 2u: {
+            out = evaluate_wkb_tunneling(in_p, PROTON_TO_ELECTRON_MASS);
+        }
+        case 3u: {
+            out = evaluate_drug_binding(in_p);
+        }
+        case 4u: {
+            out = evaluate_enzyme_catalysis(in_p);
+        }
+        default: {
+            out.result_type = 255u;
+            out.computation_steps = 0u;
+            out.error_code = 1u;
+            out.confidence = 0.0;
+            out.primary_value = 0.0;
+            out.secondary_value = 0.0;
+            out._pad0 = vec2<f32>(0.0);
+            out.quantum_state = vec4<f32>(0.0);
+        }
     }
-}
 
-fn cos(x: f32) -> f32 {
-    // Approximate cosine function
-    // Reduce angle to [0, 2π]
-    let two_pi = 6.283185307;
-    let x_reduced = x - two_pi * floor(x / two_pi);
-    
-    // Taylor series approximation
-    let result = 1.0 - x_reduced*x_reduced/2.0 + x_reduced*x_reduced*x_reduced*x_reduced/24.0;
-    return result;
-}
-
-fn sin(x: f32) -> f32 {
-    // Approximate sine function
-    let two_pi = 6.283185307;
-    let x_reduced = x - two_pi * floor(x / two_pi);
-    
-    // Taylor series approximation
-    let result = x_reduced - x_reduced*x_reduced*x_reduced/6.0 + x_reduced*x_reduced*x_reduced*x_reduced*x_reduced/120.0;
-    return result;
-}
-
-fn floor(x: f32) -> f32 {
-    // Approximate floor function
-    if (x >= 0.0) {
-        return f32(i32(x));
-    } else {
-        return f32(i32(x)) - 1.0;
-    }
+    output_buffer[tid] = out;
 }

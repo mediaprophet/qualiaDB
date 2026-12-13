@@ -1,0 +1,159 @@
+@prefix rdf:       <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:      <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:       <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms:   <http://purl.org/dc/terms/> .
+@prefix prov:      <http://www.w3.org/ns/prov#> .
+@prefix values:    <https://ns.webcivics.net/values/> .
+@prefix bio:       <https://ns.webcivics.net/biosphere#> .
+@prefix hr:        <https://ns.webcivics.net/human-rights#> .
+@prefix pc:        <https://ns.webcivics.net/permissive-commons/> .
+@prefix sanctuary: <https://ns.webcivics.net/sanctuary#> .
+@prefix story:     <https://ns.webcivics.net/synth-story#> .
+
+# ===========================================================================
+# Webizen AI Synth — Multi-Scene Storytelling, Story Bible & Epistemic Ontology
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Governs FRS Volumes I & II:
+# 1. 5-Track Epistemic Claim Grounding & Causal Concept DAG preservation.
+# 2. 5-Axis Audience Adaptation Profiles & duty-of-care (< 3.0 Hz Harding).
+# 3. Living NaturalPerson QECP (Ed25519 + ML-DSA-87) voice/likeness consent.
+# 4. Parametric .emf spectral lighting/material Style Bibles (zero hex-RGB truth).
+# 5. Integer flick timebase (1 flick = 1 / 705,600,000 s) & Sphere::Selfhood taint.
+# ===========================================================================
+
+story:SynthStoryBibleOntology
+    dcterms:title "Webizen AI Synth Multi-Scene Storytelling & Story Bible Ontology"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> ;
+    hr:groundedInInstrument hr:UDHR_Art1, hr:UDHR_Art12, hr:UDHR_Art27, hr:ICESCR_Art15 .
+
+# --- Core Story Classes ----------------------------------------------------
+story:StoryProject a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Multi-Scene Storytelling Project"@en .
+
+story:CausalConceptDAG a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Canonical Causal Concept Directed Acyclic Graph"@en .
+
+story:EpistemicClaimNode a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Grounded Epistemic Claim Node"@en .
+
+story:EpistemicTrack a rdfs:Class ;
+    rdfs:label "5-Track Epistemic Claim Classification"@en .
+
+story:EmpiricalTrack         a story:EpistemicTrack ; rdfs:label "Empirical & Evidentiary Fact"@en .
+story:AllegoricalTrack       a story:EpistemicTrack ; rdfs:label "Allegorical or Pedagogical Analogy"@en .
+story:CulturalTraditionTrack a story:EpistemicTrack ; rdfs:label "Custodial Cultural Tradition"@en .
+story:FictionalTrack         a story:EpistemicTrack ; rdfs:label "Declared Fictional Narrative"@en .
+story:PromotionalTrack       a story:EpistemicTrack ; rdfs:label "Civic or Project Proposal"@en .
+
+story:AudienceAdaptationProfile a rdfs:Class ;
+    rdfs:label "5-Axis Audience Adaptation & Duty-of-Care Profile"@en .
+
+story:CharacterSpec a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Story Bible Character Specification"@en .
+
+story:VoiceLikenessConsentRecord a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    hr:groundedInInstrument hr:UDHR_Art1, hr:UDHR_Art12, hr:UDHR_Art27 ;
+    rdfs:label "QECP Dual-Signed Living NaturalPerson Voice & Likeness Consent"@en .
+
+story:StyleBibleSpec a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Parametric .emf Spectral Lighting & Optic Style Bible"@en .
+
+story:LocationChronotopeSpec a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Spatio-Temporal Chronotope Location & Acoustic Room-Tone Spec"@en .
+
+story:SceneSpec a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Narrative Scene Specification"@en .
+
+story:ShotSpec a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Flick-Exact Cinematographic Shot & 6-Channel Previs Spec"@en .
+
+# --- Predicates & Flick Timebase Properties --------------------------------
+story:flickRatePerSecond a rdf:Property ;
+    rdfs:domain story:StoryProject ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Exact integer flicks per second (must equal 705600000)."@en .
+
+story:computationalStrataMask a rdf:Property ;
+    rdfs:domain story:StoryProject ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "7-bit L0..L6QuantumPhysics computational hierarchy mask (bits 0..6)."@en .
+
+story:startFlick a rdf:Property ;
+    rdfs:domain story:ShotSpec ;
+    rdfs:range xsd:integer .
+
+story:durationFlicks a rdf:Property ;
+    rdfs:domain story:ShotSpec ;
+    rdfs:range xsd:integer .
+
+story:epistemicTrack a rdf:Property ;
+    rdfs:domain story:EpistemicClaimNode ;
+    rdfs:range story:EpistemicTrack .
+
+story:depictsLivingNaturalPerson a rdf:Property ;
+    rdfs:domain story:CharacterSpec ;
+    rdfs:range xsd:boolean .
+
+story:voiceLikenessConsent a rdf:Property ;
+    rdfs:domain story:CharacterSpec ;
+    rdfs:range story:VoiceLikenessConsentRecord .
+
+story:qecpEd25519Verified a rdf:Property ;
+    rdfs:domain story:VoiceLikenessConsentRecord ;
+    rdfs:range xsd:boolean .
+
+story:qecpMlDsa87Verified a rdf:Property ;
+    rdfs:domain story:VoiceLikenessConsentRecord ;
+    rdfs:range xsd:boolean .
+
+story:consentRevoked a rdf:Property ;
+    rdfs:domain story:VoiceLikenessConsentRecord ;
+    rdfs:range xsd:boolean .
+
+story:scopeProjectDid a rdf:Property ;
+    rdfs:domain story:VoiceLikenessConsentRecord ;
+    rdfs:range xsd:anyURI .
+
+story:emfSurfaceProfileUri a rdf:Property ;
+    rdfs:domain story:StyleBibleSpec ;
+    rdfs:range xsd:anyURI .
+
+story:emfKeyIlluminantKelvin a rdf:Property ;
+    rdfs:domain story:StyleBibleSpec ;
+    rdfs:range xsd:decimal .
+
+story:usesLegacyHexColorTruth a rdf:Property ;
+    rdfs:domain story:StyleBibleSpec ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Must always be false; physical lighting and surfaces use .emf spectral profiles."@en .
+
+story:sanctuaryTainted a rdf:Property ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Marks Sphere::Selfhood private or sensitive records confined strictly to local Sanctuary hardware."@en .
+
+story:externalBurstPermitted a rdf:Property ;
+    rdfs:domain story:ShotSpec ;
+    rdfs:range xsd:boolean .
+
+story:maxFlashHz a rdf:Property ;
+    rdfs:domain story:AudienceAdaptationProfile ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "ITU-R BT.1702 / Harding maximum permitted luminance flash frequency (< 3.0 Hz)."@en .
+
+# --- Single-Triple Streaming N3Logic Sanctuary Taint Rules -----------------
+{ ?node sanctuary:TaintedLocalOnly true } => { ?node story:sanctuaryTainted true } .
+{ ?shot story:sanctuaryTainted true } => { ?shot story:externalBurstPermitted false } .

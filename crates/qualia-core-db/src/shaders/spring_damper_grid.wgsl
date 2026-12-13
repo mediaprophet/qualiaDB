@@ -27,45 +27,52 @@ struct SpringParams {
 @group(0) @binding(1) var<storage, read> particles_in: array<SpringParticle>;
 @group(0) @binding(2) var<storage, read_write> particles_out: array<SpringParticle>;
 
-fn step_spring_1d(pos: f32, vel: f32, target: f32, k: f32, c: f32, m: f32, dt: f32) -> vec2<f32> {
-    let x0 = pos - target;
+fn step_spring_1d(pos: f32, vel: f32, goal: f32, k: f32, c: f32, m: f32, dt: f32) -> vec2<f32> {
+    let x0 = pos - goal;
     let v0 = vel;
-    let mass_safe = max(m, 1e-4);
-    let k_safe = max(k, 1e-4);
+    let mass_safe = max(m, 1.0e-4);
+    let k_safe = max(k, 1.0e-4);
 
     let omega_n = sqrt(k_safe / mass_safe);
-    let zeta = c / (2.0 * sqrt(mass_safe * k_safe));
+    let zeta = max(c, 0.0) / (2.0 * sqrt(mass_safe * k_safe));
 
-    if (abs(zeta - 1.0) < 1e-3) {
-        // Critical damping
-        let decay = exp(-omega_n * dt);
-        let c1 = x0;
-        let c2 = v0 + omega_n * x0;
-        let x = (c1 + c2 * dt) * decay;
-        let v = (c2 - omega_n * (c1 + c2 * dt)) * decay;
-        return vec2<f32>(target + x, v);
-    } else if (zeta < 1.0) {
-        // Under-damped oscillation
-        let omega_d = omega_n * sqrt(1.0 - zeta * zeta);
-        let decay = exp(-zeta * omega_n * dt);
-        let cos_t = cos(omega_d * dt);
-        let sin_t = sin(omega_d * dt);
-        let c1 = x0;
-        let c2 = (v0 + zeta * omega_n * x0) / omega_d;
-        let x = decay * (c1 * cos_t + c2 * sin_t);
-        let v = decay * ((-zeta * omega_n * c1 + omega_d * c2) * cos_t - (omega_d * c1 + zeta * omega_n * c2) * sin_t);
-        return vec2<f32>(target + x, v);
-    } else {
-        // Over-damped
-        let gamma = omega_n * sqrt(zeta * zeta - 1.0);
-        let r1 = -zeta * omega_n + gamma;
-        let r2 = -zeta * omega_n - gamma;
-        let c2 = (v0 - r1 * x0) / (r2 - r1);
-        let c1 = x0 - c2;
-        let x = c1 * exp(r1 * dt) + c2 * exp(r2 * dt);
-        let v = c1 * r1 * exp(r1 * dt) + c2 * r2 * exp(r2 * dt);
-        return vec2<f32>(target + x, v);
-    }
+    // Critical branch (|zeta - 1| < 1e-3)
+    let decay_crit = exp(-omega_n * dt);
+    let c2_crit = fma(omega_n, x0, v0);
+    let x_crit = fma(c2_crit, dt, x0) * decay_crit;
+    let v_crit = (c2_crit - omega_n * fma(c2_crit, dt, x0)) * decay_crit;
+    let res_crit = vec2<f32>(goal + x_crit, v_crit);
+
+    // Under-damped branch (zeta < 1)
+    let under_rad = max(1.0 - zeta * zeta, 1.0e-6);
+    let omega_d = omega_n * sqrt(under_rad);
+    let decay_under = exp(-zeta * omega_n * dt);
+    let cos_t = cos(omega_d * dt);
+    let sin_t = sin(omega_d * dt);
+    let c2_under = fma(zeta * omega_n, x0, v0) / omega_d;
+    let x_under = decay_under * fma(x0, cos_t, c2_under * sin_t);
+    let v_under = decay_under * (
+        fma(-zeta * omega_n, x0, omega_d * c2_under) * cos_t
+        - fma(omega_d, x0, zeta * omega_n * c2_under) * sin_t
+    );
+    let res_under = vec2<f32>(goal + x_under, v_under);
+
+    // Over-damped branch (zeta > 1)
+    let over_rad = max(zeta * zeta - 1.0, 1.0e-6);
+    let gamma = omega_n * sqrt(over_rad);
+    let r1 = -zeta * omega_n + gamma;
+    let r2 = -zeta * omega_n - gamma;
+    let denom_over = select(r2 - r1, -2.0e-3, abs(r2 - r1) < 1.0e-5);
+    let c2_over = (v0 - r1 * x0) / denom_over;
+    let c1_over = x0 - c2_over;
+    let e1 = exp(clamp(r1 * dt, -40.0, 0.0));
+    let e2 = exp(clamp(r2 * dt, -40.0, 0.0));
+    let x_over = fma(c1_over, e1, c2_over * e2);
+    let v_over = fma(c1_over * r1, e1, c2_over * r2 * e2);
+    let res_over = vec2<f32>(goal + x_over, v_over);
+
+    let non_crit = select(res_over, res_under, zeta < 1.0);
+    return select(non_crit, res_crit, abs(zeta - 1.0) < 1.0e-3);
 }
 
 @compute @workgroup_size(64)
