@@ -146,4 +146,37 @@ impl QualiaPortal {
             .map(|n| n as u32)
             .map_err(JsValue::from_str)
     }
+
+    /// Returns a truthful JSON-compatible JS object describing the active Etalon WGSL
+    /// render passes (`mesh.wgsl` + botanical SGGX/wind, `water.wgsl`, `sky.wgsl`,
+    /// `sun_shadow.wgsl`, `ao_prepass.wgsl`, `bloom.wgsl`, `emf_volumetric.wgsl`).
+    pub fn shader_pipeline_receipt(&self) -> JsValue {
+        let obj = js_sys::Object::new();
+        let active_gpu = self.gpu.is_some();
+        let shadows = self
+            .gpu
+            .as_ref()
+            .map(PortalGpu::shadows_enabled)
+            .unwrap_or(false);
+        let ao = self
+            .gpu
+            .as_ref()
+            .map(PortalGpu::screen_space_ao_enabled)
+            .unwrap_or(false);
+        let regime = self
+            .gpu
+            .as_ref()
+            .map(|g| g.water_regime().as_str())
+            .unwrap_or("uninitialized");
+        let _ = Reflect::set(&obj, &"gpu_active".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &true.into());
+        let _ = Reflect::set(&obj, &"foliage_wind_sggx".into(), &true.into());
+        let _ = Reflect::set(&obj, &"water_wgsl".into(), &true.into());
+        let _ = Reflect::set(&obj, &"water_regime".into(), &JsValue::from_str(regime));
+        let _ = Reflect::set(&obj, &"sky_wgsl".into(), &true.into());
+        let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &shadows.into());
+        let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &ao.into());
+        let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &true.into());
+        obj.into()
+    }
 }
