@@ -4,6 +4,7 @@
 //! inputs. Tuning is therefore allowed to change work distribution without
 //! changing the mathematical operation being certified.
 
+pub mod abi_exports;
 pub mod attention;
 pub mod audio;
 pub mod backend;
