@@ -111,7 +111,14 @@ fn nquin_wire_abi_48_byte_roundtrip_and_5_field_parity() {
     ];
     for q in &quins {
         assert!(q.verify_ecc_parity());
-        let w = NQuinWire::new(q.subject, q.predicate, q.object, q.context, q.metadata, q.parity);
+        let w = NQuinWire::new(
+            q.subject,
+            q.predicate,
+            q.object,
+            q.context,
+            q.metadata,
+            q.parity,
+        );
         assert!(w.is_parity_valid());
         let raw: [u8; 48] = bytemuck::cast(*q);
         let w_cast: NQuinWire = bytemuck::cast(raw);
@@ -120,7 +127,16 @@ fn nquin_wire_abi_48_byte_roundtrip_and_5_field_parity() {
 
     let wire: Vec<NQuinWire> = quins
         .iter()
-        .map(|q| NQuinWire::new(q.subject, q.predicate, q.object, q.context, q.metadata, q.parity))
+        .map(|q| {
+            NQuinWire::new(
+                q.subject,
+                q.predicate,
+                q.object,
+                q.context,
+                q.metadata,
+                q.parity,
+            )
+        })
         .collect();
     let mut sieve_out = vec![NQuinWire::new(0, 0, 0, 0, 0, 0); wire.len()];
     let matched = sieve_eq_cpu(&wire, QuinField::Predicate, 0x202, &mut sieve_out);
@@ -151,7 +167,10 @@ fn nquin_wire_abi_48_byte_roundtrip_and_5_field_parity() {
     let mut out_quins = [mk_quin(0, 0, 0, 0, 0); 6];
     enumerate_etalon_eval_receipt_to_quins(&receipt, &mut out_quins);
     for (i, q) in out_quins.iter().enumerate() {
-        assert!(q.verify_ecc_parity(), "receipt quin {i} must have 5-field parity");
+        assert!(
+            q.verify_ecc_parity(),
+            "receipt quin {i} must have 5-field parity"
+        );
     }
 
     // Any sieve or radix mismatch or noop backend (hash == 0) must mark disqualified = true.

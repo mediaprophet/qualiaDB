@@ -552,8 +552,7 @@ pub fn serialize_graph(graph: &ComputeGraph) -> Result<Vec<NQuin>, ForgeError> {
         quins.push(make_quin(
             id,
             P_SCHED,
-            (node.sched.workgroup_size as u64)
-                | ((node.sched.items_per_invocation as u64) << 32),
+            (node.sched.workgroup_size as u64) | ((node.sched.items_per_invocation as u64) << 32),
             node.sched.vector_width as u64,
             0,
         ));
@@ -624,7 +623,11 @@ pub fn deserialize_graph(quins: &[NQuin]) -> Result<ComputeGraph, ForgeError> {
                 oppayload.insert(q.subject as u32, q.object);
             }
             P_SHAPE => {
-                let rank_raw = if q.context != 0 { q.context } else { q.metadata };
+                let rank_raw = if q.context != 0 {
+                    q.context
+                } else {
+                    q.metadata
+                };
                 shape.insert(
                     q.subject as u32,
                     (unpack_dims(q.object), (rank_raw & 0xFF) as u8),
@@ -634,7 +637,11 @@ pub fn deserialize_graph(quins: &[NQuin]) -> Result<ComputeGraph, ForgeError> {
                 dtype.insert(q.subject as u32, dtype_from(q.object)?);
             }
             P_SCHED => {
-                let vw_raw = if q.context != 0 { q.context } else { q.metadata };
+                let vw_raw = if q.context != 0 {
+                    q.context
+                } else {
+                    q.metadata
+                };
                 sched.insert(
                     q.subject as u32,
                     Schedule {
@@ -874,9 +881,15 @@ pub enum OracleVerificationError {
     EmptyInput,
     LengthMismatch,
     InvalidTolerance,
-    NaN { index: usize },
-    Infinity { index: usize },
-    NonFiniteBound { index: usize },
+    NaN {
+        index: usize,
+    },
+    Infinity {
+        index: usize,
+    },
+    NonFiniteBound {
+        index: usize,
+    },
     /// `compare_f32` completed, but `comparison.mismatches > 0`. Never admit `.is_ok()` alone!
     ToleranceExceeded {
         mismatches: usize,

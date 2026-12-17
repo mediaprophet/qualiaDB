@@ -1,19 +1,37 @@
 //! Product mel placement: auxiliary GPU, then primary GPU, then the CPU oracle.
 use crate::wgsl_forge::ForgeError;
-pub use etalon_wgsl_forge::numerical::audio::mel::{mel_apply_cpu, mel_apply_into, MelShape, PreparedMel, MEL_APPLY_ENTRY, MEL_APPLY_WGSL};
+pub use etalon_wgsl_forge::numerical::audio::mel::{
+    mel_apply_cpu, mel_apply_into, MelShape, PreparedMel, MEL_APPLY_ENTRY, MEL_APPLY_WGSL,
+};
 
-pub fn mel_apply_forge(spectrum: &[f32], mel_fb: &[f32], n_frames: usize,
-                       n_bins: usize, n_mel: usize) -> Result<Vec<f32>, ForgeError> {
+pub fn mel_apply_forge(
+    spectrum: &[f32],
+    mel_fb: &[f32],
+    n_frames: usize,
+    n_bins: usize,
+    n_mel: usize,
+) -> Result<Vec<f32>, ForgeError> {
     use crate::wgsl_forge::execute::WgpuComputeContext;
     use etalon_wgsl_forge::numerical::audio::mel::{mel_apply_with_context, mel_gpu_capacity};
-    let capacity = mel_gpu_capacity(spectrum, mel_fb, MelShape { n_frames, n_bins, n_mel })?;
+    let capacity = mel_gpu_capacity(
+        spectrum,
+        mel_fb,
+        MelShape {
+            n_frames,
+            n_bins,
+            n_mel,
+        },
+    )?;
     let shared = crate::gpu_context::device_registry::try_auxiliary_gpu().ok_or_else(|| {
         ForgeError::GpuUnavailable(
             "mel_apply_forge: no GPU circuit available (auxiliary→primary both absent)".to_string(),
         )
     })?;
     let mut ctx = WgpuComputeContext::from_device(
-        shared.device.clone(), shared.queue.clone(), &shared.adapter_caps, capacity,
+        shared.device.clone(),
+        shared.queue.clone(),
+        &shared.adapter_caps,
+        capacity,
     )?;
     mel_apply_with_context(&mut ctx, spectrum, mel_fb, n_frames, n_bins, n_mel)
 }

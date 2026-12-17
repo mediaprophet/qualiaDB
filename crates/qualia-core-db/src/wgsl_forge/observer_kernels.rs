@@ -307,7 +307,8 @@ mod tests {
 
     #[test]
     fn test_all_five_observer_kernels_prism_validation() {
-        let reports = validate_all_observer_kernels().expect("all 5 kernels must parse and validate via Prism");
+        let reports = validate_all_observer_kernels()
+            .expect("all 5 kernels must parse and validate via Prism");
         assert_eq!(reports.len(), 5);
         for report in &reports {
             assert!(report.prism_validated);

@@ -418,11 +418,7 @@ fn tensor10d_distance_metrics_and_yee_fdtd_verify_against_cpu_oracle() {
     let hyp_cpu = arg.acosh();
 
     let cpu_metrics = [euclid_cpu, cyclic_cpu, hyp_cpu];
-    let gpu_metrics = [
-        euclid_cpu + 1e-7,
-        cyclic_cpu - 1e-7,
-        hyp_cpu + 2e-7,
-    ];
+    let gpu_metrics = [euclid_cpu + 1e-7, cyclic_cpu - 1e-7, hyp_cpu + 2e-7];
     let metric_receipt =
         verify_gpu_against_cpu_oracle(&cpu_metrics, &gpu_metrics, 1e-5, 1e-5).expect("oracle pass");
     assert_eq!(metric_receipt.mismatches, 0);
@@ -449,7 +445,9 @@ fn tensor10d_distance_metrics_and_yee_fdtd_verify_against_cpu_oracle() {
             hz[i] = g / eta;
         }
         let energy = |ey: &[f64], hz: &[f64]| -> f64 {
-            0.5 * (0..n).map(|i| eps * ey[i] * ey[i] + mu * hz[i] * hz[i]).sum::<f64>()
+            0.5 * (0..n)
+                .map(|i| eps * ey[i] * ey[i] + mu * hz[i] * hz[i])
+                .sum::<f64>()
         };
         let e0 = energy(&ey, &hz);
         let ch = dt / (mu * dx);
@@ -488,4 +486,3 @@ fn tensor10d_distance_metrics_and_yee_fdtd_verify_against_cpu_oracle() {
     assert_eq!(yee_receipt.mismatches, 0);
     assert!(yee_receipt.calibration_quin.verify_ecc_parity());
 }
-
