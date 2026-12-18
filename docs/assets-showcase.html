@@ -327,26 +327,34 @@
           <!-- Composed Scene Asset Chips (shown when Multi-Asset Scene Composer is active) -->
           <div id="scene-composer-tray" class="hidden flex flex-wrap items-center gap-2 pt-1"></div>
 
-          <!-- Anatomy Layer Mixer, Skin/X-Ray Toggle & SDFB Section Cutaway Controls -->
+          <!-- Anatomy Layer Mixer, Translucent Skin Opacity & SDFB Section Cutaway Controls -->
           <div id="anatomy-layer-panel" class="rounded-2xl bg-black/45 border border-rose-500/20 p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs font-semibold text-rose-300 flex items-center gap-2">
                 <i class="fa-solid fa-lungs"></i>
-                <span>Anatomy &amp; Cutaway Layer Controls (Skin · Organs · Systems)</span>
+                <span>Anatomy &amp; Translucent Layer Controls (Skin · Organs · Systems)</span>
               </div>
               <div class="flex flex-wrap items-center gap-2 text-xs">
+                <button type="button" id="btn-anatomy-layers-demo" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 font-medium transition">
+                  <i class="fa-solid fa-heart-pulse mr-1"></i>Load Translucent Skin + Organs
+                </button>
                 <button type="button" id="btn-anatomy-xray-toggle" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/30 font-medium transition">
                   <i class="fa-solid fa-x-ray mr-1"></i>Skin / X-Ray View
                 </button>
+                <label class="inline-flex items-center gap-2 text-[11px] text-white/75 bg-black/50 border border-rose-400/25 rounded-lg px-2.5 py-1">
+                  <span>Skin Opacity:</span>
+                  <input id="anatomy-skin-opacity" type="range" min="0" max="100" value="100" class="w-24 accent-emerald-400">
+                  <span id="anatomy-skin-opacity-value" class="font-mono text-emerald-300 w-10 text-right">100%</span>
+                </label>
                 <label class="inline-flex items-center gap-2 text-[11px] text-white/70 bg-black/50 border border-white/10 rounded-lg px-2.5 py-1">
                   <span>Cutaway Slice:</span>
-                  <input id="anatomy-cutaway-slider" type="range" min="-100" max="100" value="100" class="w-24 accent-rose-400">
+                  <input id="anatomy-cutaway-slider" type="range" min="-100" max="100" value="100" class="w-20 accent-rose-400">
                   <span id="anatomy-cutaway-value" class="font-mono text-rose-300 w-9 text-right">Off</span>
                 </label>
               </div>
             </div>
             <div id="anatomy-system-pills" class="flex flex-wrap gap-1.5 text-[11px]">
-              <span class="text-white/50">Select <strong>Homo sapiens</strong> for Skin/X-Ray &amp; Cutaway, drop a multi-organ <code>.hmc</code> anatomy pack for live Body-System toggling (Hide Skin → Reveal Organs), or enable <strong>Multi-Asset Scene</strong> to layer organs from <code>humancentrichealth</code>.</span>
+              <span class="text-white/50">Click <strong>Load Translucent Skin + Organs</strong> to stream a multi-layer torso from <code>humancentrichealth</code> with smooth alpha-blended skin over internal organs, drag <strong>Skin Opacity</strong> (0–100%), or drop a multi-system <code>.hmc</code> anatomy pack for per-system opacity mixing.</span>
             </div>
           </div>
 

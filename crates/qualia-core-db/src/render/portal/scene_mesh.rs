@@ -376,6 +376,20 @@ impl SceneMeshAccum {
                 }
             }
         };
+        // Mixer / scene-composer translucency (P2): when an organ or outer
+        // anatomical layer (such as integumentary skin) is requested with
+        // alpha < 1.0, promote its submesh materials to `OpacityMode::Blend`
+        // so both WebGPU (`mesh_pipeline_blend`) and WebGL2 render it in the
+        // depth-tested transparent pass after all opaque internal organs.
+        let requested_alpha = rgba[3].clamp(0.0, 1.0);
+        if requested_alpha < 0.999 {
+            for material in &mut local_materials {
+                material.opacity_mode = container_10d::OpacityMode::Blend;
+                if !material.multiply_vertex_color {
+                    material.base_color[3] = (material.base_color[3] * requested_alpha).clamp(0.0, 1.0);
+                }
+            }
+        }
         // Independently produced .10d files (measured GIS plus authored
         // woodland) reuse small producer material ids. Share identical
         // records; remap a local id that would collide with a different
@@ -502,7 +516,7 @@ impl SceneMeshAccum {
         }
         let base = self.positions.len() as u32;
         let index_start_usize = self.indices.len();
-        let [r, g, b, a] = rgba;
+        let [r, g, b, _a] = rgba;
         let mut surface = None;
         for desc in descs.iter() {
             if container_10d::SectionType::from_u8(desc.section_type)
@@ -528,9 +542,11 @@ impl SceneMeshAccum {
             self.normals.push(local_normals[i]);
             self.tangents.push(local_tangents[i]);
             if use_reading {
-                self.colors.push(surface.as_ref().unwrap()[i]);
+                let mut c = surface.as_ref().unwrap()[i];
+                c[3] = (c[3] * requested_alpha).clamp(0.0, 1.0);
+                self.colors.push(c);
             } else {
-                self.colors.push([r, g, b, a]);
+                self.colors.push([r, g, b, requested_alpha]);
             }
         }
         for t in mesh.triangles.iter() {

@@ -1367,6 +1367,77 @@ let lastLoadedHmcBytes = null;
 let activeHmcSystemLevels = {};
 let activeHmcDisabledParts = new Set();
 
+function isSkinLayerSlug(slug) {
+    const s = String(slug || '').toLowerCase();
+    return s.includes('skin') || s.includes('integument') || s === 'homo-sapiens';
+}
+
+function uploadComposedSceneToPortal() {
+    if (!qualiaPortal || composedSceneAssets.length === 0) return null;
+    const visible = composedSceneAssets.filter((item) => (item.a ?? 1.0) > 0.005);
+    if (visible.length === 0) return null;
+    if (typeof qualiaPortal.load_scene_assets === 'function') {
+        return qualiaPortal.load_scene_assets(visible);
+    }
+    if (typeof qualiaPortal.load_assets_colored === 'function') {
+        return qualiaPortal.load_assets_colored(visible);
+    }
+    return qualiaPortal.load_10d?.(visible[0].bytes) ?? null;
+}
+
+function renderComposedAnatomyPills() {
+    const container = $('anatomy-system-pills');
+    if (!container || composedSceneAssets.length === 0) return;
+    container.innerHTML = '';
+    for (const layer of composedSceneAssets) {
+        const wrap = document.createElement('div');
+        wrap.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/15';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        const pctLabel = document.createElement('span');
+        pctLabel.className = 'font-mono text-[10px] text-white/60 w-7 text-right';
+
+        const range = document.createElement('input');
+        range.type = 'range';
+        range.min = '0';
+        range.max = '100';
+        range.value = String(Math.round((layer.a ?? 1.0) * 100));
+        range.className = 'w-14 accent-rose-400';
+
+        const syncPill = () => {
+            const pct = Math.round((layer.a ?? 1.0) * 100);
+            toggleBtn.className = pct > 0
+                ? 'text-emerald-200 font-medium hover:text-white transition'
+                : 'text-white/40 line-through hover:text-white/70 transition';
+            toggleBtn.textContent = `${pct > 0 ? '✓' : '✕'} ${layer.title}`;
+            pctLabel.textContent = pct === 0 ? 'Off' : `${pct}%`;
+            range.value = String(pct);
+        };
+        syncPill();
+
+        toggleBtn.addEventListener('click', () => {
+            layer.a = (layer.a ?? 1.0) > 0.01 ? 0.0 : isSkinLayerSlug(layer.slug) ? 0.28 : 1.0;
+            syncPill();
+            uploadComposedSceneToPortal();
+        });
+        range.addEventListener('input', () => {
+            layer.a = Number(range.value) / 100.0;
+            syncPill();
+            if (isSkinLayerSlug(layer.slug)) {
+                const skinSlider = $('anatomy-skin-opacity');
+                const skinVal = $('anatomy-skin-opacity-value');
+                if (skinSlider) skinSlider.value = range.value;
+                if (skinVal) skinVal.textContent = Number(range.value) === 0 ? 'Hidden' : `${range.value}%`;
+            }
+            uploadComposedSceneToPortal();
+        });
+
+        wrap.append(toggleBtn, range, pctLabel);
+        container.appendChild(wrap);
+    }
+}
+
 function renderHmcSystemMixer(manifest) {
     const container = $('anatomy-system-pills');
     if (!container || !Array.isArray(manifest) || manifest.length === 0) return;
@@ -1374,40 +1445,167 @@ function renderHmcSystemMixer(manifest) {
     activeHmcSystemLevels = {};
     for (const sys of systems) activeHmcSystemLevels[sys] = 1.0;
 
+    const applyMix = (statusMsg) => {
+        if (lastLoadedHmcBytes && qualiaPortal && typeof qualiaPortal.load_body_from_qualia_bundle_mixed === 'function') {
+            try {
+                qualiaPortal.load_body_from_qualia_bundle_mixed(
+                    lastLoadedHmcBytes,
+                    activeHmcSystemLevels,
+                    Array.from(activeHmcDisabledParts),
+                );
+                if (statusMsg) setHudStatus(statusMsg, 'ok');
+            } catch (e) {
+                setHudStatus(`Anatomy Mixer error: ${e}`, 'warn');
+            }
+        }
+    };
+
     container.innerHTML = '';
     for (const sys of systems) {
+        const wrap = document.createElement('div');
+        wrap.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/15';
+
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.dataset.system = sys;
-        const applyStyle = (on) => {
-            btn.className = on
-                ? 'px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 font-medium transition'
-                : 'px-2.5 py-1 rounded-lg bg-slate-900/80 text-white/40 border border-white/10 line-through transition';
-            btn.textContent = `${on ? '✓' : '✕'} ${sys}`;
+
+        const range = document.createElement('input');
+        range.type = 'range';
+        range.min = '0';
+        range.max = '100';
+        range.value = '100';
+        range.className = 'w-14 accent-emerald-400';
+
+        const pctEl = document.createElement('span');
+        pctEl.className = 'font-mono text-[10px] text-white/60 w-7 text-right';
+
+        const sync = () => {
+            const pct = Math.round((activeHmcSystemLevels[sys] ?? 1.0) * 100);
+            btn.className = pct > 0
+                ? 'text-emerald-200 font-medium transition'
+                : 'text-white/40 line-through transition';
+            btn.textContent = `${pct > 0 ? '✓' : '✕'} ${sys}`;
+            pctEl.textContent = pct === 0 ? 'Off' : `${pct}%`;
+            range.value = String(pct);
         };
-        applyStyle(true);
+        sync();
+
         btn.addEventListener('click', () => {
-            const nextOn = (activeHmcSystemLevels[sys] ?? 1.0) <= 0;
-            activeHmcSystemLevels[sys] = nextOn ? 1.0 : 0.0;
-            applyStyle(nextOn);
-            if (lastLoadedHmcBytes && qualiaPortal && typeof qualiaPortal.load_body_from_qualia_bundle_mixed === 'function') {
-                try {
-                    qualiaPortal.load_body_from_qualia_bundle_mixed(
-                        lastLoadedHmcBytes,
-                        activeHmcSystemLevels,
-                        Array.from(activeHmcDisabledParts),
-                    );
-                    setHudStatus(`Anatomy Mixer: ${sys} ${nextOn ? 'shown' : 'hidden'}`, 'ok');
-                } catch (e) {
-                    setHudStatus(`Anatomy Mixer error: ${e}`, 'warn');
-                }
-            }
+            const nextVal = (activeHmcSystemLevels[sys] ?? 1.0) > 0.01 ? 0.0 : 1.0;
+            activeHmcSystemLevels[sys] = nextVal;
+            sync();
+            applyMix(`Anatomy Mixer: ${sys} ${Math.round(nextVal * 100)}%`);
         });
-        container.appendChild(btn);
+        range.addEventListener('input', () => {
+            const val = Number(range.value) / 100.0;
+            activeHmcSystemLevels[sys] = val;
+            sync();
+            applyMix(`Anatomy Mixer: ${sys} ${range.value}%`);
+        });
+
+        wrap.append(btn, range, pctEl);
+        container.appendChild(wrap);
     }
 }
 
+async function loadTranslucentAnatomyDemo() {
+    const demoLayers = [
+        { slug: 'anatomyAtlas-heart', title: 'Heart', rgba: [0.86, 0.16, 0.22, 1.0] },
+        { slug: 'anatomyAtlas-lung-left', title: 'Left Lung', rgba: [0.88, 0.48, 0.56, 1.0] },
+        { slug: 'anatomyAtlas-lung-right', title: 'Right Lung', rgba: [0.88, 0.48, 0.56, 1.0] },
+        { slug: 'anatomyAtlas-liver', title: 'Liver', rgba: [0.58, 0.22, 0.18, 1.0] },
+        { slug: 'anatomyAtlas-ribcage', title: 'Ribcage', rgba: [0.92, 0.89, 0.82, 1.0] },
+        { slug: 'anatomyAtlas-skin-torso', title: 'Skin Torso', rgba: [0.91, 0.74, 0.62, 0.28] },
+    ];
+
+    if (!qualiaPortal) {
+        setHudStatus('QualiaPortal WASM is still initializing — try again in a moment.', 'warn');
+        return;
+    }
+
+    if (activeAbortController) activeAbortController.abort();
+    activeAbortController = new AbortController();
+    const signal = activeAbortController.signal;
+
+    setHudStatus('Streaming 6 anatomical layers (Heart, Lungs, Liver, Ribcage + Translucent Skin)…', 'ok');
+    const loaded = [];
+    let totalBytes = 0;
+
+    for (const spec of demoLayers) {
+        const asset = allAssets.find((a) => a.slug === spec.slug);
+        const variant = asset?.ten_d_variants?.[0];
+        if (!asset || !variant) continue;
+        try {
+            const res = await streamBinaryWithFallback(buildStreamCandidates(variant), {
+                expectedBytes: variant.bytes,
+                onProgress: updateStreamProgressUi,
+                signal,
+            });
+            totalBytes += res.bytes.byteLength;
+            loaded.push({
+                slug: asset.slug,
+                title: spec.title,
+                bytes: res.bytes,
+                r: spec.rgba[0],
+                g: spec.rgba[1],
+                b: spec.rgba[2],
+                a: spec.rgba[3],
+            });
+        } catch (err) {
+            if (err?.name === 'AbortError') return;
+            debugWarn(`Anatomy demo layer ${spec.slug} skipped:`, err.message);
+        }
+    }
+
+    if (loaded.length === 0) {
+        setHudStatus('Could not fetch anatomy layers from humancentrichealth.', 'error');
+        return;
+    }
+
+    sceneComposerMode = true;
+    const composerBtn = $('btn-scene-composer');
+    composerBtn?.classList.add('bg-cyan-500/25', 'text-cyan-200', 'border-cyan-400/60');
+    composedSceneAssets = loaded;
+    lastLoadedHmcBytes = null;
+    updateSceneComposerTray();
+    renderComposedAnatomyPills();
+
+    const skinSlider = $('anatomy-skin-opacity');
+    const skinVal = $('anatomy-skin-opacity-value');
+    if (skinSlider) skinSlider.value = '28';
+    if (skinVal) skinVal.textContent = '28%';
+
+    qualiaPortal.set_ambient_enabled?.(false);
+    qualiaPortal.set_preserve_authored_frame?.(false);
+    const t0 = performance.now();
+    const receipt = uploadComposedSceneToPortal();
+    const uploadMs = performance.now() - t0;
+
+    cam.yaw = 0.25;
+    cam.pitch = 0.08;
+    cam.zoom = 2.6;
+    cam.tx = 0;
+    cam.ty = 0;
+    cam.tz = 0;
+    applyCameraToPortal();
+
+    updateViewportMetrics({
+        mode: `Translucent Anatomy (${loaded.length} layers)`,
+        vertices: receipt?.vertex_count ?? '—',
+        triangles: receipt?.total_triangles ?? receipt?.triangle_count ?? '—',
+        bytes: totalBytes,
+        tier: qualiaPortal.tier?.() ?? 2,
+        uploadMs,
+        sourceLabel: 'github.com/humancentrichealth',
+    });
+    setHudStatus(`Loaded ${loaded.length} anatomy layers with translucent skin (28% opacity) — drag Skin Opacity slider to fade.`, 'ok');
+}
+
 function initAnatomyLayerControls() {
+    $('btn-anatomy-layers-demo')?.addEventListener('click', () => {
+        void loadTranslucentAnatomyDemo();
+    });
+
     const xrayBtn = $('btn-anatomy-xray-toggle');
     if (xrayBtn) {
         xrayBtn.addEventListener('click', () => {
@@ -1428,6 +1626,57 @@ function initAnatomyLayerControls() {
             const nextVariant = selectedVariantId === 'xray' ? 'lod0' : 'xray';
             selectedVariantId = nextVariant;
             void streamVariantIntoPortal(target, nextVariant);
+        });
+    }
+
+    const skinSlider = $('anatomy-skin-opacity');
+    const skinVal = $('anatomy-skin-opacity-value');
+    if (skinSlider) {
+        skinSlider.addEventListener('input', () => {
+            const pct = Number(skinSlider.value);
+            const alpha = pct / 100.0;
+            if (skinVal) skinVal.textContent = pct === 0 ? 'Hidden' : `${pct}%`;
+
+            if (lastLoadedHmcBytes && qualiaPortal && typeof qualiaPortal.load_body_from_qualia_bundle_mixed === 'function') {
+                let touched = false;
+                for (const key of Object.keys(activeHmcSystemLevels)) {
+                    const k = key.toLowerCase();
+                    if (k.includes('integument') || k.includes('skin') || k.includes('surface')) {
+                        activeHmcSystemLevels[key] = alpha;
+                        touched = true;
+                    }
+                }
+                if (!touched) {
+                    activeHmcSystemLevels.integumentary = alpha;
+                    activeHmcSystemLevels.skin = alpha;
+                }
+                try {
+                    qualiaPortal.load_body_from_qualia_bundle_mixed(
+                        lastLoadedHmcBytes,
+                        activeHmcSystemLevels,
+                        Array.from(activeHmcDisabledParts),
+                    );
+                    setHudStatus(`Skin opacity: ${pct === 0 ? 'Hidden' : `${pct}%`}`, 'ok');
+                } catch (e) {
+                    setHudStatus(`Skin opacity update error: ${e}`, 'warn');
+                }
+                return;
+            }
+
+            if (composedSceneAssets.length > 0) {
+                let updated = false;
+                for (const item of composedSceneAssets) {
+                    if (isSkinLayerSlug(item.slug)) {
+                        item.a = alpha;
+                        updated = true;
+                    }
+                }
+                if (updated) {
+                    renderComposedAnatomyPills();
+                    uploadComposedSceneToPortal();
+                    setHudStatus(`Skin layer opacity: ${pct === 0 ? 'Hidden' : `${pct}%`}`, 'ok');
+                }
+            }
         });
     }
 

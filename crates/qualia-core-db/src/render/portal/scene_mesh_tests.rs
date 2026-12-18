@@ -220,3 +220,35 @@ fn skl2_skeletal_section_v2_is_admitted_without_refusal() {
     assert_eq!(scene.assets_refused, 0);
     assert_eq!(scene.total_triangles, 1);
 }
+
+#[test]
+fn translucent_layer_promotes_material_to_blend_while_keeping_organs_opaque() {
+    use crate::container_10d::OpacityMode;
+    let mut scene = SceneMeshAccum::new();
+    // Both skin and heart share material ID 100 in their source containers,
+    // but skin is requested at 25% opacity while heart stays 100% opaque.
+    scene.append_asset_10d(&material_asset(100, 0.55, 0.0), [0.85, 0.22, 0.25, 1.0]);
+    scene.append_asset_10d(&material_asset(100, 0.55, 0.1), [0.92, 0.78, 0.68, 0.25]);
+
+    assert_eq!(scene.assets_loaded, 2);
+    assert_eq!(scene.assets_refused, 0);
+    assert_eq!(scene.materials.len(), 2);
+    assert_eq!(scene.material_ranges.len(), 2);
+
+    let organ_mat = scene
+        .materials
+        .iter()
+        .find(|m| m.id == scene.material_ranges[0].material_id)
+        .expect("organ material");
+    let skin_mat = scene
+        .materials
+        .iter()
+        .find(|m| m.id == scene.material_ranges[1].material_id)
+        .expect("skin material");
+
+    assert_eq!(organ_mat.opacity_mode, OpacityMode::Opaque);
+    assert_eq!(skin_mat.opacity_mode, OpacityMode::Blend);
+    assert!((scene.colors[0][3] - 1.0).abs() < 1e-6);
+    assert!((scene.colors[3][3] - 0.25).abs() < 1e-6);
+}
+
