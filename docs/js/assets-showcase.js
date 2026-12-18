@@ -335,6 +335,15 @@ function updateStreamProgressUi(prog) {
 }
 
 function domainPaletteRgba(asset, idx = 0) {
+    if (asset.org === 'humancentrichealth') {
+        const anatPalette = [
+            [0.92, 0.34, 0.44, 1.0],
+            [0.96, 0.62, 0.32, 1.0],
+            [0.36, 0.78, 0.92, 1.0],
+            [0.84, 0.48, 0.88, 1.0],
+        ];
+        return anatPalette[idx % anatPalette.length];
+    }
     if (asset.org === 'intenteco') {
         if (asset.slug === 'homo-sapiens') return [0.38, 0.78, 0.95, 1.0];
         if (asset.category_short === 'Fauna') return [0.92, 0.64, 0.28, 1.0];
@@ -348,6 +357,41 @@ function domainPaletteRgba(asset, idx = 0) {
     return palette[idx % palette.length];
 }
 
+async function discoverRemote10dVariants(asset, signal) {
+    const branch = asset.repository?.default_branch || 'main';
+    const treeUrl = `https://api.github.com/repos/${asset.org}/${asset.slug}/git/trees/${branch}?recursive=1`;
+    setHudStatus(`Discovering .10d containers in github.com/${asset.org}/${asset.slug}…`, 'ok');
+    const resp = await fetch(treeUrl, { signal });
+    if (!resp.ok) {
+        throw new Error(`GitHub tree lookup returned HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    const tree = Array.isArray(data?.tree) ? data.tree : [];
+    const tenDFiles = tree.filter((n) => n.type === 'blob' && typeof n.path === 'string' && n.path.toLowerCase().endsWith('.10d'));
+    const discovered = tenDFiles.map((node, idx) => {
+        const filename = node.path.split('/').pop() || node.path;
+        const id = idx === 0 ? 'hero' : filename.replace(/\.10d$/i, '');
+        const rawUrl = `https://raw.githubusercontent.com/${asset.org}/${asset.slug}/${branch}/${node.path}`;
+        const cdnUrl = `https://cdn.jsdelivr.net/gh/${asset.org}/${asset.slug}@${branch}/${node.path}`;
+        return {
+            id,
+            label: filename,
+            filename,
+            repo_path: node.path,
+            bytes: Number(node.size || 0),
+            sha256: '',
+            stream_url: rawUrl,
+            raw_github_url: rawUrl,
+            jsdelivr_url: cdnUrl,
+        };
+    });
+    if (discovered.length > 0) {
+        asset.ten_d_variants = discovered;
+        asset.default_variant_id = discovered[0].id;
+    }
+    return discovered;
+}
+
 async function streamVariantIntoPortal(asset, variantId) {
     if (!asset) return;
     if (activeAbortController) {
@@ -356,15 +400,26 @@ async function streamVariantIntoPortal(asset, variantId) {
     activeAbortController = new AbortController();
     const signal = activeAbortController.signal;
 
-    const variants = asset.ten_d_variants || [];
-    const variant =
+    let variants = asset.ten_d_variants || [];
+    let variant =
         variants.find((v) => v.id === variantId) ||
         variants.find((v) => v.id === asset.default_variant_id) ||
         variants.find((v) => v.stream_url) ||
         variants[0];
 
+    if (!variant && asset.remote_index_only) {
+        try {
+            variants = await discoverRemote10dVariants(asset, signal);
+            variant = variants[0];
+        } catch (err) {
+            if (err?.name === 'AbortError') return;
+            setHudStatus(`Remote repo discovery failed for ${asset.org}/${asset.slug}: ${err.message}`, 'warn');
+            return;
+        }
+    }
+
     if (!variant) {
-        setHudStatus(`No .10d container found for ${asset.title}`, 'warn');
+        setHudStatus(`No .10d container found in ${asset.org}/${asset.slug} (metadata/ontology repository).`, 'warn');
         return;
     }
 
@@ -380,6 +435,8 @@ async function streamVariantIntoPortal(asset, variantId) {
             onProgress: updateStreamProgressUi,
             signal,
         });
+
+        lastLoaded10dBytes = result.bytes;
 
         if (!qualiaPortal) {
             setHudStatus('QualiaPortal WASM not armed; binary stream verified in browser memory.', 'warn');
@@ -570,21 +627,26 @@ async function handleLocalFileUpload(file) {
 
     try {
         if (name.endsWith('.10d')) {
+            lastLoaded10dBytes = bytes;
             receipt = qualiaPortal.load_10d(bytes);
             modeLabel = `Local .10d · ${file.name}`;
         } else if (name.endsWith('.hmc')) {
+            lastLoadedHmcBytes = bytes;
             let manifest = [];
             if (typeof qualiaPortal.pack_manifest === 'function') {
                 try {
                     manifest = qualiaPortal.pack_manifest(bytes) || [];
                 } catch (_) { /* fallback */ }
             }
-            if (Array.isArray(manifest) && manifest.length > 0 && typeof qualiaPortal.load_hmc_mesh === 'function') {
+            if (Array.isArray(manifest) && manifest.length > 0) {
+                renderHmcSystemMixer(manifest);
+            }
+            if (typeof qualiaPortal.load_body_from_qualia_bundle === 'function') {
+                receipt = qualiaPortal.load_body_from_qualia_bundle(bytes);
+                modeLabel = `Local .hmc bundle (${manifest.length || 'multi'} parts) · ${file.name}`;
+            } else if (Array.isArray(manifest) && manifest.length > 0 && typeof qualiaPortal.load_hmc_mesh === 'function') {
                 receipt = qualiaPortal.load_hmc_mesh(bytes, manifest[0].key);
                 modeLabel = `Local .hmc (${manifest.length} entries) · ${manifest[0].key}`;
-            } else if (typeof qualiaPortal.load_body_from_qualia_bundle === 'function') {
-                receipt = qualiaPortal.load_body_from_qualia_bundle(bytes);
-                modeLabel = `Local .hmc bundle · ${file.name}`;
             }
         } else if (name.endsWith('.q42')) {
             receipt = qualiaPortal.load_q42(bytes);
@@ -1013,12 +1075,30 @@ function renderAssetRoster() {
         .map((a) => {
             const isSelected = selectedAsset?.slug === a.slug;
             const isEco = a.org === 'intenteco';
+            const isHch = a.org === 'humancentrichealth';
             const defaultVar =
                 (a.ten_d_variants || []).find((v) => v.id === a.default_variant_id) ||
                 (a.ten_d_variants || [])[0];
-            const streamBytes = defaultVar ? formatBytes(defaultVar.bytes) : '—';
+            const streamBytes = defaultVar
+                ? defaultVar.bytes > 0
+                    ? formatBytes(defaultVar.bytes)
+                    : 'GitHub raw'
+                : a.remote_index_only
+                  ? 'auto-discover'
+                  : '—';
             const hmcBytes = a.hmc_container ? formatBytes(a.hmc_container.bytes) : '—';
-            const tris = (a.geometry?.triangles || 0).toLocaleString();
+            const tris = a.geometry?.triangles > 0 ? `${a.geometry.triangles.toLocaleString()} tris` : a.remote_index_only ? 'live stream' : '0 tris';
+            const thumbUrl = a.preview_image || a.previews?.turnaround || '';
+            const badgeClass = isEco
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                : isHch
+                  ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                  : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+            const iconClass = isEco
+                ? 'fa-seedling text-emerald-400'
+                : isHch
+                  ? 'fa-heart-pulse text-rose-400'
+                  : 'fa-cubes text-cyan-400';
 
             return `
             <article
@@ -1030,18 +1110,14 @@ function renderAssetRoster() {
                 }">
                 <div class="w-16 h-16 rounded-xl bg-black/60 border border-white/10 shrink-0 overflow-hidden flex items-center justify-center">
                     ${
-                        a.preview_image
-                            ? `<img src="${a.preview_image}" alt="${a.title}" loading="lazy" class="w-full h-full object-cover">`
-                            : `<i class="fa-solid ${isEco ? 'fa-seedling text-emerald-400' : 'fa-cubes text-cyan-400'} text-xl"></i>`
+                        thumbUrl
+                            ? `<img src="${thumbUrl}" alt="${a.title}" loading="lazy" class="w-full h-full object-cover" onerror="this.remove()">`
+                            : `<i class="fa-solid ${iconClass} text-xl"></i>`
                     }
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            isEco
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                        }">${a.org}</span>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${badgeClass}">${a.org}</span>
                         <span class="text-[10px] font-mono text-white/45">${a.category_short}</span>
                     </div>
                     <h3 class="text-sm font-semibold text-white truncate">${a.title}</h3>
@@ -1051,7 +1127,7 @@ function renderAssetRoster() {
                         <span>·</span>
                         <span>HMC: ${hmcBytes}</span>
                         <span>·</span>
-                        <span>${tris} tris</span>
+                        <span>${tris}</span>
                     </div>
                 </div>
             </article>`;
@@ -1258,13 +1334,18 @@ async function boot() {
     allAssets = catalog.assets || [];
     filteredAssets = [...allAssets];
 
-    // Populate top summary counters
-    if ($('summary-total-repos')) $('summary-total-repos').textContent = String(catalog.summary?.total_assets || allAssets.length);
-    if ($('summary-eco-repos')) $('summary-eco-repos').textContent = String(catalog.summary?.intenteco_biosphere_count || 39);
-    if ($('summary-poiesis-repos')) $('summary-poiesis-repos').textContent = String(catalog.summary?.qualia_poiesis_made_world_count || 14);
+    // Populate top summary counters dynamically from allAssets across all 3 orgs
+    const ecoCount = allAssets.filter((a) => a.org === 'intenteco').length;
+    const poiCount = allAssets.filter((a) => a.org === 'qualia-poiesis').length;
+    const hchCount = allAssets.filter((a) => a.org === 'humancentrichealth').length;
+    if ($('summary-total-repos')) $('summary-total-repos').textContent = String(allAssets.length);
+    if ($('summary-eco-repos')) $('summary-eco-repos').textContent = String(ecoCount);
+    if ($('summary-poiesis-repos')) $('summary-poiesis-repos').textContent = String(poiCount);
+    if ($('summary-hch-repos')) $('summary-hch-repos').textContent = String(hchCount);
     if ($('summary-total-tris')) $('summary-total-tris').textContent = (catalog.summary?.total_triangles || 0).toLocaleString();
     if ($('summary-total-hmc')) $('summary-total-hmc').textContent = formatBytes(catalog.summary?.total_hmc_bytes || 0);
 
+    initAnatomyLayerControls();
     renderAssetRoster();
 
     // Check URL query param `?asset=<slug>` or default to rover-field-utility-4wd / acacia-pycnantha
@@ -1278,6 +1359,96 @@ async function boot() {
 
     if (initialAsset) {
         selectAsset(initialAsset);
+    }
+}
+
+let lastLoaded10dBytes = null;
+let lastLoadedHmcBytes = null;
+let activeHmcSystemLevels = {};
+let activeHmcDisabledParts = new Set();
+
+function renderHmcSystemMixer(manifest) {
+    const container = $('anatomy-system-pills');
+    if (!container || !Array.isArray(manifest) || manifest.length === 0) return;
+    const systems = Array.from(new Set(manifest.map((p) => p.system || 'anatomy'))).sort();
+    activeHmcSystemLevels = {};
+    for (const sys of systems) activeHmcSystemLevels[sys] = 1.0;
+
+    container.innerHTML = '';
+    for (const sys of systems) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.system = sys;
+        const applyStyle = (on) => {
+            btn.className = on
+                ? 'px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 font-medium transition'
+                : 'px-2.5 py-1 rounded-lg bg-slate-900/80 text-white/40 border border-white/10 line-through transition';
+            btn.textContent = `${on ? '✓' : '✕'} ${sys}`;
+        };
+        applyStyle(true);
+        btn.addEventListener('click', () => {
+            const nextOn = (activeHmcSystemLevels[sys] ?? 1.0) <= 0;
+            activeHmcSystemLevels[sys] = nextOn ? 1.0 : 0.0;
+            applyStyle(nextOn);
+            if (lastLoadedHmcBytes && qualiaPortal && typeof qualiaPortal.load_body_from_qualia_bundle_mixed === 'function') {
+                try {
+                    qualiaPortal.load_body_from_qualia_bundle_mixed(
+                        lastLoadedHmcBytes,
+                        activeHmcSystemLevels,
+                        Array.from(activeHmcDisabledParts),
+                    );
+                    setHudStatus(`Anatomy Mixer: ${sys} ${nextOn ? 'shown' : 'hidden'}`, 'ok');
+                } catch (e) {
+                    setHudStatus(`Anatomy Mixer error: ${e}`, 'warn');
+                }
+            }
+        });
+        container.appendChild(btn);
+    }
+}
+
+function initAnatomyLayerControls() {
+    const xrayBtn = $('btn-anatomy-xray-toggle');
+    if (xrayBtn) {
+        xrayBtn.addEventListener('click', () => {
+            const target = selectedAsset?.slug === 'homo-sapiens'
+                ? selectedAsset
+                : allAssets.find((a) => a.slug === 'homo-sapiens');
+            if (!target) {
+                setHudStatus('Homo sapiens asset not found in catalog.', 'warn');
+                return;
+            }
+            if (selectedAsset?.slug !== target.slug) {
+                selectedAsset = target;
+                selectedVariantId = 'xray';
+                renderAssetRoster();
+                void streamVariantIntoPortal(target, 'xray');
+                return;
+            }
+            const nextVariant = selectedVariantId === 'xray' ? 'lod0' : 'xray';
+            selectedVariantId = nextVariant;
+            void streamVariantIntoPortal(target, nextVariant);
+        });
+    }
+
+    const slider = $('anatomy-cutaway-slider');
+    const valLabel = $('anatomy-cutaway-value');
+    if (slider) {
+        slider.addEventListener('input', () => {
+            const pct = Number(slider.value);
+            if (valLabel) valLabel.textContent = pct >= 99 ? 'Off' : `${pct}%`;
+            if (!qualiaPortal || !lastLoaded10dBytes) return;
+            if (pct >= 99) {
+                try { qualiaPortal.load_10d?.(lastLoaded10dBytes); } catch (_) {}
+                return;
+            }
+            if (typeof qualiaPortal.set_section_plane === 'function') {
+                try {
+                    const offset = (pct / 100.0) * 0.9;
+                    qualiaPortal.set_section_plane(lastLoaded10dBytes, [0.0, 0.0, 1.0, offset], 0.04);
+                } catch (_) { /* non-SDFB asset */ }
+            }
+        });
     }
 }
 
