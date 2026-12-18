@@ -225,7 +225,152 @@ def build_remote_entry(org_meta: dict[str, str], repo: dict[str, Any]) -> dict[s
     return entry
 
 
+def pick_best_preview(paths: list[str]) -> str | None:
+    lower_map = [(p, p.lower()) for p in paths]
+    priorities = [
+        lambda l: l.startswith("previews/") and "turnaround" in l and l.endswith(".png"),
+        lambda l: l == "dist/turnaround.png",
+        lambda l: l.endswith("turnaround.png"),
+        lambda l: l.startswith("previews/") and "three-quarter" in l and l.endswith(".png"),
+        lambda l: l.startswith("previews/hero-v2/front-view") and l.endswith(".png"),
+        lambda l: l.startswith("previews/front-view") and l.endswith(".png"),
+        lambda l: l.endswith("preview_pbr.png"),
+        lambda l: l.startswith("previews/") and "emf-slice" not in l and l.endswith(".png"),
+        lambda l: l.startswith("previews/") and l.endswith(".png"),
+        lambda l: l.endswith("blueprint.svg"),
+        lambda l: l.endswith((".png", ".jpg", ".jpeg", ".webp")),
+    ]
+    for pred in priorities:
+        for orig, low in lower_map:
+            if pred(low):
+                return orig
+    return None
+
+
+def pick_best_spectral(paths: list[str]) -> str | None:
+    lower_map = [(p, p.lower()) for p in paths]
+    priorities = [
+        lambda l: l == "dist/spectral-slice.png",
+        lambda l: "emf-slice" in l and l.endswith(".png"),
+        lambda l: "spectral" in l and l.endswith(".png"),
+    ]
+    for pred in priorities:
+        for orig, low in lower_map:
+            if pred(low):
+                return orig
+    return None
+
+
+def hydrate_remote_entry(entry: dict[str, Any]) -> tuple[dict[str, Any], bool, int]:
+    org = entry["org"]
+    slug = entry["slug"]
+    branch = (entry.get("repository") or {}).get("default_branch") or "main"
+    try:
+        out = subprocess.check_output(
+            ["gh", "api", f"repos/{org}/{slug}/git/trees/{branch}?recursive=1"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        data = json.loads(out)
+        tree = [n for n in data.get("tree", []) if n.get("type") == "blob" and isinstance(n.get("path"), str)]
+    except Exception:
+        return (entry, False, 0)
+
+    paths = [n["path"] for n in tree]
+    size_by_path = {n["path"]: int(n.get("size") or 0) for n in tree}
+
+    raw_base = f"https://raw.githubusercontent.com/{org}/{slug}/{branch}"
+    cdn_base = f"https://cdn.jsdelivr.net/gh/{org}/{slug}@{branch}"
+
+    preview_path = pick_best_preview(paths)
+    spectral_path = pick_best_spectral(paths)
+
+    if preview_path:
+        preview_url = f"{raw_base}/{preview_path}"
+        entry["preview_image"] = preview_url
+        entry.setdefault("previews", {})["turnaround"] = preview_url
+    else:
+        entry.pop("preview_image", None)
+        entry.setdefault("previews", {})["turnaround"] = None
+
+    if spectral_path:
+        spectral_url = f"{raw_base}/{spectral_path}"
+        entry["spectral_image"] = spectral_url
+        entry.setdefault("previews", {})["spectral"] = spectral_url
+    else:
+        entry.pop("spectral_image", None)
+        entry.setdefault("previews", {})["spectral"] = None
+
+    ten_d_paths = [p for p in paths if p.lower().endswith(".10d")]
+    # Rank best primary .10d first: pbr / hero-v2-emf / root dist/<slug>.10d / lod0 / others
+    def rank_10d(p: str) -> tuple[int, str]:
+        l = p.lower()
+        if l == f"dist/{slug.lower()}-pbr.10d":
+            return (0, p)
+        if "hero-v2-emf.10d" in l:
+            return (1, p)
+        if l == f"dist/{slug.lower()}.10d":
+            return (2, p)
+        if l.startswith("dist/") and l.endswith("-pbr.10d"):
+            return (3, p)
+        if l.startswith("dist/") and l.endswith("-emf.10d"):
+            return (4, p)
+        if l == "dist/lods/lod0.10d":
+            return (5, p)
+        if l.startswith("dist/") and "/lods/" not in l:
+            return (6, p)
+        if l.startswith("dist/lods/"):
+            return (7, p)
+        return (8, p)
+
+    ten_d_paths.sort(key=rank_10d)
+    variants: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for idx, p in enumerate(ten_d_paths[:8]):
+        fname = p.split("/")[-1]
+        base_id = "hero" if idx == 0 else fname[:-4].lower().replace(" ", "-")
+        vid = base_id
+        n = 2
+        while vid in seen_ids:
+            vid = f"{base_id}-{n}"
+            n += 1
+        seen_ids.add(vid)
+        raw_url = f"{raw_base}/{p}"
+        cdn_url = f"{cdn_base}/{p}"
+        variants.append({
+            "id": vid,
+            "label": fname,
+            "filename": fname,
+            "repo_path": p,
+            "bytes": size_by_path.get(p, 0),
+            "sha256": "",
+            "stream_url": raw_url,
+            "raw_github_url": raw_url,
+            "jsdelivr_url": cdn_url,
+        })
+
+    if variants:
+        entry["ten_d_variants"] = variants
+        entry["default_variant_id"] = variants[0]["id"]
+        entry["default_stream_url"] = variants[0]["stream_url"]
+
+    hmc_paths = sorted([p for p in paths if p.lower().endswith(".hmc")])
+    if hmc_paths:
+        hp = hmc_paths[0]
+        entry["hmc_container"] = {
+            "filename": hp.split("/")[-1],
+            "repo_path": hp,
+            "bytes": size_by_path.get(hp, 0),
+            "sha256": "",
+            "raw_github_url": f"{raw_base}/{hp}",
+        }
+
+    return (entry, bool(preview_path), len(variants))
+
+
 def main() -> int:
+    import concurrent.futures
+
     existing = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     existing_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     for asset in existing.get("assets", []):
@@ -244,13 +389,35 @@ def main() -> int:
             if slug in SKIP_SLUGS or repo.get("archived"):
                 continue
             key = (org, slug)
-            if key in existing_by_key:
+            if key in existing_by_key and not existing_by_key[key].get("remote_index_only"):
                 merged.append(existing_by_key[key])
             else:
                 merged.append(build_remote_entry(org_meta, repo))
             count += 1
         org_counts[org] = count
         print(f"  -> {org}: {count} indexed asset repos", file=sys.stderr)
+
+    to_hydrate = [i for i, a in enumerate(merged) if a.get("remote_index_only")]
+    print(f"Hydrating real previews & .10d trees for {len(to_hydrate)} remote repos...", file=sys.stderr)
+    with_preview = 0
+    without_preview: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+        futures = {ex.submit(hydrate_remote_entry, merged[i]): i for i in to_hydrate}
+        done_n = 0
+        for fut in concurrent.futures.as_completed(futures):
+            idx = futures[fut]
+            entry, has_prev, _ = fut.result()
+            merged[idx] = entry
+            if has_prev:
+                with_preview += 1
+            else:
+                without_preview.append(f"{entry['org']}/{entry['slug']}")
+            done_n += 1
+            if done_n % 100 == 0 or done_n == len(to_hydrate):
+                print(f"  hydrated {done_n}/{len(to_hydrate)} (previews found: {with_preview})", file=sys.stderr)
+
+    if without_preview:
+        print(f"Repos with no preview image ({len(without_preview)}): {without_preview[:25]}", file=sys.stderr)
 
     existing["generated_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     existing["summary"] = existing.get("summary", {})
