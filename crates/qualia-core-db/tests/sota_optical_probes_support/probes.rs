@@ -242,12 +242,16 @@ pub fn run_shadow_grounding_probe(out_dir: &Path, width: u32, height: u32) -> Va
         1.0,
         ground_id,
     );
-    scene.add_box([0.2, 0.25, 0.1], [0.55, 0.18, 0.55], caster_id);
+    // Grounded contact pillar (flush with y = -0.6) to verify sharp contact shadow & zero peter-panning
+    scene.add_box([-0.75, -0.15, 0.10], [0.28, 0.45, 0.28], caster_id);
+    // Elevated floating slab (0.81m above ground) to verify softer PCSS variable penumbra
+    scene.add_box([0.55, 0.35, 0.05], [0.45, 0.14, 0.45], caster_id);
     upload_scene(&mut r, &scene).expect("upload shadow grounding scene");
 
     let beauty = r
         .render_aov_rgba8(AovOutputMode::Beauty, 0.0, &SystemTelemetry::default())
         .expect("render shadow probe beauty");
+    let trace = r.last_pass_trace().clone();
     let shadow_aov = r
         .render_aov_rgba8(AovOutputMode::Shadow, 0.0, &SystemTelemetry::default())
         .expect("render shadow probe shadow AOV");
@@ -261,14 +265,42 @@ pub fn run_shadow_grounding_probe(out_dir: &Path, width: u32, height: u32) -> Va
         &beauty,
     );
 
+    let csm_pass = trace
+        .find_pass("sun_shadow_csm4")
+        .expect("sun_shadow_csm4 pass must be recorded in shadow_grounding trace");
+    let cascades = r.shadow_cascade_count();
+    let resolution = r.shadow_resolution().unwrap_or(0);
+    assert_eq!(
+        cascades, 4,
+        "desktop shadow_grounding must run 4 CSM cascades"
+    );
+    assert!(
+        resolution >= 1024,
+        "CSM4 cascade resolution must be >= 1024, got {resolution}"
+    );
+    assert!(
+        csm_pass.draws > 0
+            && csm_pass
+                .bound_resources
+                .iter()
+                .any(|res| res == "cascades:4"),
+        "sun_shadow_csm4 must draw with 4 cascades: {csm_pass:?}"
+    );
+
     let mut lit_lums = Vec::new();
     let mut shadowed_lums = Vec::new();
+    let mut penumbra_pixels = 0u64;
+    let mut min_vis = 1.0f64;
     for i in (0..beauty.len()).step_by(4) {
         let n = &normal_aov[i..i + 4];
         if n[1] < 230 || n[0] < 100 || n[0] > 155 {
             continue;
         }
         let vis = f64::from(shadow_aov[i]) / 255.0;
+        min_vis = min_vis.min(vis);
+        if (0.12..=0.88).contains(&vis) {
+            penumbra_pixels += 1;
+        }
         let lum = linear_luminance_from_srgb(&beauty[i..i + 4]);
         if vis < 0.35 {
             shadowed_lums.push(lum);
@@ -290,17 +322,27 @@ pub fn run_shadow_grounding_probe(out_dir: &Path, width: u32, height: u32) -> Va
         lit_lums.len()
     );
     assert!(
-        ratio < 0.75,
+        ratio < 0.60,
         "cast shadow must visibly darken ground plane (ratio={ratio:.3}, shadow={shadow_mean:.4}, lit={lit_mean:.4})"
+    );
+    assert!(
+        penumbra_pixels >= 20 && min_vis < 0.05,
+        "PCSS shadow must have smooth partial penumbra ({penumbra_pixels} px) and deep umbra (min_vis={min_vis:.4})"
     );
     json!({
         "image": "shadow_grounding.png",
+        "csm_cascades": cascades,
+        "csm_resolution": resolution,
+        "csm_draws": csm_pass.draws,
         "lit_ground_pixels": lit_lums.len(),
         "shadowed_ground_pixels": shadowed_lums.len(),
+        "pcss_penumbra_pixels": penumbra_pixels,
+        "min_shadow_visibility": min_vis,
         "lit_mean_linear": lit_mean,
         "shadowed_mean_linear": shadow_mean,
         "shadow_to_lit_luminance_ratio": ratio,
-        "passes_shadow_grounding_gate": ratio < 0.75
+        "passes_shadow_grounding_gate": ratio < 0.60 && penumbra_pixels >= 20 && cascades == 4,
+        "status": "pass_wp_sota_07"
     })
 }
 

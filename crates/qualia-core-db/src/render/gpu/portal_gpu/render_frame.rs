@@ -231,7 +231,8 @@ impl PortalGpu {
         self.pass_timings.marker(&mut encoder, 0);
         let ao_prepass_draws = self.record_ao_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 1);
-        let sun_shadow_draws = self.record_sun_shadow_pass(&mut encoder);
+        let sun_shadow_pass = self.record_sun_shadow_pass(&mut encoder);
+        let local_shadow_atlas_pass = self.record_local_shadow_atlas_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 2);
         let picking_draws = self.record_picking_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 3);
@@ -261,7 +262,8 @@ impl PortalGpu {
             ibl_convolve_dispatches,
             cluster_light_pass,
             ao_prepass_draws,
-            sun_shadow_draws,
+            sun_shadow_pass,
+            local_shadow_atlas_pass,
             picking_draws,
             ..Default::default()
         };

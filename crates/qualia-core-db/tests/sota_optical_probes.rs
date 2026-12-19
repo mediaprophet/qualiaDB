@@ -132,8 +132,10 @@ fn pass_trace_reachability() {
         "sky pass must be reachable with draws > 0"
     );
     assert!(
-        trace.find_pass("sun_shadow").is_some_and(|p| p.draws > 0),
-        "sun_shadow pass must be reachable with draws > 0"
+        trace.find_pass("sun_shadow_csm4").is_some_and(|p| {
+            p.draws > 0 && p.bound_resources.iter().any(|r| r == "cascades:4")
+        }),
+        "sun_shadow_csm4 pass must be reachable with 4 cascades and draws > 0"
     );
     assert!(
         trace.find_pass("ao_prepass").is_some_and(|p| p.draws > 0)
@@ -300,7 +302,7 @@ fn optical_probe_suite_and_aov_bundle() {
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-06",
+        "work_packet": "WP-SOTA-07",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,

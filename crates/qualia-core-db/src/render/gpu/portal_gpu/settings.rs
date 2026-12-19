@@ -86,11 +86,11 @@ impl PortalGpu {
         self.last_refused
     }
 
-    /// Enable or disable the portable two-cascade sun-shadow tier. Disabling it keeps geometry and
-    /// material state intact and removes both the shadow pass and receiver sampling work.
+    /// Enable or disable 4-cascade CSM sun shadows and local shadow atlas passes.
     pub fn set_shadows_enabled(&mut self, enabled: bool) {
         if enabled && !self.shadow_enabled {
             self.shadow_map_dirty = true;
+            self.local_shadow_dirty = true;
         }
         self.shadow_enabled = enabled;
     }
@@ -100,9 +100,23 @@ impl PortalGpu {
         self.shadow_enabled && self.shadow_target.is_some()
     }
 
-    /// Configured shadow-map resolution, or `None` when shadows are off.
+    /// Configured sun shadow-map cascade resolution, or `None` when shadows are off.
     pub fn shadow_resolution(&self) -> Option<u32> {
         self.shadow_target.as_ref().map(|target| target.resolution)
+    }
+
+    /// Active CSM cascade count (`4` on desktop H2–H3; degrades cleanly to `2` under tight VRAM).
+    pub fn shadow_cascade_count(&self) -> usize {
+        self.shadow_target
+            .as_ref()
+            .map_or(0, |target| target.active_cascades)
+    }
+
+    /// Local spot/point shadow atlas resolution, or `None` when unavailable.
+    pub fn local_shadow_atlas_resolution(&self) -> Option<u32> {
+        self.local_shadow_atlas_target
+            .as_ref()
+            .map(|target| target.resolution)
     }
 
     /// Sets yaw/pitch/zoom, preserving target/near-plane/lighting, then clamps and flags a temporal-history reset.
@@ -216,6 +230,7 @@ impl PortalGpu {
         self.scene_lights.clear();
         self.scene_lights.extend_from_slice(&lights[..cap]);
         self.cluster_lights_dirty = true;
+        self.local_shadow_dirty = true;
         self.temporal_reset_pending = true;
     }
 
@@ -224,6 +239,7 @@ impl PortalGpu {
         if !self.scene_lights.is_empty() {
             self.scene_lights.clear();
             self.cluster_lights_dirty = true;
+            self.local_shadow_dirty = true;
             self.temporal_reset_pending = true;
         }
     }

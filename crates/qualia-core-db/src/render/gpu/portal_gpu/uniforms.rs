@@ -75,7 +75,7 @@ impl PortalGpu {
         self.uniform_belt.advance(&self.device);
     }
 
-    /// Writes `shadow-uniform`.
+    /// Writes 4-cascade CSM sun shadow uniform and local spot/point shadow atlas uniforms.
     pub(super) fn write_shadow_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
         let active = self.shadow_enabled
             && self.shadow_target.is_some()
@@ -84,10 +84,10 @@ impl PortalGpu {
                 .mesh
                 .as_ref()
                 .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
-        let resolution = self
+        let (resolution, active_cascades) = self
             .shadow_target
             .as_ref()
-            .map_or(1, |target| target.resolution);
+            .map_or((1, 2), |target| (target.resolution, target.active_cascades));
         let world_bounds = self
             .mesh_base_aabb
             .map(|bounds| bounds.transformed(self.last_admitted, [1.0; 3]));
@@ -99,25 +99,28 @@ impl PortalGpu {
             self.camera.zoom,
             self.camera.target,
         );
-        let split = (self.camera.zoom * 4.0).clamp(8.0, 48.0);
-        let light_view_projection = shadows::camera_range_sun_view_projections(
+        let near = self.camera.near_plane.max(0.05);
+        let far = (self.camera.zoom * 16.0).clamp(48.0, 220.0);
+        let (light_view_projection, cascade_splits) = shadows::camera_csm_4_sun_view_projections(
             self.camera.sun_dir,
             eye,
             crate::render::camera::orbit_forward(self.camera.yaw, self.camera.pitch),
             scene_center,
             scene_extent,
             self.width as f32 / self.height.max(1) as f32,
-            split,
-            200.0,
+            near,
+            far,
+            0.72,
             resolution,
         );
-        let uniform = shadows::ShadowUniform {
+        let uniform = shadows::Csm4ShadowUniform {
             light_view_projection,
+            cascade_splits,
             params: [
                 if active { 1.0 } else { 0.0 },
                 1.0 / resolution as f32,
                 0.0015,
-                split,
+                0.12,
             ],
         };
         if uniform.light_view_projection != self.shadow_uniform_cpu.light_view_projection {
@@ -130,6 +133,104 @@ impl PortalGpu {
                 .record_copy(encoder, &self.shadow_uniform_buf, 0);
             self.uniform_belt.advance(&self.device);
             self.shadow_uniform_cpu = uniform;
+        }
+
+        // Allocate local shadow atlas tiles for shadow-casting Spot (1 tile) and Point (6 tiles) lights.
+        let (atlas_res, grid_dim) = self
+            .local_shadow_atlas_target
+            .as_ref()
+            .map_or((1, 4), |target| (target.resolution, target.grid_dim));
+        let mut allocator =
+            shadows::ShadowAtlasAllocator::<{ shadows::MAX_LOCAL_SHADOW_SLOTS }>::new(
+                atlas_res, grid_dim,
+            );
+        let local_shadows_active = self.shadow_enabled
+            && self.local_shadow_atlas_target.is_some()
+            && self
+                .mesh
+                .as_ref()
+                .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
+        if local_shadows_active {
+            // Prioritize spotlights first (1 tile each), then shadow-casting point lights (6 tiles each).
+            for (light_idx, light) in self.scene_lights.iter().enumerate() {
+                if !light.casts_shadows() {
+                    continue;
+                }
+                let ltype = light.direction_type[3].round() as u32;
+                if ltype == 2 {
+                    let vp = shadows::spot_light_view_projection(
+                        [
+                            light.position_radius[0],
+                            light.position_radius[1],
+                            light.position_radius[2],
+                        ],
+                        [
+                            light.direction_type[0],
+                            light.direction_type[1],
+                            light.direction_type[2],
+                        ],
+                        light.shape_or_cone[1],
+                        light.position_radius[3],
+                    );
+                    let _ = allocator.allocate_slot(vp, light_idx as u32, 0, 0.0012);
+                }
+            }
+            for (light_idx, light) in self.scene_lights.iter().enumerate() {
+                if !light.casts_shadows() {
+                    continue;
+                }
+                let ltype = light.direction_type[3].round() as u32;
+                if ltype == 1 && allocator.allocated_count + 6 <= shadows::MAX_LOCAL_SHADOW_SLOTS {
+                    let pos = [
+                        light.position_radius[0],
+                        light.position_radius[1],
+                        light.position_radius[2],
+                    ];
+                    let radius = light.position_radius[3];
+                    for face in 0..6u32 {
+                        let vp = shadows::point_light_face_view_projection(pos, face, radius);
+                        let _ = allocator.allocate_slot(vp, light_idx as u32, face, 0.0015);
+                    }
+                }
+            }
+        }
+        let pcss_enabled = if resolution >= 1024 { 1.0 } else { 0.0 };
+        let local_uniform = shadows::LocalShadowAtlasUniform {
+            atlas_params: [
+                allocator.allocated_count as f32,
+                1.0 / atlas_res as f32,
+                1.75,
+                0.015,
+            ],
+            sun_extra: [active_cascades as f32, 1.0, near, pcss_enabled],
+            slots: allocator.slots,
+        };
+        if local_uniform.slots != self.local_shadow_atlas_uniform_cpu.slots
+            || local_uniform.atlas_params[0] != self.local_shadow_atlas_uniform_cpu.atlas_params[0]
+        {
+            self.local_shadow_dirty = true;
+        }
+        if local_uniform != self.local_shadow_atlas_uniform_cpu {
+            self.queue.write_buffer(
+                &self.local_shadow_atlas_uniform_buf,
+                0,
+                bytemuck::bytes_of(&local_uniform),
+            );
+            // Populate dynamic-offset vertex uniforms for each allocated local shadow tile.
+            for slot_idx in 0..allocator.allocated_count {
+                let mut pass_u = shadows::Csm4ShadowUniform {
+                    light_view_projection: [[[0.0; 4]; 4]; shadows::CSM_4_CASCADE_COUNT],
+                    cascade_splits: [0.0; shadows::CSM_4_CASCADE_COUNT],
+                    params: [1.0, 1.0 / atlas_res as f32, 0.0012, 0.0],
+                };
+                pass_u.light_view_projection[0] = allocator.slots[slot_idx].light_view_projection;
+                self.queue.write_buffer(
+                    &self.local_shadow_pass_uniform_buf,
+                    (slot_idx as u64) * shadows::LOCAL_SHADOW_UNIFORM_STRIDE,
+                    bytemuck::bytes_of(&pass_u),
+                );
+            }
+            self.local_shadow_atlas_uniform_cpu = local_uniform;
         }
     }
 }

@@ -212,19 +212,35 @@ impl PortalGpu {
                 vec!["ao_generate_bind".into(), "ao_visibility_half".into()],
             );
         }
-        if let Some(shadow_draws) = counts.sun_shadow_draws {
+        if let Some((shadow_draws, cascades, resolution)) = counts.sun_shadow_pass {
             push(
                 &mut self.last_pass_trace,
-                "sun_shadow",
-                "portal-sun-shadow-csm2",
+                "sun_shadow_csm4",
+                "portal-sun-shadow-csm4",
                 shadow_draws,
                 0,
                 vec![
                     "shadow_uniform_bind".into(),
                     "mesh_model_bind".into(),
                     "mesh_instances".into(),
-                    "sun_shadow_near".into(),
-                    "sun_shadow_far".into(),
+                    "sun_shadow_csm_array".into(),
+                    format!("cascades:{cascades}"),
+                    format!("resolution:{resolution}"),
+                ],
+            );
+        }
+        if let Some((atlas_draws, slots, resolution)) = counts.local_shadow_atlas_pass {
+            push(
+                &mut self.last_pass_trace,
+                "local_shadow_atlas",
+                "portal-local-shadow-atlas",
+                atlas_draws,
+                0,
+                vec![
+                    "local_shadow_pass_bind".into(),
+                    "local_shadow_atlas_depth".into(),
+                    format!("slots:{slots}"),
+                    format!("resolution:{resolution}"),
                 ],
             );
         }
@@ -263,8 +279,13 @@ impl PortalGpu {
             format!("resident_textures:{}", self.resident_textures.len()),
         ];
         if self.shadow_enabled && self.shadow_target.is_some() {
-            mesh_resources.push("sun_shadow_near".into());
-            mesh_resources.push("sun_shadow_far".into());
+            mesh_resources.push("sun_shadow_csm_array".into());
+        }
+        if self.shadow_enabled
+            && self.local_shadow_atlas_target.is_some()
+            && self.local_shadow_atlas_uniform_cpu.atlas_params[0] > 0.5
+        {
+            mesh_resources.push("local_shadow_atlas".into());
         }
         if self.ao_enabled && self.ao_targets.is_some() {
             mesh_resources.push("dynamic_ao_map".into());
@@ -423,7 +444,8 @@ pub(super) struct FramePassCounts {
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
     pub ao_prepass_draws: Option<u64>,
-    pub sun_shadow_draws: Option<u64>,
+    pub sun_shadow_pass: Option<(u64, usize, u32)>,
+    pub local_shadow_atlas_pass: Option<(u64, usize, u32)>,
     pub picking_draws: Option<u64>,
     pub sky_drew: bool,
     pub mesh_opaque_draws: u64,

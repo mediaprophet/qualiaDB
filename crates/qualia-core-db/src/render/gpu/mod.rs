@@ -199,6 +199,16 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
         },
         count: None,
     };
+    let depth_array_entry = |binding| etalon::BindGroupLayoutEntry {
+        binding,
+        visibility: etalon::ShaderStages::FRAGMENT,
+        ty: etalon::BindingType::Texture {
+            sample_type: etalon::TextureSampleType::Depth,
+            view_dimension: etalon::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    };
     let depth_texture_entry = |binding| etalon::BindGroupLayoutEntry {
         binding,
         visibility: etalon::ShaderStages::FRAGMENT,
@@ -222,7 +232,7 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
     let entries = [
         uniform_128_bind_entry(0, etalon::ShaderStages::VERTEX_FRAGMENT),
         uniform_128_bind_entry(1, etalon::ShaderStages::VERTEX_FRAGMENT),
-        depth_texture_entry(2),
+        depth_array_entry(2),
         depth_texture_entry(3),
         etalon::BindGroupLayoutEntry {
             binding: 4,
@@ -233,7 +243,7 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
         uniform_entry(
             5,
             etalon::ShaderStages::VERTEX_FRAGMENT,
-            std::mem::size_of::<shadows::ShadowUniform>() as u64,
+            std::mem::size_of::<shadows::Csm4ShadowUniform>() as u64,
         ),
         float_texture_entry(6),
         float_texture_entry(7),
@@ -293,6 +303,11 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
             etalon::ShaderStages::FRAGMENT,
             std::mem::size_of::<ClusterLightMasksUniformGpu>() as u64,
         ),
+        uniform_entry(
+            16,
+            etalon::ShaderStages::FRAGMENT,
+            std::mem::size_of::<shadows::LocalShadowAtlasUniform>() as u64,
+        ),
     ];
     device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-frame-lighting-layout"),
@@ -307,9 +322,11 @@ pub(super) fn create_mesh_frame_bind(
     layout: &etalon::BindGroupLayout,
     camera: &etalon::Buffer,
     observer: &etalon::Buffer,
-    shadow_views: [&etalon::TextureView; 2],
+    csm_array_view: &etalon::TextureView,
+    local_shadow_atlas_view: &etalon::TextureView,
     shadow_sampler: &etalon::Sampler,
     shadow_uniform: &etalon::Buffer,
+    local_shadow_uniform: &etalon::Buffer,
     ao_view: &etalon::TextureView,
     ao_surface_view: &etalon::TextureView,
     ao_uniform: &etalon::Buffer,
@@ -331,11 +348,11 @@ pub(super) fn create_mesh_frame_bind(
             },
             etalon::BindGroupEntry {
                 binding: 2,
-                resource: etalon::BindingResource::TextureView(shadow_views[0]),
+                resource: etalon::BindingResource::TextureView(csm_array_view),
             },
             etalon::BindGroupEntry {
                 binding: 3,
-                resource: etalon::BindingResource::TextureView(shadow_views[1]),
+                resource: etalon::BindingResource::TextureView(local_shadow_atlas_view),
             },
             etalon::BindGroupEntry {
                 binding: 4,
@@ -385,6 +402,10 @@ pub(super) fn create_mesh_frame_bind(
                 binding: 15,
                 resource: cluster_lights.cluster_masks_buf.as_entire_binding(),
             },
+            etalon::BindGroupEntry {
+                binding: 16,
+                resource: local_shadow_uniform.as_entire_binding(),
+            },
         ],
     })
 }
@@ -397,7 +418,9 @@ pub(super) fn portal_fixed_buffer_bytes() -> Option<u64> {
         std::mem::size_of::<CameraUniform>(),
         std::mem::size_of::<ObserverStandpoint>(),
         std::mem::size_of::<[[f32; 4]; 4]>(),
-        std::mem::size_of::<shadows::ShadowUniform>(),
+        std::mem::size_of::<shadows::Csm4ShadowUniform>(),
+        std::mem::size_of::<shadows::LocalShadowAtlasUniform>(),
+        (shadows::LOCAL_SHADOW_UNIFORM_STRIDE as usize) * shadows::MAX_LOCAL_SHADOW_SLOTS,
         std::mem::size_of::<ao::AoUniform>(),
     ]
     .into_iter()
@@ -496,13 +519,23 @@ pub struct PortalGpu {
     ao_prepass_camera_layout: etalon::BindGroupLayout,
     ao_prepass_camera_bind: etalon::BindGroup,
     shadow_target: Option<shadows::ShadowTarget>,
+    _shadow_fallback_array_texture: etalon::Texture,
+    shadow_fallback_array_view: etalon::TextureView,
     shadow_enabled: bool,
     shadow_map_dirty: bool,
     shadow_uniform_buf: etalon::Buffer,
     shadow_uniform_bind: etalon::BindGroup,
     shadow_sampler: etalon::Sampler,
-    shadow_uniform_cpu: shadows::ShadowUniform,
-    shadow_pipelines: [etalon::RenderPipeline; shadows::SHADOW_CASCADE_COUNT],
+    shadow_uniform_cpu: shadows::Csm4ShadowUniform,
+    shadow_pipelines: [etalon::RenderPipeline; shadows::CSM_4_CASCADE_COUNT],
+    local_shadow_atlas_target: Option<shadows::LocalShadowAtlasTarget>,
+    local_shadow_atlas_uniform_buf: etalon::Buffer,
+    local_shadow_atlas_uniform_cpu: shadows::LocalShadowAtlasUniform,
+    local_shadow_pass_uniform_buf: etalon::Buffer,
+    local_shadow_pass_bind: etalon::BindGroup,
+    local_shadow_pipeline: etalon::RenderPipeline,
+    local_shadow_dirty: bool,
+    local_shadow_mesh_generation: u64,
     mesh_model_layout: etalon::BindGroupLayout,
     mesh_instance_layout: etalon::BindGroupLayout,
     /// Complete source stream retained for shadow-caster correctness.

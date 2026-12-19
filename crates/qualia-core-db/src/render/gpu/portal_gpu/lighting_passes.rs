@@ -48,11 +48,11 @@ impl PortalGpu {
             });
     }
 
-    /// `record_sun_shadow_pass`.
+    /// Records 4-cascade CSM sun shadow depth passes (`0..active_cascades`) and returns `(draws, cascades, resolution)`.
     pub(super) fn record_sun_shadow_pass(
         &mut self,
         encoder: &mut etalon::CommandEncoder,
-    ) -> Option<u64> {
+    ) -> Option<(u64, usize, u32)> {
         let (Some(target), Some(mesh)) = (self.shadow_target.as_ref(), self.mesh.as_ref()) else {
             return None;
         };
@@ -64,48 +64,159 @@ impl PortalGpu {
         {
             return None;
         }
+        let active_cascades = target
+            .active_cascades
+            .clamp(1, shadows::CSM_4_CASCADE_COUNT);
+        let resolution = target.resolution;
         let mut total_draws = 0u64;
-        etalon_render::shadows::record_cascades(encoder, &target.views, |cascade, pass| {
-            pass.set_pipeline(&self.shadow_pipelines[cascade]);
-            pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
+        etalon_render::shadows::record_cascades(
+            encoder,
+            &target.views[..active_cascades],
+            |cascade, pass| {
+                pass.set_pipeline(&self.shadow_pipelines[cascade]);
+                pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
+                pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
+                pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+                pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
+                let model_matrix = motor_to_mat4_col(self.last_admitted);
+                for draw in &mesh.shadow_draws {
+                    if self.mesh_instances.count() == 1
+                        && shadows::aabb_outside_shadow_clip(
+                            draw.bounds_min,
+                            draw.bounds_max,
+                            cascade_matrix,
+                            model_matrix,
+                        )
+                    {
+                        continue;
+                    }
+                    pass.set_bind_group(
+                        2,
+                        &mesh.material_gpu.material_bind_groups[draw.material_index],
+                        &[draw.material_offset],
+                    );
+                    for (indices, instances) in super::super::instance_groups::draw_ranges(
+                        &self.mesh_instance_groups,
+                        draw.first_index,
+                        draw.index_count,
+                        self.mesh_instances.count(),
+                        false,
+                    ) {
+                        pass.draw_indexed(indices, 0, instances);
+                        total_draws = total_draws.saturating_add(1);
+                    }
+                }
+            },
+        );
+        self.shadow_map_dirty = false;
+        Some((total_draws, active_cascades, resolution))
+    }
+
+    /// Records the local spot/point shadow atlas depth pass into allocated viewport tiles.
+    /// Returns `Some((draws, active_slots, atlas_resolution))` when rendered.
+    pub(super) fn record_local_shadow_atlas_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<(u64, usize, u32)> {
+        let (Some(atlas), Some(mesh)) =
+            (self.local_shadow_atlas_target.as_ref(), self.mesh.as_ref())
+        else {
+            return None;
+        };
+        let slot_count = (self.local_shadow_atlas_uniform_cpu.atlas_params[0].round() as usize)
+            .min(shadows::MAX_LOCAL_SHADOW_SLOTS);
+        if !self.shadow_enabled
+            || !mesh.receives_shadows
+            || mesh.shadow_draws.is_empty()
+            || slot_count == 0
+        {
+            return None;
+        }
+        let dirty =
+            self.local_shadow_dirty || self.local_shadow_mesh_generation != self.mesh_generation;
+        if !dirty {
+            return None;
+        }
+        let resolution = atlas.resolution;
+        let tile_size = (resolution / atlas.grid_dim.max(1)).max(1);
+        let model_matrix = motor_to_mat4_col(self.last_admitted);
+        let mut total_draws = 0u64;
+        {
+            let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                label: Some("portal-local-shadow-atlas-depth-pass"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
+                    view: &atlas.view,
+                    depth_ops: Some(etalon::Operations {
+                        load: etalon::LoadOp::Clear(1.0),
+                        store: etalon::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                occlusion_query_set: None,
+                multiview_mask: None,
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.local_shadow_pipeline);
             pass.set_bind_group(1, &self.mesh_model_bind, &[]);
             pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
             pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
             pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
             pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
             pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
-            let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
-            let model_matrix = motor_to_mat4_col(self.last_admitted);
-            for draw in &mesh.shadow_draws {
-                if self.mesh_instances.count() == 1
-                    && shadows::aabb_outside_shadow_clip(
-                        draw.bounds_min,
-                        draw.bounds_max,
-                        cascade_matrix,
-                        model_matrix,
-                    )
-                {
-                    continue;
-                }
-                pass.set_bind_group(
-                    2,
-                    &mesh.material_gpu.material_bind_groups[draw.material_index],
-                    &[draw.material_offset],
+            for slot_idx in 0..slot_count {
+                let slot = self.local_shadow_atlas_uniform_cpu.slots[slot_idx];
+                let gx = (slot_idx as u32) % atlas.grid_dim.max(1);
+                let gy = (slot_idx as u32) / atlas.grid_dim.max(1);
+                let vx = gx * tile_size;
+                let vy = gy * tile_size;
+                pass.set_viewport(
+                    vx as f32,
+                    vy as f32,
+                    tile_size as f32,
+                    tile_size as f32,
+                    0.0,
+                    1.0,
                 );
-                for (indices, instances) in super::super::instance_groups::draw_ranges(
-                    &self.mesh_instance_groups,
-                    draw.first_index,
-                    draw.index_count,
-                    self.mesh_instances.count(),
-                    false,
-                ) {
-                    pass.draw_indexed(indices, 0, instances);
-                    total_draws = total_draws.saturating_add(1);
+                pass.set_scissor_rect(vx, vy, tile_size, tile_size);
+                let dyn_offset = (slot_idx as u32) * (shadows::LOCAL_SHADOW_UNIFORM_STRIDE as u32);
+                pass.set_bind_group(0, &self.local_shadow_pass_bind, &[dyn_offset]);
+                for draw in &mesh.shadow_draws {
+                    if self.mesh_instances.count() == 1
+                        && shadows::aabb_outside_shadow_clip(
+                            draw.bounds_min,
+                            draw.bounds_max,
+                            slot.light_view_projection,
+                            model_matrix,
+                        )
+                    {
+                        continue;
+                    }
+                    pass.set_bind_group(
+                        2,
+                        &mesh.material_gpu.material_bind_groups[draw.material_index],
+                        &[draw.material_offset],
+                    );
+                    for (indices, instances) in super::super::instance_groups::draw_ranges(
+                        &self.mesh_instance_groups,
+                        draw.first_index,
+                        draw.index_count,
+                        self.mesh_instances.count(),
+                        false,
+                    ) {
+                        pass.draw_indexed(indices, 0, instances);
+                        total_draws = total_draws.saturating_add(1);
+                    }
                 }
             }
-        });
-        self.shadow_map_dirty = false;
-        Some(total_draws)
+        }
+        self.local_shadow_dirty = false;
+        self.local_shadow_mesh_generation = self.mesh_generation;
+        Some((total_draws, slot_count, resolution))
     }
 
     /// `rebuild_ao_resources`.
@@ -130,19 +241,26 @@ impl PortalGpu {
                 self.material_texture_defaults.view(3),
                 self.material_texture_defaults.view(1),
             ));
-        let shadow_views = self
+        let csm_array_view = self
             .shadow_target
             .as_ref()
-            .map(|target| [&target.views[0], &target.views[1]])
-            .unwrap_or([self.scene_depth.view(), self.scene_depth.view()]);
+            .map(|target| &target.array_view)
+            .unwrap_or(&self.shadow_fallback_array_view);
+        let local_shadow_atlas_view = self
+            .local_shadow_atlas_target
+            .as_ref()
+            .map(|target| &target.view)
+            .unwrap_or(self.scene_depth.view());
         self.mesh_frame_bind = create_mesh_frame_bind(
             &self.device,
             &self.mesh_frame_layout,
             &self.camera_buf,
             &self.observer_buf,
-            shadow_views,
+            csm_array_view,
+            local_shadow_atlas_view,
             &self.shadow_sampler,
             &self.shadow_uniform_buf,
+            &self.local_shadow_atlas_uniform_buf,
             ao_view,
             packed_surface_view,
             &self.ao_uniform_buf,

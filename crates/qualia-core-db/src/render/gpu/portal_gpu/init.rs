@@ -86,6 +86,9 @@ impl PortalGpu {
             )
         });
         let shadow_target = shadows::ShadowTarget::try_new(&device);
+        let local_shadow_atlas_target = shadows::LocalShadowAtlasTarget::try_new(&device);
+        let (shadow_fallback_array_texture, shadow_fallback_array_view) =
+            shadows::create_fallback_csm_array_texture(&device);
         let (picking_texture, picking_view) = create_picking_texture(&device, width, height);
         let offscreen_texture = if surface.is_none() {
             Some(create_offscreen_texture(&device, format, width, height))
@@ -98,12 +101,11 @@ impl PortalGpu {
             .as_ref()
             .map(|t| t.create_view(&etalon::TextureViewDescriptor::default()));
         // Uniform belt: pre-allocated pool of mapped staging buffers for
-        // zero-alloc uniform writes (VC3). 256 bytes covers all per-frame
-        // uniform structs (ambient ~16B, telemetry ~256B, camera ~96B,
-        // observer ~64B, model ~64B, shadow matrix 80B, ao 64B, water 48B). Pool size 16 ensures
+        // zero-alloc uniform writes (VC3). 512 bytes covers all per-frame
+        // uniform structs including 288-byte Csm4ShadowUniform. Pool size 16 ensures
         // we never wrap around within a frame — the oldest
         // buffer's copy has completed by the time we wrap around.
-        let uniform_belt = uniform_belt::UniformBelt::new(&device, queue.clone(), 256, 16)?;
+        let uniform_belt = uniform_belt::UniformBelt::new(&device, queue.clone(), 512, 16)?;
         let readback_bytes_per_row = checked_padded_bytes_per_row(width)
             .ok_or_else(|| format!("readback row pitch overflow for width {width}"))?;
         let readback_buf = if surface.is_none() {
@@ -355,12 +357,14 @@ impl PortalGpu {
 
         let shadow_sampler = shadows::compare_sampler(&device);
         let shadow_matrix_layout = shadows::matrix_layout(&device);
-        let shadow_initial = shadows::ShadowUniform {
-            light_view_projection: [IDENTITY_MAT4; shadows::SHADOW_CASCADE_COUNT],
-            params: [0.0, 1.0, 0.001, 0.0],
+        let local_shadow_matrix_layout = shadows::local_shadow_matrix_layout(&device);
+        let shadow_initial = shadows::Csm4ShadowUniform {
+            light_view_projection: [IDENTITY_MAT4; shadows::CSM_4_CASCADE_COUNT],
+            cascade_splits: [8.0, 24.0, 64.0, 200.0],
+            params: [0.0, 1.0, 0.0015, 0.12],
         };
         let shadow_uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
-            label: Some("portal-sun-shadow-uniform"),
+            label: Some("portal-sun-shadow-csm4-uniform"),
             contents: bytemuck::bytes_of(&shadow_initial),
             usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
         });
@@ -370,6 +374,44 @@ impl PortalGpu {
             entries: &[etalon::BindGroupEntry {
                 binding: 0,
                 resource: shadow_uniform_buf.as_entire_binding(),
+            }],
+        });
+        let local_shadow_atlas_initial = shadows::LocalShadowAtlasUniform {
+            atlas_params: [0.0, 1.0, 1.75, 0.015],
+            sun_extra: [
+                shadow_target
+                    .as_ref()
+                    .map_or(2.0, |t| t.active_cascades as f32),
+                1.0,
+                0.05,
+                1.0,
+            ],
+            slots: [bytemuck::Zeroable::zeroed(); shadows::MAX_LOCAL_SHADOW_SLOTS],
+        };
+        let local_shadow_atlas_uniform_buf =
+            device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+                label: Some("portal-local-shadow-atlas-uniform"),
+                contents: bytemuck::bytes_of(&local_shadow_atlas_initial),
+                usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+            });
+        let local_shadow_pass_uniform_buf = device.create_buffer(&etalon::BufferDescriptor {
+            label: Some("portal-local-shadow-pass-uniform"),
+            size: shadows::LOCAL_SHADOW_UNIFORM_STRIDE * (shadows::MAX_LOCAL_SHADOW_SLOTS as u64),
+            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let local_shadow_pass_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
+            label: Some("portal-local-shadow-pass-bind"),
+            layout: &local_shadow_matrix_layout,
+            entries: &[etalon::BindGroupEntry {
+                binding: 0,
+                resource: etalon::BindingResource::Buffer(etalon::BufferBinding {
+                    buffer: &local_shadow_pass_uniform_buf,
+                    offset: 0,
+                    size: std::num::NonZeroU64::new(
+                        std::mem::size_of::<shadows::Csm4ShadowUniform>() as u64,
+                    ),
+                }),
             }],
         });
         let ao_uniform_initial = ao::make_uniform(
@@ -437,18 +479,24 @@ impl PortalGpu {
             &device,
             super::super::MAX_SCENE_LIGHTS as u32,
         );
-        let shadow_views = shadow_target
+        let csm_array_view = shadow_target
             .as_ref()
-            .map(|target| [&target.views[0], &target.views[1]])
-            .unwrap_or([scene_depth.view(), scene_depth.view()]);
+            .map(|target| &target.array_view)
+            .unwrap_or(&shadow_fallback_array_view);
+        let local_shadow_atlas_view = local_shadow_atlas_target
+            .as_ref()
+            .map(|target| &target.view)
+            .unwrap_or(scene_depth.view());
         let mesh_frame_bind = create_mesh_frame_bind(
             &device,
             &mesh_frame_layout,
             &camera_buf,
             &observer_buf,
-            shadow_views,
+            csm_array_view,
+            local_shadow_atlas_view,
             &shadow_sampler,
             &shadow_uniform_buf,
+            &local_shadow_atlas_uniform_buf,
             ao_view,
             ao_packed_surface_view,
             &ao_uniform_buf,
@@ -518,51 +566,46 @@ impl PortalGpu {
                 shader_location: 2,
             }],
         };
-        let shadow_pipelines = ["shadow_vertex_near", "shadow_vertex_far"].map(|entry_point| {
-            device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
-                label: Some(if entry_point == "shadow_vertex_near" {
-                    "portal-sun-shadow-near-depth"
-                } else {
-                    "portal-sun-shadow-far-depth"
-                }),
-                layout: Some(&shadow_pipeline_layout),
-                vertex: etalon::VertexState {
-                    module: &shadow_shader,
-                    entry_point: Some(entry_point),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(mesh_vertex_layout.clone()),
-                        Some(shadow_color_layout.clone()),
-                        Some(shadow_uv_layout.clone()),
-                    ],
-                },
-                fragment: Some(etalon::FragmentState {
-                    module: &shadow_shader,
-                    entry_point: Some("shadow_mask_fragment"),
-                    compilation_options: Default::default(),
-                    targets: &[],
-                }),
-                primitive: etalon::PrimitiveState {
-                    topology: etalon::PrimitiveTopology::TriangleList,
-                    cull_mode: None,
-                    ..Default::default()
-                },
-                depth_stencil: Some(etalon::DepthStencilState {
-                    format: etalon::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(etalon::CompareFunction::Less),
-                    stencil: etalon::StencilState::default(),
-                    bias: etalon::DepthBiasState {
-                        constant: 2,
-                        slope_scale: 1.5,
-                        clamp: 0.0,
-                    },
-                }),
-                multisample: etalon::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
+        let local_shadow_pipeline_layout =
+            device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
+                label: Some("portal-local-shadow-pipeline-layout"),
+                bind_group_layouts: &[
+                    Some(&local_shadow_matrix_layout),
+                    Some(&mesh_model_layout),
+                    Some(&mesh_material_layout),
+                    Some(&mesh_instance_layout),
+                ],
+                immediate_size: 0,
+            });
+        let shadow_vertex_buffers = [
+            Some(mesh_vertex_layout.clone()),
+            Some(shadow_color_layout.clone()),
+            Some(shadow_uv_layout.clone()),
+        ];
+        let shadow_pipelines = [
+            ("portal-sun-shadow-csm-0", "shadow_vertex_near"),
+            ("portal-sun-shadow-csm-1", "shadow_vertex_far"),
+            ("portal-sun-shadow-csm-2", "shadow_vertex_cascade_2"),
+            ("portal-sun-shadow-csm-3", "shadow_vertex_cascade_3"),
+        ]
+        .map(|(label, entry_point)| {
+            shadows::create_depth_shadow_pipeline(
+                &device,
+                label,
+                &shadow_pipeline_layout,
+                &shadow_shader,
+                entry_point,
+                &shadow_vertex_buffers,
+            )
         });
+        let local_shadow_pipeline = shadows::create_depth_shadow_pipeline(
+            &device,
+            "portal-local-shadow-atlas-depth",
+            &local_shadow_pipeline_layout,
+            &shadow_shader,
+            "shadow_vertex_near",
+            &shadow_vertex_buffers,
+        );
         let mesh_color_layout = etalon::VertexBufferLayout {
             array_stride: 16,
             step_mode: etalon::VertexStepMode::Vertex,
@@ -985,6 +1028,8 @@ impl PortalGpu {
             ao_prepass_camera_layout,
             ao_prepass_camera_bind,
             shadow_target,
+            _shadow_fallback_array_texture: shadow_fallback_array_texture,
+            shadow_fallback_array_view,
             shadow_enabled: true,
             shadow_map_dirty: true,
             shadow_uniform_buf,
@@ -992,6 +1037,14 @@ impl PortalGpu {
             shadow_sampler,
             shadow_uniform_cpu: shadow_initial,
             shadow_pipelines,
+            local_shadow_atlas_target,
+            local_shadow_atlas_uniform_buf,
+            local_shadow_atlas_uniform_cpu: local_shadow_atlas_initial,
+            local_shadow_pass_uniform_buf,
+            local_shadow_pass_bind,
+            local_shadow_pipeline,
+            local_shadow_dirty: true,
+            local_shadow_mesh_generation: 0,
             mesh_model_layout: mesh_model_layout.clone(),
             mesh_instance_layout,
             mesh_instances,

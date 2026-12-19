@@ -135,16 +135,17 @@ pub fn run_multi_light_cluster_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
     let lights = [
         // 0: Warm Amber Point Light (left side)
         SceneLightGpu::point([-1.95, 1.18, 0.35], 4.2, [1.0, 0.48, 0.10], 11.5),
-        // 1: Cool Cyan Focused Spot Light (right side cone onto floor & pedestal)
+        // 1: Cool Cyan Focused Spot Light (angled across right pedestal to cast a local shadow atlas shadow on the floor behind it!)
         SceneLightGpu::spot(
-            [1.95, 2.25, 0.70],
-            [-0.06, -0.94, -0.34],
-            5.8,
-            13.0f32.to_radians(),
-            22.0f32.to_radians(),
+            [2.45, 2.05, 0.85],
+            [-0.36, -0.78, -0.51],
+            6.5,
+            15.0f32.to_radians(),
+            26.0f32.to_radians(),
             [0.08, 0.90, 1.0],
-            22.0,
-        ),
+            28.0,
+        )
+        .with_shadows(true),
         // 2: Magenta-White Rectangular LTC Area Light (center-back panel reflecting on glossy floor & sphere)
         SceneLightGpu::area_rect(
             [0.0, 1.42, -2.22],
@@ -166,7 +167,15 @@ pub fn run_multi_light_cluster_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
     let trace = renderer.last_pass_trace().clone();
     write_rgba8_png(&out_dir.join("multi_light_cluster.png"), w, h, &beauty);
 
-    // Verify pass trace: cluster_light_cull executed with dispatches > 0 and zero fallbacks.
+    // Render an unshadowed local-spot reference on the same renderer to quantify exact cast shadow darkening.
+    let mut lights_no_local_shadow = lights;
+    lights_no_local_shadow[1] = lights_no_local_shadow[1].with_shadows(false);
+    renderer.set_scene_lights(&lights_no_local_shadow);
+    let beauty_no_spot_shadow = renderer
+        .render_aov_rgba8(AovOutputMode::Beauty, 0.0, &SystemTelemetry::default())
+        .expect("render multi_light_cluster unshadowed spot reference");
+
+    // Verify pass trace: cluster_light_cull, sun_shadow_csm4, and local_shadow_atlas executed cleanly.
     let cull_pass = trace
         .find_pass("cluster_light_cull")
         .expect("cluster_light_cull pass must be recorded in RenderPassTrace");
@@ -183,22 +192,70 @@ pub fn run_multi_light_cluster_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
         "cluster_light_cull must bind 3 scene lights: {:?}",
         cull_pass.bound_resources
     );
+    let csm_pass = trace
+        .find_pass("sun_shadow_csm4")
+        .expect("sun_shadow_csm4 pass must be recorded in RenderPassTrace");
+    assert!(
+        csm_pass.draws > 0 && csm_pass.bound_resources.iter().any(|r| r == "cascades:4"),
+        "sun_shadow_csm4 must execute with 4 cascades: {csm_pass:?}"
+    );
+    let local_atlas_pass = trace
+        .find_pass("local_shadow_atlas")
+        .expect("local_shadow_atlas pass must be recorded in RenderPassTrace");
+    assert!(
+        local_atlas_pass.draws > 0
+            && local_atlas_pass
+                .bound_resources
+                .iter()
+                .any(|r| r == "slots:1"),
+        "local_shadow_atlas must execute with >= 1 active slot and draws > 0: {local_atlas_pass:?}"
+    );
     assert!(trace.strict_no_fallback);
     assert!(trace.fallback_counters.is_clean());
     assert_eq!(trace.active_tonemap, "agx");
 
     // Measure optical separation across the 3 distinct colored light zones:
-    // 1. Left warm amber point zone (pedestal + floor)
     let (amber_rgb, amber_luma, amber_max) =
         sample_region_rgb_stats(&beauty, w, h, 0.08, 0.28, 0.56, 0.80);
-    // 2. Right cool cyan spot cone zone (pedestal + floor pool)
     let (cyan_rgb, cyan_luma, cyan_max) =
         sample_region_rgb_stats(&beauty, w, h, 0.72, 0.92, 0.56, 0.80);
-    // 3. Center glossy floor LTC rectangular specular reflection zone (y=165..192 / 256)
     let (ltc_rgb, ltc_luma, ltc_max) =
         sample_region_rgb_stats(&beauty, w, h, 0.40, 0.60, 0.65, 0.75);
-    // 4. Far upper-corner dark unlit margin (verifying radial & cone falloff!)
     let (_dark_rgb, dark_luma, _) = sample_region_rgb_stats(&beauty, w, h, 0.01, 0.08, 0.04, 0.14);
+
+    // Measure pixels darkened by the spotlight's local shadow behind the right pedestal vs unshadowed reference.
+    let mut spot_shadowed_pixels = 0u64;
+    let mut spot_shadow_luma_sum = 0.0f64;
+    let mut spot_unshadowed_luma_sum = 0.0f64;
+    let sx0 = ((0.52 * w as f32) as u32).min(w);
+    let sx1 = ((0.92 * w as f32) as u32).min(w);
+    let sy0 = ((0.42 * h as f32) as u32).min(h);
+    let sy1 = ((0.82 * h as f32) as u32).min(h);
+    for y in sy0..sy1 {
+        for x in sx0..sx1 {
+            let idx = ((y * w + x) * 4) as usize;
+            let l_sh = (0.2126 * f64::from(beauty[idx])
+                + 0.7152 * f64::from(beauty[idx + 1])
+                + 0.0722 * f64::from(beauty[idx + 2]))
+                / 255.0;
+            let l_un = (0.2126 * f64::from(beauty_no_spot_shadow[idx])
+                + 0.7152 * f64::from(beauty_no_spot_shadow[idx + 1])
+                + 0.0722 * f64::from(beauty_no_spot_shadow[idx + 2]))
+                / 255.0;
+            if l_un - l_sh > 0.05 {
+                spot_shadowed_pixels += 1;
+                spot_shadow_luma_sum += l_sh;
+                spot_unshadowed_luma_sum += l_un;
+            }
+        }
+    }
+    let spot_shadow_mean = spot_shadow_luma_sum / (spot_shadowed_pixels.max(1) as f64);
+    let spot_unshadowed_mean = spot_unshadowed_luma_sum / (spot_shadowed_pixels.max(1) as f64);
+    let spot_shadow_ratio = if spot_unshadowed_mean > 1e-6 {
+        spot_shadow_mean / spot_unshadowed_mean
+    } else {
+        1.0
+    };
 
     assert!(
         amber_rgb[0] > amber_rgb[2] * 1.35 && amber_luma > dark_luma + 0.06,
@@ -212,9 +269,16 @@ pub fn run_multi_light_cluster_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
         ltc_max > 0.50 && ltc_rgb[0] > ltc_rgb[1] * 1.20 && ltc_rgb[2] > ltc_rgb[1] * 1.15,
         "center glossy floor must show magenta-white LTC rectangular specular highlight: rgb={ltc_rgb:?} max_luma={ltc_max:.4}"
     );
+    assert!(
+        spot_shadowed_pixels >= 120 && spot_shadow_ratio < 0.75,
+        "spotlight must cast a visible local shadow behind right pedestal: pixels={spot_shadowed_pixels} ratio={spot_shadow_ratio:.3} sh={spot_shadow_mean:.3} un={spot_unshadowed_mean:.3}"
+    );
 
     let metrics = json!({
         "cluster_light_cull_dispatches": cull_pass.dispatches,
+        "sun_shadow_csm4_draws": csm_pass.draws,
+        "local_shadow_atlas_draws": local_atlas_pass.draws,
+        "local_shadow_atlas_resolution": renderer.local_shadow_atlas_resolution().unwrap_or(0),
         "scene_light_count": lights.len(),
         "active_tonemap": trace.active_tonemap,
         "hdr_active": trace.hdr_active,
@@ -222,9 +286,16 @@ pub fn run_multi_light_cluster_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
         "amber_point_zone": { "mean_rgb": amber_rgb, "mean_luma": amber_luma, "max_luma": amber_max },
         "cyan_spot_zone": { "mean_rgb": cyan_rgb, "mean_luma": cyan_luma, "max_luma": cyan_max },
         "ltc_area_rect_reflection_zone": { "mean_rgb": ltc_rgb, "mean_luma": ltc_luma, "max_luma": ltc_max },
+        "local_spot_shadow_cast": {
+            "shadowed_pixels": spot_shadowed_pixels,
+            "shadowed_mean_luma": spot_shadow_mean,
+            "unshadowed_ref_mean_luma": spot_unshadowed_mean,
+            "shadow_to_lit_ratio": spot_shadow_ratio,
+        },
         "unlit_corner_luma": dark_luma,
         "meets_sota_clustered_multi_light_gate": true,
-        "status": "pass_wp_sota_06",
+        "meets_sota_local_shadow_atlas_gate": spot_shadowed_pixels >= 120 && spot_shadow_ratio < 0.75,
+        "status": "pass_wp_sota_07",
     });
     (metrics, trace)
 }
