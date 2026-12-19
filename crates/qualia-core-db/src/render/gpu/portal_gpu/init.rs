@@ -431,6 +431,8 @@ impl PortalGpu {
                 material_texture_defaults.view(1),
             ));
         let mesh_frame_layout = create_mesh_frame_layout(&device);
+        let ibl_cubemap = super::super::IblCubemapGenerator::new(&device);
+        ibl_cubemap.populate_brdf_lut(&queue);
         let shadow_views = shadow_target
             .as_ref()
             .map(|target| [&target.views[0], &target.views[1]])
@@ -447,6 +449,7 @@ impl PortalGpu {
             ao_packed_surface_view,
             &ao_uniform_buf,
             &atmosphere_uniform_buf,
+            &ibl_cubemap,
         );
 
         // The mesh frame consolidates camera, shadow, AO and atmosphere resources into group 0;
@@ -1051,6 +1054,8 @@ impl PortalGpu {
             height,
             clear_color: [0.03, 0.05, 0.08, 1.0],
             sky_enabled: false,
+            ibl_cubemap,
+            ibl_last_params: None,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),
             aov_output_mode: super::super::AovOutputMode::Beauty,

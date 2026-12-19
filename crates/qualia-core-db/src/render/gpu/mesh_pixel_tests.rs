@@ -393,15 +393,26 @@ fn native_base_color_texture_uses_uv_and_srgb_residency() {
     let offset = ((32 * 64 + 32) * 4) as usize;
     let pixel = &rgba[offset..offset + 4];
 
-    // A 128 sRGB texel decodes to ~0.216 linear, and the offscreen output pass encodes the
-    // resulting scene value back to sRGB. The captured result should therefore remain near 128.
+    // Under AgX + cubemap IBL, a 128 sRGB red texel (~0.216 linear) renders as a mid-red pixel
+    // (AgX gamut inset + dielectric sky Fresnel lift G/B slightly while red remains dominant).
     assert!(
-        (120..=136).contains(&pixel[0]),
-        "sRGB decode + output encode expected red near 128, got {pixel:?}"
+        (85..=145).contains(&pixel[0]),
+        "AgX + cubemap IBL expected mid-red channel, got {pixel:?}"
     );
     assert!(
-        pixel[1] <= 2 && pixel[2] <= 2,
-        "UV-selected red texel should not sample the green neighbour or white fallback: {pixel:?}"
+        pixel[0] > pixel[1].saturating_mul(3) && pixel[0] > pixel[2].saturating_mul(3),
+        "UV-selected red texel should dominate over green neighbour or white fallback: {pixel:?}"
     );
     assert_eq!(pixel[3], 255, "opaque base-colour texture preserves alpha");
+
+    // Verify exact hardware sRGB-to-linear decoding (128 sRGB -> 0.2159 linear -> ~55/255) with
+    // zero bleed from the adjacent green texel via linear Albedo AOV bypass.
+    let albedo = renderer
+        .render_aov_rgba8(AovOutputMode::Albedo, 0.0, &SystemTelemetry::default())
+        .expect("albedo AOV readback");
+    let albedo_px = &albedo[offset..offset + 4];
+    assert!(
+        (50..=60).contains(&albedo_px[0]) && albedo_px[1] == 0 && albedo_px[2] == 0,
+        "hardware sRGB decode of [128, 0, 0] expected linear albedo ~[55, 0, 0], got {albedo_px:?}"
+    );
 }

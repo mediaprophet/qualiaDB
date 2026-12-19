@@ -12,6 +12,7 @@ use sota_optical_probes_support::probes::{
     build_showcase_scene, run_cornell_gi_probe, run_mirror_sphere_ibl_probe, run_seam_2x2_probe,
     run_shadow_grounding_probe, upload_scene,
 };
+use sota_optical_probes_support::water_probe::run_water_reflection_ibl_probe;
 use sota_optical_probes_support::{non_black_pixel_fraction, write_rgba8_png, ProceduralScene};
 use std::path::{Path, PathBuf};
 
@@ -106,6 +107,20 @@ fn pass_trace_reachability() {
     let trace = renderer.last_pass_trace();
     assert!(trace.strict_no_fallback);
     assert!(trace.fallback_counters.is_clean());
+    assert!(
+        trace.ibl_cubemap_bound,
+        "cubemap IBL must be bound in frame group 0"
+    );
+    assert_eq!(
+        trace.active_tonemap, "agx",
+        "HDR bloom/output path must preserve AgX tonemapping"
+    );
+    assert!(
+        trace
+            .find_pass("ibl_cubemap_convolve")
+            .is_some_and(|p| p.dispatches > 0),
+        "ibl_cubemap_convolve pass must execute with dispatches > 0 on initial lighting setup"
+    );
     assert!(trace.total_draws() > 0, "pass trace must record live draws");
     assert!(
         trace.find_pass("mesh_opaque").is_some_and(|p| p.draws > 0),
@@ -269,12 +284,13 @@ fn optical_probe_suite_and_aov_bundle() {
     }
 
     let mirror_metrics = run_mirror_sphere_ibl_probe(&out_dir, W, H);
+    let water_metrics = run_water_reflection_ibl_probe(&out_dir, W, H);
     let shadow_metrics = run_shadow_grounding_probe(&out_dir, W, H);
     let cornell_metrics = run_cornell_gi_probe(&out_dir, W, H);
     let seam_metrics = run_seam_2x2_probe(&out_dir, 128);
 
     let report = json!({
-        "work_packet": "WP-SOTA-01",
+        "work_packet": "WP-SOTA-03",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
@@ -291,6 +307,7 @@ fn optical_probe_suite_and_aov_bundle() {
         "aov_non_black_coverage": aov_coverage,
         "probes": {
             "mirror_sphere_ibl": mirror_metrics,
+            "water_reflection_ibl": water_metrics,
             "shadow_grounding": shadow_metrics,
             "cornell_gi": cornell_metrics,
             "seam_2x2": seam_metrics,
@@ -311,6 +328,7 @@ fn optical_probe_suite_and_aov_bundle() {
         "shadow.png",
         "indirect.png",
         "mirror_sphere_ibl.png",
+        "water_reflection_ibl.png",
         "shadow_grounding.png",
         "cornell_gi.png",
         "seam_2x2.png",

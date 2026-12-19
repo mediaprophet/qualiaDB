@@ -246,6 +246,42 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
             etalon::ShaderStages::FRAGMENT,
             std::mem::size_of::<atmosphere::AtmosphereUniform>() as u64,
         ),
+        etalon::BindGroupLayoutEntry {
+            binding: 10,
+            visibility: etalon::ShaderStages::FRAGMENT,
+            ty: etalon::BindingType::Texture {
+                sample_type: etalon::TextureSampleType::Float { filterable: true },
+                view_dimension: etalon::TextureViewDimension::Cube,
+                multisampled: false,
+            },
+            count: None,
+        },
+        etalon::BindGroupLayoutEntry {
+            binding: 11,
+            visibility: etalon::ShaderStages::FRAGMENT,
+            ty: etalon::BindingType::Texture {
+                sample_type: etalon::TextureSampleType::Float { filterable: true },
+                view_dimension: etalon::TextureViewDimension::Cube,
+                multisampled: false,
+            },
+            count: None,
+        },
+        etalon::BindGroupLayoutEntry {
+            binding: 12,
+            visibility: etalon::ShaderStages::FRAGMENT,
+            ty: etalon::BindingType::Texture {
+                sample_type: etalon::TextureSampleType::Float { filterable: true },
+                view_dimension: etalon::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        },
+        etalon::BindGroupLayoutEntry {
+            binding: 13,
+            visibility: etalon::ShaderStages::FRAGMENT,
+            ty: etalon::BindingType::Sampler(etalon::SamplerBindingType::Filtering),
+            count: None,
+        },
     ];
     device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-frame-lighting-layout"),
@@ -267,6 +303,7 @@ pub(super) fn create_mesh_frame_bind(
     ao_surface_view: &etalon::TextureView,
     ao_uniform: &etalon::Buffer,
     atmosphere_uniform: &etalon::Buffer,
+    ibl: &IblCubemapGenerator,
 ) -> etalon::BindGroup {
     device.create_bind_group(&etalon::BindGroupDescriptor {
         label: Some("portal-mesh-frame-lighting-bind"),
@@ -311,6 +348,22 @@ pub(super) fn create_mesh_frame_bind(
             etalon::BindGroupEntry {
                 binding: 9,
                 resource: atmosphere_uniform.as_entire_binding(),
+            },
+            etalon::BindGroupEntry {
+                binding: 10,
+                resource: etalon::BindingResource::TextureView(&ibl.irradiance_cubemap_view),
+            },
+            etalon::BindGroupEntry {
+                binding: 11,
+                resource: etalon::BindingResource::TextureView(&ibl.specular_cubemap_view),
+            },
+            etalon::BindGroupEntry {
+                binding: 12,
+                resource: etalon::BindingResource::TextureView(&ibl.brdf_lut_view),
+            },
+            etalon::BindGroupEntry {
+                binding: 13,
+                resource: etalon::BindingResource::Sampler(&ibl.sampler),
             },
         ],
     })
@@ -516,6 +569,8 @@ pub struct PortalGpu {
     height: u32,
     clear_color: [f64; 4],
     sky_enabled: bool,
+    ibl_cubemap: IblCubemapGenerator,
+    ibl_last_params: Option<IblCubemapParams>,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,

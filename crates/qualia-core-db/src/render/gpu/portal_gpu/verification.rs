@@ -67,6 +67,7 @@ impl PortalGpu {
     pub(super) fn active_tonemap_label(
         use_hdr_scene: bool,
         use_bloom: bool,
+        bloom_curve: Option<&'static str>,
         has_output_chain: bool,
         temporal_recorded: bool,
         aov_mode: AovOutputMode,
@@ -77,9 +78,9 @@ impl PortalGpu {
         if temporal_recorded {
             "temporal_output_v1"
         } else if use_hdr_scene && use_bloom {
-            "pbr_neutral_v1"
+            bloom_curve.unwrap_or("agx")
         } else if has_output_chain {
-            "agx_v1"
+            "agx"
         } else {
             "none_direct_sdr"
         }
@@ -109,10 +110,15 @@ impl PortalGpu {
 
     pub(super) fn commit_pass_trace(&mut self, counts: FramePassCounts) -> Result<(), String> {
         let strict = super::super::strict_no_fallback_enabled();
-        let ibl_cubemap_bound = false;
+        let ibl_cubemap_bound = true;
+        let bloom_curve = self
+            .bloom
+            .as_ref()
+            .map(|bloom| bloom.active_tonemap_label());
         let tonemap = Self::active_tonemap_label(
             counts.hdr_active,
             counts.bloom_executed,
+            bloom_curve,
             counts.output_chain_executed,
             counts.temporal_recorded,
             counts.aov_mode,
@@ -143,6 +149,25 @@ impl PortalGpu {
                 ibl_cubemap_bound,
             ));
         };
+        if let Some(dispatches) = counts.ibl_convolve_dispatches {
+            push(
+                &mut self.last_pass_trace,
+                "ibl_cubemap_convolve",
+                if dispatches > 0 {
+                    "qualia_ibl_cubemap_pipeline"
+                } else {
+                    "qualia_ibl_cubemap_cpu_fallback"
+                },
+                0,
+                dispatches,
+                vec![
+                    "ibl_cubemap_uniforms".into(),
+                    "ibl_irradiance_cubemap".into(),
+                    "ibl_specular_cubemap".into(),
+                    "ibl_brdf_lut".into(),
+                ],
+            );
+        }
         if let Some(prepass_draws) = counts.ao_prepass_draws {
             push(
                 &mut self.last_pass_trace,
@@ -212,6 +237,9 @@ impl PortalGpu {
             "mesh_model_bind".into(),
             "visible_mesh_instances".into(),
             "material_bind_groups".into(),
+            "ibl_irradiance_cubemap".into(),
+            "ibl_specular_cubemap".into(),
+            "ibl_brdf_lut".into(),
             format!("resident_textures:{}", self.resident_textures.len()),
         ];
         if self.shadow_enabled && self.shadow_target.is_some() {
@@ -264,6 +292,7 @@ impl PortalGpu {
                     "mesh_frame_bind".into(),
                     "mesh_model_bind".into(),
                     "water_uniform_bind".into(),
+                    "ibl_specular_cubemap".into(),
                 ],
             );
         }
@@ -367,6 +396,7 @@ impl PortalGpu {
 pub(super) struct FramePassCounts {
     pub aov_mode: AovOutputMode,
     pub hdr_active: bool,
+    pub ibl_convolve_dispatches: Option<u64>,
     pub ao_prepass_draws: Option<u64>,
     pub sun_shadow_draws: Option<u64>,
     pub picking_draws: Option<u64>,

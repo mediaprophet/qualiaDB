@@ -147,8 +147,30 @@ impl PortalGpu {
             packed_surface_view,
             &self.ao_uniform_buf,
             &self.atmosphere_uniform_buf,
+            &self.ibl_cubemap,
         );
         self.ao_targets = targets;
+    }
+
+    /// Convolves the diffuse irradiance and 5-mip GGX specular cubemaps whenever sun or sky parameters change.
+    pub(super) fn record_ibl_cubemap_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<u64> {
+        let params = super::super::IblCubemapParams::from_scene_lighting(
+            self.camera.sun_dir,
+            self.camera.sun_intensity,
+            self.camera.ambient_intensity,
+            self.sky_enabled,
+        );
+        if self.ibl_last_params == Some(params) {
+            return None;
+        }
+        let dispatches =
+            self.ibl_cubemap
+                .dispatch_convolve(&self.device, &self.queue, encoder, &params);
+        self.ibl_last_params = Some(params);
+        Some(dispatches)
     }
 
     /// Writes `ao-uniform`.

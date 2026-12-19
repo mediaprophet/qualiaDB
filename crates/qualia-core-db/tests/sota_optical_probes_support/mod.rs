@@ -1,6 +1,7 @@
 //! Procedural geometry builders, PNG writers, and optical metric evaluators for WP-SOTA-01 probes.
 
 pub mod probes;
+pub mod water_probe;
 
 use qualia_core_db::container_10d::{
     MaterialRecord, OpacityMode, SubmeshRange, TextureAddressMode, TextureFilterMode,

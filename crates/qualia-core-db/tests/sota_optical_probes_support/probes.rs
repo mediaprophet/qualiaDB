@@ -100,7 +100,16 @@ pub fn run_mirror_sphere_ibl_probe(out_dir: &Path, width: u32, height: u32) -> V
     let rgba = r
         .render_aov_rgba8(AovOutputMode::Beauty, 0.0, &SystemTelemetry::default())
         .expect("render mirror sphere");
-    let ibl_bound = r.last_pass_trace().ibl_cubemap_bound;
+    let beauty_trace = r.last_pass_trace().clone();
+    let ibl_bound = beauty_trace.ibl_cubemap_bound;
+    let active_tonemap = beauty_trace.active_tonemap.clone();
+    let ibl_dispatches = beauty_trace
+        .find_pass("ibl_cubemap_convolve")
+        .map(|p| p.dispatches)
+        .unwrap_or(0);
+    let indirect_rgba = r
+        .render_aov_rgba8(AovOutputMode::Indirect, 0.0, &SystemTelemetry::default())
+        .expect("render mirror sphere indirect AOV");
     let normal_rgba = r
         .render_aov_rgba8(AovOutputMode::Normal, 0.0, &SystemTelemetry::default())
         .expect("render mirror sphere normal mask");
@@ -109,6 +118,15 @@ pub fn run_mirror_sphere_ibl_probe(out_dir: &Path, width: u32, height: u32) -> V
     let mut sphere_lums = Vec::new();
     let mut upper_lums = Vec::new();
     let mut lower_lums = Vec::new();
+    let mut indirect_lums = Vec::new();
+    let mut upper_ind_r = 0.0f64;
+    let mut upper_ind_b = 0.0f64;
+    let mut upper_ind_n = 0u64;
+    let mut lower_ind_r = 0.0f64;
+    let mut lower_ind_b = 0.0f64;
+    let mut lower_ind_n = 0u64;
+    let mut peak_beauty_lum = 0.0f64;
+    let mut peak_indirect_lum = 0.0f64;
     for y in 0..height {
         for x in 0..width {
             let idx = ((y * width + x) * 4) as usize;
@@ -118,30 +136,73 @@ pub fn run_mirror_sphere_ibl_probe(out_dir: &Path, width: u32, height: u32) -> V
             }
             let lum = linear_luminance_from_srgb(&rgba[idx..idx + 4]);
             sphere_lums.push(lum);
+            if lum > peak_beauty_lum {
+                peak_beauty_lum = lum;
+            }
+            let ir = f64::from(indirect_rgba[idx]) / 255.0;
+            let ig = f64::from(indirect_rgba[idx + 1]) / 255.0;
+            let ib = f64::from(indirect_rgba[idx + 2]) / 255.0;
+            let ilum = 0.2126 * ir + 0.7152 * ig + 0.0722 * ib;
+            indirect_lums.push(ilum);
+            if ilum > peak_indirect_lum {
+                peak_indirect_lum = ilum;
+            }
             if y < height / 2 {
                 upper_lums.push(lum);
+                upper_ind_r += ir;
+                upper_ind_b += ib;
+                upper_ind_n += 1;
             } else {
                 lower_lums.push(lum);
+                lower_ind_r += ir;
+                lower_ind_b += ib;
+                lower_ind_n += 1;
             }
         }
     }
     let (mean_lum, stddev_lum) = mean_and_stddev(&sphere_lums);
     let (upper_mean, _) = mean_and_stddev(&upper_lums);
     let (lower_mean, _) = mean_and_stddev(&lower_lums);
+    let (indirect_mean, indirect_stddev) = mean_and_stddev(&indirect_lums);
+    let upper_blue_minus_red = (upper_ind_b - upper_ind_r) / (upper_ind_n.max(1) as f64);
+    let lower_red_minus_blue = (lower_ind_r - lower_ind_b) / (lower_ind_n.max(1) as f64);
+    let has_solar_peak =
+        peak_indirect_lum > indirect_mean * 1.8 && peak_beauty_lum > mean_lum * 1.8;
+    let meets_gate = ibl_bound
+        && active_tonemap == "agx"
+        && ibl_dispatches > 0
+        && stddev_lum > 0.05
+        && indirect_stddev > 0.05
+        && upper_mean > lower_mean
+        && upper_blue_minus_red > 0.02
+        && lower_red_minus_blue > 0.01
+        && has_solar_peak;
     assert!(
         sphere_lums.len() > 2000,
         "mirror sphere must cover center pixels"
+    );
+    assert!(
+        meets_gate,
+        "WP-SOTA-03 cubemap IBL gate failed: ibl_bound={ibl_bound}, tonemap={active_tonemap}, dispatches={ibl_dispatches}, stddev={stddev_lum:.4}, indirect_stddev={indirect_stddev:.4}, upper={upper_mean:.4}, lower={lower_mean:.4}, upper_b_minus_r={upper_blue_minus_red:.4}, lower_r_minus_b={lower_red_minus_blue:.4}, peak_ind={peak_indirect_lum:.4} vs mean_ind={indirect_mean:.4}"
     );
     json!({
         "image": "mirror_sphere_ibl.png",
         "sphere_pixel_count": sphere_lums.len(),
         "reflection_mean_linear": mean_lum,
         "reflection_stddev_linear": stddev_lum,
+        "reflection_peak_linear": peak_beauty_lum,
+        "indirect_mean_linear": indirect_mean,
+        "indirect_stddev_linear": indirect_stddev,
+        "indirect_peak_linear": peak_indirect_lum,
         "upper_hemisphere_mean_linear": upper_mean,
         "lower_hemisphere_mean_linear": lower_mean,
+        "upper_sky_blue_minus_red_linear": upper_blue_minus_red,
+        "lower_ground_red_minus_blue_linear": lower_red_minus_blue,
         "ibl_cubemap_bound": ibl_bound,
-        "meets_sota_cubemap_ibl_gate": ibl_bound && stddev_lum > 0.05,
-        "status": if ibl_bound { "cubemap_ibl_active" } else { "baseline_pre_wp_sota_03" }
+        "ibl_convolve_dispatches": ibl_dispatches,
+        "active_tonemap": active_tonemap,
+        "meets_sota_cubemap_ibl_gate": meets_gate,
+        "status": if meets_gate { "pass_wp_sota_03" } else { "fail_wp_sota_03" }
     })
 }
 
