@@ -87,7 +87,7 @@ impl PortalGpu {
         });
         let shadow_target = shadows::ShadowTarget::try_new(&device);
         let local_shadow_atlas_target = shadows::LocalShadowAtlasTarget::try_new(&device);
-        let (shadow_fallback_array_texture, shadow_fallback_array_view) =
+        let (shadow_fallback_array_texture, shadow_fallback_array_view, shadow_fallback_d2_view) =
             shadows::create_fallback_csm_array_texture(&device);
         let (picking_texture, picking_view) = create_picking_texture(&device, width, height);
         let offscreen_texture = if surface.is_none() {
@@ -486,7 +486,7 @@ impl PortalGpu {
         let local_shadow_atlas_view = local_shadow_atlas_target
             .as_ref()
             .map(|target| &target.view)
-            .unwrap_or(scene_depth.view());
+            .unwrap_or(&shadow_fallback_d2_view);
         let mesh_frame_bind = create_mesh_frame_bind(
             &device,
             &mesh_frame_layout,
@@ -1030,6 +1030,7 @@ impl PortalGpu {
             shadow_target,
             _shadow_fallback_array_texture: shadow_fallback_array_texture,
             shadow_fallback_array_view,
+            shadow_fallback_d2_view,
             shadow_enabled: true,
             shadow_map_dirty: true,
             shadow_uniform_buf,
@@ -1064,6 +1065,10 @@ impl PortalGpu {
             ao_strength: 0.55,
             ao_bias: 0.025,
             ao_sample_count: 8,
+            ao_frame_index: 0,
+            ao_prev_view_projection: None,
+            ao_history_valid: false,
+            ao_mesh_generation: 0,
             material_texture_defaults,
             mip_generator,
             resident_textures: Default::default(),

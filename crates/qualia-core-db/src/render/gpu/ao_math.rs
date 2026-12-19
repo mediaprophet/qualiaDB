@@ -52,6 +52,8 @@ pub fn make_uniform(
             CAMERA_TAN_HALF_FOV,
             aspect,
         ],
+        sun_and_contact: [0.0; 4],
+        prev_view_projection: AoUniform::default_prev_view_projection(),
     }
 }
 

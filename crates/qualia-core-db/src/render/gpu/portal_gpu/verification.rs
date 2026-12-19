@@ -206,10 +206,26 @@ impl PortalGpu {
             push(
                 &mut self.last_pass_trace,
                 "ao_generate",
-                "qualia-ao-evaluate-half-resolution",
+                "qualia-gtao-evaluate-half-resolution",
                 1,
                 0,
-                vec!["ao_generate_bind".into(), "ao_visibility_half".into()],
+                vec![
+                    "ao_generate_bind".into(),
+                    "gtao_raw_rgba8_half".into(),
+                    "packed_gtao_bent_normal_contact_shadow".into(),
+                ],
+            );
+            push(
+                &mut self.last_pass_trace,
+                "ao_temporal_denoise",
+                "qualia-gtao-temporal-denoise-half-resolution",
+                1,
+                0,
+                vec![
+                    "ao_temporal_denoise_bind".into(),
+                    "gtao_denoised_rgba8_half".into(),
+                    "gtao_history_rgba8_half".into(),
+                ],
             );
         }
         if let Some((shadow_draws, cascades, resolution)) = counts.sun_shadow_pass {

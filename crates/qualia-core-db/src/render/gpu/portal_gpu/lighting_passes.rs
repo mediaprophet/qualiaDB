@@ -250,7 +250,7 @@ impl PortalGpu {
             .local_shadow_atlas_target
             .as_ref()
             .map(|target| &target.view)
-            .unwrap_or(self.scene_depth.view());
+            .unwrap_or(&self.shadow_fallback_d2_view);
         self.mesh_frame_bind = create_mesh_frame_bind(
             &self.device,
             &self.mesh_frame_layout,
@@ -269,6 +269,8 @@ impl PortalGpu {
             &self.cluster_lights,
         );
         self.ao_targets = targets;
+        self.ao_history_valid = false;
+        self.ao_prev_view_projection = None;
     }
 
     /// Convolves the diffuse irradiance and 5-mip GGX specular cubemaps whenever sun or sky parameters change.
@@ -326,12 +328,25 @@ impl PortalGpu {
         }
     }
 
-    /// Writes `ao-uniform`.
+    /// Writes temporal GTAO + bent-normal + screen-space contact-shadow uniform.
     pub(super) fn write_ao_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
-        let camera = self
-            .camera
-            .to_uniform(self.width as f32 / self.height.max(1) as f32, false);
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let camera = self.camera.to_uniform(aspect, false);
         let enabled = self.ao_enabled && self.ao_targets.is_some() && self.mesh.is_some();
+        let mesh_changed = self.ao_mesh_generation != self.mesh_generation;
+        let can_blend_history = enabled
+            && self.ao_history_valid
+            && !mesh_changed
+            && self.ao_prev_view_projection.is_some();
+        let prev_vp = self
+            .ao_prev_view_projection
+            .unwrap_or(camera.view_projection);
+        let temporal_blend = if can_blend_history { 0.80 } else { 0.0 };
+        let contact_strength = if self.shadow_enabled && self.camera.sun_intensity > 0.0 {
+            1.0
+        } else {
+            0.0
+        };
         let uniform = ao::make_uniform(
             self.width,
             self.height,
@@ -342,12 +357,28 @@ impl PortalGpu {
             self.ao_bias,
             self.ao_sample_count,
             enabled,
+        )
+        .with_temporal_and_sun(
+            self.camera.sun_dir,
+            contact_strength,
+            self.ao_frame_index,
+            temporal_blend,
+            prev_vp,
         );
         self.uniform_belt
             .write_and_unmap(bytemuck::bytes_of(&uniform));
         self.uniform_belt
             .record_copy(encoder, &self.ao_uniform_buf, 0);
         self.uniform_belt.advance(&self.device);
+
+        self.ao_prev_view_projection = Some(camera.view_projection);
+        self.ao_mesh_generation = self.mesh_generation;
+        if enabled {
+            self.ao_frame_index = self.ao_frame_index.wrapping_add(1);
+            self.ao_history_valid = true;
+        } else {
+            self.ao_history_valid = false;
+        }
     }
 
     /// `record_ao_pass`.

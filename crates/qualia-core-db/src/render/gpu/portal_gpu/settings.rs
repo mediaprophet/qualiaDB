@@ -28,9 +28,12 @@ impl PortalGpu {
         self.tensor_projection_enabled = on;
     }
 
-    /// Enable the budgeted half-resolution depth/normal ambient-visibility pass when available.
+    /// Enable the budgeted half-resolution temporal GTAO + bent-normal + contact-shadow pass.
     pub fn set_screen_space_ao_enabled(&mut self, enabled: bool) {
-        self.ao_enabled = enabled;
+        if self.ao_enabled != enabled {
+            self.ao_enabled = enabled;
+            self.ao_history_valid = false;
+        }
     }
 
     /// Configure the indirect-visibility radius and strength in world units and normalized range.
@@ -38,9 +41,10 @@ impl PortalGpu {
         self.ao_radius = radius.clamp(0.05, 2.0);
         self.ao_strength = strength.clamp(0.0, 1.0);
         self.ao_bias = bias.clamp(0.0, 0.2);
+        self.ao_history_valid = false;
     }
 
-    /// Set the bounded SSAO tap count; 4 is the low-cost tier, 8 default, 12 quality tier.
+    /// Set the bounded GTAO quality tier; 4 is low-cost (2×3 slices), 8 default (3×4), 12 quality (4×5).
     pub fn set_screen_space_ao_sample_count(&mut self, samples: u32) {
         self.ao_sample_count = if samples <= 4 {
             4
@@ -49,6 +53,7 @@ impl PortalGpu {
         } else {
             12
         };
+        self.ao_history_valid = false;
     }
 
     /// `true` when SSAO targets were allocated — the half-res AO pass can run.
