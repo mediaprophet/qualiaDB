@@ -63,6 +63,7 @@ impl AoTargets {
         encoder: &mut etalon::CommandEncoder,
         mesh: Option<&super::MeshGpu>,
         terrain: Option<&super::portal_gpu::terrain::TerrainGpu>,
+        slab: Option<&super::portal_gpu::indirect_slab::IndirectSlabGpu>,
         camera_bind: &etalon::BindGroup,
         model_bind: &etalon::BindGroup,
         instance_bind: &etalon::BindGroup,
@@ -107,6 +108,10 @@ impl AoTargets {
                     camera_bind,
                     model_bind,
                 ));
+            }
+            if let Some(slab) = slab {
+                prepass_draws =
+                    prepass_draws.saturating_add(slab.record_ao_prepass(prepass, camera_bind));
             }
         });
         prepass_draws

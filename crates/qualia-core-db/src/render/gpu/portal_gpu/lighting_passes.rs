@@ -59,8 +59,9 @@ impl PortalGpu {
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
         let has_terrain = self.terrain.has_geometry();
+        let has_slab = self.indirect_slab.has_geometry();
         if !self.shadow_enabled
-            || (!has_mesh && !has_terrain)
+            || (!has_mesh && !has_terrain && !has_slab)
             || self.camera.sun_intensity <= 0.0
             || !self.shadow_map_dirty
         {
@@ -127,6 +128,14 @@ impl PortalGpu {
                         &self.mesh_model_bind,
                     ));
                 }
+                if has_slab {
+                    total_draws =
+                        total_draws.saturating_add(self.indirect_slab.record_shadow_cascade(
+                            cascade,
+                            pass,
+                            &self.shadow_uniform_bind,
+                        ));
+                }
             },
         );
         self.shadow_map_dirty = false;
@@ -145,9 +154,10 @@ impl PortalGpu {
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
         let has_terrain = self.terrain.has_geometry();
+        let has_slab = self.indirect_slab.has_geometry();
         let slot_count = (self.local_shadow_atlas_uniform_cpu.atlas_params[0].round() as usize)
             .min(shadows::MAX_LOCAL_SHADOW_SLOTS);
-        if !self.shadow_enabled || (!has_mesh && !has_terrain) || slot_count == 0 {
+        if !self.shadow_enabled || (!has_mesh && !has_terrain && !has_slab) || slot_count == 0 {
             return None;
         }
         let dirty =
@@ -240,6 +250,14 @@ impl PortalGpu {
                         dyn_offset,
                         &self.mesh_model_bind,
                     ));
+                }
+                if has_slab {
+                    total_draws =
+                        total_draws.saturating_add(self.indirect_slab.record_local_shadow(
+                            &mut pass,
+                            &self.local_shadow_pass_bind,
+                            dyn_offset,
+                        ));
                 }
             }
         }
@@ -357,17 +375,76 @@ impl PortalGpu {
         }
     }
 
+    /// Runs 2-phase HZB occlusion + 6-plane frustum indirect culling for `MeshSlabArenaGpu` instances.
+    pub(super) fn record_hzb_indirect_cull_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+        time: f32,
+    ) -> Option<super::super::SlabCullStats> {
+        let cam = self.camera.clamped();
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let cam_u = cam.to_uniform(aspect, false);
+        let eye = crate::render::camera::orbit_eye_position_target(
+            cam.yaw, cam.pitch, cam.zoom, cam.target,
+        );
+        let view_matrix =
+            etalon_render::spatial_math::camera::look_at_rh(eye, cam.target, [0.0, 1.0, 0.0]);
+        self.indirect_slab.run_cull(
+            &self.device,
+            &self.queue,
+            encoder,
+            cam_u.view_projection,
+            view_matrix,
+            eye,
+            self.width,
+            self.height,
+            etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV,
+            time,
+        )
+    }
+
+    /// Dispatches `foliage_lod.wgsl` compute generation for GPU-scattered Bézier grass blades.
+    pub(super) fn record_biome_grass_compute_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+        time: f32,
+    ) -> Option<super::super::BiomeGrassStats> {
+        let cam = self.camera.clamped();
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let cam_u = cam.to_uniform(aspect, false);
+        let eye = crate::render::camera::orbit_eye_position_target(
+            cam.yaw, cam.pitch, cam.zoom, cam.target,
+        );
+        self.biome_grass.dispatch_compute(
+            &self.queue,
+            encoder,
+            eye,
+            cam_u.view_projection,
+            self.width,
+            self.height,
+            time,
+        )
+    }
+
     /// Writes temporal GTAO + bent-normal + screen-space contact-shadow uniform.
     pub(super) fn write_ao_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let camera = self.camera.to_uniform(aspect, false);
-        let has_scene_geom = self.mesh.is_some() || self.terrain.has_geometry();
+        let has_scene_geom =
+            self.mesh.is_some() || self.terrain.has_geometry() || self.indirect_slab.has_geometry();
         let enabled = self.ao_enabled && self.ao_targets.is_some() && has_scene_geom;
-        let geom_generation = self.mesh_generation.wrapping_add(
-            self.terrain
-                .generation()
-                .wrapping_mul(0x9E37_79B9_7F4A_7C15),
-        );
+        let geom_generation = self
+            .mesh_generation
+            .wrapping_add(
+                self.terrain
+                    .generation()
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15),
+            )
+            .wrapping_add(
+                self.indirect_slab
+                    .generation()
+                    .wrapping_mul(0xBF58_476D_1CE4_E5B9),
+            );
         let mesh_changed = self.ao_mesh_generation != geom_generation;
         let can_blend_history = enabled
             && self.ao_history_valid
@@ -420,12 +497,14 @@ impl PortalGpu {
     pub(super) fn record_ao_pass(&self, encoder: &mut etalon::CommandEncoder) -> Option<u64> {
         if self.ao_enabled {
             let has_terrain = self.terrain.has_geometry();
+            let has_slab = self.indirect_slab.has_geometry();
             if let Some(targets) = self.ao_targets.as_ref() {
-                if self.mesh.is_some() || has_terrain {
+                if self.mesh.is_some() || has_terrain || has_slab {
                     return Some(targets.record(
                         encoder,
                         self.mesh.as_ref(),
                         has_terrain.then_some(&self.terrain),
+                        has_slab.then_some(&*self.indirect_slab),
                         &self.ao_prepass_camera_bind,
                         &self.mesh_model_bind,
                         self.visible_mesh_instances.bind_group(),

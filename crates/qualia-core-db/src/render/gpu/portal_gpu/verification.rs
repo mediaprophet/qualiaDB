@@ -188,6 +188,35 @@ impl PortalGpu {
                 ],
             );
         }
+        if let Some(cull) = counts.hzb_cull_stats {
+            let mut res = vec![
+                "hzb_depth_pyramid".into(),
+                "mesh_slab_asset_table".into(),
+                "opaque_draw_indirect_commands".into(),
+                "alpha_draw_indirect_commands".into(),
+                "compacted_slab_instances".into(),
+                "slab_cull_counters_gpu".into(),
+                format!("instances_in:{}", cull.total_instances),
+            ];
+            if !cull.used_gpu_compute {
+                res.push(format!("visible_instances:{}", cull.visible_instances));
+                res.push(format!("visible_groups:{}", cull.visible_groups));
+                res.push(format!("frustum_culled:{}", cull.frustum_culled));
+                res.push(format!("hzb_occluded:{}", cull.hzb_occluded));
+            }
+            push(
+                &mut self.last_pass_trace,
+                "hzb_indirect_cull",
+                if cull.used_gpu_compute {
+                    "qualia_slab_cull_indirect_wgsl"
+                } else {
+                    "qualia_instance_cull_cpu_fallback"
+                },
+                0,
+                cull.gpu_dispatches,
+                res,
+            );
+        }
         if let Some(prepass_draws) = counts.ao_prepass_draws {
             push(
                 &mut self.last_pass_trace,
@@ -360,6 +389,69 @@ impl PortalGpu {
                 ],
             );
         }
+        if counts.slab_opaque_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "slab_mesh_opaque",
+                if counts.hdr_active {
+                    "portal-slab-opaque-hdr"
+                } else {
+                    "portal-slab-opaque-sdr"
+                },
+                counts.slab_opaque_draws,
+                0,
+                vec![
+                    "mesh_frame_bind".into(),
+                    "mesh_slab_vertex_buffer".into(),
+                    "mesh_slab_index_buffer".into(),
+                    "slab_albedo_array".into(),
+                    "slab_normal_array".into(),
+                ],
+            );
+        }
+        if counts.slab_alpha_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "slab_mesh_alpha_mask",
+                if counts.hdr_active {
+                    "portal-slab-alpha-hdr"
+                } else {
+                    "portal-slab-alpha-sdr"
+                },
+                counts.slab_alpha_draws,
+                0,
+                vec![
+                    "mesh_frame_bind".into(),
+                    "mesh_slab_vertex_buffer".into(),
+                    "mesh_slab_index_buffer".into(),
+                    "slab_albedo_array".into(),
+                    "slab_normal_array".into(),
+                ],
+            );
+        }
+        if counts.biome_grass_draws > 0 || counts.biome_grass_stats.is_some() {
+            let grass = counts.biome_grass_stats.unwrap_or_default();
+            let pipe = match (grass.used_gpu_compute, counts.hdr_active) {
+                (true, true) => "portal-biome-grass-indirect-hdr",
+                (true, false) => "portal-biome-grass-indirect-sdr",
+                (false, true) => "portal-biome-grass-cpu-fallback-hdr",
+                (false, false) => "portal-biome-grass-cpu-fallback-sdr",
+            };
+            push(
+                &mut self.last_pass_trace,
+                "biome_foliage_grass",
+                pipe,
+                counts.biome_grass_draws,
+                grass.gpu_dispatches,
+                vec![
+                    "mesh_frame_bind".into(),
+                    "foliage_lod_biome_grass_scatter_indirect".into(),
+                    "biome_grass_gpu_blade_instances".into(),
+                    "biome_grass_draw_indirect".into(),
+                    format!("scatter_cells:{}", grass.patch_count),
+                ],
+            );
+        }
         if counts.water_drew {
             push(
                 &mut self.last_pass_trace,
@@ -481,6 +573,8 @@ pub(super) struct FramePassCounts {
     pub hdr_active: bool,
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
+    pub hzb_cull_stats: Option<super::super::SlabCullStats>,
+    pub biome_grass_stats: Option<super::super::BiomeGrassStats>,
     pub ao_prepass_draws: Option<u64>,
     pub sun_shadow_pass: Option<(u64, usize, u32)>,
     pub local_shadow_atlas_pass: Option<(u64, usize, u32)>,
@@ -489,6 +583,9 @@ pub(super) struct FramePassCounts {
     pub mesh_opaque_draws: u64,
     pub mesh_blend_draws: u64,
     pub terrain_draws: u64,
+    pub slab_opaque_draws: u64,
+    pub slab_alpha_draws: u64,
+    pub biome_grass_draws: u64,
     pub water_drew: bool,
     pub holographic_drew: bool,
     pub tensor_projector_draws: u64,

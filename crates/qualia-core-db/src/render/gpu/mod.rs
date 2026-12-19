@@ -6,6 +6,11 @@
 pub use etalon_render::vbd_spatial_filter;
 
 pub mod five_band_substrate;
+pub use etalon_render::biome_scatter::{
+    deterministic_cell_hash, BiomeGrassStats, BiomeWindUniformGpu, EcotopeGpuPatchGpu,
+    GrassBladeInstance, GrassScatterConfig, SlabCullCountersGpu, SlabCullInputGpu, SlabCullStats,
+    SlabInstanceVertex, SlabShadingMode,
+};
 pub use etalon_render::terrain::{
     TerrainDecalGpu, TerrainLayerParamsGpu, TerrainLayerTextures, TerrainMaterialConfig,
     TerrainMeshInput, TerrainUniformGpu, TerrainVertex, MAX_TERRAIN_DECALS, MAX_TERRAIN_LAYERS,
@@ -15,6 +20,7 @@ pub use etalon_render::verification_telemetry::{
     RenderPassTrace,
 };
 pub use five_band_substrate::*;
+pub use portal_gpu::indirect_slab::{SlabAssetInput, SlabInstanceInput, SLAB_REP_BREP};
 
 mod ao;
 mod atmosphere;
@@ -574,6 +580,8 @@ pub struct PortalGpu {
     source_motion: crate::render::source_frame::SourceFrameState,
     water: water::WaterGpu,
     terrain: portal_gpu::terrain::TerrainGpu,
+    indirect_slab: Box<portal_gpu::indirect_slab::IndirectSlabGpu>,
+    biome_grass: portal_gpu::biome_scatter::BiomeGrassGpu,
     model_buf: etalon::Buffer,
     mesh_model_bind: etalon::BindGroup,
     artefact_joint: Option<Joint>,

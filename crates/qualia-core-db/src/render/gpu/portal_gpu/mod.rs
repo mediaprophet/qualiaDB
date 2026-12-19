@@ -1,7 +1,12 @@
 //! Decomposed portal GPU lifecycle, pass dispatch, and execution submodules.
 
+pub(super) mod biome_scatter;
 pub(super) mod constructors;
 pub(super) mod holograph;
+pub(super) mod indirect_slab;
+mod indirect_slab_cull;
+mod indirect_slab_pipelines;
+mod indirect_slab_record;
 pub(super) mod init;
 pub(super) mod lighting_passes;
 pub(super) mod picking;

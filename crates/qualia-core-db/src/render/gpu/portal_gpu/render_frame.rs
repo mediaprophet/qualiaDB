@@ -227,6 +227,8 @@ impl PortalGpu {
         self.update_mesh_instance_visibility();
         let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
         let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
+        let hzb_cull_stats = self.record_hzb_indirect_cull_pass(&mut encoder, time);
+        let biome_grass_stats = self.record_biome_grass_compute_pass(&mut encoder, time);
         self.write_ao_uniform(&mut encoder);
         self.pass_timings.marker(&mut encoder, 0);
         let ao_prepass_draws = self.record_ao_pass(&mut encoder);
@@ -240,8 +242,11 @@ impl PortalGpu {
         let aov_mode = self.aov_output_mode;
         let aov_bypass = aov_mode != super::super::AovOutputMode::Beauty;
         let use_bloom = !aov_bypass && self.hdr_exposure_available();
-        let holograph_only =
-            self.holographic.is_some() && self.mesh.is_none() && !self.terrain.has_geometry();
+        let holograph_only = self.holographic.is_some()
+            && self.mesh.is_none()
+            && !self.terrain.has_geometry()
+            && !self.indirect_slab.has_geometry()
+            && !self.biome_grass.has_geometry();
         let use_hdr_scene = !aov_bypass
             && !holograph_only
             && (use_bloom
@@ -262,6 +267,8 @@ impl PortalGpu {
             hdr_active: use_hdr_scene,
             ibl_convolve_dispatches,
             cluster_light_pass,
+            hzb_cull_stats,
+            biome_grass_stats,
             ao_prepass_draws,
             sun_shadow_pass,
             local_shadow_atlas_pass,
@@ -333,6 +340,21 @@ impl PortalGpu {
                             &mut pass,
                             &self.mesh_frame_bind,
                             &self.mesh_model_bind,
+                            true,
+                        ));
+                let (slab_op, slab_al) =
+                    self.indirect_slab
+                        .record(&mut pass, &self.mesh_frame_bind, true);
+                trace_counts.slab_opaque_draws =
+                    trace_counts.slab_opaque_draws.saturating_add(slab_op);
+                trace_counts.slab_alpha_draws =
+                    trace_counts.slab_alpha_draws.saturating_add(slab_al);
+                trace_counts.biome_grass_draws =
+                    trace_counts
+                        .biome_grass_draws
+                        .saturating_add(self.biome_grass.record(
+                            &mut pass,
+                            &self.mesh_frame_bind,
                             true,
                         ));
 
@@ -505,6 +527,19 @@ impl PortalGpu {
                         &mut pass,
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
+                        false,
+                    ));
+            let (slab_op, slab_al) =
+                self.indirect_slab
+                    .record(&mut pass, &self.mesh_frame_bind, false);
+            trace_counts.slab_opaque_draws = trace_counts.slab_opaque_draws.saturating_add(slab_op);
+            trace_counts.slab_alpha_draws = trace_counts.slab_alpha_draws.saturating_add(slab_al);
+            trace_counts.biome_grass_draws =
+                trace_counts
+                    .biome_grass_draws
+                    .saturating_add(self.biome_grass.record(
+                        &mut pass,
+                        &self.mesh_frame_bind,
                         false,
                     ));
 

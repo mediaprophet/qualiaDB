@@ -299,28 +299,38 @@ fn optical_probe_suite_and_aov_bundle() {
     let (cluster_metrics, cluster_trace) = run_multi_light_cluster_probe(&out_dir, 384, 256);
     let (terrain_metrics, terrain_trace) =
         sota_optical_probes_support::terrain_probe::run_terrain_triplanar_probe(&out_dir, 384, 256);
+    let (biome_metrics, biome_trace) =
+        sota_optical_probes_support::biome_probe::run_biome_scatter_hzb_probe(&out_dir, 512, 320);
 
-    // Emit the live terrain_triplanar pass trace as canonical render_pass_trace.json so QA verifies
-    // `terrain_splat` + `water` + `sun_shadow_csm4` + `ao_prepass` + `ao_generate` + `ao_temporal_denoise` + `sky` + `bloom`.
+    // Emit the live biome_scatter_hzb pass trace as canonical render_pass_trace.json so QA verifies
+    // `ibl_cubemap_convolve` + `hzb_indirect_cull` + `biome_foliage_grass` + `ao_prepass` +
+    // `ao_generate` + `ao_temporal_denoise` + `sun_shadow_csm4` + `sky` + `terrain_splat` +
+    // `slab_mesh_opaque` + `slab_mesh_alpha_mask` + `water` + `bloom` in one production frame.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&terrain_trace).expect("serialize terrain render_pass_trace"),
+        serde_json::to_string_pretty(&biome_trace).expect("serialize biome render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-09",
+        "work_packet": "WP-SOTA-10",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": terrain_trace.fallback_counters,
+        "fallback_counters": biome_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": biome_trace.passes.len(),
+            "total_draws": biome_trace.total_draws(),
+            "total_dispatches": biome_trace.total_dispatches(),
+            "active_tonemap": biome_trace.active_tonemap,
+            "hdr_active": biome_trace.hdr_active,
+            "ibl_cubemap_bound": biome_trace.ibl_cubemap_bound,
+            "passes": biome_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "terrain_pass_trace_summary": {
             "pass_count": terrain_trace.passes.len(),
             "total_draws": terrain_trace.total_draws(),
             "total_dispatches": terrain_trace.total_dispatches(),
-            "active_tonemap": terrain_trace.active_tonemap,
-            "hdr_active": terrain_trace.hdr_active,
-            "ibl_cubemap_bound": terrain_trace.ibl_cubemap_bound,
             "passes": terrain_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "cluster_pass_trace_summary": {
@@ -345,6 +355,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "gtao_crevice": gtao_metrics,
             "multi_light_cluster": cluster_metrics,
             "terrain_triplanar": terrain_metrics,
+            "biome_scatter_hzb": biome_metrics,
         }
     });
     std::fs::write(
@@ -361,6 +372,7 @@ fn optical_probe_suite_and_aov_bundle() {
         "ao.png",
         "shadow.png",
         "indirect.png",
+        "lod_heatmap.png",
         "mirror_sphere_ibl.png",
         "water_reflection_ibl.png",
         "shadow_grounding.png",
@@ -373,6 +385,9 @@ fn optical_probe_suite_and_aov_bundle() {
         "terrain_triplanar_albedo.png",
         "terrain_triplanar_normal.png",
         "terrain_triplanar_orm.png",
+        "biome_scatter_beauty.png",
+        "biome_scatter_lod_heatmap.png",
+        "biome_scatter_shadow.png",
         "render_pass_trace.json",
         "probe_metrics.json",
     ] {

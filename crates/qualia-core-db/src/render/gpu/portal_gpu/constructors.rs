@@ -210,7 +210,9 @@ impl PortalGpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&etalon::DeviceDescriptor {
                 label: Some("Webizen GPU Surface"),
-                required_features: adapter.features() & etalon::Features::TIMESTAMP_QUERY,
+                required_features: adapter.features()
+                    & (etalon::Features::TIMESTAMP_QUERY
+                        | etalon::Features::INDIRECT_FIRST_INSTANCE),
                 required_limits: etalon::Limits::downlevel_defaults(),
                 memory_hints: etalon::MemoryHints::default(),
                 ..Default::default()
@@ -481,7 +483,9 @@ impl PortalGpu {
         adapter
             .request_device(&etalon::DeviceDescriptor {
                 label: Some("qualia-portal-gpu"),
-                required_features: adapter.features() & etalon::Features::TIMESTAMP_QUERY,
+                required_features: adapter.features()
+                    & (etalon::Features::TIMESTAMP_QUERY
+                        | etalon::Features::INDIRECT_FIRST_INSTANCE),
                 // Request minimum WebGPU limits on WebGPU, or the adapter's advertised
                 // limits on WebGL2 (which pairs with DownlevelFlags::READ_ONLY_STORAGE_EMULATION).
                 required_limits,

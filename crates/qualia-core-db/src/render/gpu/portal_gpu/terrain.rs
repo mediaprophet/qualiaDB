@@ -444,6 +444,9 @@ impl PortalGpu {
         self.terrain.index_count = mesh.indices.len() as u32;
         self.terrain.generation = self.terrain.generation.wrapping_add(1);
         self.terrain.flush_uniform(&self.queue);
+        let occluder_positions: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| v.position).collect();
+        self.indirect_slab
+            .set_hzb_occluders(&occluder_positions, &mesh.indices);
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;

@@ -1,5 +1,8 @@
 //! Procedural geometry builders, PNG writers, and optical metric evaluators for WP-SOTA-01 probes.
 
+pub mod biome_probe;
+mod biome_probe_assets;
+mod biome_probe_textures;
 pub mod cluster_light_probe;
 pub mod gtao_probe;
 pub mod probes;

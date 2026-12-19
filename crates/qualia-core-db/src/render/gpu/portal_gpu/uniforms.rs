@@ -82,10 +82,11 @@ impl PortalGpu {
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
         let has_terrain_casters = self.terrain.has_geometry();
+        let has_slab_casters = self.indirect_slab.has_geometry();
         let active = self.shadow_enabled
             && self.shadow_target.is_some()
             && self.camera.sun_intensity > 0.0
-            && (has_mesh_casters || has_terrain_casters);
+            && (has_mesh_casters || has_terrain_casters || has_slab_casters);
         let (resolution, active_cascades) = self
             .shadow_target
             .as_ref()
@@ -110,6 +111,24 @@ impl PortalGpu {
                     ],
                 ),
                 None => t_aabb,
+            });
+        }
+        if let Some((smin, smax)) = self.indirect_slab.bounds() {
+            let s_aabb = crate::render::physics::Aabb::new(smin, smax);
+            world_bounds = Some(match world_bounds {
+                Some(b) => crate::render::physics::Aabb::new(
+                    [
+                        b.min[0].min(s_aabb.min[0]),
+                        b.min[1].min(s_aabb.min[1]),
+                        b.min[2].min(s_aabb.min[2]),
+                    ],
+                    [
+                        b.max[0].max(s_aabb.max[0]),
+                        b.max[1].max(s_aabb.max[1]),
+                        b.max[2].max(s_aabb.max[2]),
+                    ],
+                ),
+                None => s_aabb,
             });
         }
         let scene_center = world_bounds.map_or([0.0; 3], |bounds| bounds.center());
@@ -167,7 +186,7 @@ impl PortalGpu {
             );
         let local_shadows_active = self.shadow_enabled
             && self.local_shadow_atlas_target.is_some()
-            && (has_mesh_casters || has_terrain_casters);
+            && (has_mesh_casters || has_terrain_casters || has_slab_casters);
         if local_shadows_active {
             // Prioritize spotlights first (1 tile each), then shadow-casting point lights (6 tiles each).
             for (light_idx, light) in self.scene_lights.iter().enumerate() {

@@ -963,6 +963,22 @@ impl PortalGpu {
             &local_shadow_matrix_layout,
             &ao_prepass_camera_layout,
         );
+        let indirect_slab = Box::new(super::indirect_slab::IndirectSlabGpu::new(
+            &device,
+            &queue,
+            format,
+            hdr_scene,
+            &mesh_frame_layout,
+            &shadow_matrix_layout,
+            &local_shadow_matrix_layout,
+            &ao_prepass_camera_layout,
+        ));
+        let biome_grass = super::biome_scatter::BiomeGrassGpu::new(
+            &device,
+            format,
+            hdr_scene,
+            &mesh_frame_layout,
+        );
 
         // Surface otherwise-silent deferred pipeline/shader creation errors. Dawn (WebGPU) is far
         // stricter than the native backends, so a pipeline that builds on desktop can be invalid in
@@ -1088,6 +1104,8 @@ impl PortalGpu {
             source_motion: Default::default(),
             water,
             terrain,
+            indirect_slab,
+            biome_grass,
             model_buf,
             mesh_model_bind,
             artefact_joint: None,
