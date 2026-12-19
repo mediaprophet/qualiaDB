@@ -1,0 +1,383 @@
+//! Strict no-fallback telemetry, AOV capture helpers, and live pass-trace accessors for PortalGpu.
+
+use super::super::{
+    AovOutputMode, PassTraceEntry, PortalGpu, RenderFallbackCounters, RenderPassTrace,
+};
+use crate::render::telemetry::SystemTelemetry;
+
+impl PortalGpu {
+    /// Returns the cumulative silent-fallback and error counters observed on this renderer.
+    pub fn fallback_counters(&self) -> &RenderFallbackCounters {
+        &self.fallback_counters
+    }
+
+    /// Resets the cumulative fallback counters to zero.
+    pub fn reset_fallback_counters(&mut self) {
+        self.fallback_counters.reset();
+    }
+
+    /// Records a swallowed GPU error in verification telemetry.
+    pub fn record_swallowed_gpu_error(&mut self) {
+        self.fallback_counters.record_swallowed_gpu_error();
+    }
+
+    /// Records dropped materials in verification telemetry.
+    pub fn record_dropped_material(&mut self, count: u64) {
+        self.fallback_counters.record_dropped_material(count);
+    }
+
+    /// Records strided mesh decimation events in verification telemetry.
+    pub fn record_strided_decimation(&mut self, count: u64) {
+        self.fallback_counters.record_strided_decimation(count);
+    }
+
+    /// Returns the live-graph pass trace recorded by the most recent submitted frame.
+    pub fn last_pass_trace(&self) -> &RenderPassTrace {
+        &self.last_pass_trace
+    }
+
+    /// Returns the active AOV output visualization mode.
+    pub fn aov_output_mode(&self) -> AovOutputMode {
+        self.aov_output_mode
+    }
+
+    /// Selects the active AOV output mode (`Beauty` for production rendering, or diagnostic AOVs).
+    pub fn set_aov_output_mode(&mut self, mode: AovOutputMode) {
+        self.aov_output_mode = mode;
+    }
+
+    /// Renders a single offscreen frame in the requested AOV mode and reads back tightly packed RGBA8 bytes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_aov_rgba8(
+        &mut self,
+        mode: AovOutputMode,
+        time: f32,
+        telemetry: &SystemTelemetry,
+    ) -> Result<Vec<u8>, String> {
+        let previous = self.aov_output_mode;
+        self.aov_output_mode = mode;
+        let render_result = self.render(time, telemetry);
+        self.aov_output_mode = previous;
+        render_result?;
+        let mut rgba = vec![0u8; self.required_rgba8_bytes()];
+        self.read_rgba8_into(&mut rgba)?;
+        Ok(rgba)
+    }
+
+    pub(super) fn active_tonemap_label(
+        use_hdr_scene: bool,
+        use_bloom: bool,
+        has_output_chain: bool,
+        temporal_recorded: bool,
+        aov_mode: AovOutputMode,
+    ) -> &'static str {
+        if aov_mode != AovOutputMode::Beauty {
+            return "aov_linear_passthrough";
+        }
+        if temporal_recorded {
+            "temporal_output_v1"
+        } else if use_hdr_scene && use_bloom {
+            "pbr_neutral_v1"
+        } else if has_output_chain {
+            "agx_v1"
+        } else {
+            "none_direct_sdr"
+        }
+    }
+
+    pub(super) fn make_trace_entry(
+        pass_name: &str,
+        pipeline: &str,
+        draws: u64,
+        dispatches: u64,
+        bound_resources: Vec<String>,
+        active_tonemap: &str,
+        hdr_active: bool,
+        ibl_cubemap_bound: bool,
+    ) -> PassTraceEntry {
+        PassTraceEntry {
+            pass_name: pass_name.to_string(),
+            pipeline: pipeline.to_string(),
+            draws,
+            dispatches,
+            bound_resources,
+            active_tonemap: active_tonemap.to_string(),
+            hdr_active,
+            ibl_cubemap_bound,
+        }
+    }
+
+    pub(super) fn commit_pass_trace(&mut self, counts: FramePassCounts) -> Result<(), String> {
+        let strict = super::super::strict_no_fallback_enabled();
+        let ibl_cubemap_bound = false;
+        let tonemap = Self::active_tonemap_label(
+            counts.hdr_active,
+            counts.bloom_executed,
+            counts.output_chain_executed,
+            counts.temporal_recorded,
+            counts.aov_mode,
+        );
+        self.last_pass_trace.begin_frame(
+            [self.width, self.height],
+            counts.aov_mode,
+            counts.hdr_active,
+            tonemap,
+            ibl_cubemap_bound,
+            strict,
+            self.fallback_counters.clone(),
+        );
+        let push = |trace: &mut RenderPassTrace,
+                    name: &str,
+                    pipeline: &str,
+                    draws: u64,
+                    dispatches: u64,
+                    resources: Vec<String>| {
+            trace.record_pass(Self::make_trace_entry(
+                name,
+                pipeline,
+                draws,
+                dispatches,
+                resources,
+                tonemap,
+                counts.hdr_active,
+                ibl_cubemap_bound,
+            ));
+        };
+        if let Some(prepass_draws) = counts.ao_prepass_draws {
+            push(
+                &mut self.last_pass_trace,
+                "ao_prepass",
+                "qualia-ao-depth-normal-prepass",
+                prepass_draws,
+                0,
+                vec![
+                    "ao_prepass_camera_bind".into(),
+                    "mesh_model_bind".into(),
+                    "visible_mesh_instances".into(),
+                    "ao_normal_log1p_ba16_half".into(),
+                    "ao_depth_half".into(),
+                ],
+            );
+            push(
+                &mut self.last_pass_trace,
+                "ao_generate",
+                "qualia-ao-evaluate-half-resolution",
+                1,
+                0,
+                vec!["ao_generate_bind".into(), "ao_visibility_half".into()],
+            );
+        }
+        if let Some(shadow_draws) = counts.sun_shadow_draws {
+            push(
+                &mut self.last_pass_trace,
+                "sun_shadow",
+                "portal-sun-shadow-csm2",
+                shadow_draws,
+                0,
+                vec![
+                    "shadow_uniform_bind".into(),
+                    "mesh_model_bind".into(),
+                    "mesh_instances".into(),
+                    "sun_shadow_near".into(),
+                    "sun_shadow_far".into(),
+                ],
+            );
+        }
+        if let Some(pick_draws) = counts.picking_draws {
+            push(
+                &mut self.last_pass_trace,
+                "picking",
+                "portal-picking",
+                pick_draws,
+                0,
+                vec!["picking_view".into(), "scene_depth".into()],
+            );
+        }
+        if counts.sky_drew {
+            push(
+                &mut self.last_pass_trace,
+                "sky",
+                if counts.hdr_active {
+                    "portal-sky-hdr"
+                } else {
+                    "portal-sky-sdr"
+                },
+                1,
+                0,
+                vec!["projector_camera_bind".into()],
+            );
+        }
+        let mut mesh_resources = vec![
+            "mesh_frame_bind".into(),
+            "mesh_model_bind".into(),
+            "visible_mesh_instances".into(),
+            "material_bind_groups".into(),
+            format!("resident_textures:{}", self.resident_textures.len()),
+        ];
+        if self.shadow_enabled && self.shadow_target.is_some() {
+            mesh_resources.push("sun_shadow_near".into());
+            mesh_resources.push("sun_shadow_far".into());
+        }
+        if self.ao_enabled && self.ao_targets.is_some() {
+            mesh_resources.push("dynamic_ao_map".into());
+        }
+        if counts.mesh_opaque_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "mesh_opaque",
+                if counts.hdr_active {
+                    "portal-mesh-hdr"
+                } else {
+                    "portal-mesh-sdr"
+                },
+                counts.mesh_opaque_draws,
+                0,
+                mesh_resources.clone(),
+            );
+        }
+        if counts.mesh_blend_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "mesh_blend",
+                if counts.hdr_active {
+                    "portal-mesh-hdr-transparent"
+                } else {
+                    "portal-mesh-sdr-transparent"
+                },
+                counts.mesh_blend_draws,
+                0,
+                mesh_resources,
+            );
+        }
+        if counts.water_drew {
+            push(
+                &mut self.last_pass_trace,
+                "water",
+                if counts.hdr_active {
+                    "portal-water-hdr"
+                } else {
+                    "portal-water-sdr"
+                },
+                1,
+                0,
+                vec![
+                    "mesh_frame_bind".into(),
+                    "mesh_model_bind".into(),
+                    "water_uniform_bind".into(),
+                ],
+            );
+        }
+        if counts.holographic_drew {
+            push(
+                &mut self.last_pass_trace,
+                "holographic",
+                if counts.hdr_active {
+                    "qualia-rdf-cinema-hdr"
+                } else {
+                    "qualia-rdf-cinema-sdr"
+                },
+                1,
+                0,
+                vec![
+                    "projector_camera_bind".into(),
+                    "rdf_holograph_nodes_bind".into(),
+                ],
+            );
+        }
+        if counts.tensor_projector_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "tensor_projector",
+                if counts.hdr_active {
+                    "portal-projector-hdr"
+                } else {
+                    "portal-projector-sdr"
+                },
+                counts.tensor_projector_draws,
+                0,
+                vec![
+                    "projector_camera_bind".into(),
+                    "projector_tensor_bind".into(),
+                ],
+            );
+        }
+        if counts.ambient_particle_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "ambient_particles",
+                if counts.hdr_active {
+                    "portal-ambient-hdr"
+                } else {
+                    "portal-ambient-sdr"
+                },
+                counts.ambient_particle_draws,
+                0,
+                vec!["ambient_bind_group".into()],
+            );
+        }
+        if counts.temporal_recorded {
+            push(
+                &mut self.last_pass_trace,
+                "temporal_resolve",
+                "temporal-resolve",
+                1,
+                0,
+                vec![
+                    "temporal_scene_color".into(),
+                    "temporal_linear_depth".into(),
+                    "temporal_motion_vectors".into(),
+                    "temporal_reactive_mask".into(),
+                ],
+            );
+        }
+        if counts.bloom_executed {
+            push(
+                &mut self.last_pass_trace,
+                "bloom",
+                "portal-bloom-kawase-composite",
+                6,
+                0,
+                vec![
+                    "bloom_hdr_view".into(),
+                    "bloom_blur_a_view".into(),
+                    "bloom_blur_b_view".into(),
+                    "bloom_uniform_buf".into(),
+                ],
+            );
+        }
+        if counts.output_chain_executed {
+            push(
+                &mut self.last_pass_trace,
+                "output_chain",
+                "qualia-sdr-output-pipeline",
+                1,
+                0,
+                vec!["output_scene_view".into(), "output_params_buf".into()],
+            );
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.last_pass_trace.dump_if_env_configured()?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct FramePassCounts {
+    pub aov_mode: AovOutputMode,
+    pub hdr_active: bool,
+    pub ao_prepass_draws: Option<u64>,
+    pub sun_shadow_draws: Option<u64>,
+    pub picking_draws: Option<u64>,
+    pub sky_drew: bool,
+    pub mesh_opaque_draws: u64,
+    pub mesh_blend_draws: u64,
+    pub water_drew: bool,
+    pub holographic_drew: bool,
+    pub tensor_projector_draws: u64,
+    pub ambient_particle_draws: u64,
+    pub temporal_recorded: bool,
+    pub bloom_executed: bool,
+    pub output_chain_executed: bool,
+}

@@ -1051,6 +1051,9 @@ impl PortalGpu {
             height,
             clear_color: [0.03, 0.05, 0.08, 1.0],
             sky_enabled: false,
+            fallback_counters: super::super::RenderFallbackCounters::default(),
+            last_pass_trace: super::super::RenderPassTrace::default(),
+            aov_output_mode: super::super::AovOutputMode::Beauty,
         })
     }
 }

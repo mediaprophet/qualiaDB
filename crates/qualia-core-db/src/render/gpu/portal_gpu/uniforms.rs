@@ -22,7 +22,9 @@ impl PortalGpu {
     /// Writes `observer-uniform`.
     pub(super) fn write_observer_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
         // VC3: Use UniformBelt for zero-alloc buffer writes.
-        let bytes = bytemuck::bytes_of(&self.observer);
+        let mut observer = self.observer;
+        observer._padding[1] = self.aov_output_mode.as_f32();
+        let bytes = bytemuck::bytes_of(&observer);
         self.uniform_belt.write_and_unmap(bytes);
         self.uniform_belt
             .record_copy(encoder, &self.observer_buf, 0);

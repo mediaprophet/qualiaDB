@@ -155,15 +155,18 @@ impl PortalGpu {
     }
 
     /// `record_picking_pass`.
-    pub(super) fn record_picking_pass(&mut self, encoder: &mut etalon::CommandEncoder) {
+    pub(super) fn record_picking_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<u64> {
         if !self.pick_readback.needs_recording() {
-            return;
+            return None;
         }
         let region_scissor = self.pick_readback.mesh_region_scissor();
         let section_query = region_scissor.is_some();
         if section_query && self.pick_group_iris.is_empty() {
             self.pick_readback.invalidate(false);
-            return;
+            return None;
         }
 
         let tensor_bind = self.projector_tensor_bind.as_ref();
@@ -207,9 +210,10 @@ impl PortalGpu {
                 }
             },
         ) {
-            return;
+            return None;
         }
 
+        let mut pick_draws = 0u64;
         etalon_render::picking_readback::record_pass(
             encoder,
             &self.picking_view,
@@ -226,6 +230,7 @@ impl PortalGpu {
                         pass.set_bind_group(0, &self.projector_camera_bind, &[]);
                         pass.set_bind_group(1, tensor_bind, &[]);
                         pass.draw(0..6, 0..tensor_count);
+                        pick_draws = pick_draws.saturating_add(1);
                     }
                 }
 
@@ -254,11 +259,13 @@ impl PortalGpu {
                             true,
                         ) {
                             pass.draw_indexed(indices, 0, instances);
+                            pick_draws = pick_draws.saturating_add(1);
                         }
                     }
                 }
             },
         );
+        Some(pick_draws)
     }
 
     pub(super) fn record_pick_copy(&mut self, encoder: &mut etalon::CommandEncoder) {

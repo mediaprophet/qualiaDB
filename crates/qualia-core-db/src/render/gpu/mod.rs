@@ -6,6 +6,10 @@
 pub use etalon_render::vbd_spatial_filter;
 
 pub mod five_band_substrate;
+pub use etalon_render::verification_telemetry::{
+    strict_no_fallback_enabled, AovOutputMode, PassTraceEntry, RenderFallbackCounters,
+    RenderPassTrace,
+};
 pub use five_band_substrate::*;
 
 mod ao;
@@ -37,15 +41,16 @@ mod source_frame;
 pub use holographic::{HolographicNodeGpu, HolographicPipelineGpu, HolographicPrimitive};
 pub mod ibl_cubemap;
 pub use ibl_cubemap::{
-    IBL_CUBEMAP_CONVOLVE_WGSL, IblCubemapGenerator, IblCubemapParams, cubemap_face_uv_to_direction,
-    eval_procedural_sky_radiance_zero_heap, integrate_split_sum_brdf_zero_heap,
+    cubemap_face_uv_to_direction, eval_procedural_sky_radiance_zero_heap,
+    integrate_split_sum_brdf_zero_heap, IblCubemapGenerator, IblCubemapParams,
+    IBL_CUBEMAP_CONVOLVE_WGSL,
 };
 pub mod indirect_cull;
 pub use indirect_cull::{
-    CullUniformsGpu, DrawIndexedIndirectCommand, HzbPyramidView, IndirectCullPipelineGpu,
-    IndirectCullStreamCounts, InstanceCullDescriptor, RepresentationPolicy,
     build_hzb_mip_chain_zero_heap, cull_and_select_lod_indirect_zero_heap,
-    select_lod_tier_with_hysteresis,
+    select_lod_tier_with_hysteresis, CullUniformsGpu, DrawIndexedIndirectCommand, HzbPyramidView,
+    IndirectCullPipelineGpu, IndirectCullStreamCounts, InstanceCullDescriptor,
+    RepresentationPolicy,
 };
 pub mod mesh_slab;
 pub use mesh_slab::{
@@ -58,8 +63,8 @@ pub use portal_gpu::lighting_passes::{
     DielectricVolumeIopGpu, FoliageLodPipelineGpu,
 };
 pub use shadows::{
-    CSM_4_CASCADE_COUNT, Csm4ShadowUniform, ShadowAtlasAllocator, SpotPointShadowAtlasSlot,
     camera_csm_4_sun_view_projections, compute_csm_4_splits_zero_heap, csm_cascade_blend_factor,
+    Csm4ShadowUniform, ShadowAtlasAllocator, SpotPointShadowAtlasSlot, CSM_4_CASCADE_COUNT,
 };
 pub mod emf_cue_bridge;
 pub mod frame_lock;
@@ -77,16 +82,16 @@ mod water;
 pub use frame_lock::*;
 
 use crate::gpu_context::{
-    ComputeUniverse, OperationalMode, ambient_draw_instances, global_vram_ledger,
-    universe_orchestrator,
+    ambient_draw_instances, global_vram_ledger, universe_orchestrator, ComputeUniverse,
+    OperationalMode,
 };
 use crate::render::camera::CameraState;
-use crate::render::pga::{Motor, motor_to_mat4_col};
+use crate::render::pga::{motor_to_mat4_col, Motor};
 use crate::render::physics::{Aabb, Joint};
 use crate::render::telemetry::{
     AmbientUniforms, CameraUniform, ObserverStandpoint, ParticleInstance, SystemTelemetry,
 };
-use crate::tensor::buffer_export::{TENSOR_STRIDE, read_tensor_at, tensor_node_count};
+use crate::tensor::buffer_export::{read_tensor_at, tensor_node_count, TENSOR_STRIDE};
 
 use std::sync::Arc;
 
@@ -511,6 +516,9 @@ pub struct PortalGpu {
     height: u32,
     clear_color: [f64; 4],
     sky_enabled: bool,
+    fallback_counters: RenderFallbackCounters,
+    last_pass_trace: RenderPassTrace,
+    aov_output_mode: AovOutputMode,
 }
 
 impl PortalGpu {
@@ -709,10 +717,10 @@ pub const MAX_GPU_MATERIAL_DRAWS: usize = 65_536;
 use bloom::*;
 pub use compute::{ComputeBinding, ComputeBufferKind};
 pub use emf_pipeline::{
-    EMF_VOLUMETRIC_WGSL, EmfFieldCell, EmfPipeline, EmfPipelineDesc, EmfSliceUniform,
     checked_field_bytes, checked_grid_cell_count, emf_cells_from_loaded,
     emf_field_cell_from_display, emf_field_cell_from_optical, emf_field_cell_from_record64,
-    evaluate_display_slice_rgba8, full_spectrum_sigma_to_linear_rgb,
+    evaluate_display_slice_rgba8, full_spectrum_sigma_to_linear_rgb, EmfFieldCell, EmfPipeline,
+    EmfPipelineDesc, EmfSliceUniform, EMF_VOLUMETRIC_WGSL,
 };
 pub use particles::particle_cap_for_mode;
 use particles::*;

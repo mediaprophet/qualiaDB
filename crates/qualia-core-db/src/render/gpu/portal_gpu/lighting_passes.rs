@@ -49,9 +49,12 @@ impl PortalGpu {
     }
 
     /// `record_sun_shadow_pass`.
-    pub(super) fn record_sun_shadow_pass(&mut self, encoder: &mut etalon::CommandEncoder) {
+    pub(super) fn record_sun_shadow_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<u64> {
         let (Some(target), Some(mesh)) = (self.shadow_target.as_ref(), self.mesh.as_ref()) else {
-            return;
+            return None;
         };
         if !self.shadow_enabled
             || !mesh.receives_shadows
@@ -59,8 +62,9 @@ impl PortalGpu {
             || self.camera.sun_intensity <= 0.0
             || !self.shadow_map_dirty
         {
-            return;
+            return None;
         }
+        let mut total_draws = 0u64;
         etalon_render::shadows::record_cascades(encoder, &target.views, |cascade, pass| {
             pass.set_pipeline(&self.shadow_pipelines[cascade]);
             pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
@@ -96,10 +100,12 @@ impl PortalGpu {
                     false,
                 ) {
                     pass.draw_indexed(indices, 0, instances);
+                    total_draws = total_draws.saturating_add(1);
                 }
             }
         });
         self.shadow_map_dirty = false;
+        Some(total_draws)
     }
 
     /// `rebuild_ao_resources`.
@@ -170,10 +176,10 @@ impl PortalGpu {
     }
 
     /// `record_ao_pass`.
-    pub(super) fn record_ao_pass(&self, encoder: &mut etalon::CommandEncoder) {
+    pub(super) fn record_ao_pass(&self, encoder: &mut etalon::CommandEncoder) -> Option<u64> {
         if self.ao_enabled {
             if let (Some(targets), Some(mesh)) = (self.ao_targets.as_ref(), self.mesh.as_ref()) {
-                targets.record(
+                return Some(targets.record(
                     encoder,
                     mesh,
                     &self.ao_prepass_camera_bind,
@@ -181,9 +187,10 @@ impl PortalGpu {
                     self.visible_mesh_instances.bind_group(),
                     self.visible_mesh_instances.count(),
                     &self.mesh_instance_groups,
-                );
+                ));
             }
         }
+        None
     }
 }
 

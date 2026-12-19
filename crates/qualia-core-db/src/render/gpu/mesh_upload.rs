@@ -338,6 +338,7 @@ impl PortalGpu {
             positions,
             indices,
             index_count,
+            &mut self.fallback_counters,
         )?;
         let shadow_draws = material_gpu
             .draws

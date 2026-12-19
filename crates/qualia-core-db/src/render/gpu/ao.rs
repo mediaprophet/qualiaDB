@@ -66,7 +66,8 @@ impl AoTargets {
         instance_bind: &etalon::BindGroup,
         instance_count: u32,
         instance_groups: &[super::instance_groups::MeshInstanceGroup],
-    ) {
+    ) -> u64 {
+        let mut prepass_draws = 0u64;
         self.0.record(encoder, |prepass| {
             prepass.set_bind_group(0, camera_bind, &[]);
             prepass.set_bind_group(1, model_bind, &[]);
@@ -93,8 +94,10 @@ impl AoTargets {
                     true,
                 ) {
                     prepass.draw_indexed(indices, 0, instances);
+                    prepass_draws = prepass_draws.saturating_add(1);
                 }
             }
         });
+        prepass_draws
     }
 }

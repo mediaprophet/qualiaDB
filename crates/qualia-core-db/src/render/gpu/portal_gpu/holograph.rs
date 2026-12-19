@@ -84,7 +84,10 @@ fn pipeline_for_format(
 
 impl PortalGpu {
     /// Uploads 96-byte holographic nodes into the WebGPU SSBO theatre.
-    pub fn upload_holographic_nodes(&mut self, nodes: &[HolographicNodeGpu]) -> Result<u32, String> {
+    pub fn upload_holographic_nodes(
+        &mut self,
+        nodes: &[HolographicNodeGpu],
+    ) -> Result<u32, String> {
         if nodes.is_empty() {
             self.holographic = None;
             return Ok(0);
@@ -135,12 +138,16 @@ impl PortalGpu {
     }
 
     /// Records the holographic RDF pass into an open scene render pass.
-    pub(super) fn record_holographic<'a>(&'a self, pass: &mut etalon::RenderPass<'a>, hdr: bool) {
+    pub(super) fn record_holographic<'a>(
+        &'a self,
+        pass: &mut etalon::RenderPass<'a>,
+        hdr: bool,
+    ) -> bool {
         let Some(h) = self.holographic.as_ref() else {
-            return;
+            return false;
         };
         if h.count == 0 {
-            return;
+            return false;
         }
         let pipeline = if hdr {
             &h.pipeline_hdr
@@ -153,5 +160,6 @@ impl PortalGpu {
         pass.set_bind_group(1, &h.node_bind, &[]);
         pass.draw(0..36, 0..h.count);
         let _ = &h.node_buf;
+        true
     }
 }

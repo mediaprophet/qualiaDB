@@ -1,9 +1,9 @@
 //! Frame rendering execution, temporal resolve handoff, and presentation for PortalGpu.
 
 use super::super::{
-    AmbientUniforms, PortalGpu, TemporalProducerViews, ambient_draw_instances,
-    create_picking_texture, output_pass, portal_bloom_enabled, reserve_view_resources,
-    run_bloom_passes, temporal_resolve_gpu,
+    ambient_draw_instances, create_picking_texture, output_pass, portal_bloom_enabled,
+    reserve_view_resources, run_bloom_passes, temporal_resolve_gpu, AmbientUniforms, PortalGpu,
+    TemporalProducerViews,
 };
 use crate::render::telemetry::SystemTelemetry;
 
@@ -72,6 +72,16 @@ impl PortalGpu {
             Option<TemporalProducerViews<'_>>,
         )>,
     ) -> Result<bool, String> {
+        if super::super::strict_no_fallback_enabled() && !self.fallback_counters.is_clean() {
+            return Err(format!(
+                "ETALON_STRICT_NO_FALLBACK: aborting render with non-zero fallback counters (neutral_texture_fallbacks={}, dropped_materials={}, strided_decimations={}, swallowed_gpu_errors={}, missing_digests={:?})",
+                self.fallback_counters.neutral_texture_fallbacks,
+                self.fallback_counters.dropped_materials,
+                self.fallback_counters.strided_decimations,
+                self.fallback_counters.swallowed_gpu_errors,
+                self.fallback_counters.missing_sha256_digests,
+            ));
+        }
         self.pass_timings.begin_frame();
         if portal_bloom_enabled() != self.bloom_policy_snapshot {
             self.sync_bloom_targets();
@@ -217,25 +227,40 @@ impl PortalGpu {
         self.update_mesh_instance_visibility();
         self.write_ao_uniform(&mut encoder);
         self.pass_timings.marker(&mut encoder, 0);
-        self.record_ao_pass(&mut encoder);
+        let ao_prepass_draws = self.record_ao_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 1);
-        self.record_sun_shadow_pass(&mut encoder);
+        let sun_shadow_draws = self.record_sun_shadow_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 2);
-        self.record_picking_pass(&mut encoder);
+        let picking_draws = self.record_picking_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 3);
 
-        let use_bloom = self.hdr_exposure_available();
+        let aov_mode = self.aov_output_mode;
+        let aov_bypass = aov_mode != super::super::AovOutputMode::Beauty;
+        let use_bloom = !aov_bypass && self.hdr_exposure_available();
         let holograph_only = self.holographic.is_some() && self.mesh.is_none();
-        let use_hdr_scene = !holograph_only
+        let use_hdr_scene = !aov_bypass
+            && !holograph_only
             && (use_bloom
                 || self
                     .output_chain
                     .as_ref()
                     .is_some_and(output_pass::OutputChain::uses_hdr_scene));
-        let temporal_scene_view = temporal
-            .as_ref()
-            .and_then(|_| self.temporal_scene_color_view().cloned());
+        let temporal_scene_view = if aov_bypass {
+            None
+        } else {
+            temporal
+                .as_ref()
+                .and_then(|_| self.temporal_scene_color_view().cloned())
+        };
         let mut temporal_recorded = false;
+        let mut trace_counts = super::verification::FramePassCounts {
+            aov_mode,
+            hdr_active: use_hdr_scene,
+            ao_prepass_draws,
+            sun_shadow_draws,
+            picking_draws,
+            ..Default::default()
+        };
 
         if use_hdr_scene {
             let scene_view = temporal_scene_view.as_ref().unwrap_or_else(|| {
@@ -291,6 +316,7 @@ impl PortalGpu {
                     );
                     pass.set_bind_group(0, &self.projector_camera_bind, &[]);
                     pass.draw(0..3, 0..1);
+                    trace_counts.sky_drew = true;
                 }
 
                 if let (Some(mesh), Some(mesh_pipe)) = (self.mesh.as_ref(), mesh_hdr) {
@@ -325,6 +351,8 @@ impl PortalGpu {
                             true,
                         ) {
                             pass.draw_indexed(indices, 0, instances);
+                            trace_counts.mesh_opaque_draws =
+                                trace_counts.mesh_opaque_draws.saturating_add(1);
                         }
                     }
                     if let Some(blend_pipe) = self.mesh_pipeline_hdr_blend.as_ref() {
@@ -353,25 +381,27 @@ impl PortalGpu {
                                     )
                                 {
                                     pass.draw_indexed(indices, 0, instances);
+                                    trace_counts.mesh_blend_draws =
+                                        trace_counts.mesh_blend_draws.saturating_add(1);
                                 }
                             }
                         }
                     }
-                    self.water.record(
+                    trace_counts.water_drew = self.water.record(
                         &mut pass,
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
                         true,
                     );
                 } else {
-                    self.water.record(
+                    trace_counts.water_drew = self.water.record(
                         &mut pass,
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
                         true,
                     );
                 }
-                self.record_holographic(&mut pass, true);
+                trace_counts.holographic_drew = self.record_holographic(&mut pass, true);
 
                 if self.tensor_projection_enabled {
                     if let (Some(tensor_bind), count) =
@@ -382,6 +412,8 @@ impl PortalGpu {
                             pass.set_bind_group(0, &self.projector_camera_bind, &[]);
                             pass.set_bind_group(1, tensor_bind, &[]);
                             pass.draw(0..6, 0..count);
+                            trace_counts.tensor_projector_draws =
+                                trace_counts.tensor_projector_draws.saturating_add(1);
                         }
                     }
                 }
@@ -391,17 +423,28 @@ impl PortalGpu {
                 let ambient_draw = ambient_draw_instances(self.particle_count);
                 if self.ambient_enabled && ambient_draw > 0 {
                     pass.draw(0..6, 0..ambient_draw);
+                    trace_counts.ambient_particle_draws =
+                        trace_counts.ambient_particle_draws.saturating_add(1);
                 }
             }
         } else {
-            let scene_target = temporal_scene_view
-                .as_ref()
-                .or_else(|| {
-                    self.output_chain
-                        .as_ref()
-                        .map(output_pass::OutputChain::scene_view)
-                })
-                .unwrap_or(&view);
+            let scene_target = if aov_bypass {
+                &view
+            } else {
+                temporal_scene_view
+                    .as_ref()
+                    .or_else(|| {
+                        self.output_chain
+                            .as_ref()
+                            .map(output_pass::OutputChain::scene_view)
+                    })
+                    .unwrap_or(&view)
+            };
+            let clear = if aov_bypass {
+                [0.0, 0.0, 0.0, 1.0]
+            } else {
+                self.clear_color
+            };
             let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
                 label: Some("portal-phenomenal-pass"),
                 color_attachments: &[Some(etalon::RenderPassColorAttachment {
@@ -410,10 +453,10 @@ impl PortalGpu {
                     resolve_target: None,
                     ops: etalon::Operations {
                         load: etalon::LoadOp::Clear(etalon::Color {
-                            r: self.clear_color[0],
-                            g: self.clear_color[1],
-                            b: self.clear_color[2],
-                            a: self.clear_color[3],
+                            r: clear[0],
+                            g: clear[1],
+                            b: clear[2],
+                            a: clear[3],
                         }),
                         store: etalon::StoreOp::Store,
                     },
@@ -431,10 +474,11 @@ impl PortalGpu {
                 timestamp_writes: None,
             });
 
-            if self.sky_enabled {
+            if !aov_bypass && self.sky_enabled {
                 pass.set_pipeline(&self.sky_pipeline);
                 pass.set_bind_group(0, &self.projector_camera_bind, &[]);
                 pass.draw(0..3, 0..1);
+                trace_counts.sky_drew = true;
             }
 
             if let Some(mesh) = self.mesh.as_ref() {
@@ -469,6 +513,8 @@ impl PortalGpu {
                         true,
                     ) {
                         pass.draw_indexed(indices, 0, instances);
+                        trace_counts.mesh_opaque_draws =
+                            trace_counts.mesh_opaque_draws.saturating_add(1);
                     }
                 }
                 if !mesh.material_gpu.transparent_draw_order.is_empty() {
@@ -494,66 +540,79 @@ impl PortalGpu {
                             true,
                         ) {
                             pass.draw_indexed(indices, 0, instances);
+                            trace_counts.mesh_blend_draws =
+                                trace_counts.mesh_blend_draws.saturating_add(1);
                         }
                     }
                 }
-                self.water.record(
-                    &mut pass,
-                    &self.mesh_frame_bind,
-                    &self.mesh_model_bind,
-                    false,
-                );
-            } else {
-                self.water.record(
+                if !aov_bypass {
+                    trace_counts.water_drew = self.water.record(
+                        &mut pass,
+                        &self.mesh_frame_bind,
+                        &self.mesh_model_bind,
+                        false,
+                    );
+                }
+            } else if !aov_bypass {
+                trace_counts.water_drew = self.water.record(
                     &mut pass,
                     &self.mesh_frame_bind,
                     &self.mesh_model_bind,
                     false,
                 );
             }
-            self.record_holographic(&mut pass, false);
+            if !aov_bypass {
+                trace_counts.holographic_drew = self.record_holographic(&mut pass, false);
 
-            if self.tensor_projection_enabled {
-                if let (Some(tensor_bind), count) =
-                    (self.projector_tensor_bind.as_ref(), self.tensor_node_count)
-                {
-                    if count > 0 {
-                        pass.set_pipeline(&self.projector_pipeline);
-                        pass.set_bind_group(0, &self.projector_camera_bind, &[]);
-                        pass.set_bind_group(1, tensor_bind, &[]);
-                        pass.draw(0..6, 0..count);
+                if self.tensor_projection_enabled {
+                    if let (Some(tensor_bind), count) =
+                        (self.projector_tensor_bind.as_ref(), self.tensor_node_count)
+                    {
+                        if count > 0 {
+                            pass.set_pipeline(&self.projector_pipeline);
+                            pass.set_bind_group(0, &self.projector_camera_bind, &[]);
+                            pass.set_bind_group(1, tensor_bind, &[]);
+                            pass.draw(0..6, 0..count);
+                            trace_counts.tensor_projector_draws =
+                                trace_counts.tensor_projector_draws.saturating_add(1);
+                        }
                     }
                 }
-            }
 
-            pass.set_pipeline(&self.ambient_pipeline);
-            pass.set_bind_group(0, &self.ambient_bind_group, &[]);
-            let ambient_draw = ambient_draw_instances(self.particle_count);
-            if self.ambient_enabled && ambient_draw > 0 {
-                pass.draw(0..6, 0..ambient_draw);
+                pass.set_pipeline(&self.ambient_pipeline);
+                pass.set_bind_group(0, &self.ambient_bind_group, &[]);
+                let ambient_draw = ambient_draw_instances(self.particle_count);
+                if self.ambient_enabled && ambient_draw > 0 {
+                    pass.draw(0..6, 0..ambient_draw);
+                    trace_counts.ambient_particle_draws =
+                        trace_counts.ambient_particle_draws.saturating_add(1);
+                }
             }
         }
 
         self.pass_timings.marker(&mut encoder, 4);
-        if let Some((schedule, host_producers)) = temporal {
-            self.record_temporal_producers(&mut encoder);
-            if let Some(producers) = host_producers {
-                temporal_recorded = self.record_scheduled_temporal_output_from_producers(
-                    &mut encoder,
-                    producers,
-                    &view,
-                    schedule,
-                );
-            } else {
-                temporal_recorded =
-                    self.record_scheduled_temporal_output_auto(&mut encoder, &view, schedule);
-            }
-            if temporal_recorded {
-                self.temporal_reset_pending = false;
+        if !aov_bypass {
+            if let Some((schedule, host_producers)) = temporal {
+                self.record_temporal_producers(&mut encoder);
+                if let Some(producers) = host_producers {
+                    temporal_recorded = self.record_scheduled_temporal_output_from_producers(
+                        &mut encoder,
+                        producers,
+                        &view,
+                        schedule,
+                    );
+                } else {
+                    temporal_recorded =
+                        self.record_scheduled_temporal_output_auto(&mut encoder, &view, schedule);
+                }
+                if temporal_recorded {
+                    self.temporal_reset_pending = false;
+                }
             }
         }
+        trace_counts.temporal_recorded = temporal_recorded;
 
-        if !temporal_recorded {
+        if !temporal_recorded && !aov_bypass {
             if use_hdr_scene {
                 if use_bloom {
                     run_bloom_passes(
@@ -564,11 +623,14 @@ impl PortalGpu {
                         &view,
                         self.clear_color,
                     );
+                    trace_counts.bloom_executed = true;
                 } else if let Some(output) = self.output_chain.as_ref() {
                     output.composite(&mut encoder, &view);
+                    trace_counts.output_chain_executed = true;
                 }
             } else if let Some(output) = self.output_chain.as_ref() {
                 output.composite(&mut encoder, &view);
+                trace_counts.output_chain_executed = true;
             }
         }
 
@@ -594,6 +656,7 @@ impl PortalGpu {
             self.queue.present(frame);
         }
         self.previous_camera_view_projection = Some(self.current_camera_view_projection());
+        self.commit_pass_trace(trace_counts)?;
         Ok(temporal_recorded)
     }
 

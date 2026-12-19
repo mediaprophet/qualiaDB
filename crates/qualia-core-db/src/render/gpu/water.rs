@@ -493,11 +493,11 @@ impl WaterGpu {
         mesh_frame_bind: &'a etalon::BindGroup,
         mesh_model_bind: &'a etalon::BindGroup,
         hdr: bool,
-    ) {
+    ) -> bool {
         let (Some(vertex_buf), Some(index_buf)) =
             (self.vertex_buf.as_ref(), self.index_buf.as_ref())
         else {
-            return;
+            return false;
         };
         pass.set_pipeline(if hdr {
             self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline)
@@ -510,6 +510,7 @@ impl WaterGpu {
         pass.set_vertex_buffer(0, vertex_buf.slice(..));
         pass.set_index_buffer(index_buf.slice(..), etalon::IndexFormat::Uint32);
         pass.draw_indexed(0..self.index_count, 0, 0..1);
+        true
     }
 }
 
@@ -684,10 +685,11 @@ impl PortalGpu {
         stokes_polarizer_gain: f32,
         analyzer_angle_rad: f32,
     ) -> Result<(), etalon_render::water_surface::AquaConfigError> {
-        self.water.env_uniform =
-            self.water
-                .env_uniform
-                .with_emf_band(band, stokes_polarizer_gain, analyzer_angle_rad)?;
+        self.water.env_uniform = self.water.env_uniform.with_emf_band(
+            band,
+            stokes_polarizer_gain,
+            analyzer_angle_rad,
+        )?;
         self.water.env_dirty = true;
         Ok(())
     }
