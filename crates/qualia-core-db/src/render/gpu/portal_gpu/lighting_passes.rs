@@ -148,6 +148,7 @@ impl PortalGpu {
             &self.ao_uniform_buf,
             &self.atmosphere_uniform_buf,
             &self.ibl_cubemap,
+            &self.cluster_lights,
         );
         self.ao_targets = targets;
     }
@@ -171,6 +172,40 @@ impl PortalGpu {
                 .dispatch_convolve(&self.device, &self.queue, encoder, &params);
         self.ibl_last_params = Some(params);
         Some(dispatches)
+    }
+
+    /// Uploads scene lights and executes 3D frustum cluster light culling (GPU compute or CPU fallback).
+    pub(super) fn record_cluster_light_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<(u64, usize)> {
+        if self.scene_lights.is_empty() && !self.cluster_lights_dirty {
+            return None;
+        }
+        let cam = self.camera.clamped();
+        let eye = crate::render::camera::orbit_eye_position_target(
+            cam.yaw, cam.pitch, cam.zoom, cam.target,
+        );
+        let view_matrix =
+            etalon_render::spatial_math::camera::look_at_rh(eye, cam.target, [0.0, 1.0, 0.0]);
+        let dispatches = self.cluster_lights.dispatch_cull(
+            &self.queue,
+            encoder,
+            self.width,
+            self.height,
+            cam.near_plane,
+            etalon_render::spatial_math::camera::CAMERA_FAR_PLANE,
+            etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV,
+            view_matrix,
+            &self.scene_lights,
+        );
+        self.cluster_lights_dirty = false;
+        let count = self.scene_lights.len();
+        if count > 0 {
+            Some((dispatches, count))
+        } else {
+            None
+        }
     }
 
     /// Writes `ao-uniform`.
@@ -217,6 +252,7 @@ impl PortalGpu {
 }
 
 pub use etalon_render::lighting::{
-    ClusterGridParamsGpu, ClusterLightPipelineGpu, DeferredSpectralResolvePipelineGpu,
-    DielectricVolumeIopGpu, FoliageLodPipelineGpu,
+    ClusterGridParamsGpu, ClusterLightMasksUniformGpu, ClusterLightPipelineGpu,
+    DeferredSpectralResolvePipelineGpu, DielectricVolumeIopGpu, FoliageLodPipelineGpu,
+    SceneLightGpu, SceneLightsUniformGpu, MAX_SCENE_LIGHTS,
 };

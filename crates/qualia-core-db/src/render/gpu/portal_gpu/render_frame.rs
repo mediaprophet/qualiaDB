@@ -226,6 +226,7 @@ impl PortalGpu {
 
         self.update_mesh_instance_visibility();
         let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
+        let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
         self.write_ao_uniform(&mut encoder);
         self.pass_timings.marker(&mut encoder, 0);
         let ao_prepass_draws = self.record_ao_pass(&mut encoder);
@@ -258,6 +259,7 @@ impl PortalGpu {
             aov_mode,
             hdr_active: use_hdr_scene,
             ibl_convolve_dispatches,
+            cluster_light_pass,
             ao_prepass_draws,
             sun_shadow_draws,
             picking_draws,

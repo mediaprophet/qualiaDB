@@ -59,8 +59,9 @@ pub use mesh_slab::{
     SubmeshSlice,
 };
 pub use portal_gpu::lighting_passes::{
-    ClusterGridParamsGpu, ClusterLightPipelineGpu, DeferredSpectralResolvePipelineGpu,
-    DielectricVolumeIopGpu, FoliageLodPipelineGpu,
+    ClusterGridParamsGpu, ClusterLightMasksUniformGpu, ClusterLightPipelineGpu,
+    DeferredSpectralResolvePipelineGpu, DielectricVolumeIopGpu, FoliageLodPipelineGpu,
+    SceneLightGpu, SceneLightsUniformGpu, MAX_SCENE_LIGHTS,
 };
 pub use shadows::{
     camera_csm_4_sun_view_projections, compute_csm_4_splits_zero_heap, csm_cascade_blend_factor,
@@ -282,6 +283,16 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
             ty: etalon::BindingType::Sampler(etalon::SamplerBindingType::Filtering),
             count: None,
         },
+        uniform_entry(
+            14,
+            etalon::ShaderStages::FRAGMENT,
+            std::mem::size_of::<SceneLightsUniformGpu>() as u64,
+        ),
+        uniform_entry(
+            15,
+            etalon::ShaderStages::FRAGMENT,
+            std::mem::size_of::<ClusterLightMasksUniformGpu>() as u64,
+        ),
     ];
     device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-frame-lighting-layout"),
@@ -304,6 +315,7 @@ pub(super) fn create_mesh_frame_bind(
     ao_uniform: &etalon::Buffer,
     atmosphere_uniform: &etalon::Buffer,
     ibl: &IblCubemapGenerator,
+    cluster_lights: &ClusterLightPipelineGpu,
 ) -> etalon::BindGroup {
     device.create_bind_group(&etalon::BindGroupDescriptor {
         label: Some("portal-mesh-frame-lighting-bind"),
@@ -364,6 +376,14 @@ pub(super) fn create_mesh_frame_bind(
             etalon::BindGroupEntry {
                 binding: 13,
                 resource: etalon::BindingResource::Sampler(&ibl.sampler),
+            },
+            etalon::BindGroupEntry {
+                binding: 14,
+                resource: cluster_lights.scene_lights_buf.as_entire_binding(),
+            },
+            etalon::BindGroupEntry {
+                binding: 15,
+                resource: cluster_lights.cluster_masks_buf.as_entire_binding(),
             },
         ],
     })
@@ -571,6 +591,9 @@ pub struct PortalGpu {
     sky_enabled: bool,
     ibl_cubemap: IblCubemapGenerator,
     ibl_last_params: Option<IblCubemapParams>,
+    cluster_lights: ClusterLightPipelineGpu,
+    scene_lights: Vec<SceneLightGpu>,
+    cluster_lights_dirty: bool,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,

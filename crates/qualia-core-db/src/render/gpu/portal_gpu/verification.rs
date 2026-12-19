@@ -168,6 +168,26 @@ impl PortalGpu {
                 ],
             );
         }
+        if let Some((dispatches, light_count)) = counts.cluster_light_pass {
+            push(
+                &mut self.last_pass_trace,
+                "cluster_light_cull",
+                if dispatches > 0 {
+                    "qualia_cluster_light_wgsl"
+                } else {
+                    "qualia_cluster_light_cpu_fallback"
+                },
+                0,
+                dispatches,
+                vec![
+                    "cluster_params_buf".into(),
+                    "cluster_aabbs_buf".into(),
+                    "scene_lights_uniform".into(),
+                    "cluster_masks_buf".into(),
+                    format!("scene_lights:{light_count}"),
+                ],
+            );
+        }
         if let Some(prepass_draws) = counts.ao_prepass_draws {
             push(
                 &mut self.last_pass_trace,
@@ -248,6 +268,10 @@ impl PortalGpu {
         }
         if self.ao_enabled && self.ao_targets.is_some() {
             mesh_resources.push("dynamic_ao_map".into());
+        }
+        if !self.scene_lights.is_empty() {
+            mesh_resources.push("scene_lights_uniform".into());
+            mesh_resources.push("cluster_masks_buf".into());
         }
         if counts.mesh_opaque_draws > 0 {
             push(
@@ -397,6 +421,7 @@ pub(super) struct FramePassCounts {
     pub aov_mode: AovOutputMode,
     pub hdr_active: bool,
     pub ibl_convolve_dispatches: Option<u64>,
+    pub cluster_light_pass: Option<(u64, usize)>,
     pub ao_prepass_draws: Option<u64>,
     pub sun_shadow_draws: Option<u64>,
     pub picking_draws: Option<u64>,

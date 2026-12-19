@@ -210,6 +210,29 @@ impl PortalGpu {
         self.camera.ambient_intensity = ambient_intensity;
     }
 
+    /// Replaces the active clustered multi-light list (up to `MAX_SCENE_LIGHTS = 128` lights).
+    pub fn set_scene_lights(&mut self, lights: &[super::super::SceneLightGpu]) {
+        let cap = lights.len().min(super::super::MAX_SCENE_LIGHTS);
+        self.scene_lights.clear();
+        self.scene_lights.extend_from_slice(&lights[..cap]);
+        self.cluster_lights_dirty = true;
+        self.temporal_reset_pending = true;
+    }
+
+    /// Clears all active clustered local/area lights (restoring single-sun outdoor defaults).
+    pub fn clear_scene_lights(&mut self) {
+        if !self.scene_lights.is_empty() {
+            self.scene_lights.clear();
+            self.cluster_lights_dirty = true;
+            self.temporal_reset_pending = true;
+        }
+    }
+
+    /// Returns the number of currently active clustered scene lights.
+    pub fn scene_light_count(&self) -> usize {
+        self.scene_lights.len()
+    }
+
     /// Selects a procedural sky preset by index.
     pub fn set_sky_preset(&mut self, preset: u32) {
         let profile = AtmospherePreset::from_id(preset);

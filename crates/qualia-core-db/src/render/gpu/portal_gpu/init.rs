@@ -433,6 +433,10 @@ impl PortalGpu {
         let mesh_frame_layout = create_mesh_frame_layout(&device);
         let ibl_cubemap = super::super::IblCubemapGenerator::new(&device);
         ibl_cubemap.populate_brdf_lut(&queue);
+        let cluster_lights = super::super::ClusterLightPipelineGpu::new(
+            &device,
+            super::super::MAX_SCENE_LIGHTS as u32,
+        );
         let shadow_views = shadow_target
             .as_ref()
             .map(|target| [&target.views[0], &target.views[1]])
@@ -450,6 +454,7 @@ impl PortalGpu {
             &ao_uniform_buf,
             &atmosphere_uniform_buf,
             &ibl_cubemap,
+            &cluster_lights,
         );
 
         // The mesh frame consolidates camera, shadow, AO and atmosphere resources into group 0;
@@ -1056,6 +1061,9 @@ impl PortalGpu {
             sky_enabled: false,
             ibl_cubemap,
             ibl_last_params: None,
+            cluster_lights,
+            scene_lights: Vec::new(),
+            cluster_lights_dirty: false,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),
             aov_output_mode: super::super::AovOutputMode::Beauty,
