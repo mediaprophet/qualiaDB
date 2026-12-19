@@ -194,6 +194,7 @@ impl PortalGpu {
     }
 
     /// Upload a mesh with optional vertex-aligned glTF TEXCOORD_0 values.
+    #[allow(clippy::too_many_arguments)]
     pub fn upload_mesh_colored_with_frames_and_materials_and_uv0(
         &mut self,
         positions: &[[f32; 3]],
@@ -201,6 +202,33 @@ impl PortalGpu {
         authored_normals: Option<&[[f32; 3]]>,
         authored_tangents: Option<&[[f32; 4]]>,
         texture_coordinates_0: Option<&[[f32; 2]]>,
+        indices: &[u32],
+        materials: &[MaterialRecord],
+        ranges: &[SubmeshRange],
+    ) -> Result<u32, String> {
+        self.skinning.reset(&self.queue);
+        self.upload_mesh_internal(
+            positions,
+            colors,
+            authored_normals,
+            authored_tangents,
+            texture_coordinates_0,
+            None,
+            indices,
+            materials,
+            ranges,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn upload_mesh_internal(
+        &mut self,
+        positions: &[[f32; 3]],
+        colors: &[[f32; 4]],
+        authored_normals: Option<&[[f32; 3]]>,
+        authored_tangents: Option<&[[f32; 4]]>,
+        texture_coordinates_0: Option<&[[f32; 2]]>,
+        skin_morph: Option<&[crate::render::skeletal::GpuSkinMorphVertex]>,
         indices: &[u32],
         materials: &[MaterialRecord],
         ranges: &[SubmeshRange],
@@ -299,6 +327,9 @@ impl PortalGpu {
         let tangent_bytes = (positions.len() as u64).checked_mul(16);
         let color_bytes = (positions.len() as u64).checked_mul(16);
         let uv_bytes = (positions.len() as u64).checked_mul(8);
+        let skin_morph_bytes = (positions.len() as u64).checked_mul(
+            std::mem::size_of::<crate::render::skeletal::GpuSkinMorphVertex>() as u64,
+        );
         let index_bytes = (indices.len() as u64).checked_mul(4);
         let Some(mesh_bytes) = position_bytes
             .zip(normal_bytes)
@@ -306,15 +337,17 @@ impl PortalGpu {
             .zip(color_bytes)
             .zip(index_bytes)
             .zip(uv_bytes)
+            .zip(skin_morph_bytes)
             .and_then(
-                |(((((positions, normals), tangents), colors), indices), uvs)| {
+                |((((((positions, normals), tangents), colors), indices), uvs), sm)| {
                     positions
                         .checked_add(normals)?
                         .checked_add(tangents)?
                         .checked_add(colors)?
                         .checked_add(indices)?
-                        .checked_add(material_bytes)
-                        .and_then(|bytes| bytes.checked_add(uvs))
+                        .checked_add(material_bytes)?
+                        .checked_add(uvs)?
+                        .checked_add(sm)
                 },
             )
         else {
@@ -406,16 +439,30 @@ impl PortalGpu {
             .mesh_generation
             .checked_add(1)
             .ok_or_else(|| "mesh generation exhausted".to_string())?;
-        let buffers = etalon_render::mesh::MeshBuffers::upload(
-            &self.device,
-            positions,
-            colors,
-            normal_data,
-            tangent_data,
-            texture_coordinates_0,
-            indices,
-            mesh_reservation,
-        )?;
+        let buffers = if let Some(skin_morph_stream) = skin_morph {
+            etalon_render::mesh::MeshBuffers::upload_with_skin_morph(
+                &self.device,
+                positions,
+                colors,
+                normal_data,
+                tangent_data,
+                texture_coordinates_0,
+                skin_morph_stream,
+                indices,
+                mesh_reservation,
+            )?
+        } else {
+            etalon_render::mesh::MeshBuffers::upload(
+                &self.device,
+                positions,
+                colors,
+                normal_data,
+                tangent_data,
+                texture_coordinates_0,
+                indices,
+                mesh_reservation,
+            )?
+        };
         if !self.mesh_instance_groups.is_empty() {
             self.set_mesh_instances_packed(&[])
                 .map_err(|e| format!("instance reset: {e:?}"))?;

@@ -428,6 +428,7 @@ pub(super) fn portal_fixed_buffer_bytes() -> Option<u64> {
         std::mem::size_of::<CameraUniform>(),
         std::mem::size_of::<ObserverStandpoint>(),
         std::mem::size_of::<[[f32; 4]; 4]>(),
+        std::mem::size_of::<crate::render::skeletal::SkinningPaletteUniform>(),
         std::mem::size_of::<shadows::Csm4ShadowUniform>(),
         std::mem::size_of::<shadows::LocalShadowAtlasUniform>(),
         (shadows::LOCAL_SHADOW_UNIFORM_STRIDE as usize) * shadows::MAX_LOCAL_SHADOW_SLOTS,
@@ -584,6 +585,7 @@ pub struct PortalGpu {
     biome_grass: portal_gpu::biome_scatter::BiomeGrassGpu,
     model_buf: etalon::Buffer,
     mesh_model_bind: etalon::BindGroup,
+    skinning: portal_gpu::skinning::MeshSkinningGpu,
     artefact_joint: Option<Joint>,
     /// Sim-time at which the current joint was engaged; the joint is driven by *elapsed* time
     /// (`time − artefact_t0`), not absolute sim-time, so a slide/spin always starts from rest when

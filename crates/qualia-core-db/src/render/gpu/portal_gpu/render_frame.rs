@@ -368,6 +368,7 @@ impl PortalGpu {
                     pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
+                    pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
                     pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
                     for draw in &mesh.material_gpu.draws {
                         if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
@@ -553,6 +554,7 @@ impl PortalGpu {
                 pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
                 pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                 pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
+                pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
                 pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
                 for draw in &mesh.material_gpu.draws {
                     if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {

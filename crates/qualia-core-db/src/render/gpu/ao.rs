@@ -80,6 +80,7 @@ impl AoTargets {
                 prepass.set_vertex_buffer(1, mesh.normal_buf.slice(..));
                 prepass.set_vertex_buffer(2, mesh.color_buf.slice(..));
                 prepass.set_vertex_buffer(3, mesh.uv_buf.slice(..));
+                prepass.set_vertex_buffer(4, mesh.skin_morph_buf.slice(..));
                 prepass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
                 for draw in &mesh.material_gpu.draws {
                     if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {

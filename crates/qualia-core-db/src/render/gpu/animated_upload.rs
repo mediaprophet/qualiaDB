@@ -100,6 +100,7 @@ impl PortalGpu {
         // start from the actual posed geometry, without replacing skin normals.
         mesh.normal_workspace
             .update_positions_prevalidated(&mesh.cpu_positions, first, end);
+        self.skinning.record_vertex_buffer_reupload();
         self.queue.write_buffer(
             &mesh.vertex_buf,
             (first * 12) as u64,

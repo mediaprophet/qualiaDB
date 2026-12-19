@@ -14,6 +14,7 @@ pub(super) mod readback;
 pub(super) mod render_frame;
 mod section_plane;
 pub(super) mod settings;
+pub(super) mod skinning;
 pub(super) mod tensor_data;
 pub(super) mod terrain;
 mod terrain_textures;

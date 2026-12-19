@@ -6,6 +6,8 @@ mod biome_probe_textures;
 pub mod cluster_light_probe;
 pub mod gtao_probe;
 pub mod probes;
+pub mod skinning_probe;
+mod skinning_probe_glb;
 pub mod terrain_probe;
 mod terrain_probe_textures;
 pub mod water_probe;

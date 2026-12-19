@@ -36,6 +36,12 @@ pub use etalon_render::skeletal::{
     MAX_GPU_RIG_JOINTS, MAX_GPU_SKELETON_INSTANCES, MAX_IK_CHAIN, MAX_JOINTS, MAX_KEYS,
     MAX_VERTICES,
 };
+pub use etalon_render::skeletal::gpu_skin_uniform::{
+    skin_morph_vertex_reference_f64, GpuSkinMorphVertex, GpuSkinMotor32, SkinningPaletteUniform,
+    MAX_GPU_MORPH_UNIFORM_WEIGHTS, MAX_GPU_SKIN_UNIFORM_JOINTS,
+};
+#[cfg(feature = "gpu-runtime")]
+pub use etalon_render::skeletal::gpu_skin_uniform::SkinMorphParityGpu;
 pub use player::{
     BodyFitSource, BodyFitSpec, PlaybackReceipt, PlayerError, SkeletalCounts, SkeletalPlayer,
     SkeletalRigDescriptor, SkeletalSectionSource,

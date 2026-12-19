@@ -218,19 +218,25 @@ impl PortalGpu {
             );
         }
         if let Some(prepass_draws) = counts.ao_prepass_draws {
+            let mut ao_res = vec![
+                "ao_prepass_camera_bind".into(),
+                "mesh_model_bind".into(),
+                "visible_mesh_instances".into(),
+                "ao_normal_log1p_ba16_half".into(),
+                "ao_depth_half".into(),
+            ];
+            if self.skinning.is_active() {
+                ao_res.push("gpu_pga_skinning".into());
+                ao_res.push(format!("skin_joints:{}", self.skinning.joint_count()));
+                ao_res.push(format!("morph_targets:{}", self.skinning.morph_count()));
+            }
             push(
                 &mut self.last_pass_trace,
                 "ao_prepass",
                 "qualia-ao-depth-normal-prepass",
                 prepass_draws,
                 0,
-                vec![
-                    "ao_prepass_camera_bind".into(),
-                    "mesh_model_bind".into(),
-                    "visible_mesh_instances".into(),
-                    "ao_normal_log1p_ba16_half".into(),
-                    "ao_depth_half".into(),
-                ],
+                ao_res,
             );
             push(
                 &mut self.last_pass_trace,
@@ -258,20 +264,26 @@ impl PortalGpu {
             );
         }
         if let Some((shadow_draws, cascades, resolution)) = counts.sun_shadow_pass {
+            let mut shadow_res = vec![
+                "shadow_uniform_bind".into(),
+                "mesh_model_bind".into(),
+                "mesh_instances".into(),
+                "sun_shadow_csm_array".into(),
+                format!("cascades:{cascades}"),
+                format!("resolution:{resolution}"),
+            ];
+            if self.skinning.is_active() {
+                shadow_res.push("gpu_pga_skinning".into());
+                shadow_res.push(format!("skin_joints:{}", self.skinning.joint_count()));
+                shadow_res.push(format!("morph_targets:{}", self.skinning.morph_count()));
+            }
             push(
                 &mut self.last_pass_trace,
                 "sun_shadow_csm4",
                 "portal-sun-shadow-csm4",
                 shadow_draws,
                 0,
-                vec![
-                    "shadow_uniform_bind".into(),
-                    "mesh_model_bind".into(),
-                    "mesh_instances".into(),
-                    "sun_shadow_csm_array".into(),
-                    format!("cascades:{cascades}"),
-                    format!("resolution:{resolution}"),
-                ],
+                shadow_res,
             );
         }
         if let Some((atlas_draws, slots, resolution)) = counts.local_shadow_atlas_pass {
@@ -323,6 +335,11 @@ impl PortalGpu {
             "ibl_brdf_lut".into(),
             format!("resident_textures:{}", self.resident_textures.len()),
         ];
+        if self.skinning.is_active() {
+            mesh_resources.push("gpu_pga_skinning".into());
+            mesh_resources.push(format!("skin_joints:{}", self.skinning.joint_count()));
+            mesh_resources.push(format!("morph_targets:{}", self.skinning.morph_count()));
+        }
         if self.shadow_enabled && self.shadow_target.is_some() {
             mesh_resources.push("sun_shadow_csm_array".into());
         }

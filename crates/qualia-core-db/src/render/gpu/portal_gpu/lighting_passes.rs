@@ -85,6 +85,7 @@ impl PortalGpu {
                         pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
                         pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
                         pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+                        pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
                         pass.set_index_buffer(
                             mesh.index_buf.slice(..),
                             etalon::IndexFormat::Uint32,
@@ -93,6 +94,7 @@ impl PortalGpu {
                         let model_matrix = motor_to_mat4_col(self.last_admitted);
                         for draw in &mesh.shadow_draws {
                             if self.mesh_instances.count() == 1
+                                && !self.skinning.is_active()
                                 && shadows::aabb_outside_shadow_clip(
                                     draw.bounds_min,
                                     draw.bounds_max,
@@ -210,12 +212,14 @@ impl PortalGpu {
                         pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
                         pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
                         pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+                        pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
                         pass.set_index_buffer(
                             mesh.index_buf.slice(..),
                             etalon::IndexFormat::Uint32,
                         );
                         for draw in &mesh.shadow_draws {
                             if self.mesh_instances.count() == 1
+                                && !self.skinning.is_active()
                                 && shadows::aabb_outside_shadow_clip(
                                     draw.bounds_min,
                                     draw.bounds_max,

@@ -307,28 +307,8 @@ impl PortalGpu {
             contents: bytemuck::cast_slice(&IDENTITY_MAT4),
             usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
         });
-        let mesh_model_layout =
-            device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
-                label: Some("portal-mesh-model-layout"),
-                entries: &[etalon::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: etalon::ShaderStages::VERTEX,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: std::num::NonZeroU64::new(64),
-                    },
-                    count: None,
-                }],
-            });
-        let mesh_model_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
-            label: Some("portal-mesh-model-bind"),
-            layout: &mesh_model_layout,
-            entries: &[etalon::BindGroupEntry {
-                binding: 0,
-                resource: model_buf.as_entire_binding(),
-            }],
-        });
+        let (mesh_model_layout, mesh_model_bind, skinning) =
+            super::skinning::create_mesh_model_resources(&device, &model_buf);
         let mesh_instance_layout =
             device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
                 label: Some("portal-mesh-instance-layout"),
@@ -577,10 +557,15 @@ impl PortalGpu {
                 ],
                 immediate_size: 0,
             });
+        let mesh_skin_morph_layout =
+            crate::render::skeletal::GpuSkinMorphVertex::vertex_buffer_layout();
+        let shadow_skin_morph_layout =
+            crate::render::skeletal::GpuSkinMorphVertex::shadow_vertex_buffer_layout();
         let shadow_vertex_buffers = [
             Some(mesh_vertex_layout.clone()),
             Some(shadow_color_layout.clone()),
             Some(shadow_uv_layout.clone()),
+            Some(shadow_skin_morph_layout),
         ];
         let shadow_pipelines = [
             ("portal-sun-shadow-csm-0", "shadow_vertex_near"),
@@ -642,6 +627,14 @@ impl PortalGpu {
                 shader_location: 4,
             }],
         };
+        let mesh_vertex_buffers = [
+            Some(mesh_vertex_layout.clone()),
+            Some(mesh_color_layout.clone()),
+            Some(mesh_normal_layout.clone()),
+            Some(mesh_tangent_layout.clone()),
+            Some(mesh_uv_layout.clone()),
+            Some(mesh_skin_morph_layout),
+        ];
         let mesh_pipeline = super::super::material_pipelines::MaterialPipelines::new(
             &device,
             &etalon::RenderPipelineDescriptor {
@@ -651,13 +644,7 @@ impl PortalGpu {
                     module: &mesh_shader,
                     entry_point: Some("vertex_main"),
                     compilation_options: Default::default(),
-                    buffers: &[
-                        Some(mesh_vertex_layout.clone()),
-                        Some(mesh_color_layout.clone()),
-                        Some(mesh_normal_layout.clone()),
-                        Some(mesh_tangent_layout.clone()),
-                        Some(mesh_uv_layout.clone()),
-                    ],
+                    buffers: &mesh_vertex_buffers,
                 },
                 fragment: Some(etalon::FragmentState {
                     module: &mesh_shader,
@@ -688,13 +675,7 @@ impl PortalGpu {
                     module: &mesh_shader,
                     entry_point: Some("vertex_main"),
                     compilation_options: Default::default(),
-                    buffers: &[
-                        Some(mesh_vertex_layout.clone()),
-                        Some(mesh_color_layout.clone()),
-                        Some(mesh_normal_layout.clone()),
-                        Some(mesh_tangent_layout.clone()),
-                        Some(mesh_uv_layout.clone()),
-                    ],
+                    buffers: &mesh_vertex_buffers,
                 },
                 fragment: Some(etalon::FragmentState {
                     module: &mesh_shader,
@@ -746,13 +727,7 @@ impl PortalGpu {
                     module: &mesh_shader,
                     entry_point: Some("vertex_main"),
                     compilation_options: Default::default(),
-                    buffers: &[
-                        Some(mesh_vertex_layout.clone()),
-                        Some(mesh_color_layout.clone()),
-                        Some(mesh_normal_layout.clone()),
-                        Some(mesh_tangent_layout.clone()),
-                        Some(mesh_uv_layout.clone()),
-                    ],
+                    buffers: &mesh_vertex_buffers,
                 },
                 fragment: Some(etalon::FragmentState {
                     module: &mesh_shader,
@@ -853,13 +828,7 @@ impl PortalGpu {
                         module: &mesh_shader,
                         entry_point: Some("vertex_main"),
                         compilation_options: Default::default(),
-                        buffers: &[
-                            Some(mesh_vertex_layout.clone()),
-                            Some(mesh_color_layout.clone()),
-                            Some(mesh_normal_layout.clone()),
-                            Some(mesh_tangent_layout.clone()),
-                            Some(mesh_uv_layout.clone()),
-                        ],
+                        buffers: &mesh_vertex_buffers,
                     },
                     fragment: Some(etalon::FragmentState {
                         module: &mesh_shader,
@@ -887,13 +856,7 @@ impl PortalGpu {
                         module: &mesh_shader,
                         entry_point: Some("vertex_main"),
                         compilation_options: Default::default(),
-                        buffers: &[
-                            Some(mesh_vertex_layout.clone()),
-                            Some(mesh_color_layout.clone()),
-                            Some(mesh_normal_layout.clone()),
-                            Some(mesh_tangent_layout.clone()),
-                            Some(mesh_uv_layout.clone()),
-                        ],
+                        buffers: &mesh_vertex_buffers,
                     },
                     fragment: Some(etalon::FragmentState {
                         module: &mesh_shader,
@@ -1108,6 +1071,7 @@ impl PortalGpu {
             biome_grass,
             model_buf,
             mesh_model_bind,
+            skinning,
             artefact_joint: None,
             artefact_t0: None,
             mesh_base_aabb: None,

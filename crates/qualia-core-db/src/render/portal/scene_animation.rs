@@ -142,6 +142,22 @@ impl QualiaPortal {
         }
         let compact = self.scene_animation.compact_gpu;
         for actor in &mut self.scene_animation.actors {
+            let gpu_skinned = self.body_renderer == BodyRendererBackend::WebGpu
+                && !compact
+                && self
+                    .gpu
+                    .as_ref()
+                    .is_some_and(|gpu| gpu.gpu_skinning_active());
+            if gpu_skinned {
+                actor
+                    .player
+                    .advance_pose_only(dt)
+                    .map_err(|_| JsValue::from_str("native skeletal pose frame failed"))?;
+                if let Some(gpu) = self.gpu.as_mut() {
+                    gpu.set_rig_motor_palette_f64(actor.player.skinning_palette());
+                }
+                continue;
+            }
             actor
                 .player
                 .advance(dt, self.scene_animation.reduced_motion)

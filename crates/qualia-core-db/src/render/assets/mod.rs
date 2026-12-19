@@ -428,6 +428,16 @@ mod glb_texture_transform;
 mod tangents;
 use glb::looks_like_glb;
 pub use glb::{import_glb, import_glb_with_normals, import_glb_static_scene};
+pub mod glb_scene;
+pub mod glb_scene_eval;
+mod glb_scene_parse;
+pub use glb_scene::{
+    import_glb_scene, GlbAnimationChannel, GlbAnimationClip, GlbChannelProperty, GlbMorphTarget,
+    GlbSceneAsset, GlbSceneNode, GlbSkin,
+};
+pub use glb_scene_eval::{
+    evaluate_glb_scene_pose, evaluate_skinned_morphed_mesh_cpu_f64, GlbEvaluatedPose,
+};
 #[path = "glb_skins_anims.rs"]
 pub mod glb_skins_anims;
 pub use glb_skins_anims::{
