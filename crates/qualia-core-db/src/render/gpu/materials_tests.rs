@@ -166,3 +166,45 @@ fn uv_transform_uniform_packs_offset_scale_and_rotation_without_heap() {
         ]
     );
 }
+
+#[test]
+fn mat5_optical_fields_pack_into_512_byte_material_uniform() {
+    assert_eq!(std::mem::size_of::<MaterialUniform>(), 512);
+    assert_eq!(std::mem::align_of::<MaterialUniform>(), 256);
+    let material = MaterialRecord {
+        clearcoat_weight: 0.85,
+        clearcoat_roughness: 0.06,
+        clearcoat_ior: 1.55,
+        subsurface_weight: 0.7,
+        subsurface_radius_rgb: [1.1, 0.35, 0.12],
+        subsurface_anisotropy: 0.4,
+        sheen_color: [0.3, 0.4, 0.9],
+        sheen_roughness: 0.35,
+        anisotropy_strength: 0.8,
+        anisotropy_rotation: std::f32::consts::FRAC_PI_2,
+        transmission_weight: 0.9,
+        ior: 1.52,
+        attenuation_color: [0.15, 0.85, 0.45],
+        attenuation_distance: 0.8,
+        thin_walled: true,
+        thin_film_nm: 380.0,
+        height_scale: 0.05,
+        detail_scale_m: 0.2,
+        detail_normal_strength: 0.6,
+        detail_roughness_strength: 0.25,
+        normal_alpha_height: true,
+        ..MaterialRecord::legacy_default()
+    };
+    let u = MaterialUniform::from(&material);
+    assert_eq!(u.coat_params, [0.85, 0.06, 1.55, 3.0]);
+    assert_eq!(u.subsurface_params, [1.1, 0.35, 0.12, 0.7]);
+    assert_eq!(u.sheen_params, [0.3, 0.4, 0.9, 0.35]);
+    assert!((u.anisotropy_params[0] - 0.8).abs() < 1e-6);
+    assert!(u.anisotropy_params[1].abs() < 1e-6);
+    assert!((u.anisotropy_params[2] - 1.0).abs() < 1e-6);
+    assert!((u.anisotropy_params[3] - 0.4).abs() < 1e-6);
+    assert_eq!(u.transmission_params, [0.9, 1.52, 0.8, 0.05]);
+    assert_eq!(u.attenuation_color_film, [0.15, 0.85, 0.45, 380.0]);
+    assert_eq!(u.detail_params, [0.2, 0.6, 0.25, 1.0]);
+    assert!(u._alignment.iter().all(|w| *w == 0));
+}

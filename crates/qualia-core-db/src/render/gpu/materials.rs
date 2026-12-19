@@ -41,7 +41,21 @@ pub(super) struct MaterialUniform {
     pub sampler_modes: [u32; 4],
     /// Six pairs of vec4: offset/scale, then cos/sin rotation and reserved lanes.
     pub uv_transform: [[f32; 4]; 12],
-    _alignment: [u32; 48],
+    /// MAT5 clearcoat: `[weight, roughness, ior, thin_walled_flag]`.
+    pub coat_params: [f32; 4],
+    /// MAT5 dual-lobe subsurface scattering: `[radius_r, radius_g, radius_b, weight]`.
+    pub subsurface_params: [f32; 4],
+    /// MAT5 velvet/fuzz sheen: `[color_r, color_g, color_b, roughness]`.
+    pub sheen_params: [f32; 4],
+    /// MAT5 anisotropy & SSS phase: `[anisotropy_strength, cos_rot, sin_rot, sss_anisotropy]`.
+    pub anisotropy_params: [f32; 4],
+    /// MAT5 transmission & POM: `[transmission_weight, ior, attenuation_distance, height_scale]`.
+    pub transmission_params: [f32; 4],
+    /// MAT5 volume attenuation & thin-film: `[atten_r, atten_g, atten_b, thin_film_nm]`.
+    pub attenuation_color_film: [f32; 4],
+    /// MAT5 world-scale micro-detail: `[detail_scale_m, normal_strength, roughness_strength, mat5_active]`.
+    pub detail_params: [f32; 4],
+    _alignment: [u32; 20],
 }
 
 const _: [(); MATERIAL_UNIFORM_STRIDE as usize] = [(); std::mem::size_of::<MaterialUniform>()];
@@ -145,7 +159,55 @@ impl From<&MaterialRecord> for MaterialUniform {
                 },
             ),
             uv_transform,
-            _alignment: [0; 48],
+            coat_params: [
+                material.clearcoat_weight,
+                material.clearcoat_roughness,
+                material.clearcoat_ior,
+                (u32::from(material.thin_walled)
+                    | (u32::from(material.normal_alpha_height) << 1)
+                    | (u32::from(material.occlusion_red_height) << 2)) as f32,
+            ],
+            subsurface_params: [
+                material.subsurface_radius_rgb[0],
+                material.subsurface_radius_rgb[1],
+                material.subsurface_radius_rgb[2],
+                material.subsurface_weight,
+            ],
+            sheen_params: [
+                material.sheen_color[0],
+                material.sheen_color[1],
+                material.sheen_color[2],
+                material.sheen_roughness,
+            ],
+            anisotropy_params: [
+                material.anisotropy_strength,
+                material.anisotropy_rotation.cos(),
+                material.anisotropy_rotation.sin(),
+                material.subsurface_anisotropy,
+            ],
+            transmission_params: [
+                material.transmission_weight,
+                material.ior,
+                material.attenuation_distance,
+                material.height_scale,
+            ],
+            attenuation_color_film: [
+                material.attenuation_color[0],
+                material.attenuation_color[1],
+                material.attenuation_color[2],
+                material.thin_film_nm,
+            ],
+            detail_params: [
+                material.detail_scale_m,
+                material.detail_normal_strength,
+                material.detail_roughness_strength,
+                if material.uses_mat5_extensions() {
+                    1.0
+                } else {
+                    0.0
+                },
+            ],
+            _alignment: [0; 20],
         }
     }
 }

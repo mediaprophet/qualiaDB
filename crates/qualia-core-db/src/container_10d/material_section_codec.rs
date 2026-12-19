@@ -1,5 +1,9 @@
-//! MAT4 writer and versioned MAT1–MAT4 reader for the `.10d` material part.
+//! MAT4/MAT5 writer and versioned MAT1–MAT5 reader for the `.10d` material part.
 
+use super::material_mat5::{
+    decode_mat5_extension, encode_mat5_extension, encoded_len_mat5, MAGIC_MAT5,
+    MATERIAL_V5_RECORD_SIZE, MATERIAL_V5_SECTION_VERSION,
+};
 use super::material_section::{
     decode_material, encode_material, encoded_len, read_u16, read_u32, read_u64, validate_records,
     MaterialRecord, MaterialSectionError, SubmeshRange, TextureAddressMode, TextureFilterMode,
@@ -17,21 +21,32 @@ const SAMPLER_SIZE: usize = TEXTURE_SAMPLER_RECORD_SIZE;
 const SAMPLER_COUNT: usize = 6;
 const RESERVED_START: usize = SAMPLER_OFFSET + SAMPLER_SIZE * SAMPLER_COUNT;
 
-/// Write a complete MAT4 section (header + material records + submesh
-/// ranges) into `out`, returning the byte count used.
-///
-/// Each record is the 256-byte MAT1 core followed by six 24-byte texture
-/// transforms, six sampler records, and the `wind_animated` byte. The
-/// payload is validated via `validate_records` before anything is
-/// written; `out` is zeroed to `needed` first so reserved bytes are 0.
-/// Fails closed on count/size limits, undersized `out`, or invalid data.
+/// Write a complete MAT4 or MAT5 section (auto-selecting MAT5 when any material uses MAT5
+/// extended optical fields) into `out`, returning the byte count used.
 pub(super) fn encode(
     materials: &[MaterialRecord],
     ranges: &[SubmeshRange],
     mesh_index_count: u32,
     out: &mut [u8],
 ) -> Result<usize, MaterialSectionError> {
-    let needed = encoded_len(materials.len(), ranges.len()).ok_or_else(|| {
+    let use_mat5 = materials.iter().any(MaterialRecord::uses_mat5_extensions);
+    encode_with_format(materials, ranges, mesh_index_count, out, use_mat5)
+}
+
+/// Write a complete MAT4 (`use_mat5 = false`) or MAT5 (`use_mat5 = true`) section into `out`.
+pub(super) fn encode_with_format(
+    materials: &[MaterialRecord],
+    ranges: &[SubmeshRange],
+    mesh_index_count: u32,
+    out: &mut [u8],
+    use_mat5: bool,
+) -> Result<usize, MaterialSectionError> {
+    let needed = if use_mat5 {
+        encoded_len_mat5(materials.len(), ranges.len())
+    } else {
+        encoded_len(materials.len(), ranges.len())
+    }
+    .ok_or_else(|| {
         if materials.is_empty() || ranges.is_empty() {
             MaterialSectionError::Empty
         } else if materials.len() > MAX_MATERIALS || ranges.len() > MAX_SUBMESH_RANGES {
@@ -47,17 +62,26 @@ pub(super) fn encode(
         });
     }
     validate_records(materials, ranges, mesh_index_count)?;
+    let (magic, version, record_size) = if use_mat5 {
+        (
+            MAGIC_MAT5,
+            MATERIAL_V5_SECTION_VERSION,
+            MATERIAL_V5_RECORD_SIZE,
+        )
+    } else {
+        (MAGIC, MATERIAL_SECTION_VERSION, MATERIAL_RECORD_SIZE)
+    };
     out[..needed].fill(0);
-    out[..4].copy_from_slice(&MAGIC);
-    out[4..6].copy_from_slice(&MATERIAL_SECTION_VERSION.to_le_bytes());
+    out[..4].copy_from_slice(&magic);
+    out[4..6].copy_from_slice(&version.to_le_bytes());
     out[8..12].copy_from_slice(&(materials.len() as u32).to_le_bytes());
     out[12..16].copy_from_slice(&(ranges.len() as u32).to_le_bytes());
-    out[16..20].copy_from_slice(&(MATERIAL_RECORD_SIZE as u32).to_le_bytes());
+    out[16..20].copy_from_slice(&(record_size as u32).to_le_bytes());
     out[20..24].copy_from_slice(&(SUBMESH_RANGE_SIZE as u32).to_le_bytes());
 
     let mut offset = MATERIAL_SECTION_HEADER_SIZE;
     for material in materials {
-        let record = &mut out[offset..offset + MATERIAL_RECORD_SIZE];
+        let record = &mut out[offset..offset + record_size];
         encode_material(material, &mut record[..MATERIAL_V1_RECORD_SIZE]);
         for (index, transform) in material.texture_transforms.iter().enumerate() {
             let start = TRANSFORM_OFFSET + index * TRANSFORM_SIZE;
@@ -81,7 +105,10 @@ pub(super) fn encode(
             record[start + 3] = sampler.min_filter as u8;
         }
         record[RESERVED_START] = u8::from(material.wind_animated);
-        offset += MATERIAL_RECORD_SIZE;
+        if use_mat5 {
+            encode_mat5_extension(material, &mut record[MATERIAL_RECORD_SIZE..record_size]);
+        }
+        offset += record_size;
     }
     for range in ranges {
         out[offset..offset + 4].copy_from_slice(&range.first_index.to_le_bytes());
@@ -93,15 +120,10 @@ pub(super) fn encode(
     Ok(offset)
 }
 
-/// Versioned reader for MAT1–MAT4 payloads. Determines record size and
-/// which extension blocks (transforms, samplers, wind flag) the magic
-/// implies, fills the caller-supplied `materials_out` / `ranges_out`
+/// Versioned reader for MAT1–MAT5 payloads. Determines record size and
+/// which extension blocks (transforms, samplers, wind flag, MAT5 optical block)
+/// the magic implies, fills the caller-supplied `materials_out` / `ranges_out`
 /// buffers, then re-runs `validate_records` on the decoded data.
-///
-/// Returns `(material_count, range_count)` actually written. Fails on
-/// undersized output buffers (`OutputCountTooSmall`), malformed reserved
-/// bytes, or any post-decode validation error — callers never observe a
-/// partially-trusted section.
 pub(super) fn decode(
     bytes: &[u8],
     mesh_index_count: u32,
@@ -112,10 +134,12 @@ pub(super) fn decode(
     if materials_out.len() < material_count || ranges_out.len() < range_count {
         return Err(MaterialSectionError::OutputCountTooSmall);
     }
+    let is_mat5 = bytes[..4] == MAGIC_MAT5;
     let has_transforms = bytes[..4] != LEGACY_MAGIC;
-    let has_samplers = bytes[..4] == MAGIC || bytes[..4] == PREVIOUS_MAGIC;
-    let has_wind = bytes[..4] == MAGIC;
+    let has_samplers = is_mat5 || bytes[..4] == MAGIC || bytes[..4] == PREVIOUS_MAGIC;
+    let has_wind = is_mat5 || bytes[..4] == MAGIC;
     let record_size = match &bytes[..4] {
+        magic if magic == MAGIC_MAT5 => MATERIAL_V5_RECORD_SIZE,
         magic if magic == MAGIC => MATERIAL_RECORD_SIZE,
         magic if magic == PREVIOUS_MAGIC || magic == PREVIOUS_PREVIOUS_MAGIC => {
             PREVIOUS_MATERIAL_RECORD_SIZE
@@ -126,9 +150,16 @@ pub(super) fn decode(
     for (index, out) in materials_out.iter_mut().take(material_count).enumerate() {
         let record = &bytes[offset..offset + record_size];
         *out = decode_material(&record[..MATERIAL_V1_RECORD_SIZE], index)?;
+        let mat4_end = if is_mat5 {
+            MATERIAL_RECORD_SIZE
+        } else {
+            record_size
+        };
         if has_wind {
             if record[RESERVED_START] > 1
-                || record[RESERVED_START + 1..].iter().any(|&byte| byte != 0)
+                || record[RESERVED_START + 1..mat4_end]
+                    .iter()
+                    .any(|&byte| byte != 0)
             {
                 return Err(MaterialSectionError::Layout);
             }
@@ -199,9 +230,15 @@ pub(super) fn decode(
             } else {
                 SAMPLER_OFFSET
             };
-            if record[reserved_start..].iter().any(|&byte| byte != 0) {
+            if record[reserved_start..mat4_end]
+                .iter()
+                .any(|&byte| byte != 0)
+            {
                 return Err(MaterialSectionError::Layout);
             }
+        }
+        if is_mat5 {
+            decode_mat5_extension(&record[MATERIAL_RECORD_SIZE..record_size], out)?;
         }
         offset += record_size;
     }
@@ -223,15 +260,15 @@ pub(super) fn decode(
 }
 
 /// Parse just the section header and return `(material_count,
-/// range_count)`. Verifies magic (`MAT1`–`MAT4` lineage), version tag,
+/// range_count)`. Verifies magic (`MAT1`–`MAT5` lineage), version tag,
 /// declared record/range strides, count limits, and that `bytes.len()`
-/// exactly equals the computed payload size — so a successful result
-/// guarantees `decode` can iterate without bounds re-checks.
+/// exactly equals the computed payload size.
 pub(super) fn counts(bytes: &[u8]) -> Result<(usize, usize), MaterialSectionError> {
     if bytes.len() < MATERIAL_SECTION_HEADER_SIZE {
         return Err(MaterialSectionError::Header);
     }
     let (record_size, version) = match &bytes[..4] {
+        magic if magic == MAGIC_MAT5 => (MATERIAL_V5_RECORD_SIZE, MATERIAL_V5_SECTION_VERSION),
         magic if magic == MAGIC => (MATERIAL_RECORD_SIZE, MATERIAL_SECTION_VERSION),
         magic if magic == PREVIOUS_MAGIC => (PREVIOUS_MATERIAL_RECORD_SIZE, PREVIOUS_VERSION),
         magic if magic == PREVIOUS_PREVIOUS_MAGIC => {

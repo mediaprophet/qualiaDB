@@ -234,6 +234,50 @@ pub struct MaterialRecord {
     pub epistemic_class: u8,
     /// Spectral band validity bitmask inherited from the bound `.emf` companion.
     pub band_validity_mask: u8,
+    /// MAT5 Clearcoat layer intensity `[0..1]`.
+    pub clearcoat_weight: f32,
+    /// MAT5 Clearcoat GGX roughness `[0..1]`.
+    pub clearcoat_roughness: f32,
+    /// MAT5 Clearcoat dielectric index of refraction (default `1.5`).
+    pub clearcoat_ior: f32,
+    /// MAT5 Dual-lobe subsurface scattering (BSSRDF) blend weight `[0..1]`.
+    pub subsurface_weight: f32,
+    /// MAT5 Chromatic subsurface scatter radii (RGB, metres/relative scale).
+    pub subsurface_radius_rgb: [f32; 3],
+    /// MAT5 Subsurface Henyey-Greenstein phase anisotropy `[-0.9..0.9]`.
+    pub subsurface_anisotropy: f32,
+    /// MAT5 Velvet / botanical fuzz sheen tint RGB `[0..1]`.
+    pub sheen_color: [f32; 3],
+    /// MAT5 Sheen Charlie roughness `[0..1]`.
+    pub sheen_roughness: f32,
+    /// MAT5 Anisotropic GGX tangent/bitangent strength `[-1..1]`.
+    pub anisotropy_strength: f32,
+    /// MAT5 Anisotropic highlight rotation in radians.
+    pub anisotropy_rotation: f32,
+    /// MAT5 Optical transmission / refraction blend weight `[0..1]`.
+    pub transmission_weight: f32,
+    /// MAT5 Base dielectric index of refraction (default `1.5`).
+    pub ior: f32,
+    /// MAT5 Beer-Lambert volume attenuation colour RGB `[0..1]`.
+    pub attenuation_color: [f32; 3],
+    /// MAT5 Beer-Lambert attenuation distance in metres (`0` = no absorption).
+    pub attenuation_distance: f32,
+    /// MAT5 Thin-walled dielectric surface flag (disables solid-volume refraction).
+    pub thin_walled: bool,
+    /// MAT5 Thin-film iridescence thickness in nanometres (`0` = disabled).
+    pub thin_film_nm: f32,
+    /// MAT5 Parallax Occlusion Mapping (POM) height depth `[0..0.15]`.
+    pub height_scale: f32,
+    /// MAT5 World-scale micro-detail spatial scale in metres (`0` = disabled).
+    pub detail_scale_m: f32,
+    /// MAT5 World-scale micro-detail normal perturbation strength `[0..4]`.
+    pub detail_normal_strength: f32,
+    /// MAT5 World-scale micro-detail roughness breakup amplitude `[0..1]`.
+    pub detail_roughness_strength: f32,
+    /// MAT5 explicit flag: heightfield for POM is packed in `normal_map.a`.
+    pub normal_alpha_height: bool,
+    /// MAT5 explicit flag: heightfield for POM is packed in `occlusion_map.r`.
+    pub occlusion_red_height: bool,
 }
 
 /// 48-byte POD companion record binding a `MAT4` `material_id` to a `.emf` (`Q42EMF64`)
@@ -285,7 +329,59 @@ impl MaterialRecord {
             emf_companion_blake3: [0; 32],
             epistemic_class: EPISTEMIC_CLASS_EMPIRICAL,
             band_validity_mask: 0,
+            clearcoat_weight: 0.0,
+            clearcoat_roughness: 0.0,
+            clearcoat_ior: 1.5,
+            subsurface_weight: 0.0,
+            subsurface_radius_rgb: [1.0, 0.2, 0.1],
+            subsurface_anisotropy: 0.0,
+            sheen_color: [0.0, 0.0, 0.0],
+            sheen_roughness: 0.5,
+            anisotropy_strength: 0.0,
+            anisotropy_rotation: 0.0,
+            transmission_weight: 0.0,
+            ior: 1.5,
+            attenuation_color: [1.0, 1.0, 1.0],
+            attenuation_distance: 0.0,
+            thin_walled: false,
+            thin_film_nm: 0.0,
+            height_scale: 0.0,
+            detail_scale_m: 0.0,
+            detail_normal_strength: 0.0,
+            detail_roughness_strength: 0.0,
+            normal_alpha_height: false,
+            occlusion_red_height: false,
         }
+    }
+
+    /// True when any `MAT5` extended optical BSDF, POM, or micro-detail parameter diverges from
+    /// legacy `MAT4` defaults.
+    #[inline]
+    pub fn uses_mat5_extensions(&self) -> bool {
+        self.clearcoat_weight > 0.0
+            || self.clearcoat_roughness > 0.0
+            || (self.clearcoat_ior - 1.5).abs() > 1e-6
+            || self.subsurface_weight > 0.0
+            || (self.subsurface_radius_rgb[0] - 1.0).abs() > 1e-6
+            || (self.subsurface_radius_rgb[1] - 0.2).abs() > 1e-6
+            || (self.subsurface_radius_rgb[2] - 0.1).abs() > 1e-6
+            || self.subsurface_anisotropy.abs() > 1e-6
+            || self.sheen_color.iter().any(|&c| c > 0.0)
+            || (self.sheen_roughness - 0.5).abs() > 1e-6
+            || self.anisotropy_strength.abs() > 1e-6
+            || self.anisotropy_rotation.abs() > 1e-6
+            || self.transmission_weight > 0.0
+            || (self.ior - 1.5).abs() > 1e-6
+            || self.attenuation_distance > 0.0
+            || self.attenuation_color.iter().any(|&c| (c - 1.0).abs() > 1e-6)
+            || self.thin_walled
+            || self.thin_film_nm > 0.0
+            || self.height_scale > 0.0
+            || self.detail_scale_m > 0.0
+            || self.detail_normal_strength > 0.0
+            || self.detail_roughness_strength > 0.0
+            || self.normal_alpha_height
+            || self.occlusion_red_height
     }
 
     /// Bind a `.emf` (`Q42EMF64`) companion BLAKE3 digest, epistemic class, and band validity mask.
@@ -393,13 +489,13 @@ pub enum MaterialSectionError {
 
 impl std::fmt::Display for MaterialSectionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, ".10d MAT4/MAT3/MAT2/MAT1 material section: {self:?}")
+        write!(f, ".10d MAT5/MAT4/MAT3/MAT2/MAT1 material section: {self:?}")
     }
 }
 
 impl std::error::Error for MaterialSectionError {}
 
-/// Exact encoded size. `None` means an invalid count or arithmetic overflow.
+/// Exact encoded size for a compact MAT4 section. `None` means an invalid count or arithmetic overflow.
 pub fn encoded_len(material_count: usize, range_count: usize) -> Option<usize> {
     if material_count == 0
         || range_count == 0
@@ -413,7 +509,8 @@ pub fn encoded_len(material_count: usize, range_count: usize) -> Option<usize> {
         .checked_add(range_count.checked_mul(SUBMESH_RANGE_SIZE)?)
 }
 
-/// Write the current canonical MAT4 section into a caller-owned output buffer.
+/// Write a canonical MAT4 or MAT5 section (auto-selecting MAT5 when any material uses MAT5 optical
+/// extensions) into a caller-owned output buffer.
 pub fn encode_material_section(
     materials: &[MaterialRecord],
     ranges: &[SubmeshRange],
@@ -423,7 +520,7 @@ pub fn encode_material_section(
     super::material_section_codec::encode(materials, ranges, mesh_index_count, out)
 }
 
-/// Decode MAT1 through MAT4 into caller-owned arrays. Both outputs must fit the encoded counts.
+/// Decode MAT1 through MAT5 into caller-owned arrays. Both outputs must fit the encoded counts.
 pub fn decode_material_section_into(
     bytes: &[u8],
     mesh_index_count: u32,
@@ -433,12 +530,12 @@ pub fn decode_material_section_into(
     super::material_section_codec::decode(bytes, mesh_index_count, materials_out, ranges_out)
 }
 
-/// Inspect validated MAT1–MAT4 layout/counts without allocating output records.
+/// Inspect validated MAT1–MAT5 layout/counts without allocating output records.
 pub fn material_section_counts(bytes: &[u8]) -> Result<(usize, usize), MaterialSectionError> {
     super::material_section_codec::counts(bytes)
 }
 
-/// Validate material/range arrays with the exact rules used by MAT4 encoding.
+/// Validate material/range arrays with the exact rules used by MAT4/MAT5 encoding.
 pub fn validate_material_bindings(
     materials: &[MaterialRecord],
     ranges: &[SubmeshRange],
@@ -514,6 +611,7 @@ pub(super) fn validate_records(
                 MaterialSectionError::InvalidMaterial { index }
             });
         }
+        super::material_mat5::validate_mat5_fields(material, index)?;
     }
     let mut previous_end = 0u32;
     for (index, range) in ranges.iter().enumerate() {
@@ -721,6 +819,7 @@ pub(super) fn decode_material(
         emf_companion_blake3: [0; 32],
         epistemic_class: EPISTEMIC_CLASS_EMPIRICAL,
         band_validity_mask: 0,
+        ..MaterialRecord::legacy_default()
     };
     if record.id == 0 {
         return Err(MaterialSectionError::InvalidMaterial { index });

@@ -63,8 +63,9 @@ pub fn attach_material_section(
         return Err(MaterialContainerError::TooManySections);
     }
 
-    let material_len = super::material_section::encoded_len(materials.len(), ranges.len())
-        .ok_or(MaterialSectionError::CountLimit)?;
+    let material_len =
+        super::material_mat5::encoded_len_for_materials(materials, ranges.len())
+            .ok_or(MaterialSectionError::CountLimit)?;
     let mut material_bytes = vec![0u8; material_len];
     let written =
         encode_material_section(materials, ranges, mesh_index_count, &mut material_bytes)?;

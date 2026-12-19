@@ -1268,8 +1268,7 @@ pub fn upgrade_legacy_10d_to_holographic_v2(
                 if entry.0 == SectionType::Materials {
                     use crate::container_10d::material_section::{
                         decode_material_section_into, encode_material_section,
-                        encoded_len as mat_encoded_len, material_section_counts, MaterialRecord,
-                        SubmeshRange,
+                        material_section_counts, MaterialRecord, SubmeshRange,
                     };
                     if let Ok((m_count, r_count)) = material_section_counts(entry.4) {
                         let mut mats = vec![MaterialRecord::legacy_default(); m_count];
@@ -1290,7 +1289,9 @@ pub fn upgrade_legacy_10d_to_holographic_v2(
                                 rng.semantic_id = q_hash(&sub_iri);
                                 extra_cbld_iris.push(sub_iri);
                             }
-                            if let Some(needed) = mat_encoded_len(mats.len(), rngs.len()) {
+                            if let Some(needed) =
+                                crate::container_10d::encoded_len_for_materials(&mats, rngs.len())
+                            {
                                 rewritten_mat_buf = vec![0u8; needed];
                                 if let Ok(written) = encode_material_section(
                                     &mats,

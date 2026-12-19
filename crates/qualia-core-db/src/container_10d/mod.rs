@@ -36,6 +36,7 @@ pub mod integrity;
 /// Bounded integration of the v2 identity manifest with the versioned section envelope.
 pub mod manifold_identity_container;
 pub mod material_container;
+pub mod material_mat5;
 pub mod material_section;
 mod material_section_codec;
 pub use manifold_identity_container::{
@@ -196,6 +197,12 @@ pub use multiscale_strata_section::{
 pub use material_container::{
     attach_material_section, material_container_counts, read_material_section_into,
     MaterialContainerError,
+};
+pub use material_mat5::{
+    encode_mat5_section, encoded_len_for_materials, encoded_len_mat5, MAGIC_MAT5,
+    MAT5_FLAG_NORMAL_ALPHA_HEIGHT, MAT5_FLAG_OCCLUSION_RED_HEIGHT, MAT5_FLAG_THIN_WALLED,
+    MAT5_KNOWN_FLAGS, MATERIAL_V5_EXTENSION_SIZE, MATERIAL_V5_RECORD_SIZE,
+    MATERIAL_V5_SECTION_VERSION,
 };
 pub use material_section::{
     decode_mat4_emf_companion_bindings_into, decode_material_section_into,

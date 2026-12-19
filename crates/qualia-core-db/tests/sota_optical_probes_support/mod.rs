@@ -5,6 +5,8 @@ mod biome_probe_assets;
 mod biome_probe_textures;
 pub mod cluster_light_probe;
 pub mod gtao_probe;
+pub mod mat5_probe;
+mod mat5_probe_scene;
 pub mod probes;
 pub mod skinning_probe;
 mod skinning_probe_glb;
@@ -160,6 +162,81 @@ impl ProceduralScene {
                 let nx = sin_phi * theta.cos();
                 let ny = cos_phi;
                 let nz = sin_phi * theta.sin();
+                self.positions.push([
+                    center[0] + radius * nx,
+                    center[1] + radius * ny,
+                    center[2] + radius * nz,
+                ]);
+                self.normals.push([nx, ny, nz]);
+                self.uvs.push([u, v]);
+            }
+        }
+        let stride = slices + 1;
+        for stack in 0..stacks {
+            for slice in 0..slices {
+                let i0 = base + stack * stride + slice;
+                let i1 = i0 + 1;
+                let i2 = i0 + stride;
+                let i3 = i2 + 1;
+                self.indices.extend_from_slice(&[i0, i2, i1, i1, i2, i3]);
+            }
+        }
+        self.ranges.push(SubmeshRange {
+            first_index,
+            index_count: (self.indices.len() as u32) - first_index,
+            material_id,
+            semantic_id: material_id,
+        });
+    }
+
+    /// UV sphere whose pole axis is strictly perpendicular to `view_dir` (putting both poles
+    /// on the exact N·V = 0 silhouette limb) and whose theta=0 UV seam faces away from the camera,
+    /// yielding distortion-free equatorial tangents across the entire visible hemisphere.
+    pub fn add_uv_sphere_view_aligned(
+        &mut self,
+        center: [f32; 3],
+        radius: f32,
+        stacks: u32,
+        slices: u32,
+        material_id: u64,
+        camera_pos: [f32; 3],
+    ) {
+        let vx = camera_pos[0] - center[0];
+        let vy = camera_pos[1] - center[1];
+        let vz = camera_pos[2] - center[2];
+        let v_len = (vx * vx + vy * vy + vz * vz).sqrt().max(1e-6);
+        let v_dir = [vx / v_len, vy / v_len, vz / v_len];
+        // e2 = pole axis perpendicular to v_dir (horizontal limb)
+        let px = v_dir[2];
+        let py = 0.0f32;
+        let pz = -v_dir[0];
+        let p_len = (px * px + py * py + pz * pz).sqrt().max(1e-6);
+        let e2 = [px / p_len, py / p_len, pz / p_len];
+        // e1 = -v_dir (theta=0 seam sits on the hidden back side)
+        let e1 = [-v_dir[0], -v_dir[1], -v_dir[2]];
+        // e3 = cross(e1, e2) ensures right-handed det(e1, e2, e3) = +1 (outward winding)
+        let e3 = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+
+        let base = self.positions.len() as u32;
+        let first_index = self.indices.len() as u32;
+        for stack in 0..=stacks {
+            let v = stack as f32 / stacks as f32;
+            let phi = v * std::f32::consts::PI;
+            let sin_phi = phi.sin();
+            let cos_phi = phi.cos();
+            for slice in 0..=slices {
+                let u = slice as f32 / slices as f32;
+                let theta = u * std::f32::consts::TAU;
+                let lx = sin_phi * theta.cos();
+                let ly = cos_phi;
+                let lz = sin_phi * theta.sin();
+                let nx = e1[0] * lx + e2[0] * ly + e3[0] * lz;
+                let ny = e1[1] * lx + e2[1] * ly + e3[1] * lz;
+                let nz = e1[2] * lx + e2[2] * ly + e3[2] * lz;
                 self.positions.push([
                     center[0] + radius * nx,
                     center[1] + radius * ny,

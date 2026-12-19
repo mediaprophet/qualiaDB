@@ -305,30 +305,35 @@ fn optical_probe_suite_and_aov_bundle() {
         sota_optical_probes_support::skinning_probe::run_gpu_skinning_parity_probe(
             &out_dir, 384, 320,
         );
+    let (mat5_metrics, mat5_trace) =
+        sota_optical_probes_support::mat5_probe::run_mat5_optical_layers_probe(&out_dir, 680, 400);
 
-    // Emit the live WP-SOTA-11 posed GPU-skinning pass trace as render_pass_trace.json so QA
-    // verifies `gpu_pga_skinning`, `skin_joints:3`, `morph_targets:2` across `mesh_opaque`,
-    // `sun_shadow_csm4`, and `ao_prepass` alongside full biome/terrain/cluster summaries.
+    // Emit the live WP-SOTA-12 MAT5 optical gallery pass trace as render_pass_trace.json.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&skinning_trace)
-            .expect("serialize skinning render_pass_trace"),
+        serde_json::to_string_pretty(&mat5_trace).expect("serialize mat5 render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-11",
+        "work_packet": "WP-SOTA-12",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": skinning_trace.fallback_counters,
+        "fallback_counters": mat5_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": mat5_trace.passes.len(),
+            "total_draws": mat5_trace.total_draws(),
+            "total_dispatches": mat5_trace.total_dispatches(),
+            "active_tonemap": mat5_trace.active_tonemap,
+            "hdr_active": mat5_trace.hdr_active,
+            "ibl_cubemap_bound": mat5_trace.ibl_cubemap_bound,
+            "passes": mat5_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "skinning_pass_trace_summary": {
             "pass_count": skinning_trace.passes.len(),
             "total_draws": skinning_trace.total_draws(),
             "total_dispatches": skinning_trace.total_dispatches(),
-            "active_tonemap": skinning_trace.active_tonemap,
-            "hdr_active": skinning_trace.hdr_active,
-            "ibl_cubemap_bound": skinning_trace.ibl_cubemap_bound,
             "passes": skinning_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "biome_pass_trace_summary": {
@@ -367,6 +372,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "terrain_triplanar": terrain_metrics,
             "biome_scatter_hzb": biome_metrics,
             "gpu_skinning_parity": skinning_metrics,
+            "mat5_optical_layers": mat5_metrics,
         }
     });
     std::fs::write(
@@ -403,6 +409,10 @@ fn optical_probe_suite_and_aov_bundle() {
         "skinning_posed_beauty.png",
         "skinning_posed_normal.png",
         "skinning_posed_shadow.png",
+        "mat5_optical_gallery.png",
+        "mat5_optical_albedo.png",
+        "mat5_optical_normal.png",
+        "mat5_optical_orm.png",
         "render_pass_trace.json",
         "probe_metrics.json",
     ] {
