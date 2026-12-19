@@ -57,10 +57,12 @@ impl AoTargets {
         )
         .map(Self)
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
         encoder: &mut etalon::CommandEncoder,
-        mesh: &super::MeshGpu,
+        mesh: Option<&super::MeshGpu>,
+        terrain: Option<&super::portal_gpu::terrain::TerrainGpu>,
         camera_bind: &etalon::BindGroup,
         model_bind: &etalon::BindGroup,
         instance_bind: &etalon::BindGroup,
@@ -69,33 +71,42 @@ impl AoTargets {
     ) -> u64 {
         let mut prepass_draws = 0u64;
         self.0.record(encoder, |prepass| {
-            prepass.set_bind_group(0, camera_bind, &[]);
-            prepass.set_bind_group(1, model_bind, &[]);
-            prepass.set_bind_group(3, instance_bind, &[]);
-            prepass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-            prepass.set_vertex_buffer(1, mesh.normal_buf.slice(..));
-            prepass.set_vertex_buffer(2, mesh.color_buf.slice(..));
-            prepass.set_vertex_buffer(3, mesh.uv_buf.slice(..));
-            prepass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
-            for draw in &mesh.material_gpu.draws {
-                if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
-                    continue;
+            if let Some(mesh) = mesh {
+                prepass.set_bind_group(0, camera_bind, &[]);
+                prepass.set_bind_group(1, model_bind, &[]);
+                prepass.set_bind_group(3, instance_bind, &[]);
+                prepass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                prepass.set_vertex_buffer(1, mesh.normal_buf.slice(..));
+                prepass.set_vertex_buffer(2, mesh.color_buf.slice(..));
+                prepass.set_vertex_buffer(3, mesh.uv_buf.slice(..));
+                prepass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                for draw in &mesh.material_gpu.draws {
+                    if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
+                        continue;
+                    }
+                    prepass.set_bind_group(
+                        2,
+                        &mesh.material_gpu.material_bind_groups[draw.material_index],
+                        &[draw.material_offset],
+                    );
+                    for (indices, instances) in super::instance_groups::draw_ranges(
+                        instance_groups,
+                        draw.first_index,
+                        draw.index_count,
+                        instance_count,
+                        true,
+                    ) {
+                        prepass.draw_indexed(indices, 0, instances);
+                        prepass_draws = prepass_draws.saturating_add(1);
+                    }
                 }
-                prepass.set_bind_group(
-                    2,
-                    &mesh.material_gpu.material_bind_groups[draw.material_index],
-                    &[draw.material_offset],
-                );
-                for (indices, instances) in super::instance_groups::draw_ranges(
-                    instance_groups,
-                    draw.first_index,
-                    draw.index_count,
-                    instance_count,
-                    true,
-                ) {
-                    prepass.draw_indexed(indices, 0, instances);
-                    prepass_draws = prepass_draws.saturating_add(1);
-                }
+            }
+            if let Some(terrain) = terrain {
+                prepass_draws = prepass_draws.saturating_add(terrain.record_ao_prepass(
+                    prepass,
+                    camera_bind,
+                    model_bind,
+                ));
             }
         });
         prepass_draws

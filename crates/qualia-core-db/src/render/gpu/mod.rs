@@ -6,6 +6,10 @@
 pub use etalon_render::vbd_spatial_filter;
 
 pub mod five_band_substrate;
+pub use etalon_render::terrain::{
+    TerrainDecalGpu, TerrainLayerParamsGpu, TerrainLayerTextures, TerrainMaterialConfig,
+    TerrainMeshInput, TerrainUniformGpu, TerrainVertex, MAX_TERRAIN_DECALS, MAX_TERRAIN_LAYERS,
+};
 pub use etalon_render::verification_telemetry::{
     strict_no_fallback_enabled, AovOutputMode, PassTraceEntry, RenderFallbackCounters,
     RenderPassTrace,
@@ -569,6 +573,7 @@ pub struct PortalGpu {
     mesh_generation: u64,
     source_motion: crate::render::source_frame::SourceFrameState,
     water: water::WaterGpu,
+    terrain: portal_gpu::terrain::TerrainGpu,
     model_buf: etalon::Buffer,
     mesh_model_bind: etalon::BindGroup,
     artefact_joint: Option<Joint>,

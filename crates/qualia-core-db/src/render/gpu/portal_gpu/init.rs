@@ -953,6 +953,17 @@ impl PortalGpu {
             None
         };
 
+        let terrain = super::terrain::TerrainGpu::new(
+            &device,
+            format,
+            hdr_scene,
+            &mesh_frame_layout,
+            &mesh_model_layout,
+            &shadow_matrix_layout,
+            &local_shadow_matrix_layout,
+            &ao_prepass_camera_layout,
+        );
+
         // Surface otherwise-silent deferred pipeline/shader creation errors. Dawn (WebGPU) is far
         // stricter than the native backends, so a pipeline that builds on desktop can be invalid in
         // the browser and silently render nothing; log it instead of leaving a black viewport.
@@ -1076,6 +1087,7 @@ impl PortalGpu {
             mesh_generation: 0,
             source_motion: Default::default(),
             water,
+            terrain,
             model_buf,
             mesh_model_bind,
             artefact_joint: None,

@@ -240,7 +240,8 @@ impl PortalGpu {
         let aov_mode = self.aov_output_mode;
         let aov_bypass = aov_mode != super::super::AovOutputMode::Beauty;
         let use_bloom = !aov_bypass && self.hdr_exposure_available();
-        let holograph_only = self.holographic.is_some() && self.mesh.is_none();
+        let holograph_only =
+            self.holographic.is_some() && self.mesh.is_none() && !self.terrain.has_geometry();
         let use_hdr_scene = !aov_bypass
             && !holograph_only
             && (use_bloom
@@ -324,6 +325,16 @@ impl PortalGpu {
                     pass.draw(0..3, 0..1);
                     trace_counts.sky_drew = true;
                 }
+
+                trace_counts.terrain_draws =
+                    trace_counts
+                        .terrain_draws
+                        .saturating_add(self.terrain.record(
+                            &mut pass,
+                            &self.mesh_frame_bind,
+                            &self.mesh_model_bind,
+                            true,
+                        ));
 
                 if let (Some(mesh), Some(mesh_pipe)) = (self.mesh.as_ref(), mesh_hdr) {
                     let mut material_variant = None;
@@ -486,6 +497,16 @@ impl PortalGpu {
                 pass.draw(0..3, 0..1);
                 trace_counts.sky_drew = true;
             }
+
+            trace_counts.terrain_draws =
+                trace_counts
+                    .terrain_draws
+                    .saturating_add(self.terrain.record(
+                        &mut pass,
+                        &self.mesh_frame_bind,
+                        &self.mesh_model_bind,
+                        false,
+                    ));
 
             if let Some(mesh) = self.mesh.as_ref() {
                 let mut material_variant = None;

@@ -10,6 +10,8 @@ pub(super) mod render_frame;
 mod section_plane;
 pub(super) mod settings;
 pub(super) mod tensor_data;
+pub(super) mod terrain;
+mod terrain_textures;
 pub(super) mod uniforms;
 pub(super) mod verification;
 

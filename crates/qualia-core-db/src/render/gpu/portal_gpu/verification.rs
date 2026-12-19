@@ -338,6 +338,28 @@ impl PortalGpu {
                 mesh_resources,
             );
         }
+        if counts.terrain_draws > 0 {
+            push(
+                &mut self.last_pass_trace,
+                "terrain_splat",
+                if counts.hdr_active {
+                    "portal-terrain-hdr"
+                } else {
+                    "portal-terrain-sdr"
+                },
+                counts.terrain_draws,
+                0,
+                vec![
+                    "mesh_frame_bind".into(),
+                    "mesh_model_bind".into(),
+                    "terrain_albedo_array".into(),
+                    "terrain_normal_array".into(),
+                    "terrain_orm_array".into(),
+                    "terrain_splat_map".into(),
+                    format!("decals:{}", self.terrain.decal_count()),
+                ],
+            );
+        }
         if counts.water_drew {
             push(
                 &mut self.last_pass_trace,
@@ -466,6 +488,7 @@ pub(super) struct FramePassCounts {
     pub sky_drew: bool,
     pub mesh_opaque_draws: u64,
     pub mesh_blend_draws: u64,
+    pub terrain_draws: u64,
     pub water_drew: bool,
     pub holographic_drew: bool,
     pub tensor_projector_draws: u64,

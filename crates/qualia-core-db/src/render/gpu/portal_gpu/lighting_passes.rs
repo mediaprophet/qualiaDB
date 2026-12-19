@@ -53,12 +53,14 @@ impl PortalGpu {
         &mut self,
         encoder: &mut etalon::CommandEncoder,
     ) -> Option<(u64, usize, u32)> {
-        let (Some(target), Some(mesh)) = (self.shadow_target.as_ref(), self.mesh.as_ref()) else {
-            return None;
-        };
+        let target = self.shadow_target.as_ref()?;
+        let has_mesh = self
+            .mesh
+            .as_ref()
+            .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
+        let has_terrain = self.terrain.has_geometry();
         if !self.shadow_enabled
-            || !mesh.receives_shadows
-            || mesh.shadow_draws.is_empty()
+            || (!has_mesh && !has_terrain)
             || self.camera.sun_intensity <= 0.0
             || !self.shadow_map_dirty
         {
@@ -73,42 +75,57 @@ impl PortalGpu {
             encoder,
             &target.views[..active_cascades],
             |cascade, pass| {
-                pass.set_pipeline(&self.shadow_pipelines[cascade]);
-                pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
-                pass.set_bind_group(1, &self.mesh_model_bind, &[]);
-                pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
-                pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-                pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
-                pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
-                pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
-                let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
-                let model_matrix = motor_to_mat4_col(self.last_admitted);
-                for draw in &mesh.shadow_draws {
-                    if self.mesh_instances.count() == 1
-                        && shadows::aabb_outside_shadow_clip(
-                            draw.bounds_min,
-                            draw.bounds_max,
-                            cascade_matrix,
-                            model_matrix,
-                        )
-                    {
-                        continue;
+                if has_mesh {
+                    if let Some(mesh) = self.mesh.as_ref() {
+                        pass.set_pipeline(&self.shadow_pipelines[cascade]);
+                        pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
+                        pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                        pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
+                        pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                        pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                        pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+                        pass.set_index_buffer(
+                            mesh.index_buf.slice(..),
+                            etalon::IndexFormat::Uint32,
+                        );
+                        let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
+                        let model_matrix = motor_to_mat4_col(self.last_admitted);
+                        for draw in &mesh.shadow_draws {
+                            if self.mesh_instances.count() == 1
+                                && shadows::aabb_outside_shadow_clip(
+                                    draw.bounds_min,
+                                    draw.bounds_max,
+                                    cascade_matrix,
+                                    model_matrix,
+                                )
+                            {
+                                continue;
+                            }
+                            pass.set_bind_group(
+                                2,
+                                &mesh.material_gpu.material_bind_groups[draw.material_index],
+                                &[draw.material_offset],
+                            );
+                            for (indices, instances) in super::super::instance_groups::draw_ranges(
+                                &self.mesh_instance_groups,
+                                draw.first_index,
+                                draw.index_count,
+                                self.mesh_instances.count(),
+                                false,
+                            ) {
+                                pass.draw_indexed(indices, 0, instances);
+                                total_draws = total_draws.saturating_add(1);
+                            }
+                        }
                     }
-                    pass.set_bind_group(
-                        2,
-                        &mesh.material_gpu.material_bind_groups[draw.material_index],
-                        &[draw.material_offset],
-                    );
-                    for (indices, instances) in super::super::instance_groups::draw_ranges(
-                        &self.mesh_instance_groups,
-                        draw.first_index,
-                        draw.index_count,
-                        self.mesh_instances.count(),
-                        false,
-                    ) {
-                        pass.draw_indexed(indices, 0, instances);
-                        total_draws = total_draws.saturating_add(1);
-                    }
+                }
+                if has_terrain {
+                    total_draws = total_draws.saturating_add(self.terrain.record_shadow_cascade(
+                        cascade,
+                        pass,
+                        &self.shadow_uniform_bind,
+                        &self.mesh_model_bind,
+                    ));
                 }
             },
         );
@@ -122,18 +139,15 @@ impl PortalGpu {
         &mut self,
         encoder: &mut etalon::CommandEncoder,
     ) -> Option<(u64, usize, u32)> {
-        let (Some(atlas), Some(mesh)) =
-            (self.local_shadow_atlas_target.as_ref(), self.mesh.as_ref())
-        else {
-            return None;
-        };
+        let atlas = self.local_shadow_atlas_target.as_ref()?;
+        let has_mesh = self
+            .mesh
+            .as_ref()
+            .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
+        let has_terrain = self.terrain.has_geometry();
         let slot_count = (self.local_shadow_atlas_uniform_cpu.atlas_params[0].round() as usize)
             .min(shadows::MAX_LOCAL_SHADOW_SLOTS);
-        if !self.shadow_enabled
-            || !mesh.receives_shadows
-            || mesh.shadow_draws.is_empty()
-            || slot_count == 0
-        {
+        if !self.shadow_enabled || (!has_mesh && !has_terrain) || slot_count == 0 {
             return None;
         }
         let dirty =
@@ -161,13 +175,6 @@ impl PortalGpu {
                 multiview_mask: None,
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.local_shadow_pipeline);
-            pass.set_bind_group(1, &self.mesh_model_bind, &[]);
-            pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
-            pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-            pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
-            pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
-            pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
             for slot_idx in 0..slot_count {
                 let slot = self.local_shadow_atlas_uniform_cpu.slots[slot_idx];
                 let gx = (slot_idx as u32) % atlas.grid_dim.max(1);
@@ -184,33 +191,55 @@ impl PortalGpu {
                 );
                 pass.set_scissor_rect(vx, vy, tile_size, tile_size);
                 let dyn_offset = (slot_idx as u32) * (shadows::LOCAL_SHADOW_UNIFORM_STRIDE as u32);
-                pass.set_bind_group(0, &self.local_shadow_pass_bind, &[dyn_offset]);
-                for draw in &mesh.shadow_draws {
-                    if self.mesh_instances.count() == 1
-                        && shadows::aabb_outside_shadow_clip(
-                            draw.bounds_min,
-                            draw.bounds_max,
-                            slot.light_view_projection,
-                            model_matrix,
-                        )
-                    {
-                        continue;
+                if has_mesh {
+                    if let Some(mesh) = self.mesh.as_ref() {
+                        pass.set_pipeline(&self.local_shadow_pipeline);
+                        pass.set_bind_group(0, &self.local_shadow_pass_bind, &[dyn_offset]);
+                        pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                        pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
+                        pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                        pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                        pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+                        pass.set_index_buffer(
+                            mesh.index_buf.slice(..),
+                            etalon::IndexFormat::Uint32,
+                        );
+                        for draw in &mesh.shadow_draws {
+                            if self.mesh_instances.count() == 1
+                                && shadows::aabb_outside_shadow_clip(
+                                    draw.bounds_min,
+                                    draw.bounds_max,
+                                    slot.light_view_projection,
+                                    model_matrix,
+                                )
+                            {
+                                continue;
+                            }
+                            pass.set_bind_group(
+                                2,
+                                &mesh.material_gpu.material_bind_groups[draw.material_index],
+                                &[draw.material_offset],
+                            );
+                            for (indices, instances) in super::super::instance_groups::draw_ranges(
+                                &self.mesh_instance_groups,
+                                draw.first_index,
+                                draw.index_count,
+                                self.mesh_instances.count(),
+                                false,
+                            ) {
+                                pass.draw_indexed(indices, 0, instances);
+                                total_draws = total_draws.saturating_add(1);
+                            }
+                        }
                     }
-                    pass.set_bind_group(
-                        2,
-                        &mesh.material_gpu.material_bind_groups[draw.material_index],
-                        &[draw.material_offset],
-                    );
-                    for (indices, instances) in super::super::instance_groups::draw_ranges(
-                        &self.mesh_instance_groups,
-                        draw.first_index,
-                        draw.index_count,
-                        self.mesh_instances.count(),
-                        false,
-                    ) {
-                        pass.draw_indexed(indices, 0, instances);
-                        total_draws = total_draws.saturating_add(1);
-                    }
+                }
+                if has_terrain {
+                    total_draws = total_draws.saturating_add(self.terrain.record_local_shadow(
+                        &mut pass,
+                        &self.local_shadow_pass_bind,
+                        dyn_offset,
+                        &self.mesh_model_bind,
+                    ));
                 }
             }
         }
@@ -332,8 +361,14 @@ impl PortalGpu {
     pub(super) fn write_ao_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let camera = self.camera.to_uniform(aspect, false);
-        let enabled = self.ao_enabled && self.ao_targets.is_some() && self.mesh.is_some();
-        let mesh_changed = self.ao_mesh_generation != self.mesh_generation;
+        let has_scene_geom = self.mesh.is_some() || self.terrain.has_geometry();
+        let enabled = self.ao_enabled && self.ao_targets.is_some() && has_scene_geom;
+        let geom_generation = self.mesh_generation.wrapping_add(
+            self.terrain
+                .generation()
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15),
+        );
+        let mesh_changed = self.ao_mesh_generation != geom_generation;
         let can_blend_history = enabled
             && self.ao_history_valid
             && !mesh_changed
@@ -372,7 +407,7 @@ impl PortalGpu {
         self.uniform_belt.advance(&self.device);
 
         self.ao_prev_view_projection = Some(camera.view_projection);
-        self.ao_mesh_generation = self.mesh_generation;
+        self.ao_mesh_generation = geom_generation;
         if enabled {
             self.ao_frame_index = self.ao_frame_index.wrapping_add(1);
             self.ao_history_valid = true;
@@ -384,16 +419,20 @@ impl PortalGpu {
     /// `record_ao_pass`.
     pub(super) fn record_ao_pass(&self, encoder: &mut etalon::CommandEncoder) -> Option<u64> {
         if self.ao_enabled {
-            if let (Some(targets), Some(mesh)) = (self.ao_targets.as_ref(), self.mesh.as_ref()) {
-                return Some(targets.record(
-                    encoder,
-                    mesh,
-                    &self.ao_prepass_camera_bind,
-                    &self.mesh_model_bind,
-                    self.visible_mesh_instances.bind_group(),
-                    self.visible_mesh_instances.count(),
-                    &self.mesh_instance_groups,
-                ));
+            let has_terrain = self.terrain.has_geometry();
+            if let Some(targets) = self.ao_targets.as_ref() {
+                if self.mesh.is_some() || has_terrain {
+                    return Some(targets.record(
+                        encoder,
+                        self.mesh.as_ref(),
+                        has_terrain.then_some(&self.terrain),
+                        &self.ao_prepass_camera_bind,
+                        &self.mesh_model_bind,
+                        self.visible_mesh_instances.bind_group(),
+                        self.visible_mesh_instances.count(),
+                        &self.mesh_instance_groups,
+                    ));
+                }
             }
         }
         None

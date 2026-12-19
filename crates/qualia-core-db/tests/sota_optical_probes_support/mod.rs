@@ -3,6 +3,8 @@
 pub mod cluster_light_probe;
 pub mod gtao_probe;
 pub mod probes;
+pub mod terrain_probe;
+mod terrain_probe_textures;
 pub mod water_probe;
 
 use qualia_core_db::container_10d::{

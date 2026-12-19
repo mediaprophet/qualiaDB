@@ -297,28 +297,36 @@ fn optical_probe_suite_and_aov_bundle() {
     let seam_metrics = run_seam_2x2_probe(&out_dir, 128);
     let gtao_metrics = run_gtao_crevice_probe(&out_dir, 320, 256);
     let (cluster_metrics, cluster_trace) = run_multi_light_cluster_probe(&out_dir, 384, 256);
+    let (terrain_metrics, terrain_trace) =
+        sota_optical_probes_support::terrain_probe::run_terrain_triplanar_probe(&out_dir, 384, 256);
 
-    // Emit the clustered multi-light pass trace as canonical render_pass_trace.json so QA verifies
-    // live `cluster_light_cull` + `ibl_cubemap_convolve` + `ao` + `ao_temporal_denoise` + `sun_shadow_csm4` + `local_shadow_atlas` + `mesh_opaque` + `bloom`.
+    // Emit the live terrain_triplanar pass trace as canonical render_pass_trace.json so QA verifies
+    // `terrain_splat` + `water` + `sun_shadow_csm4` + `ao_prepass` + `ao_generate` + `ao_temporal_denoise` + `sky` + `bloom`.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&cluster_trace).expect("serialize cluster render_pass_trace"),
+        serde_json::to_string_pretty(&terrain_trace).expect("serialize terrain render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-08",
+        "work_packet": "WP-SOTA-09",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": cluster_trace.fallback_counters,
+        "fallback_counters": terrain_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": terrain_trace.passes.len(),
+            "total_draws": terrain_trace.total_draws(),
+            "total_dispatches": terrain_trace.total_dispatches(),
+            "active_tonemap": terrain_trace.active_tonemap,
+            "hdr_active": terrain_trace.hdr_active,
+            "ibl_cubemap_bound": terrain_trace.ibl_cubemap_bound,
+            "passes": terrain_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "cluster_pass_trace_summary": {
             "pass_count": cluster_trace.passes.len(),
             "total_draws": cluster_trace.total_draws(),
             "total_dispatches": cluster_trace.total_dispatches(),
-            "active_tonemap": cluster_trace.active_tonemap,
-            "hdr_active": cluster_trace.hdr_active,
-            "ibl_cubemap_bound": cluster_trace.ibl_cubemap_bound,
             "passes": cluster_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "beauty_pass_trace_summary": {
@@ -336,6 +344,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "seam_2x2": seam_metrics,
             "gtao_crevice": gtao_metrics,
             "multi_light_cluster": cluster_metrics,
+            "terrain_triplanar": terrain_metrics,
         }
     });
     std::fs::write(
@@ -360,6 +369,10 @@ fn optical_probe_suite_and_aov_bundle() {
         "gtao_crevice.png",
         "gtao_crevice_ao.png",
         "multi_light_cluster.png",
+        "terrain_triplanar.png",
+        "terrain_triplanar_albedo.png",
+        "terrain_triplanar_normal.png",
+        "terrain_triplanar_orm.png",
         "render_pass_trace.json",
         "probe_metrics.json",
     ] {
