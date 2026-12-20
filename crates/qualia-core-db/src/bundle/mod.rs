@@ -29,6 +29,13 @@ pub mod entity_compiler;
 pub mod entity_verifier;
 pub mod field_range_planner;
 pub(crate) mod format;
+pub mod ontological_index;
+pub mod ontological_range;
+mod ontological_validate;
+#[cfg(test)]
+mod ontological_index_hardening_tests;
+#[cfg(test)]
+mod ontological_index_tests;
 mod reader;
 pub use entity_compiler as twin_compiler;
 pub use entity_verifier as twin_verifier;
@@ -65,6 +72,14 @@ pub use field_range_planner::*;
 pub use format::{
     BundleEntry, BundleError, BUNDLE_ENTRY_ALIGN, BUNDLE_FLAG_PAGE_ALIGN_4096, BUNDLE_HEADER_SIZE,
     BUNDLE_MAGIC, BUNDLE_PAGE_ALIGN_4096, BUNDLE_VERSION, SHA256_LEN,
+};
+pub use ontological_index::{
+    read_ontological_index_via_range, validate_waveband_descriptor, ByteRangeReader,
+    CommonsMaturityTier, CountingByteRangeReader, MeronymyLink, OntologicalEntityRecord,
+    OntologicalIndex, OntologicalIndexRangeRead, SeekByteRangeReader, StructuralCohortSelector,
+    TierChunkEntry, WaveTransductionLink, WavebandCoverageDescriptor, WavebandDomain,
+    MAX_HMC_STREAMING_TIER, ONTOLOGICAL_INDEX_ENTRY_KEY, ONTOLOGICAL_INDEX_ENTRY_KIND,
+    ONTOLOGICAL_INDEX_SCHEMA_VERSION, QHMC_CONTEXT_CORE, QHMC_CONTEXT_HMC_INDEX,
 };
 pub use reader::{BundleReadLimits, BundleReader};
 pub use species_meta::{

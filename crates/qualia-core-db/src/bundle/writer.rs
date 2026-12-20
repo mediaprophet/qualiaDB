@@ -120,6 +120,71 @@ impl BundleWriter {
         )
     }
 
+    /// Compute the deterministic `BundleEntry` offsets, lengths, and SHA-256 digests
+    /// for all parcels added so far without modifying insertion order.
+    pub fn planned_entries(&self) -> Result<Vec<BundleEntry>, BundleError> {
+        let align = if self.align_4096 {
+            BUNDLE_PAGE_ALIGN_4096
+        } else {
+            BUNDLE_ENTRY_ALIGN
+        };
+        let mut cursor = BUNDLE_HEADER_SIZE;
+        let mut planned = Vec::with_capacity(self.entries.len());
+        for (key, kind, bytes, meta) in &self.entries {
+            let padded = cursor
+                .checked_add(align - 1)
+                .map(|n| n & !(align - 1))
+                .ok_or_else(|| BundleError::EntryOutOfBounds {
+                    key: key.clone(),
+                    offset: cursor as u64,
+                    length: bytes.len() as u64,
+                })?;
+            cursor = padded
+                .checked_add(bytes.len())
+                .ok_or_else(|| BundleError::EntryOutOfBounds {
+                    key: key.clone(),
+                    offset: padded as u64,
+                    length: bytes.len() as u64,
+                })?;
+            let mut hasher = Sha256::new();
+            hasher.update(bytes);
+            planned.push(BundleEntry {
+                key: key.clone(),
+                kind: kind.clone(),
+                offset: padded as u64,
+                length: bytes.len() as u64,
+                sha256: hasher.finalize().to_vec(),
+                meta: meta.clone(),
+            });
+        }
+        Ok(planned)
+    }
+
+    /// Validate and add a header-discoverable `qhmc:OntologicalIndex` at
+    /// `manifest/ontological_index.cborld`. Requires 4096-byte page alignment and
+    /// verifies every `tier_chunk_table` entry against parcels already added to this writer.
+    pub fn add_ontological_index(
+        &mut self,
+        index: &super::ontological_index::OntologicalIndex,
+    ) -> Result<&mut Self, BundleError> {
+        if !self.align_4096 {
+            return Err(BundleError::UnpageAligned {
+                key: super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KEY.to_string(),
+                offset: 0,
+                alignment: BUNDLE_PAGE_ALIGN_4096,
+            });
+        }
+        let planned = self.planned_entries()?;
+        index.validate_against_bundle_entries(&planned)?;
+        let bytes = index.encode_to_cbor()?;
+        self.add_file(
+            super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KEY,
+            super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KIND,
+            bytes,
+            None,
+        )
+    }
+
     /// Serialise the bundle to a `Vec<u8>`.
     pub fn build(&self) -> Result<Vec<u8>, BundleError> {
         let mut out = vec![0u8; BUNDLE_HEADER_SIZE];

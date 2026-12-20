@@ -132,19 +132,19 @@ impl SemanticModelBuilder {
                         .eq_ignore_ascii_case(&payload.entry.sha256_hex)
                 {
                     return Err(invalid(format!(
-                        "Q42 catalogue body is unavailable for {}", payload.entry.payload_key,
+                        "Q42 catalogue body is unavailable for {}", payload.entry.parcel_key,
                     )));
                 }
-                match self.payloads.entry(payload.entry.payload_key.clone()) {
+                match self.payloads.entry(payload.entry.parcel_key.clone()) {
                     btree_map::Entry::Occupied(old) if old.get() == &payload => {}
                     btree_map::Entry::Occupied(_) => {
                         return Err(invalid(format!(
-                            "conflicting Q42 catalogue payload {}", payload.entry.payload_key,
+                            "conflicting Q42 catalogue payload {}", payload.entry.parcel_key,
                         )));
                     }
                     btree_map::Entry::Vacant(slot) => {
                         let bytes = payload.utf8_body.len()
-                            .saturating_add(payload.entry.payload_key.len())
+                            .saturating_add(payload.entry.parcel_key.len())
                             .saturating_add(payload.entry.mime_type.len())
                             .saturating_add(payload.entry.role.len())
                             .saturating_add(payload.entry.language.as_deref().map_or(0, str::len))

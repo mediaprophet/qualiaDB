@@ -380,7 +380,7 @@ impl UserOrganisedDirectoryStore {
         }
         let (off, len) = vol.header().payload_catalogue_range().ok_or("Missing PCAT section in .q42 directory")?;
         let blobs = decode_payload_catalogue_with_bodies(bytes.get(off as usize..off as usize + len as usize).ok_or("PCAT out of bounds")?).map_err(|e| e.to_string())?;
-        let snap = blobs.iter().find(|b| b.entry.payload_key == DIR_SNAPSHOT_KEY).ok_or("Missing directory snapshot in PCAT")?;
+        let snap = blobs.iter().find(|b| b.entry.parcel_key == DIR_SNAPSHOT_KEY).ok_or("Missing directory snapshot in PCAT")?;
         serde_json::from_str(&snap.utf8_body).map_err(|e| e.to_string())
     }
 

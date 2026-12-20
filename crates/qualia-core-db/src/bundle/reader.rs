@@ -291,6 +291,32 @@ impl<'a> BundleReader<'a> {
             None => Ok(None),
         }
     }
+
+    /// Retrieve, decode, and validate `manifest/ontological_index.cborld` against the
+    /// bundle's `QBDL` directory index, if present.
+    pub fn get_ontological_index(
+        &self,
+    ) -> Result<Option<super::ontological_index::OntologicalIndex>, BundleError> {
+        let Some(entry) = self.entry(super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KEY) else {
+            return Ok(None);
+        };
+        if entry.kind != super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KIND {
+            return Err(BundleError::Cbor(format!(
+                "ontological_index entry '{}' has invalid kind '{}'",
+                entry.key, entry.kind
+            )));
+        }
+        let bytes = self
+            .get(super::ontological_index::ONTOLOGICAL_INDEX_ENTRY_KEY)
+            .ok_or_else(|| BundleError::EntryOutOfBounds {
+                key: entry.key.clone(),
+                offset: entry.offset,
+                length: entry.length,
+            })?;
+        let index = super::ontological_index::OntologicalIndex::decode_from_cbor(bytes)?;
+        index.validate_against_bundle_entries(&self.entries)?;
+        Ok(Some(index))
+    }
 }
 
 /// Open a `.hmc` bundle from disk via `mmap` for zero-copy access (native).

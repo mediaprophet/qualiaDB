@@ -59,7 +59,7 @@ impl PayloadCatalogueBlob {
         let utf8_body = utf8_body.into();
         let sha256_hex = sha256_hex_bytes(utf8_body.as_bytes());
         let entry = PayloadCatalogueEntry {
-            payload_key: payload_key.into(),
+            parcel_key: payload_key.into(),
             mime_type: mime_type.into(),
             language,
             role: role.into(),
@@ -92,8 +92,8 @@ pub fn sha256_hex_bytes(bytes: &[u8]) -> String {
 /// Enforce `ADR 0014` non-goals: reject media (`image/*`, `audio/*`, `video/*`) and binary
 /// weight/manifold containers (`.p64`, `.10d`, `.gguf`, `.glb`, `.hmc`) from `PCAT`.
 pub fn validate_payload_catalogue_entry(entry: &PayloadCatalogueEntry) -> Result<(), String> {
-    if entry.payload_key.trim().is_empty() {
-        return Err("payload catalogue entry has an empty payload_key".to_string());
+    if entry.parcel_key.trim().is_empty() {
+        return Err("payload catalogue entry has an empty parcel_key".to_string());
     }
     let mime = entry.mime_type.trim().to_ascii_lowercase();
     if mime.starts_with("image/")
@@ -106,19 +106,19 @@ pub fn validate_payload_catalogue_entry(entry: &PayloadCatalogueEntry) -> Result
             entry.mime_type
         ));
     }
-    let key_lower = entry.payload_key.trim().to_ascii_lowercase();
+    let key_lower = entry.parcel_key.trim().to_ascii_lowercase();
     for forbidden_ext in [".p64", ".10d", ".gguf", ".glb", ".hmc", ".mp4", ".mp3", ".png", ".jpg", ".jpeg", ".wav"] {
         if key_lower.ends_with(forbidden_ext) || mime.contains(forbidden_ext) {
             return Err(format!(
                 "ADR 0014 violation: binary container/media payload '{}' ('{}') is forbidden in Q42 PCAT; use .hmc / .p64 / .10d instead",
-                entry.payload_key, entry.mime_type
+                entry.parcel_key, entry.mime_type
             ));
         }
     }
     if entry.sha256_hex.len() != 64 || !entry.sha256_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!(
             "payload catalogue entry '{}' has invalid sha256_hex '{}'",
-            entry.payload_key, entry.sha256_hex
+            entry.parcel_key, entry.sha256_hex
         ));
     }
     Ok(())
@@ -167,18 +167,18 @@ pub fn encode_payload_catalogue_with_bodies(
         validate_payload_catalogue_entry(&blob.entry)?;
         if blobs[..idx]
             .iter()
-            .any(|prev| prev.entry.payload_key == blob.entry.payload_key)
+            .any(|prev| prev.entry.parcel_key == blob.entry.parcel_key)
         {
             return Err(format!(
-                "duplicate payload_key '{}' in payload catalogue",
-                blob.entry.payload_key
+                "duplicate parcel_key '{}' in payload catalogue",
+                blob.entry.parcel_key
             ));
         }
         let body_bytes = blob.utf8_body.as_bytes();
         if body_bytes.len() as u64 != blob.entry.byte_length {
             return Err(format!(
                 "payload catalogue entry '{}' byte_length mismatch: entry declares {}, body has {}",
-                blob.entry.payload_key,
+                blob.entry.parcel_key,
                 blob.entry.byte_length,
                 body_bytes.len()
             ));
@@ -187,7 +187,7 @@ pub fn encode_payload_catalogue_with_bodies(
         if !actual_sha.eq_ignore_ascii_case(&blob.entry.sha256_hex) {
             return Err(format!(
                 "payload catalogue entry '{}' SHA-256 mismatch: entry declares {}, body hashes to {}",
-                blob.entry.payload_key, blob.entry.sha256_hex, actual_sha
+                blob.entry.parcel_key, blob.entry.sha256_hex, actual_sha
             ));
         }
         total_body_bytes = total_body_bytes
@@ -298,7 +298,7 @@ fn decode_payload_catalogue_inner(
         if cursor.len() < 8 {
             return Err(format!(
                 "truncated payload catalogue body length prefix for '{}'",
-                entry.payload_key
+                entry.parcel_key
             ));
         }
         let body_len = u64::from_le_bytes(cursor[0..8].try_into().unwrap());
@@ -306,7 +306,7 @@ fn decode_payload_catalogue_inner(
         if body_len != entry.byte_length {
             return Err(format!(
                 "payload catalogue body length mismatch for '{}': descriptor {}, arena prefix {}",
-                entry.payload_key, entry.byte_length, body_len
+                entry.parcel_key, entry.byte_length, body_len
             ));
         }
         let body_len_usize = usize::try_from(body_len)
@@ -314,7 +314,7 @@ fn decode_payload_catalogue_inner(
         if cursor.len() < body_len_usize {
             return Err(format!(
                 "truncated payload catalogue body for '{}': expected {} bytes, got {}",
-                entry.payload_key,
+                entry.parcel_key,
                 body_len_usize,
                 cursor.len()
             ));
@@ -324,14 +324,14 @@ fn decode_payload_catalogue_inner(
         let body_str = std::str::from_utf8(body_bytes).map_err(|e| {
             format!(
                 "payload catalogue body for '{}' is not valid UTF-8: {e}",
-                entry.payload_key
+                entry.parcel_key
             )
         })?;
         let actual_sha = sha256_hex_bytes(body_bytes);
         if !actual_sha.eq_ignore_ascii_case(&entry.sha256_hex) {
             return Err(format!(
                 "payload catalogue body SHA-256 mismatch for '{}': expected {}, got {}",
-                entry.payload_key, entry.sha256_hex, actual_sha
+                entry.parcel_key, entry.sha256_hex, actual_sha
             ));
         }
         bodies.push(body_str.to_string());
@@ -382,7 +382,7 @@ pub fn encode_gtop_catalogue_entry(payload_key: &str, gtop_bytes: &[u8]) -> Payl
         let _ = write!(&mut sha256_hex, "{b:02x}");
     }
     PayloadCatalogueEntry {
-        payload_key: payload_key.to_string(),
+        parcel_key: payload_key.to_string(),
         mime_type: GTOP_MIME_TYPE.to_string(),
         language: None,
         role: GTOP_CATALOGUE_ROLE.to_string(),
@@ -489,7 +489,7 @@ mod tests {
     fn payload_catalogue_section_roundtrips_with_crc32c_and_header_range() {
         let entries = vec![
             PayloadCatalogueEntry {
-                payload_key: "ns/human-rights/udhr-article-1.md".to_string(),
+                parcel_key: "ns/human-rights/udhr-article-1.md".to_string(),
                 mime_type: "text/markdown".to_string(),
                 language: Some("en".to_string()),
                 role: "normative_prose".to_string(),
@@ -498,7 +498,7 @@ mod tests {
                     .to_string(),
             },
             PayloadCatalogueEntry {
-                payload_key: "shapes/natural_agent.shacl.ttl".to_string(),
+                parcel_key: "shapes/natural_agent.shacl.ttl".to_string(),
                 mime_type: "text/turtle".to_string(),
                 language: None,
                 role: "shacl_shape_pack".to_string(),

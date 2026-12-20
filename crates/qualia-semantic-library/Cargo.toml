@@ -22,9 +22,11 @@ pdf = ["dep:pdf-extract", "dep:lopdf"]
 llm-http = ["dep:reqwest"]
 
 [dependencies]
+qualia-core-db = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 blake3 = { workspace = true, default-features = true }
+# Retained strictly for deprecated read-only legacy ZIP .hmc migration imports.
 zip = { version = "8.6", default-features = false, features = ["deflate"] }
 walkdir = "2"
 anyhow = { workspace = true }

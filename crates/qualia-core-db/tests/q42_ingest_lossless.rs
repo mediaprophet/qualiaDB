@@ -276,7 +276,7 @@ fn pcat_100kb_owl_annotation_prose_roundtrips_without_bidx_pollution_and_fails_c
         .expect("read_payload_catalogue");
     assert_eq!(pcat.len(), 1);
     assert_eq!(
-        pcat[0].payload_key,
+        pcat[0].parcel_key,
         "urn:qualia:pcat:owl-annotation-natural-agent"
     );
     assert_eq!(pcat[0].mime_type, "text/markdown");

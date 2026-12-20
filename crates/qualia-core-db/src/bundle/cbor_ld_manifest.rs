@@ -55,10 +55,11 @@ pub struct CredentialSubject {
     pub payload_catalogue: Vec<PayloadCatalogueEntry>,
 }
 
-/// ADR 0014 Payload Catalogue Entry for prose-overflow, multi-lingual notes, or oral history audio.
+/// ADR 0014 Parcel Catalogue Entry for prose-overflow, multi-lingual notes, or oral history audio.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct PayloadCatalogueEntry {
-    pub payload_key: String,
+    #[serde(alias = "payload_key")]
+    pub parcel_key: String,
     pub mime_type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -155,7 +156,12 @@ impl CommonsObligation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubjectAffordances {
     pub procedural_seed: String,
-    pub acoustic_anchors: AcousticAnchors,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acoustic_anchors: Option<AcousticAnchors>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waveband_coverage: Vec<super::ontological_index::WavebandCoverageDescriptor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transduction_links: Vec<super::ontological_index::WaveTransductionLink>,
 }
 
 /// 3-band continuous acoustic frequency anchors.
@@ -217,7 +223,7 @@ impl CborLdManifest {
         subject_id: impl Into<String>,
         entity_type: impl Into<String>,
         procedural_seed: impl Into<String>,
-        acoustic_anchors: AcousticAnchors,
+        acoustic_anchors: impl Into<Option<AcousticAnchors>>,
         geometry_layout: GeometryLayout,
         verification_method: impl Into<String>,
         proof_value: impl Into<String>,
@@ -240,7 +246,9 @@ impl CborLdManifest {
                 entity_type: entity_type.into(),
                 affordances: SubjectAffordances {
                     procedural_seed: procedural_seed.into(),
-                    acoustic_anchors,
+                    acoustic_anchors: acoustic_anchors.into(),
+                    waveband_coverage: Vec::new(),
+                    transduction_links: Vec::new(),
                 },
                 geometry_layout,
                 commons_obligation: None,
@@ -263,7 +271,7 @@ impl CborLdManifest {
         issuance_date: impl Into<String>,
         taxon_id: impl Into<String>,
         procedural_seed: impl Into<String>,
-        acoustic_anchors: AcousticAnchors,
+        acoustic_anchors: impl Into<Option<AcousticAnchors>>,
         geometry_layout: GeometryLayout,
         verification_method: impl Into<String>,
         proof_value: impl Into<String>,
@@ -292,7 +300,7 @@ impl CborLdManifest {
         manifest
     }
 
-    /// Construct a sovereign Human Persona / Likeness manifest (NaturalPerson).
+    /// Construct a Human Persona / Likeness manifest (NaturalPerson).
     /// Inalienable: cannot be commodified or assigned as property.
     pub fn new_persona(
         credential_id: impl Into<String>,
@@ -300,7 +308,7 @@ impl CborLdManifest {
         issuance_date: impl Into<String>,
         subject_did: impl Into<String>,
         procedural_seed: impl Into<String>,
-        acoustic_anchors: AcousticAnchors,
+        acoustic_anchors: impl Into<Option<AcousticAnchors>>,
         geometry_layout: GeometryLayout,
         verification_method: impl Into<String>,
         proof_value: impl Into<String>,
@@ -332,7 +340,7 @@ impl CborLdManifest {
         issuance_date: impl Into<String>,
         property_id: impl Into<String>,
         procedural_seed: impl Into<String>,
-        acoustic_anchors: AcousticAnchors,
+        acoustic_anchors: impl Into<Option<AcousticAnchors>>,
         geometry_layout: GeometryLayout,
         verification_method: impl Into<String>,
         proof_value: impl Into<String>,

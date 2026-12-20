@@ -12033,6 +12033,7 @@ dependencies = [
  "html-escape",
  "lopdf 0.44.0",
  "pdf-extract",
+ "qualia-core-db",
  "reqwest 0.13.5",
  "serde",
  "serde_json",

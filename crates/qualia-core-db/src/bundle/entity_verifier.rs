@@ -410,13 +410,11 @@ pub fn verify_entity_bundle(bytes: &[u8]) -> EntityBundleVerification {
                 issuer_did = Some(manifest.issuer.clone());
                 subject_id = Some(manifest.credential_subject.id.clone());
                 entity_type = Some(manifest.credential_subject.entity_type.clone());
-                acoustic_anchors = Some(
-                    manifest
-                        .credential_subject
-                        .affordances
-                        .acoustic_anchors
-                        .clone(),
-                );
+                acoustic_anchors = manifest
+                    .credential_subject
+                    .affordances
+                    .acoustic_anchors
+                    .clone();
 
                 // Anti-commodification gate
                 let ent_class =
