@@ -1,7 +1,7 @@
 //! Viewport state settings, camera transforms, lighting presets, and temporal resolve configuration.
 
 use super::super::{
-    ao, atmosphere, output_pass, temporal_resolve_gpu, PortalGpu, TemporalProducerAvailability,
+    ao, output_pass, temporal_resolve_gpu, PortalGpu, TemporalProducerAvailability,
     TemporalSubmissionState,
 };
 use crate::render::atmosphere::AtmospherePreset;
@@ -267,13 +267,8 @@ impl PortalGpu {
 
     /// Apply only the shared atmospheric fog profile, leaving the selected clear/sky mode intact.
     pub fn set_atmosphere_preset(&mut self, preset: u32) {
-        let profile = AtmospherePreset::from_id(preset);
-        let atmosphere = atmosphere::AtmosphereUniform::from_profile(profile);
-        self.queue.write_buffer(
-            &self.atmosphere_uniform_buf,
-            0,
-            bytemuck::bytes_of(&atmosphere),
-        );
+        self.atmosphere_preset = AtmospherePreset::from_id(preset);
+        self.sync_atmosphere_wind(0.0);
     }
     /// Packs the holographic selection index into observer padding for cinema WGSL.
     pub fn set_holograph_selected(&mut self, selected: i32) {

@@ -5,18 +5,38 @@ use crate::render::pga::Motor;
 use crate::render::physics::Admission;
 
 impl PortalGpu {
-    /// Writes `camera-uniform`.
+    /// Writes `camera-uniform` (applying Halton (2, 3) sub-pixel TAA jitter when active).
     pub(super) fn write_camera_uniform(&mut self, encoder: &mut etalon::CommandEncoder, time: f32) {
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let mut uniform = self
             .camera
             .to_uniform(aspect, self.tensor_raw_buf.is_some());
+        let jitter_px = self.sota16.post_optics.current_jitter_px();
+        if jitter_px[0].abs() > 1.0e-7 || jitter_px[1].abs() > 1.0e-7 {
+            // Left-multiply clip-space translation J * (P * V): clip.xy' = clip.xy + d_ndc * clip.w.
+            let dx = (2.0 * jitter_px[0]) / (self.width.max(1) as f32);
+            let dy = (-2.0 * jitter_px[1]) / (self.height.max(1) as f32);
+            for col in 0..4 {
+                let w_row = uniform.view_projection[col][3];
+                uniform.view_projection[col][0] += dx * w_row;
+                uniform.view_projection[col][1] += dy * w_row;
+            }
+        }
         uniform._padding[0] = time;
         // VC3: Use UniformBelt for zero-alloc buffer writes.
         let bytes = bytemuck::bytes_of(&uniform);
         self.uniform_belt.write_and_unmap(bytes);
         self.uniform_belt.record_copy(encoder, &self.camera_buf, 0);
         self.uniform_belt.advance(&self.device);
+    }
+
+    /// Writes the 96-byte `AtmosphereUniform` with live `CorrelatedWindField` extension.
+    pub(super) fn sync_atmosphere_wind(&mut self, time: f32) {
+        let wind_ext = self.sota16.wind_field.atmosphere_extension(time);
+        let atmo = super::super::atmosphere::AtmosphereUniform::from_profile(self.atmosphere_preset)
+            .with_wind(wind_ext);
+        self.queue
+            .write_buffer(&self.atmosphere_uniform_buf, 0, bytemuck::bytes_of(&atmo));
     }
 
     /// Writes `observer-uniform`.
@@ -150,7 +170,7 @@ impl PortalGpu {
             self.width as f32 / self.height.max(1) as f32,
             near,
             far,
-            0.72,
+            super::PORTAL_FOV_Y_RAD,
             resolution,
         );
         let uniform = shadows::Csm4ShadowUniform {

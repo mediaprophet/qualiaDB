@@ -26,6 +26,7 @@ struct CohortDeformBuffers {
     uniform_buf: etalon::Buffer,
     _cohorts_buf: etalon::Buffer,
     _rest_vertices_buf: etalon::Buffer,
+    flutter_energy_buf: etalon::Buffer,
     bind_group: etalon::BindGroup,
     vertex_count: u32,
     cohort_count: u32,
@@ -38,6 +39,8 @@ pub(crate) struct CohortDeformGpu {
     pipeline: Option<etalon::ComputePipeline>,
     buffers: Option<CohortDeformBuffers>,
     uniform: CohortDeformUniform,
+    deform_flags: u32,
+    dt_s: f32,
     cpu_vertex_reuploads: u64,
     last_summary: Option<CohortDeformPassSummary>,
 }
@@ -45,13 +48,15 @@ pub(crate) struct CohortDeformGpu {
 impl CohortDeformGpu {
     pub(crate) fn new(device: &etalon::Device) -> Self {
         let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
-            && device.limits().max_storage_buffers_per_shader_stage >= 4;
+            && device.limits().max_storage_buffers_per_shader_stage >= 5;
         if !compute_ok {
             return Self {
                 layout: None,
                 pipeline: None,
                 buffers: None,
                 uniform: CohortDeformUniform::default(),
+                deform_flags: 0,
+                dt_s: 1.0 / 60.0,
                 cpu_vertex_reuploads: 0,
                 last_summary: None,
             };
@@ -75,6 +80,7 @@ impl CohortDeformGpu {
                 buf_entry(2, etalon::BufferBindingType::Storage { read_only: true }),
                 buf_entry(3, etalon::BufferBindingType::Storage { read_only: false }),
                 buf_entry(4, etalon::BufferBindingType::Storage { read_only: false }),
+                buf_entry(5, etalon::BufferBindingType::Storage { read_only: false }),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
@@ -99,6 +105,8 @@ impl CohortDeformGpu {
             pipeline: Some(pipeline),
             buffers: None,
             uniform: CohortDeformUniform::default(),
+            deform_flags: 0,
+            dt_s: 1.0 / 60.0,
             cpu_vertex_reuploads: 0,
             last_summary: None,
         }
@@ -145,7 +153,7 @@ impl CohortDeformGpu {
             }
         }
 
-        self.uniform.counts = [mesh_vertex_count, cohort_count, 0, 0];
+        self.uniform.counts = [mesh_vertex_count, cohort_count, self.deform_flags, 0];
         let uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-cohort-deform-uniform"),
             contents: bytemuck::bytes_of(&self.uniform),
@@ -161,30 +169,29 @@ impl CohortDeformGpu {
             contents: bytemuck::cast_slice(rest_vertices),
             usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
         });
+        let flutter_energy_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("portal-cohort-flutter-energy-64b"),
+            contents: bytemuck::bytes_of(&etalon_render::FlutterEnergyReadbackGpu::default()),
+            usage: etalon::BufferUsages::STORAGE
+                | etalon::BufferUsages::COPY_DST
+                | etalon::BufferUsages::COPY_SRC,
+        });
+        fn bg(binding: u32, b: &etalon::Buffer) -> etalon::BindGroupEntry<'_> {
+            etalon::BindGroupEntry {
+                binding,
+                resource: b.as_entire_binding(),
+            }
+        }
         let bind_group = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-cohort-deform-bind"),
             layout,
             entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: cohorts_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 2,
-                    resource: rest_vertices_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 3,
-                    resource: mesh_vertex_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 4,
-                    resource: mesh_normal_buf.as_entire_binding(),
-                },
+                bg(0, &uniform_buf),
+                bg(1, &cohorts_buf),
+                bg(2, &rest_vertices_buf),
+                bg(3, mesh_vertex_buf),
+                bg(4, mesh_normal_buf),
+                bg(5, &flutter_energy_buf),
             ],
         });
         self.cpu_vertex_reuploads = 0;
@@ -192,6 +199,7 @@ impl CohortDeformGpu {
             uniform_buf,
             _cohorts_buf: cohorts_buf,
             _rest_vertices_buf: rest_vertices_buf,
+            flutter_energy_buf,
             bind_group,
             vertex_count: mesh_vertex_count,
             cohort_count,
@@ -217,7 +225,17 @@ impl CohortDeformGpu {
         self.uniform.tip_load_and_time[0] = tip_load_n[0];
         self.uniform.tip_load_and_time[1] = tip_load_n[1];
         self.uniform.tip_load_and_time[2] = tip_load_n[2];
-        self.uniform.dynamics = [gust_amp, gust_omega, 1.25, 0.0];
+        self.uniform.dynamics = [gust_amp, gust_omega, 1.25, self.dt_s];
+    }
+
+    pub(crate) fn set_wind_phase_lag(&mut self, enabled: bool, dt_s: f32) {
+        self.deform_flags = u32::from(enabled);
+        self.dt_s = dt_s.max(1.0e-4);
+        self.uniform.dynamics[3] = self.dt_s;
+    }
+
+    pub(crate) fn flutter_energy_buffer(&self) -> Option<&etalon::Buffer> {
+        self.buffers.as_ref().map(|b| &b.flutter_energy_buf)
     }
 
     pub(crate) fn record_pass(
@@ -225,6 +243,7 @@ impl CohortDeformGpu {
         queue: &etalon::Queue,
         encoder: &mut etalon::CommandEncoder,
         time_s: f32,
+        wind_speed_m_s: f32,
         current_mesh_generation: u64,
     ) -> Option<CohortDeformPassSummary> {
         let pipeline = self.pipeline.as_ref()?;
@@ -232,9 +251,26 @@ impl CohortDeformGpu {
         if bufs.mesh_generation != current_mesh_generation || bufs.vertex_count == 0 {
             return None;
         }
+        let wind_mm_s = if wind_speed_m_s.is_finite() && wind_speed_m_s > 0.0 {
+            (wind_speed_m_s * 1000.0).clamp(0.0, 200_000.0).round() as u32
+        } else {
+            0
+        };
         self.uniform.tip_load_and_time[3] = time_s;
-        self.uniform.counts = [bufs.vertex_count, bufs.cohort_count, 0, 0];
+        self.uniform.dynamics[3] = self.dt_s;
+        self.uniform.counts = [
+            bufs.vertex_count,
+            bufs.cohort_count,
+            self.deform_flags,
+            wind_mm_s,
+        ];
         queue.write_buffer(&bufs.uniform_buf, 0, bytemuck::bytes_of(&self.uniform));
+        let zero_flutter = etalon_render::FlutterEnergyReadbackGpu::default();
+        queue.write_buffer(
+            &bufs.flutter_energy_buf,
+            0,
+            bytemuck::bytes_of(&zero_flutter),
+        );
 
         let groups = bufs.vertex_count.div_ceil(WORKGROUP_SIZE_X);
         {
@@ -305,6 +341,32 @@ impl PortalGpu {
             gust_amp,
             gust_omega,
         );
+    }
+
+    /// Enables/disables CorrelatedWindField downstream phase lag `tau_c` and sets `dt_s` for
+    /// foliar flutter kinetic energy reduction into the 64-byte `FlutterEnergyBuffer`.
+    pub fn set_cohort_wind_phase_lag(&mut self, enabled: bool, dt_s: f32) {
+        self.cohort_deform.set_wind_phase_lag(enabled, dt_s);
+    }
+
+    /// Reads back the 64-byte per-cohort foliar flutter kinetic energy reduction (`uJ`) strictly
+    /// through the persistent 3-slot `ReadbackStagingPool` (zero per-frame `create_buffer`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn readback_flutter_energy(
+        &mut self,
+    ) -> Result<etalon_render::FlutterEnergyReadbackGpu, String> {
+        let Some(src_buf) = self.cohort_deform.flutter_energy_buffer() else {
+            return Err("structural cohorts are not configured".into());
+        };
+        let bytes = self.sota16.readback_compact_blocking(
+            &self.device,
+            &self.queue,
+            src_buf,
+            0,
+            etalon_render::FLUTTER_ENERGY_READBACK_BYTES,
+            etalon_render::ReadbackChannelKind::FlutterEnergy,
+        )?;
+        Ok(bytemuck::pod_read_unaligned(&bytes))
     }
 
     /// Clears resident structural cohort deformation state.

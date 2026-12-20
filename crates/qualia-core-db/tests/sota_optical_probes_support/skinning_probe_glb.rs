@@ -165,29 +165,99 @@ pub(super) fn build_articulated_limb_glb() -> Vec<u8> {
         acc_i
     };
 
-    let f_pos = push_acc(bytemuck::cast_slice(&positions), 5126, positions.len(), "VEC3");
+    let f_pos = push_acc(
+        bytemuck::cast_slice(&positions),
+        5126,
+        positions.len(),
+        "VEC3",
+    );
     let f_nrm = push_acc(bytemuck::cast_slice(&normals), 5126, normals.len(), "VEC3");
     let f_uv0 = push_acc(bytemuck::cast_slice(&uv0), 5126, uv0.len(), "VEC2");
     let f_uv1 = push_acc(bytemuck::cast_slice(&uv1), 5126, uv1.len(), "VEC2");
     let f_jnt = push_acc(bytemuck::cast_slice(&joints), 5123, joints.len(), "VEC4");
     let f_wgt = push_acc(bytemuck::cast_slice(&weights), 5126, weights.len(), "VEC4");
-    let f_m0p = push_acc(bytemuck::cast_slice(&morph0_pos), 5126, morph0_pos.len(), "VEC3");
-    let f_m0n = push_acc(bytemuck::cast_slice(&morph0_norm), 5126, morph0_norm.len(), "VEC3");
-    let f_m1p = push_acc(bytemuck::cast_slice(&morph1_pos), 5126, morph1_pos.len(), "VEC3");
-    let f_m1n = push_acc(bytemuck::cast_slice(&morph1_norm), 5126, morph1_norm.len(), "VEC3");
-    let f_idx = push_acc(bytemuck::cast_slice(&floor_indices), 5125, floor_indices.len(), "SCALAR");
+    let f_m0p = push_acc(
+        bytemuck::cast_slice(&morph0_pos),
+        5126,
+        morph0_pos.len(),
+        "VEC3",
+    );
+    let f_m0n = push_acc(
+        bytemuck::cast_slice(&morph0_norm),
+        5126,
+        morph0_norm.len(),
+        "VEC3",
+    );
+    let f_m1p = push_acc(
+        bytemuck::cast_slice(&morph1_pos),
+        5126,
+        morph1_pos.len(),
+        "VEC3",
+    );
+    let f_m1n = push_acc(
+        bytemuck::cast_slice(&morph1_norm),
+        5126,
+        morph1_norm.len(),
+        "VEC3",
+    );
+    let f_idx = push_acc(
+        bytemuck::cast_slice(&floor_indices),
+        5125,
+        floor_indices.len(),
+        "SCALAR",
+    );
 
     let s_pos = push_acc(bytemuck::cast_slice(&fig_pos), 5126, fig_pos.len(), "VEC3");
-    let s_nrm = push_acc(bytemuck::cast_slice(&fig_norm), 5126, fig_norm.len(), "VEC3");
+    let s_nrm = push_acc(
+        bytemuck::cast_slice(&fig_norm),
+        5126,
+        fig_norm.len(),
+        "VEC3",
+    );
     let s_uv0 = push_acc(bytemuck::cast_slice(&fig_uv0), 5126, fig_uv0.len(), "VEC2");
     let s_uv1 = push_acc(bytemuck::cast_slice(&fig_uv1), 5126, fig_uv1.len(), "VEC2");
-    let s_jnt = push_acc(bytemuck::cast_slice(&fig_joints), 5123, fig_joints.len(), "VEC4");
-    let s_wgt = push_acc(bytemuck::cast_slice(&fig_weights), 5126, fig_weights.len(), "VEC4");
-    let s_m0p = push_acc(bytemuck::cast_slice(&fig_m0_p), 5126, fig_m0_p.len(), "VEC3");
-    let s_m0n = push_acc(bytemuck::cast_slice(&fig_m0_n), 5126, fig_m0_n.len(), "VEC3");
-    let s_m1p = push_acc(bytemuck::cast_slice(&fig_m1_p), 5126, fig_m1_p.len(), "VEC3");
-    let s_m1n = push_acc(bytemuck::cast_slice(&fig_m1_n), 5126, fig_m1_n.len(), "VEC3");
-    let s_idx = push_acc(bytemuck::cast_slice(&fig_indices), 5125, fig_indices.len(), "SCALAR");
+    let s_jnt = push_acc(
+        bytemuck::cast_slice(&fig_joints),
+        5123,
+        fig_joints.len(),
+        "VEC4",
+    );
+    let s_wgt = push_acc(
+        bytemuck::cast_slice(&fig_weights),
+        5126,
+        fig_weights.len(),
+        "VEC4",
+    );
+    let s_m0p = push_acc(
+        bytemuck::cast_slice(&fig_m0_p),
+        5126,
+        fig_m0_p.len(),
+        "VEC3",
+    );
+    let s_m0n = push_acc(
+        bytemuck::cast_slice(&fig_m0_n),
+        5126,
+        fig_m0_n.len(),
+        "VEC3",
+    );
+    let s_m1p = push_acc(
+        bytemuck::cast_slice(&fig_m1_p),
+        5126,
+        fig_m1_p.len(),
+        "VEC3",
+    );
+    let s_m1n = push_acc(
+        bytemuck::cast_slice(&fig_m1_n),
+        5126,
+        fig_m1_n.len(),
+        "VEC3",
+    );
+    let s_idx = push_acc(
+        bytemuck::cast_slice(&fig_indices),
+        5125,
+        fig_indices.len(),
+        "SCALAR",
+    );
 
     let ibms = [
         mat4_translation(0.0, 0.0, 0.0),

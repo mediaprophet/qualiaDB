@@ -174,6 +174,7 @@ impl WaterGpu {
             },
             count: None,
         };
+        let frag = etalon::ShaderStages::FRAGMENT;
         let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
             label: Some("qualia-water-uniform-layout"),
             entries: &[
@@ -187,11 +188,71 @@ impl WaterGpu {
                     2,
                     std::mem::size_of::<etalon_render::water_surface::AquaDynamicsUniform>() as u64,
                 ),
+                etalon::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: frag,
+                    ty: etalon::BindingType::Texture {
+                        sample_type: etalon::TextureSampleType::Float { filterable: true },
+                        view_dimension: etalon::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                etalon::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: frag,
+                    ty: etalon::BindingType::Texture {
+                        sample_type: etalon::TextureSampleType::Float { filterable: false },
+                        view_dimension: etalon::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                etalon::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: frag,
+                    ty: etalon::BindingType::Sampler(etalon::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
         let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("qualia-water"),
             source: etalon::ShaderSource::Wgsl(WATER_WGSL.into()),
+        });
+        let refract_fallback_tex = device.create_texture(&etalon::TextureDescriptor {
+            label: Some("qualia-water-refract-fallback"),
+            size: etalon::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: etalon::TextureDimension::D2,
+            format: etalon::TextureFormat::Rgba8Unorm,
+            usage: etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let refract_fallback_view =
+            refract_fallback_tex.create_view(&etalon::TextureViewDescriptor::default());
+        let refract_depth_tex = device.create_texture(&etalon::TextureDescriptor {
+            label: Some("qualia-water-depth-fallback"),
+            size: etalon::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: etalon::TextureDimension::D2,
+            format: etalon::TextureFormat::R32Float,
+            usage: etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let refract_depth_view =
+            refract_depth_tex.create_view(&etalon::TextureViewDescriptor::default());
+        let refract_sampler = device.create_sampler(&etalon::SamplerDescriptor {
+            label: Some("qualia-water-refract-sampler"),
+            address_mode_u: etalon::AddressMode::ClampToEdge,
+            address_mode_v: etalon::AddressMode::ClampToEdge,
+            address_mode_w: etalon::AddressMode::ClampToEdge,
+            mag_filter: etalon::FilterMode::Linear,
+            min_filter: etalon::FilterMode::Linear,
+            mipmap_filter: etalon::MipmapFilterMode::Linear,
+            ..Default::default()
         });
         let uniform_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("qualia-water-uniform-bind"),
@@ -208,6 +269,18 @@ impl WaterGpu {
                 etalon::BindGroupEntry {
                     binding: 2,
                     resource: dynamics_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 3,
+                    resource: etalon::BindingResource::TextureView(&refract_fallback_view),
+                },
+                etalon::BindGroupEntry {
+                    binding: 4,
+                    resource: etalon::BindingResource::TextureView(&refract_depth_view),
+                },
+                etalon::BindGroupEntry {
+                    binding: 5,
+                    resource: etalon::BindingResource::Sampler(&refract_sampler),
                 },
             ],
         });

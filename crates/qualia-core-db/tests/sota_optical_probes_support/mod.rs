@@ -11,14 +11,26 @@ pub mod gtao_probe;
 pub mod mat5_probe;
 mod mat5_probe_scene;
 pub mod meshlet_probe;
+#[allow(dead_code)]
+pub mod observer_lens_probe;
 pub mod probes;
 pub mod skinning_probe;
 mod skinning_probe_glb;
 pub mod svt_probe;
+#[allow(dead_code)]
+pub mod taa_probe;
 pub mod terrain_probe;
 mod terrain_probe_textures;
 pub mod thermal_probe;
+#[allow(dead_code)]
+pub mod volumetric_probe;
+#[allow(dead_code)]
+mod volumetric_probe_scene;
 pub mod water_probe;
+#[allow(dead_code)]
+mod wind_probe_helpers;
+#[allow(dead_code)]
+pub mod wind_six_coupling_probe;
 
 use qualia_core_db::container_10d::{
     MaterialRecord, OpacityMode, SubmeshRange, TextureAddressMode, TextureFilterMode,

@@ -19,11 +19,15 @@ pub(super) mod init;
 pub(super) mod lighting_passes;
 pub(super) mod meshlet_dag_gpu;
 pub(super) mod picking;
+pub(super) mod post_optics;
 pub(super) mod readback;
+pub(super) mod refraction_glass;
+mod refraction_glass_pipelines;
 pub(super) mod render_frame;
 mod section_plane;
 pub(super) mod settings;
 pub(super) mod skinning;
+pub(super) mod sota16_bundle;
 pub(super) mod svt;
 mod svt_atlas;
 mod svt_feedback;
@@ -33,6 +37,12 @@ mod terrain_textures;
 pub(super) mod thermal_emf;
 pub(super) mod uniforms;
 pub(super) mod verification;
+pub(super) mod volumetric_fog;
+mod volumetric_fog_composite;
+pub(super) mod wind_field;
+
+/// Canonical vertical field of view in radians matching `CAMERA_TAN_HALF_FOV` (`tan(pi/8)`).
+pub const PORTAL_FOV_Y_RAD: f32 = core::f32::consts::FRAC_PI_4;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(super) mod tests;

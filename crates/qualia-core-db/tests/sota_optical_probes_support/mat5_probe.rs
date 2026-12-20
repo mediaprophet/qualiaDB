@@ -38,7 +38,10 @@ fn project_world_to_pixel(point: [f32; 3], width: u32, height: u32) -> (f32, f32
     }
     let ndc_x = clip[0] / clip[3];
     let ndc_y = clip[1] / clip[3];
-    ((ndc_x * 0.5 + 0.5) * width as f32, (0.5 - ndc_y * 0.5) * height as f32)
+    (
+        (ndc_x * 0.5 + 0.5) * width as f32,
+        (0.5 - ndc_y * 0.5) * height as f32,
+    )
 }
 
 struct DiscStats {
@@ -166,7 +169,11 @@ fn measure_ball_disc(
         peak_luma,
         mean_rgb: [rgb_sum[0] * inv_c, rgb_sum[1] * inv_c, rgb_sum[2] * inv_c],
         core_luma: core_sum * inv_k,
-        core_rgb: [core_rgb[0] * inv_k, core_rgb[1] * inv_k, core_rgb[2] * inv_k],
+        core_rgb: [
+            core_rgb[0] * inv_k,
+            core_rgb[1] * inv_k,
+            core_rgb[2] * inv_k,
+        ],
         rim_luma: rim_sum * inv_r,
         rim_rgb: [rim_rgb[0] * inv_r, rim_rgb[1] * inv_r, rim_rgb[2] * inv_r],
         shadow_half_rgb: [
@@ -206,7 +213,11 @@ fn measure_disc_rgba_delta(
             n += 3;
         }
     }
-    if n > 0 { sum / n as f64 } else { 0.0 }
+    if n > 0 {
+        sum / n as f64
+    } else {
+        0.0
+    }
 }
 
 fn configure_studio_renderer(renderer: &mut PortalGpu) {
@@ -261,7 +272,10 @@ pub fn run_mat5_optical_layers_probe(
     let mut decoded_ranges = test_ranges;
     read_material_section_into(&sealed_mat5, 3, &mut decoded_mats, &mut decoded_ranges)
         .expect("decode MAT5 section");
-    assert_eq!(decoded_mats, sorted_mats, "MAT5 container round-trip mismatch");
+    assert_eq!(
+        decoded_mats, sorted_mats,
+        "MAT5 container round-trip mismatch"
+    );
 
     upload_scene(&mut renderer, &scene).expect("upload MAT5 gallery scene");
 
@@ -279,16 +293,35 @@ pub fn run_mat5_optical_layers_probe(
         .render_aov_rgba8(AovOutputMode::Orm, 0.0, &SystemTelemetry::default())
         .expect("render MAT5 orm");
 
-    write_rgba8_png(&out_dir.join("mat5_optical_gallery.png"), width, height, &beauty);
-    write_rgba8_png(&out_dir.join("mat5_optical_albedo.png"), width, height, &albedo);
-    write_rgba8_png(&out_dir.join("mat5_optical_normal.png"), width, height, &normal);
+    write_rgba8_png(
+        &out_dir.join("mat5_optical_gallery.png"),
+        width,
+        height,
+        &beauty,
+    );
+    write_rgba8_png(
+        &out_dir.join("mat5_optical_albedo.png"),
+        width,
+        height,
+        &albedo,
+    );
+    write_rgba8_png(
+        &out_dir.join("mat5_optical_normal.png"),
+        width,
+        height,
+        &normal,
+    );
     write_rgba8_png(&out_dir.join("mat5_optical_orm.png"), width, height, &orm);
 
     let mut centres = [(0.0f32, 0.0f32, 0.0f32); BALL_COUNT];
     for (i, ball) in BALLS.iter().enumerate() {
         let (cx, cy) = project_world_to_pixel(ball.center, width, height);
         let (ex, _) = project_world_to_pixel(
-            [ball.center[0] + SPHERE_RADIUS, ball.center[1], ball.center[2]],
+            [
+                ball.center[0] + SPHERE_RADIUS,
+                ball.center[1],
+                ball.center[2],
+            ],
             width,
             height,
         );
@@ -300,7 +333,8 @@ pub fn run_mat5_optical_layers_probe(
         .collect();
 
     // True A/B POM + micro-detail comparison (normal_alpha_height = false, height_scale = 0 baseline)
-    let mut base_renderer = PortalGpu::new_offscreen(width, height, 0).expect("POM baseline renderer");
+    let mut base_renderer =
+        PortalGpu::new_offscreen(width, height, 0).expect("POM baseline renderer");
     configure_studio_renderer(&mut base_renderer);
     let (base_scene, _) = build_mat5_gallery_scene(&mut base_renderer, false);
     upload_scene(&mut base_renderer, &base_scene).expect("upload POM baseline scene");

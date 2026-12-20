@@ -286,7 +286,7 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
         ),
         uniform_entry(
             9,
-            etalon::ShaderStages::FRAGMENT,
+            etalon::ShaderStages::VERTEX_FRAGMENT,
             std::mem::size_of::<atmosphere::AtmosphereUniform>() as u64,
         ),
         etalon::BindGroupLayoutEntry {
@@ -688,6 +688,8 @@ pub struct PortalGpu {
     thermal_emf: portal_gpu::thermal_emf::ThermalEmfGpu,
     cohort_deform: portal_gpu::cohort_deform::CohortDeformGpu,
     meshlet_dag: portal_gpu::meshlet_dag_gpu::MeshletDagGpu,
+    sota16: portal_gpu::sota16_bundle::Sota16PassesGpu,
+    atmosphere_preset: crate::render::atmosphere::AtmospherePreset,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,
@@ -896,6 +898,13 @@ pub use emf_pipeline::{
     EmfPipelineDesc, EmfSliceUniform, EMF_VOLUMETRIC_WGSL,
 };
 pub use particles::particle_cap_for_mode;
+pub use portal_gpu::post_optics::PostOpticsPassSummary;
+pub use portal_gpu::refraction_glass::{
+    GlassCameraUniformGpu, Mat5GlassUniformGpu, RefractionPassSummary, RefractiveGlassVertex,
+};
+pub use portal_gpu::volumetric_fog::VolumetricFogPassSummary;
+pub use portal_gpu::wind_field::WindFieldPassSummary;
+pub use portal_gpu::PORTAL_FOV_Y_RAD;
 use particles::*;
 use resources::*;
 

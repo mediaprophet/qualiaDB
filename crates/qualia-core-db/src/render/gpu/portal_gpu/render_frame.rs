@@ -83,16 +83,17 @@ impl PortalGpu {
             ));
         }
         self.pass_timings.begin_frame();
+        self.sota16.begin_frame();
         if portal_bloom_enabled() != self.bloom_policy_snapshot {
             self.sync_bloom_targets();
         }
         // Create the command encoder first — the uniform belt records copy
         // commands into it, so it must exist before any uniform writes.
         let mut encoder = self
-            .device
-            .create_command_encoder(&etalon::CommandEncoderDescriptor {
-                label: Some("portal-viewport-encoder"),
-            });
+            .sota16
+            .encoder_guard
+            .create_command_encoder(&self.device, "portal-viewport-encoder")
+            .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
 
         // VC3: Write all per-frame uniforms through the pre-allocated
         // uniform belt (zero-alloc after warmup). Each write:
@@ -124,6 +125,7 @@ impl PortalGpu {
         self.uniform_belt.advance(&self.device);
 
         self.write_camera_uniform(&mut encoder, time);
+        self.sync_atmosphere_wind(time);
         self.water.set_time(time);
         self.water.set_viewport(self.width, self.height);
         self.water.flush_auxiliary_uniforms(&self.queue);
@@ -232,18 +234,20 @@ impl PortalGpu {
             self.queue.submit(Some(encoder.finish()));
             let summary = self.run_svt_feedback_pass()?;
             encoder = self
-                .device
-                .create_command_encoder(&etalon::CommandEncoderDescriptor {
-                    label: Some("portal-viewport-post-svt-encoder"),
-                });
+                .sota16
+                .encoder_guard
+                .create_command_encoder(&self.device, "portal-viewport-post-svt-encoder")
+                .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
             summary
         } else {
             None
         };
+        let wind_field_pass = self.sota16.wind_field.record_pass(&self.queue, &mut encoder, time);
         let cohort_deform_pass = self.cohort_deform.record_pass(
             &self.queue,
             &mut encoder,
             time,
+            self.sota16.wind_field.wind_speed_m_s(),
             self.mesh_generation,
         );
         if cohort_deform_pass.is_some() {
@@ -273,6 +277,24 @@ impl PortalGpu {
         self.pass_timings.marker(&mut encoder, 1);
         let sun_shadow_pass = self.record_sun_shadow_pass(&mut encoder);
         let local_shadow_atlas_pass = self.record_local_shadow_atlas_pass(&mut encoder);
+        let shadow_view_for_fog = self
+            .shadow_target
+            .as_ref()
+            .map(|t| &t.array_view)
+            .unwrap_or(&self.shadow_fallback_array_view);
+        let live_csm0_vp = if self.shadows_enabled() && self.shadow_target.is_some() {
+            Some(self.shadow_uniform_cpu.light_view_projection[0])
+        } else {
+            None
+        };
+        let volumetric_fog_pass = self.sota16.volumetric_fog.record_pass(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            shadow_view_for_fog,
+            &self.shadow_sampler,
+            live_csm0_vp,
+        );
         self.pass_timings.marker(&mut encoder, 2);
         let picking_draws = self.record_picking_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 3);
@@ -309,6 +331,7 @@ impl PortalGpu {
             cluster_light_pass,
             ddgi_gi_pass,
             thermal_emf_pass,
+            wind_field_pass,
             cohort_deform_pass,
             meshlet_cut_pass,
             hzb_cull_stats,
@@ -316,6 +339,7 @@ impl PortalGpu {
             ao_prepass_draws,
             sun_shadow_pass,
             local_shadow_atlas_pass,
+            volumetric_fog_pass,
             picking_draws,
             ..Default::default()
         };
@@ -525,6 +549,39 @@ impl PortalGpu {
                 }
             }
             trace_counts.gi_reflections_pass = self.record_gi_reflections_pass(&mut encoder);
+            if self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
+                if let Some(bloom) = self.bloom.as_ref() {
+                    let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera(
+                        &self.camera,
+                        self.width,
+                        self.height,
+                    );
+                    trace_counts.refraction_pass = self.sota16.refraction_glass.record_pass(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        &self.sota16.mip_downsample,
+                        &bloom.hdr_texture,
+                        &bloom.hdr_view,
+                        self.scene_depth.view(),
+                        &self.ibl_cubemap.brdf_lut_view,
+                        cam_u,
+                        true,
+                    );
+                }
+            }
+            if let Some(bloom) = self.bloom.as_ref() {
+                let comp_draws = self.sota16.volumetric_fog.record_composite(
+                    &self.device,
+                    &mut encoder,
+                    self.scene_depth.view(),
+                    &bloom.hdr_view,
+                    true,
+                );
+                if let Some(vf) = trace_counts.volumetric_fog_pass.as_mut() {
+                    vf.composite_draws = comp_draws;
+                }
+            }
         } else {
             let scene_target = if aov_bypass {
                 &view
@@ -725,6 +782,40 @@ impl PortalGpu {
             }
         }
 
+        if !use_hdr_scene && !aov_bypass && self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
+            if let Some(off_tex) = self.offscreen_texture.as_ref() {
+                let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera(
+                    &self.camera,
+                    self.width,
+                    self.height,
+                );
+                trace_counts.refraction_pass = self.sota16.refraction_glass.record_pass(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    &self.sota16.mip_downsample,
+                    off_tex,
+                    &view,
+                    self.scene_depth.view(),
+                    &self.ibl_cubemap.brdf_lut_view,
+                    cam_u,
+                    false,
+                );
+            }
+        }
+        if !use_hdr_scene && !aov_bypass && temporal_scene_view.is_none() {
+            let comp_draws = self.sota16.volumetric_fog.record_composite(
+                &self.device,
+                &mut encoder,
+                self.scene_depth.view(),
+                &view,
+                false,
+            );
+            if let Some(vf) = trace_counts.volumetric_fog_pass.as_mut() {
+                vf.composite_draws = comp_draws;
+            }
+        }
+
         self.pass_timings.marker(&mut encoder, 4);
         if !aov_bypass {
             if let Some((schedule, host_producers)) = temporal {
@@ -747,7 +838,10 @@ impl PortalGpu {
         }
         trace_counts.temporal_recorded = temporal_recorded;
 
-        if !temporal_recorded && !aov_bypass {
+        let oa_replaces_bloom =
+            !aov_bypass && !temporal_recorded && use_hdr_scene && self.bloom.is_some()
+                && self.sota16.post_optics.output_adapt_active();
+        if !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
             if use_hdr_scene {
                 if use_bloom {
                     run_bloom_passes(
@@ -766,6 +860,42 @@ impl PortalGpu {
             } else if let Some(output) = self.output_chain.as_ref() {
                 output.composite(&mut encoder, &view);
                 trace_counts.output_chain_executed = true;
+            }
+        }
+
+        if !aov_bypass {
+            let ae_dispatches = if let Some(b) = self.bloom.as_ref() {
+                self.sota16.post_optics.record_auto_exposure(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    &b.hdr_view,
+                    self.width,
+                    self.height,
+                )
+            } else {
+                0
+            };
+            let linear_hdr_src = if oa_replaces_bloom {
+                self.bloom.as_ref().map(|b| &b.hdr_view)
+            } else {
+                None
+            };
+            let target_tex_ref = surface_frame
+                .as_ref()
+                .map(|f| &f.texture)
+                .or(self.offscreen_texture.as_ref());
+            if let Some(target_tex) = target_tex_ref {
+                trace_counts.post_optics_pass = self.sota16.post_optics.record_output_adaptation(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    linear_hdr_src,
+                    target_tex,
+                    &view,
+                    true,
+                    ae_dispatches,
+                );
             }
         }
 
@@ -791,6 +921,8 @@ impl PortalGpu {
             self.queue.present(frame);
         }
         self.previous_camera_view_projection = Some(self.current_camera_view_projection());
+        self.sota16.post_optics.advance_taa_frame();
+        trace_counts.encoder_count_per_frame = self.sota16.encoder_guard.encoder_count_per_frame();
         self.commit_pass_trace(trace_counts)?;
         Ok(temporal_recorded)
     }
@@ -852,9 +984,11 @@ impl PortalGpu {
             motion_vectors: producers.motion_view(),
             reactive_mask: producers.reactive_view(),
         };
+        let (taa_gamma, taa_cas, taa_jitter) = self.sota16.post_optics.taa_tuning();
         let Some(temporal) = self.temporal_resolve.as_mut() else {
             return false;
         };
+        temporal.set_taa_tuning(taa_gamma, taa_cas, taa_jitter);
         let recorded = temporal.record_scheduled_output(
             &self.device,
             &self.queue,
@@ -924,9 +1058,11 @@ impl PortalGpu {
                 return false;
             }
         }
+        let (taa_gamma, taa_cas, taa_jitter) = self.sota16.post_optics.taa_tuning();
         let Some(temporal) = self.temporal_resolve.as_mut() else {
             return false;
         };
+        temporal.set_taa_tuning(taa_gamma, taa_cas, taa_jitter);
         let current_linear_depth = producers
             .current_linear_depth
             .cloned()

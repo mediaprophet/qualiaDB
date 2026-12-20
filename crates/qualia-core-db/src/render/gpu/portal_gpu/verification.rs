@@ -728,11 +728,55 @@ impl PortalGpu {
                 );
             }
         }
+        if let Some(wf) = counts.wind_field_pass {
+            push(
+                &mut self.last_pass_trace,
+                "wind_field_pass",
+                "portal-wind-field-pipeline",
+                0,
+                wf.dispatches,
+                vec![
+                    "wind_fluid_field".into(),
+                    format!("cells:{}", wf.cell_count),
+                    format!("envelopes:{}", wf.active_envelopes),
+                ],
+            );
+        }
+        if let Some(vf) = counts.volumetric_fog_pass {
+            push(
+                &mut self.last_pass_trace,
+                "volumetric_fog_pass",
+                "portal-froxel-fog-pipeline",
+                vf.composite_draws,
+                vf.dispatches,
+                vec![
+                    "sun_shadow_csm".into(),
+                    "froxel_volume_3d".into(),
+                    "froxel_composite_blend".into(),
+                    format!("dims:{}x{}x{}", vf.dims[0], vf.dims[1], vf.dims[2]),
+                    format!("tier:H{}", vf.tier_level),
+                ],
+            );
+        }
+        if let Some(rf) = counts.refraction_pass {
+            push(
+                &mut self.last_pass_trace,
+                "refraction_pass",
+                "portal-refraction-glass-pipeline",
+                rf.draws,
+                0,
+                vec![
+                    "opaque_scene_copy".into(),
+                    "scene_depth".into(),
+                    format!("mips:{}", rf.mip_levels),
+                ],
+            );
+        }
         if counts.temporal_recorded {
             push(
                 &mut self.last_pass_trace,
-                "temporal_resolve",
-                "temporal-resolve",
+                "taa_resolve_pass",
+                "temporal-resolve-catmull-rom-cas",
                 1,
                 0,
                 vec![
@@ -740,6 +784,7 @@ impl PortalGpu {
                     "temporal_linear_depth".into(),
                     "temporal_motion_vectors".into(),
                     "temporal_reactive_mask".into(),
+                    "history_catmull_rom_sampler".into(),
                 ],
             );
         }
@@ -768,6 +813,32 @@ impl PortalGpu {
                 vec!["output_scene_view".into(), "output_params_buf".into()],
             );
         }
+        if let Some(po) = counts.post_optics_pass {
+            push(
+                &mut self.last_pass_trace,
+                "post_optics_pass",
+                "portal-output-adaptation-out01-06",
+                po.draws,
+                po.auto_exposure_dispatches,
+                vec![
+                    format!("observer_lens_mode:{}", po.observer_lens_mode),
+                    format!("harding_active:{}", po.harding_active),
+                    format!("encoder_count_per_frame:{}", counts.encoder_count_per_frame),
+                ],
+            );
+        } else {
+            push(
+                &mut self.last_pass_trace,
+                "frame_encoder_budget",
+                "portal-encoder-budget-guard",
+                0,
+                0,
+                vec![format!(
+                    "encoder_count_per_frame:{}",
+                    counts.encoder_count_per_frame
+                )],
+            );
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.last_pass_trace.dump_if_env_configured()?;
@@ -781,6 +852,7 @@ pub(super) struct FramePassCounts {
     pub aov_mode: AovOutputMode,
     pub hdr_active: bool,
     pub svt_feedback_pass: Option<crate::render::svt_runtime::SvtFramePassSummary>,
+    pub wind_field_pass: Option<super::wind_field::WindFieldPassSummary>,
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
     pub ddgi_gi_pass: Option<super::gi_ddgi::DdgiPassSummary>,
@@ -792,6 +864,7 @@ pub(super) struct FramePassCounts {
     pub ao_prepass_draws: Option<u64>,
     pub sun_shadow_pass: Option<(u64, usize, u32)>,
     pub local_shadow_atlas_pass: Option<(u64, usize, u32)>,
+    pub volumetric_fog_pass: Option<super::volumetric_fog::VolumetricFogPassSummary>,
     pub picking_draws: Option<u64>,
     pub sky_drew: bool,
     pub mesh_opaque_draws: u64,
@@ -805,7 +878,10 @@ pub(super) struct FramePassCounts {
     pub tensor_projector_draws: u64,
     pub ambient_particle_draws: u64,
     pub gi_reflections_pass: Option<super::gi_reflections::GiReflectionsSummary>,
+    pub refraction_pass: Option<super::refraction_glass::RefractionPassSummary>,
     pub temporal_recorded: bool,
     pub bloom_executed: bool,
     pub output_chain_executed: bool,
+    pub post_optics_pass: Option<super::post_optics::PostOpticsPassSummary>,
+    pub encoder_count_per_frame: u32,
 }

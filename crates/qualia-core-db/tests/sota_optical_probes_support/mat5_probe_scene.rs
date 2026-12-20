@@ -71,7 +71,8 @@ fn generate_cobble_maps(size: u32) -> (Vec<u8>, Vec<u8>) {
             let cell_id = ((u * cols + row_shift).floor() as i32)
                 .wrapping_mul(37)
                 .wrapping_add((row as i32).wrapping_mul(91));
-            let hash = (((cell_id.wrapping_mul(1103515245).wrapping_add(12345)) >> 16) & 255) as f32
+            let hash = (((cell_id.wrapping_mul(1103515245).wrapping_add(12345)) >> 16) & 255)
+                as f32
                 / 255.0;
 
             let dx = (cu - 0.5).abs() * 2.0;
@@ -142,12 +143,11 @@ pub(super) fn build_mat5_gallery_scene(
 ) -> (ProceduralScene, [MaterialRecord; BALL_COUNT]) {
     let mut scene = ProceduralScene::new();
     let (cobble_albedo_png, cobble_normal_height_png) = generate_cobble_maps(256);
-    let albedo_decoded = match ingest_portal_texture(None, &cobble_albedo_png)
-        .expect("decode cobble albedo PNG")
-    {
-        PortalTextureIngest::Rgba8(img) => img,
-        _ => panic!("expected RGBA8 cobble albedo"),
-    };
+    let albedo_decoded =
+        match ingest_portal_texture(None, &cobble_albedo_png).expect("decode cobble albedo PNG") {
+            PortalTextureIngest::Rgba8(img) => img,
+            _ => panic!("expected RGBA8 cobble albedo"),
+        };
     let normal_decoded = match ingest_portal_texture(None, &cobble_normal_height_png)
         .expect("decode cobble normal+height PNG")
     {

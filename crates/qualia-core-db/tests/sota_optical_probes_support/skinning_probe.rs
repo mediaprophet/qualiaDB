@@ -27,12 +27,32 @@ pub fn run_gpu_skinning_parity_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
     let asset = import_glb_scene(&glb_bytes).expect("import binary GLB 2.0 via import_glb_scene");
 
     assert_eq!(asset.nodes.len(), 4, "GLB must preserve 4 scene nodes");
-    assert_eq!(asset.nodes[1].parent, Some(0), "MidJoint parent must be RootJoint");
-    assert_eq!(asset.nodes[2].parent, Some(1), "TipJoint parent must be MidJoint");
+    assert_eq!(
+        asset.nodes[1].parent,
+        Some(0),
+        "MidJoint parent must be RootJoint"
+    );
+    assert_eq!(
+        asset.nodes[2].parent,
+        Some(1),
+        "TipJoint parent must be MidJoint"
+    );
     assert_eq!(asset.skins.len(), 1, "GLB must preserve skin");
-    assert_eq!(asset.skins[0].joints.len(), 3, "GLB skin must preserve 3 joints");
-    assert_eq!(asset.animations.len(), 1, "GLB must preserve animation clip");
-    assert_eq!(asset.morph_targets.len(), 2, "GLB must preserve 2 morph targets");
+    assert_eq!(
+        asset.skins[0].joints.len(),
+        3,
+        "GLB skin must preserve 3 joints"
+    );
+    assert_eq!(
+        asset.animations.len(),
+        1,
+        "GLB must preserve animation clip"
+    );
+    assert_eq!(
+        asset.morph_targets.len(),
+        2,
+        "GLB must preserve 2 morph targets"
+    );
     assert!(asset.texcoords_0.is_some(), "GLB must preserve TEXCOORD_0");
     assert!(asset.texcoords_1.is_some(), "GLB must preserve TEXCOORD_1");
     let uv1 = asset.texcoords_1.as_ref().unwrap();
@@ -58,7 +78,9 @@ pub fn run_gpu_skinning_parity_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
     let rest_pose = r
         .upload_glb_scene_asset(&asset, Some(0), 0.0)
         .expect("upload_glb_scene_asset at rest pose");
-    let _ = r.render(0.0, &SystemTelemetry::default()).expect("rest warmup");
+    let _ = r
+        .render(0.0, &SystemTelemetry::default())
+        .expect("rest warmup");
     let rest_rgba = r
         .render_aov_rgba8(AovOutputMode::Beauty, 0.0, &SystemTelemetry::default())
         .expect("rest beauty readback");
@@ -77,17 +99,32 @@ pub fn run_gpu_skinning_parity_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
         .render_aov_rgba8(AovOutputMode::Beauty, 0.5, &SystemTelemetry::default())
         .expect("posed beauty readback");
     let posed_trace = r.last_pass_trace().clone();
-    write_rgba8_png(&out_dir.join("skinning_posed_beauty.png"), w, h, &posed_beauty_rgba);
+    write_rgba8_png(
+        &out_dir.join("skinning_posed_beauty.png"),
+        w,
+        h,
+        &posed_beauty_rgba,
+    );
 
     let posed_normal_rgba = r
         .render_aov_rgba8(AovOutputMode::Normal, 0.5, &SystemTelemetry::default())
         .expect("posed normal readback");
-    write_rgba8_png(&out_dir.join("skinning_posed_normal.png"), w, h, &posed_normal_rgba);
+    write_rgba8_png(
+        &out_dir.join("skinning_posed_normal.png"),
+        w,
+        h,
+        &posed_normal_rgba,
+    );
 
     let posed_shadow_rgba = r
         .render_aov_rgba8(AovOutputMode::Shadow, 0.5, &SystemTelemetry::default())
         .expect("posed shadow readback");
-    write_rgba8_png(&out_dir.join("skinning_posed_shadow.png"), w, h, &posed_shadow_rgba);
+    write_rgba8_png(
+        &out_dir.join("skinning_posed_shadow.png"),
+        w,
+        h,
+        &posed_shadow_rgba,
+    );
     r.set_aov_output_mode(AovOutputMode::Beauty);
 
     // Real GPU compute parity readback against independent CPU f64 PGA+morph reference!
@@ -105,8 +142,7 @@ pub fn run_gpu_skinning_parity_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
     for i in 0..gpu_pos.len() {
         max_pos_err = max_pos_err.max(vec3_dist(gpu_pos[i], cpu_pos[i]));
         max_norm_err = max_norm_err.max(vec3_dist(gpu_norm[i], cpu_norm[i]));
-        max_rest_to_posed_disp =
-            max_rest_to_posed_disp.max(vec3_dist(gpu_pos[i], rest_cpu_pos[i]));
+        max_rest_to_posed_disp = max_rest_to_posed_disp.max(vec3_dist(gpu_pos[i], rest_cpu_pos[i]));
     }
     assert!(
         max_pos_err < 1e-3,
@@ -165,7 +201,9 @@ pub fn run_gpu_skinning_parity_probe(out_dir: &Path, w: u32, h: u32) -> (Value, 
             .unwrap_or_else(|| panic!("expected pass `{pass_name}` in posed skinning trace"));
         assert!(p.draws > 0, "`{pass_name}` must record draws > 0");
         assert!(
-            p.bound_resources.iter().any(|res| res == "gpu_pga_skinning"),
+            p.bound_resources
+                .iter()
+                .any(|res| res == "gpu_pga_skinning"),
             "`{pass_name}` must record gpu_pga_skinning in bound_resources: {:?}",
             p.bound_resources
         );

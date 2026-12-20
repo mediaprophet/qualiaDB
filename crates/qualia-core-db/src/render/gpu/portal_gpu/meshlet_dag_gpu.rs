@@ -267,7 +267,7 @@ impl MeshletDagGpu {
         if bufs.mesh_generation != current_mesh_generation || bufs.cluster_count == 0 {
             return None;
         }
-        let proj_scale = meshlet_projection_scale(viewport_height as f32, 0.72);
+        let proj_scale = meshlet_projection_scale(viewport_height as f32, super::PORTAL_FOV_Y_RAD);
         let uniform = MeshletCutUniform {
             camera_pos_and_proj_scale: [camera_eye[0], camera_eye[1], camera_eye[2], proj_scale],
             error_params: [self.error_threshold_px, 0.0, 0.0, 0.0],

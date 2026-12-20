@@ -195,7 +195,8 @@ pub fn build_slab_texture_layers() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
             let (r, g, b, a) = if cov > 0.5 {
                 // Sunlit upper-left olive-gold crown volume + cool lower-right sage bounce + leafy dapple.
                 let sun_lobe = ((1.0 - v) * 0.65 + (1.0 - u) * 0.35).clamp(0.0, 1.0);
-                let dapple = ((u * 42.0 + v * 31.0).sin() * (u * 27.0 - v * 37.0).cos()) * 0.5 + 0.5;
+                let dapple =
+                    ((u * 42.0 + v * 31.0).sin() * (u * 27.0 - v * 37.0).cos()) * 0.5 + 0.5;
                 let lift = 0.72 + 0.42 * depth + 0.24 * sun_lobe + 0.12 * dapple;
                 let warm = 0.08 * sun_lobe * depth;
                 (
