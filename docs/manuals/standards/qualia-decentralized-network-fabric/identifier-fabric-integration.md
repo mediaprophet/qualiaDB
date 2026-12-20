@@ -1,51 +1,58 @@
 # Identifier Fabric Integration with QDNF
 
-**Status:** Proposed networking integration; consultation terminology, not a frozen schema or implementation
+- **Spec ID:** `WCTS-0055` *(Companion: Identifier Fabric & Four-Way EIS Integration)*
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** v1.9 Four-Way EIS Firewall ontologies and SHACL shapes (`core-ontologies/v19-{nomenclature-lexicon,shacl-shapes}.n3`, [`WCTS-0001`](../human-centric-nomenclature.md), [`WCTS-0002`](../v19-machine-native-lexicon-standard.md)); `EnumeratedIdentity` & SHACL validation (`qualia-client-core/src/directory_user_ontology.rs`, `qualia-mcp/src/tools/shacl.rs`); `did:qi` + `QECP-87` (`crates/qualia-core-db/src/did_qi/qecp.rs`, [`WCTS-0003`](../did-qi-method.md)); local helper functions in `crates/qualia-core-db/src/modalities/identity_fabric.rs`.
+  - **Proposed:** Full QDNF `QPolicy` admission lifecycle, multi-authority independence recipes, and runtime `QDNF-P21` conformance suite.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`), `https://ns.civics.au/webizen/fiduciary#` (`webizen:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
+- **Source baseline:** Identifier Fabric consultation at commit `6601dc811468d266f4ac952243ce65fb10372606`, reconciled with v1.9 Nomenclature (`WCTS-0001`).
 
-**Date:** 2026-09-06
-
-**Source baseline:** Identifier Fabric consultation at commit `6601dc811468d266f4ac952243ce65fb10372606`
-
-## 1. Integration decision
+## 1. Integration Decision & v1.9 Four-Way EIS Firewall
 
 QDNF uses a fabric of typed instruments and relations to determine what is requested, how it can
 be reached, which authority applies, and what evidence supports an outcome. **Identity is not an
 identifier.** A DID is a decentralized identifier; its controller proof does not identify a living
-person in full. The [consultation brief][brief] and [architecture spine][spine] supply this distinction.
-This document develops the authorized networking design; it does not declare the consultation,
-ontology, Host bindings, or runtime implementation complete.
+person in full.
 
-| Plane | Networking interpretation | Required separation |
+Under [`WCTS-0001`](../human-centric-nomenclature.md) §4, all networking identity references enforce the **Four-Way Identity Firewall**:
+1. **`qdb:InalienableHumanNature`** — non-capturable living personhood & dignity (SHACL-first; `sh:not [ sh:class owl:Thing ]`, never `owl:sameAs` an account or DID);
+2. **`qdb:CohortSamenessAttribute`** — time-bounded qualitative role/affiliation during $\Delta t$ (`qrel:sharesCohortAttribute`);
+3. **`qdb:EnumeratedIdentityState` (`EIS`)** — sole valid technical identity state combining $\ge 2$ cryptographic instruments + $\ge 1$ entity-centric dataset under local **`webizen:InformaticsFiduciary`** stewardship (zero `commercialPlatformOwner`);
+4. **`qdb:IdentifierInstrument`** — revocable `did:qi:` controller, keypair, mailbox hint, or credential linked strictly via directional `qrel:identifiesViaInstrument`.
+
+| Plane | Networking Interpretation & v1.9 Class Binding | Required Separation |
 |---|---|---|
-| Entity/agent typing | Distinguish `NaturalAgent`, AI-agent, organization/service, machine/device, and living non-human referents | A living human remains separately enumerable and unmerged; software, office, legal personality, or device does not become that person |
-| Claim/opinion | Assertions, grants, assessments, observations, and their epistemic/deontic context | Signature validity, assertion truth, permission, and culpability are separate questions |
-| Spatiotemporal handle | Realm/cell reachability, DNI, observed path, environment and validity interval | Where/how now does not establish personhood or continuing authority |
-| Instrument | DID, key, credential envelope, locator, account, wallet, proof, or content reference anchoring a typed relation | Possession, naming, payment, or successful authentication does not merge the related parties |
+| Entity / Human Nature | Distinguish `qdb:InalienableHumanNature` / `NaturalAgent`, `qtool:SupportiveInstrument` (AI-agent), organization/service, machine/device, and living non-human referents | A living human remains separately enumerable and unmerged; software, office, legal personality, or device never becomes that person |
+| Claim / Cohort / Opinion | Assertions, `qdb:CohortSamenessAttribute` roles, grants, assessments, observations, and epistemic/deontic context | Signature validity, assertion truth, permission, and culpability are separate questions |
+| Spatiotemporal Handle & `EIS` | Realm/cell reachability, DNI, observed path, validity interval, and locally stewarded `qdb:EnumeratedIdentityState` (`EIS`) | Where/how now does not establish personhood or continuing authority |
+| Instrument (`qdb:IdentifierInstrument`) | `did:qi:` controller, key, credential envelope, locator, account, wallet, proof, or `did:q42:` content reference anchoring a typed `qrel:identifiesViaInstrument` relation | Possession, naming, payment, or successful authentication does not merge the related parties |
 
-Keep `NaturalAgent` in the consultation's living, SHACL-first representation. Guardianship does not
+Keep `qdb:InalienableHumanNature` / `NaturalAgent` in the living, SHACL-first representation. Guardianship does not
 merge guardian and ward; an AI-agent's operator remains a separate relationship. Device user,
 account holder, telecom subscriber, and device are independently evidenced relations. Pseudonyms
 are scoped alias instruments: creating one neither creates a second person nor authorizes joining
 existing person records. The design selects no universal natural-agent join key.
 
-## 2. Proposed vocabulary bindings
+## 2. Canonical & Proposed Vocabulary Bindings
 
-The [taxonomy][taxonomy] and [SHACL split][shapes] names below are consultation bindings. `idf:` is
-the proposed namespace in that source, not a published QDNF registry or an installed shape pack.
-Shape names identify validation proposals, not interchangeable RDF instance classes. Pin exact
+The [taxonomy][taxonomy] and [SHACL split][shapes] names below are reconciled with `https://ns.civics.au/*` (`core-ontologies/v19-shacl-shapes.n3`). Shape names identify validation profiles, not interchangeable RDF instance classes. Pin exact
 ontology, shapes, rule, lexical-context and codec artifacts through [Ontological Contracts](./ontological-contracts.md)
 before a future executable profile uses them; unsupported constraints yield a non-allow result.
 
-| Consultation term or shape | Proposed QDNF binding | Non-entailment |
+| Consultation / v1.9 Shape | QDNF Binding | Non-Entailment |
 |---|---|---|
-| `NaturalAgentShape`, `AiAgentShape`, `MachineDeviceShape`, `OrganizationShape` | Explicit participant type behind a scoped reference | One shared identifier/type cannot substitute for all participants |
-| `RelationScopedLocatorShape`, `PseudonymAliasShape`, `RelationLifecycleShape` | Directed alias/locator assertion with purpose, audience and temporal lifecycle | Address equality does not merge people or counterpart relationships |
-| `DniShape`, `RarShape`, `QSessionProofShape` | Separate reachability, route-publication and session-proof records | Session authentication does not confer route-update or controller-signing authority |
-| `SymbolicPermissionContextShape`, `RoleCapacityGrantShape`, `GroupAuthMembershipShape` | Provider mandate, current role/membership and accepted service commitment | Role occupancy or group membership alone does not authorize arbitrary operations |
-| `PurposeBindShape`, `AntiCoercionConstraintShape`, `DelegationChainShape` | Purpose, target, conflict and delegation constraints checked by QPolicy | A proxy, new provider, or extra signature cannot remove an upstream restriction |
+| `qdb:EnumeratedIdentityStateShape`, `NaturalAgentShape`, `AiAgentShape`, `MachineDeviceShape`, `OrganizationShape` | Explicit participant type & local `webizen:InformaticsFiduciary` `EIS` boundary behind a scoped reference | One shared identifier/type cannot substitute for all participants |
+| `RelationScopedLocatorShape`, `PseudonymAliasShape`, `RelationLifecycleShape` | Directed alias/locator assertion with purpose, audience and temporal lifecycle (`qrel:identifiesViaInstrument`) | Address equality does not merge people or counterpart relationships |
+| `DniShape`, `RarShape`, `QSessionProofShape` | Separate reachability, route-publication and `QECP-87` session-proof records | Session authentication does not confer route-update or controller-signing authority |
+| `SymbolicPermissionContextShape`, `RoleCapacityGrantShape`, `GroupAuthMembershipShape` | Provider mandate, current `qdb:CohortSamenessAttribute` role/membership and accepted service commitment | Role occupancy or group membership alone does not authorize arbitrary operations |
+| `qtool:PurposeLimitationCharter`, `PurposeBindShape`, `AntiCoercionConstraintShape`, `DelegationChainShape` | Purpose, target, conflict and delegation constraints checked by QPolicy | A proxy, new provider, or extra signature cannot remove an upstream restriction |
 | `CoAttestationBundleShape` | Scoped evidence evaluated against an explicit authorization recipe | Member count and role diversity alone establish neither independent authority nor identity |
 | `AccountabilityArtifactShape`, `AssertionClaimShape`, `RelianceRecordShape` | Attributed receipts, claims, reliance and outcome evidence | Grant success does not discharge accountability; an attributed signature does not establish culpability |
-| `AssumptionChainShape`, `RootCauseBundleShape`, `BlastRadiusMapShape` | Time-indexed review of invalidated assumptions and their consequences | Retraction or adverse findings do not rewrite person types or merge affected parties |
+| `AssumptionChainShape`, `RootCauseBundleShape`, **`ImpactHorizonMapShape`** *(renamed from `BlastRadiusMapShape` per `WCTS-0001` §3.3)* | Time-indexed review of invalidated assumptions and their consequences | Retraction or adverse findings do not rewrite person types or merge affected parties |
 
 Network-provider roles and cell assignments follow [Semantic Network Roles](./semantic-network-roles.md).
 That model's mandate, offer, agreement, commitment, resource envelope and execution assignment

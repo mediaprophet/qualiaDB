@@ -1,7 +1,7 @@
-//! `did:qi` Sovereign Identity Method — Zero-Heap URI Grammar, Hint Parser,
+//! `did:qi` Fiduciary Instrument Identity Method — Zero-Heap URI Grammar, Hint Parser,
 //! Genesis SHA-256 Verifier, and Verification-Relationship Gate (Packet `IDF-03`).
 //!
-//! `did:qi` is the sole sovereign W3C DID method in Qualia (`Plane::Instrument`
+//! `did:qi` is the canonical human-agency W3C DID method in Qualia (`Plane::Instrument`
 //! controller document anchored by a genesis SHA-256 digest). It is strictly
 //! disjoint from `did:q42:` (Q42 Resource Coordinates) and `did:webizen:`
 //! (dual-signed ontology concept identifiers), and explicitly rejects legacy
@@ -48,7 +48,7 @@ pub fn did_qi_from_genesis_payload(g: &GenesisPayload) -> DidQi {
 /// Errors returned by the zero-heap `did:qi` URI parser and lifecycle verifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DidQiError {
-    /// A retired or non-sovereign prefix (`did:hcai:`, `did:hci:`, `did:hcinet:`,
+    /// A retired or non-`did:qi` instrument prefix (`did:hcai:`, `did:hci:`, `did:hcinet:`,
     /// `did:qualia:`, or `did:q42:`) was supplied where `did:qi:` is required.
     RejectedPrefix,
     /// Input does not begin with `did:qi:`.

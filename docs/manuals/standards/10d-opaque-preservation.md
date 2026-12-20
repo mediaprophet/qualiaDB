@@ -1,105 +1,69 @@
-# Explicit .10d structural opaque retention
+# `.10d` Structural Opaque Preservation Companion
 
-Status: developmental SDK contract. Semantic admission and required/optional extension negotiation remain separate.
+- **Spec ID:** `WCTS-0014d`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Companion`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** `OpaquePreservationBudget`, `OpaqueContainerView`, `OpaquePreservationError`, `inspect_opaque_container`, `copy_opaque_container_into`, and `replace_known_section_bytes_preserving_layout` in `crates/qualia-core-db/src/container_10d/section/opaque_preservation.rs` (re-exported from `container_10d::section`).
+  - **Proposed:** Required/optional extension negotiation and dependency graphs for unknown sections; lossless unknown-section retention inside higher-level mutators such as `attach_material_section`.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`)
+- **Parent Specification:** [`10d-container-standard.md`](10d-container-standard.md) (`WCTS-0014`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-# FND-04 opaque preservation policy — declared before implementation
+---
 
-This additive canonical Core SDK operation inspects and copies `.10d` v1/v2
-bytes structurally. It does not admit unknown payloads to rendering, execution,
-governance or authoring. Existing `parse_section_table` and material APIs retain
-their strict compatibility behavior. Unsupported outer header grammar/version
-refuses. Header flags and descriptor reserved metadata are retained without
-interpretation in the explicit opaque inspection/copy path only.
+## 1. Scope & Non-Admission Guarantee
 
-Every descriptor is checked before a view or output is returned: known alignment
-tier, bounds, metadata and payload overlaps, unique nonzero tags, stride product,
-padding, per-payload and whole-file CRC. Explicit caller byte and section limits
-bound processing; Core's existing maximum section count also applies. Unaligned
-zero-copy tables refuse with a typed error. Unknown alignment grammar refuses.
-Returned views borrow immutable source; safe Rust prevents aliased mutable output.
-Exact copy retains all bytes, including unknown tag/payload/metadata, supported
-outer version, flags, ordering, offsets and opaque tail bytes.
+This additive Core SDK contract inspects and copies `.10d` v1/v2 container bytes structurally without altering the `.10d` v1/v2 wire layout or relaxing the strict `parse_section_table` default used by rendering and typed codecs.
 
-Known-section byte replacement is deliberately limited to the existing layout
-and length. It is structural surgery; payload validity and cross-section semantic
-admission remain the caller/typed owner's responsibility. Byte-identical no-ops
-may copy any structurally accepted file. A semantic change refuses if any header
-flag is unknown, any descriptor has reserved metadata, or any section tag has
-unimplemented/unknown semantics. Nonzero uninterpreted tail bytes also refuse a
-changed replacement; zero tail padding can remain. Required/optional and dependency negotiation for
-unknown sections is unresolved; changing a known payload could invalidate an
-unknown dependency even if all offsets stay unchanged. The SDK therefore does
-not pretend that a CRC makes that change safe. No section addition, relocation,
-version upgrade or flags rewrite is provided. No new format is defined.
+- Structural retention **never** admits unknown section tags, unknown header flags, or nonzero descriptor `reserved16` metadata to rendering, execution, governance, or semantic authoring.
+- Unsupported outer header versions (`!= 1 && != 2`), nonzero header `pad0`, and unknown alignment tiers fail closed.
+- Source buffers are strictly immutable; disjoint safe Rust borrows prevent source/output aliasing.
 
-Source mutation is never performed. All input checks, refusal decisions, length,
-capacity and budget checks finish before the first output write. On success only
-target payload, target descriptor CRC and whole-file CRC may change; all other
-bytes are retained. This scope is useful retention tooling, not a completed
-FND-04 gate, native Poet workflow, model, package or asset acceptance. Assets stay
-ON HOLD. Root independently reviews/installs and runs native tests; staged source
-and test presence are not executed evidence.
+---
 
-Ownership: `section.rs` module/re-export delegation only; implementation and tests
-in focused child/new integration files. `section.rs` is already oversized. This
-additive child extraction tracks decomposition without moving or changing the
-strict parser/writer. Further parser/writer and legacy test decomposition remains
-separate maintenance work; no blanket exemption for substantial new behavior.
+## 2. Structural Inspection (`inspect_opaque_container`)
 
+`OpaquePreservationBudget { max_bytes, max_sections }` bounds every call explicitly; the outer header's `MAX_SECTION_COUNT` (`1024`) remains an independent ceiling.
 
-# Proposed canonical `.10d` standard delta: explicit opaque retention
+`inspect_opaque_container(bytes, budget)` returns an immutable borrowed `OpaqueContainerView` only after validating:
+1. Canonical outer header grammar, version, and caller budgets.
+2. Whole-container CRC-32C (offset `52`, bytes `[52, 56)` treated as zero).
+3. Complete raw section-table traversal:
+   - Every nonzero raw section tag is unique (`0` rejected).
+   - Known alignment tier (`0..=3`), aligned start offsets, and aligned zero-copy table storage (unaligned backing returns a typed error).
+   - Checked `u64` `stride × count == length`, in-bounds table and section ranges, pairwise non-overlap, metadata non-intersection, interior zero padding, and per-section CRC-32C.
 
-Scope: additive Core API, format v1/v2 byte layout unchanged. Retain the strict
-`parse_section_table` rendering/typed default. The canonical module path is
-`qualia_core_db::container_10d::section`; top-level re-exports are optional routing.
+Unknown tags and nonzero descriptor `reserved16` metadata are retained without assigning semantics. Existing interior-zero padding and uninterpreted-tail rules are preserved.
 
-`OpaquePreservationBudget { max_bytes, max_sections }` is explicit per call.
-`inspect_opaque_container` produces a private-field immutable borrowed
-`OpaqueContainerView` only after canonical header validation, budget checks,
-whole-file CRC and the complete raw table traversal. Each nonzero raw tag must
-be unique. Unknown tags and nonzero `reserved16` do not acquire semantics. Known
-alignment grammar, all bounds, metadata intersections, stride products using
-u64 arithmetic, CRCs and pairwise overlaps must validate. Existing interior-zero
-padding and uninterpreted-tail behavior is retained. Unknown outer versions or
-alignment tiers fail. Unaligned zero-copy table storage returns a typed error.
-The current header grammar's nonzero pad0 remains invalid.
+---
 
-`copy_opaque_container_into` copies every input byte exactly, retaining known and
-unknown payloads, descriptors, supported outer version, flags, metadata, table
-order/offset, and tail. It does not decode, render, execute, authorize or negotiate
-required/optional unknown sections. Source is immutable; disjoint safe Rust
-borrows prevent source/output aliasing. Output suffix remains unchanged.
+## 3. Exact Copy (`copy_opaque_container_into`)
 
-`replace_known_section_bytes_preserving_layout` is a structural byte operation,
-not semantic authoring admission. The caller's typed owner must validate payload
-and known cross-section meaning. It replaces one implemented tag at its existing
-offset and exact length. No relocation, section addition or format upgrade is
-supported. It refuses changed payload bytes if any unknown header flag, nonzero
-descriptor reserved metadata, unimplemented/unknown tag or nonzero uninterpreted
-tail is present. Required/optional extension and dependency negotiation remains
-unresolved. Identical no-ops remain exact copies even with retained unknowns.
-Successful changes update only target bytes, target descriptor CRC and whole-file
-CRC. All refusals/validation/capacity failures precede output mutation.
+`copy_opaque_container_into(source, budget, output)` validates `source` via `inspect_opaque_container`, checks output capacity before any write, and copies every byte identically — preserving known and unknown section parcels, descriptors, outer version, flags, metadata, table offset/order, and tail bytes. Trailing output bytes beyond `source.len()` are untouched.
 
-Caller budgets bound bytes and section count; header MAX_SECTION_COUNT remains
-an independent ceiling. The structural overlap/duplicate validation is quadratic
-in the admitted section count; CRC traversals are bounded by admitted byte input.
-No scheduler/cancellation API or wall-clock guarantee is added. Existing Core
-headers/descriptors use POD/native layout with little-endian wire expectations;
-this patch does not qualify big-endian hosts or WASM. Header metric-divergence
-errors inherit the existing allocated String; no universal zero-allocation claim
-is made. The staged thread-local allocator test measures only its success and
-policy-refusal fixtures when root executes it.
+---
 
-This delta does not make existing `attach_material_section` retain unknown data:
-its strict read/re-encode behavior is unchanged. Its future extension needs
-explicit dependency/requiredness policy and lossless layout handling. FND-01,
-FND-03/FND-04 full qualification, FND-05/FND-06, native Poet contributor/reviewer
-work, HMC/Q42 meaning/provenance, model completeness and human acceptance remain
-open. No Ecopunk asset is generated or changed; assets remain ON HOLD.
+## 4. Layout-Preserving Known-Section Replacement (`replace_known_section_bytes_preserving_layout`)
 
-Maintainability: `section.rs` gains module/re-export delegation only. New behavior
-is isolated in `section/opaque_preservation.rs`; test fixtures/allocator live in
-`tests/opaque_preservation_support/mod.rs`. Further strict parser/writer and old
-test extraction from the oversized section module remains tracked maintenance,
-not a claim completed by this small delegation.
+`replace_known_section_bytes_preserving_layout` is a bounded structural byte operation, not semantic authoring admission. The caller's typed codec owner remains responsible for section validity and cross-section consistency.
+
+- **Allowed Mutation:** Replaces one implemented `SectionType` parcel at its exact existing offset and exact existing byte length. Section addition, relocation, version upgrade, and flags rewrites are unsupported.
+- **Byte-Identical No-Ops:** May copy any structurally valid container (including containers with retained unknown sections).
+- **Fail-Closed Safety Gate on Changed Bytes:** Any non-identical replacement **MUST** refuse if the container contains:
+  - any unknown header flag,
+  - any nonzero descriptor reserved metadata,
+  - any unimplemented or unknown section tag, or
+  - any nonzero uninterpreted tail byte (zero tail padding may remain).
+- **Rationale:** Because required/optional extension and dependency negotiation for unknown sections is not yet specified, mutating a known section could silently invalidate an unknown dependent section even when offsets stay fixed; CRC recalculation alone cannot establish safety.
+- **Transactional Atomicity:** All validation, policy, budget, and capacity checks complete before the first output write. On success, only target parcel bytes, the target descriptor's CRC-32C, and the whole-container CRC-32C change.
+
+---
+
+## 5. Complexity, Portability & Maintenance Notes
+
+- Pairwise overlap and duplicate-tag verification is $O(S^2)$ in the admitted section count ($S \le \min(\text{budget.max\_sections}, 1024)$); CRC traversals are linear in admitted byte length.
+- Existing headers and descriptors follow little-endian wire layout; big-endian hosts are not qualified.
+- Higher-level mutators such as `attach_material_section` retain their strict decode/re-encode behavior and do not currently preserve unknown sections.
+- Source implementation: [`crates/qualia-core-db/src/container_10d/section/opaque_preservation.rs`](../../../crates/qualia-core-db/src/container_10d/section/opaque_preservation.rs) (re-exported via [`section.rs`](../../../crates/qualia-core-db/src/container_10d/section.rs)); support fixtures in `tests/opaque_preservation_support/mod.rs`.

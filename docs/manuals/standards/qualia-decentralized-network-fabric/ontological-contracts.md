@@ -1,32 +1,36 @@
 # QDNF Ontologically Defined Contracts over CBOR-LD
 
-**Status:** Normative design 0.1; proposed contract profile
-**Date:** 2026-09-05
+- **Spec ID:** `WCTS-0055` *(Companion: Ontological Contracts over CBOR-LD)*
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `license@main`
+  - **Implemented:** Canonical `https://ns.civics.au/*` RDFS/SHACL/N3Logic ontologies (`core-ontologies/v19-*.n3`, `WCTS-0002`); `qtool:PurposeLimitationCharter rdfs:subClassOf odrl:Policy`; `PC-PAYDOWN-1.0` Two-Pathway Gate (`mediaprophet/license/src/paydown_gate.py`, `WCTS-0031`); `QECP-87` & `COSE-PQ` signing primitives (`crates/qualia-core-db/src/crypto/network/{qecp.rs,cose/}`, `WCTS-0030`).
+  - **Proposed:** End-to-end QDNF wire negotiation of `qdnf:feature:ontological-contracts` bundles and compiled bounded `QPolicy` handles in QPR.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qdb:`, `qtool:`, `qjur:`, `webizen:`, `qrel:`), `http://www.w3.org/ns/odrl/2/` (`odrl:`), `http://www.w3.org/ns/prov#` (`prov:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-Required application profiles include [finite compensation and humanitarian access](./finite-project-compensation.md)
+Required application profiles include [finite compensation and humanitarian access](./finite-project-compensation.md) (`PC-PAYDOWN-1.0`, [`WCTS-0031`](../pc-paydown-licensing-standard.md))
 and [socially defined protection](./socially-defined-protection.md). Bind operation-specific personal/
 incorporated/humanitarian classifications, exception precedence, finite target/fulfilment, and
-distinct protective contact/recovery/disclosure grants to pinned semantics. Payment and ontology
+distinct protective contact/recovery/disclosure grants to pinned `https://ns.civics.au/*` + `odrl:Policy` semantics. Payment and ontology
 membership cannot independently create rights, consent, debt or authority over a person.
 
 ## 1. Role
 
-QDNF contracts are ontology-defined linked-data graphs carried as **CBOR-LD**. Their terms identify
+QDNF contracts are ontology-defined linked-data graphs carried as deterministic **CBOR-LD** (`0xD9 0x05 0x01`) grounded in **`https://ns.civics.au/*`** and **`odrl:Policy`** (`qtool:PurposeLimitationCharter`, `PC-PAYDOWN-1.0`). Their terms identify
 parties, resources, purposes, permissions, prohibitions, duties, quantities, funding, and settlement
-conditions. The ontology supplies meaning; CBOR-LD supplies the compact representation. Signatures,
-validation, ratification, and QPolicy execution supply distinct checks.
+conditions. The ontology supplies meaning; CBOR-LD supplies the compact representation. **`QECP-87` (`Ed25519 + ML-DSA-87`) / `COSE-PQ`** signatures (`WCTS-0030`),
+SHACL/N3 validation, ratification, and QPolicy execution supply distinct checks.
 
-This contract profile serves commons agreements, service quotes, resource leases, contribution
+This contract profile serves commons agreements (`PC-PAYDOWN-1.0`), service quotes, resource leases, contribution
 receipts, and related governance objects. Its first consumer is
 [Commons and Resource Economics](./commons-and-resource-economics.md). The same representation can
 support nonmonetary agreements without requiring a payment service.
 
-QFrame headers and bounded routing-control envelopes retain their fixed layouts. Contract payloads
+QFrame headers and bounded routing-control envelopes retain their fixed layouts. Contract parcels
 MUST negotiate `qdnf:feature:ontological-contracts` and its exact major/schema profile, and use its
-CBOR-LD representation. Major 1 is the initial classical record profile. The
-[PQ replacement](./post-quantum-security.md) requires separately versioned dual-proof and typed
-SHA-384 commitments, with new vectors; it cannot reinterpret major-1 signature/digest bytes.
-Plain CBOR with arbitrary integer fields is not a substitute for a negotiated semantic contract.
+CBOR-LD representation signed via **`QECP-87` / `COSE-PQ`** (`crypto/network/{qecp.rs,cose/}`, `WCTS-0030`) with typed SHA-384 commitments. Legacy major-1 classical records remain read-only compatibility artifacts and MUST NOT satisfy PQ contract requirements. Plain CBOR with arbitrary integer fields is not a substitute for a negotiated semantic contract.
 
 ## 2. Semantic contract bundle
 

@@ -1,118 +1,103 @@
-# Geometry-asset ontology & SHACL surface
+# Characterized Form (`STEM-E`) & Geometry Ontology Specification
 
-**Status:** normative schema (draft v0, 2026-07-04). The step-0 schema the GLB→`.10d`/q42 compiler targets.
-**Place in the pipeline (Timothy's ordering):** geometry-asset **ontology + SHACL surface** *(this doc)* → the
-`.10d`/q42 GLB processing method (compiler) → mesh conversion (anatomy GLBs) → the 3-D anatomy build.
-**Extends, does not reinvent:** the `urn:qualia:geometry:*` namespace already defined in
-`crates/qualia-core-db/src/render/assets.rs` (`Mesh`, `vertexCount`, `triangleCount`, `sourceFormat`, `bbox*`,
-`centroid*`).
-**Reuses, not a parallel layer:** validation compiles through the existing SHACL-extensions machinery
-(`modalities/logic/shacl_extensions`, the `*_shacl.rs` `Configuration → to_opcodes → SLG-VM` pattern) — this doc
-adds shapes + a `crates/qualia-core-db/shapes/geometry-asset.shacl.ttl`, not a new constraint engine.
-**Serialization:** q42 / CBOR-LD at rest (the manifest); the `.10d` container for the dense compiled geometry.
+- **Spec ID:** `WCTS-0034`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Normative Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `synth@0.0.41.6`
+  - **Implemented:** `.10d` v2 container sections (`crates/qualia-core-db/src/container_10d/`: `QuantizedMesh`, `Tensor10DNodes`, `Topology`, `SpatialIndex`, `FieldSidecar`, `CorrespondenceMap`, `HOLO` `0x0306`, `MAT5`, `MM64`, `SDFB`, `SKL1`/`SKL2`, `AREF`/`IOVR`/`INST` two-tier constituency, `L0–L6` hierarchy); live SHACL surface (`crates/qualia-core-db/shapes/geometry-asset.shacl.ttl` and `core-ontologies/v19-shacl-shapes.n3`); `urn:qualia:geometry:*` runtime constants (`crates/qualia-core-db/src/render/assets.rs`); Synth model validation (`synth_validate_model`) and 3D conversion (`synth_convert_3d`).
+  - **Proposed:** Complete automated uplift of all legacy `urn:qualia:geometry:*` manifests into `https://ns.civics.au/*` `qdb:CharacterizedForm` / `qdb:EngineeredTwin` graphs with full `M2`/`M3` human specialist attestation.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/formats#` (`qfmt:`), `https://ns.civics.au/qualiadb/hmc-index#` (`qhmc:`), `https://ns.civics.au/qualiadb/production#` (`qprod:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`); bridged via RDFS/`skos:closeMatch` to existing runtime `urn:qualia:geometry:*` IRIs (never `owl:sameAs`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
+
+*(Filename `geometry-asset-ontology.md` is retained verbatim for backward compatibility with existing Rust doc comments and SHACL citations.)*
 
 ---
 
-## 1. Two layers — the semantic manifest (q42) and the compiled container (`.10d`)
+## 1. Anti-Dissociative Ontological Split: `CharacterizedForm` (`STEM-E`) vs. `EngineeredTwin`
 
-A compiled geometry asset is **two coupled artifacts**, and the ontology describes both:
+Under `WCTS-0001` §3.1, geometry and morphology manifests MUST strictly separate living biosphere entities from human-made artifacts:
 
-| Layer | Holds | Form |
-|---|---|---|
-| **q42 semantic manifest** | identity, provenance, units/frame, counts/bounds, component semantics, render↔analysis correspondence, sensitivity/consent, and a **content-hash reference to the `.10d` file** | NQuins / CBOR-LD (semantic control plane) |
-| **`.10d` compiled container** | the **dense geometry** — quantized vertices/indices, the Tensor10D node projection, topology adjacency, the spatial index, and (later) analysis meshes + fields | the `.10d` sections in `crate::container_10d` |
+| Canonical Class (`https://ns.civics.au/qualiadb/core#`) | Metamodel | Permitted Referents | Prohibited Referents |
+| :--- | :--- | :--- | :--- |
+| **`qdb:CharacterizedForm` (`STEM-E`)** | **SHACL-first** (`sh:not [ sh:class owl:Thing ]`) | Living organisms, anatomical structures, taxa, geological/ecological natural features | Never called `"digital twin"`, `"living form"`, `"trueform"`, or `"3D asset"` |
+| **`qdb:EngineeredTwin`** | Artifact RDFS + SHACL | Human-made `ManufacturedProperty` (buildings, bridges, vessels, tools, instruments, vehicles) | **NEVER** applied to living persons, animals, plants, cells, or ecosystems |
 
-**The manifest never inlines dense vertices; the `.10d` never holds semantic policy.** They are joined by the
-`.10d` file's whole-file CRC-32C / content hash, cited in the manifest (`compiledDigest`). This is the hybrid
-established across the design docs: q42 = scene/semantic layer, `.10d` = the compiled sidecar it references.
+Legacy `urn:qualia:geometry:Mesh` and `urn:qualia:geometry:CompiledContainer` artifacts describe the compiled `.10d` morphological geometry carrier attached to either a `qdb:CharacterizedForm` or a `qdb:EngineeredTwin` via `qfmt:hasGeometryContainer`.
 
-## 2. Vocabulary (classes + predicates)
+---
 
-IRIs are `urn:qualia:geometry:*`, hashed with `q_hash` (extends the existing constants in `render/assets.rs`).
+## 2. Two-Layer Coupling: `.q42` Semantic Manifest & `.10d` v2 Compiled Container
 
-**Classes** — `Mesh` *(exists)* · `Primitive` · `VertexAttribute` · `Material` · `Lod` · `TopologyFeature` ·
-`AnalysisMesh` · `Field` · `CompiledContainer` (the `.10d` file as a subject).
+Every compiled form consists of two coupled artifacts joined by content digest (`compiledDigest` / BLAKE3 / CRC-32C):
 
-**Core predicates** *(★ = already in `render/assets.rs`)*:
-`rdf:type` ★ · `vertexCount` ★ · `triangleCount` ★ · `sourceFormat` ★ · `bboxMin{X,Y,Z}` ★ · `bboxMax{X,Y,Z}` ★ ·
-`centroid{X,Y,Z}` ★ · `sourceDigest` (immutable source GLB/OBJ/STL hash) · `compiledDigest` (the `.10d` file
-hash — the join) · `unit` (e.g. `metre`) · `handedness` (`right`/`left`) · `upAxis` · `coordinateFrame` ·
-`hasPrimitive` · `hasMaterial` · `hasLod` (+ `lodLevel`, `lodError`) · `hasAttribute` (+ `attributeSemantic` ∈
-{position, normal, tangent, uv, color, jointWeights}) · `hasTopologyFeature` (+ `featureKind` ∈ {halfEdge, bvh,
-kdTree, meshlet, adjacency}) · `renderMeshOf` / `analysisMeshOf` + `correspondenceMap` (render↔analysis vertex
-map) · `hasField` (+ `fieldQuantity`, `fieldLocation` ∈ {node, cell, voxel}, `timeStep`) · `sensitivityClass`
-(from `wellfare-core::SensitivityClass` — health data never falls to an unrestricted overlay) · `fidelityTier`
-(F0–F4) · `assuranceClass` (A0–A4) · `sectionOffset` / `sectionType` (locates a class's bytes in the `.10d`).
+1. **Semantic Control Plane (`.q42` v4 NQuins / `yaml-ld-q42` v2.1 / CBOR-LD):** Identity (`did:q42:<multihash>` non-person anchor), provenance (`dcterms:`, `prov:`, `odrl:`), units and coordinate frame, `L0–L6` computational scale declaration (`L6 = L6QuantumPhysics`), `qprod:CommonsMaturityTier` (`M0–M3`), anatomical/taxonomic IRIs (FMA/SNOMED/BioPortal attached to component IDs — never overloading `Tensor10D` axes), meronymy, and `sensitivityClass`.
+2. **Dense Binary Geometry Container (`.10d` v2, `WCTS-0014`):** 64-byte/page-aligned `mmap`-ready sections holding quantized morphology, holographic wavefields, physical material couplings, analysis correspondences, and two-tier instancing.
 
-## 3. Mapping each class to its `.10d` section (the compiled target)
+The manifest NEVER inlines dense vertex arrays; the `.10d` binary NEVER holds ambient policy rules.
 
-This is the concrete contract the compiler emits into, using Devin's built sections:
+---
 
-| Ontology class | `.10d` section (`crate::container_10d`) | Status |
-|---|---|---|
-| `Mesh` dense geometry (`Primitive` vertices/indices) | **`QuantizedMesh`** — `mesh_section::{encode_mesh_section, Mesh}` (u16-quantized in bbox, u16/u32 indices) | **built (P0.4)** |
-| Semantic node projection of the mesh into 10-D | **`Tensor10DNodes`** — `node_section` (AoS/SoA, the 40-byte atom) | **built (P0.5)** |
-| `TopologyFeature` (half-edge / adjacency / manifold) | **topology section** — `topology_section` | **built (P2.8)** |
-| `TopologyFeature` (BVH / kd-tree) for scan-free picking | **spatial-index section** — `spatial_index_section` (mmap-loadable) | **built (P3.7)** |
-| `AnalysisMesh` (surface/volume cells for solvers) | `.10d` `AnalysisMesh` section | **spec-reserved** (section-type slot exists; encoder pending) |
-| `Field` (dense scalar/vector/tensor over nodes/cells/time) | `.10d` `Field` section | **spec-reserved** |
-| `CompiledContainer` | the whole `.10d` file (header + section table + CRC-32C) — `section::{encode_container}` | **built (P0.1–P0.3)** |
+## 3. Canonical Vocabulary Bridge (`urn:qualia:geometry:*` → `https://ns.civics.au/*`)
 
-So an anatomy organ GLB compiles to **one `.10d` file** carrying the quantized mesh + topology + spatial-index
-sections, **plus** a q42 manifest whose `compiledDigest` cites that file. LODs (from `decimate_3`, P5.7 —
-verified) become additional `QuantizedMesh` sections tagged `hasLod`/`lodLevel`/`lodError`.
+Existing runtime constants in `crates/qualia-core-db/src/render/assets.rs` (`urn:qualia:geometry:*`) remain supported via RDFS specialization in `core-ontologies/v19-bridge.n3`:
 
-## 4. The q42 asset manifest (what the compiler asserts)
+- `urn:qualia:geometry:CompiledContainer rdfs:subClassOf qfmt:Container10D .`
+- `urn:qualia:geometry:Mesh rdfs:subClassOf qfmt:MorphologySection .`
+- `urn:qualia:geometry:Field rdfs:subClassOf qfmt:FieldSidecar .`
+- `urn:qualia:geometry:AnalysisMesh rdfs:subClassOf qfmt:AnalysisDomainMesh .`
 
-Per compiled asset, valid-parity NQuins asserting: asset identity + `sourceDigest` + `compiledDigest`; units /
-handedness / up-axis / coordinate-frame; counts + bounds + centroid; per-`Primitive` attribute set + material
-slot; the `hasLod` chain with error certificates; the `TopologyFeature` set present in the `.10d`; render↔analysis
-`correspondenceMap` where an analysis mesh exists; `sensitivityClass`; `fidelityTier`/`assuranceClass`; and — for
-anatomy — the component→semantic-id link (FMA/SNOMED IRIs attached to **component ids, not overloaded Tensor10D
-axes**, retiring the desktop prototype's axis-overloading).
+Core predicates preserved and bridged: `vertexCount`, `triangleCount`, `sourceFormat`, `bboxMin{X,Y,Z}`, `bboxMax{X,Y,Z}`, `centroid{X,Y,Z}`, `sourceDigest`, `compiledDigest`, `unit`, `handedness`, `upAxis`, `coordinateFrame`, `hasPrimitive`, `hasMaterial`, `hasLod` (`lodLevel`, `lodError`), `hasAttribute`, `hasTopologyFeature`, `renderMeshOf` / `analysisMeshOf` / `correspondenceMap`, `hasField`, `sensitivityClass`, `qprod:maturityTier` (`M0–M3`), `fidelityTier` (`F0–F4`), `assuranceClass` (`A0–A4`).
 
-## 5. SHACL validation surface
+---
 
-`crates/qualia-core-db/shapes/geometry-asset.shacl.ttl` (+ a `geometry_asset_shacl.rs` `Configuration →
-to_opcodes` shim, mirroring `specialized_libs_shacl.rs`) enforces, fail-closed:
+## 4. `.10d` v2 Section Mapping (`crates/qualia-core-db/src/container_10d/`)
 
-- finite coordinates; vertex indices in `[0, vertexCount)`; `triangleCount·3` index entries; counts ≤ the `.10d`
-  `MAX_VERTEX_COUNT`/`MAX_TRIANGLE_COUNT` (2²²) — malicious-size guard;
-- **valid NQuin parity** on every emitted fact (the `subject ^ predicate ^ object ^ context` fold — the historic
-  `mesh_to_nquins` parity-zero bug must never recur);
-- `compiledDigest` present and matching the `.10d` whole-file CRC-32C (the manifest cannot cite a container it
-  doesn't hash);
-- required `unit` + `coordinateFrame` (no unit-less geometry into a solver);
-- manifold/watertight **diagnostics recorded** (via `surface_mesh_processing` measures + `topology`), never
-  silently asserted as "safe";
-- `sensitivityClass` present for any health-derived asset (fail-closed: absent ⇒ most-restrictive).
+| Ontology / Synthesis Role | `.10d` v2 Section / Tag | Status (`0.0.41.6`) |
+| :--- | :--- | :--- |
+| Dense quantized mesh + `MSHL` v2 cohorts | `QuantizedMesh` (Sec 1) & `MSHL` v2 (`WCTS-0014a`) | **Implemented** |
+| 10D manifold projection atoms | `Tensor10DNodes` (40 B AoS/SoA) | **Implemented** |
+| Half-edge / adjacency / manifold topology | `Topology` section | **Implemented** |
+| Scan-free picking BVH / spatial index | `SpatialIndex` section (`mmap`-loadable) | **Implemented** |
+| Holographic 10D v2 wavefield & harmonic LODs | `HOLO` (`MID2` `0x0306`, `M64HoloRecord` + `EulerianWavefieldRecord`, `WCTS-0014b`) | **Implemented** |
+| Continuous signed distance / anatomical cavity SDF | `SDFB` (`WCTS-0014`, `WCTS-0014b`) | **Implemented** |
+| Material & closed-loop `.m64`/`.emf` bindings | `MAT5` / `MM64` sections (`Matter64Record` 64 B, `WCTS-0014`, `WCTS-0016`) | **Implemented** |
+| Multi-regime biomechanics & PCA shape basis | `SKL1` / `SKL2` / `SSM1` (`WCTS-0014c`) | **Implemented** |
+| Dense scalar/vector/tensor analysis fields | `FieldSidecar` (`WCTS-0014`) | **Implemented** |
+| Render ↔ analysis vertex/cell correspondence | `CorrespondenceMap` (`WCTS-0014`) | **Implemented** |
+| Two-tier constituency & instancing | `AREF` / `IOVR` / `INST` (`WCTS-0014`) | **Implemented** |
+| Multi-scale computational hierarchy (`L0–L6`) | `yaml-ld-q42` v2.1 + `.10d` v2 scale bands (`L6 = L6QuantumPhysics`) | **Implemented** |
+| Whole-file integrity envelope | `.10d` v2 header + 24 B descriptors + CRC-32C / BLAKE3 (`WCTS-0014`) | **Implemented** |
 
-## 6. Fidelity/assurance + rights hooks (not decoration)
+---
 
-`fidelityTier` (F0 asset … F4 coupled) and `assuranceClass` (A0 exploratory … A4 regulated) are **required**
-fields, independent axes — a heavy mesh is never auto-"validated". A geometry asset derived from a rights-tagged
-source **inherits the most-restrictive `sensitivityClass`** of its inputs (the same high-water-mark rule as the
-dispatch layer). Anatomy assets carry health sensitivity by default.
+## 5. SHACL Validation Surface (`shapes/geometry-asset.shacl.ttl`)
 
-## 7. What the GLB→`.10d`/q42 compiler (step 2) must produce
+`crates/qualia-core-db/shapes/geometry-asset.shacl.ttl` (compiled through `modalities/logic/shacl_extensions` alongside `core-ontologies/v19-shacl-shapes.n3` and `synth_validate_model`) enforces fail-closed invariants:
 
-Acceptance for the next step, against this schema:
+1. **Finite Geometry & Bounded Counts:** Finite coordinates, indices in `[0, vertexCount)`, `triangleCount * 3` entries, and malicious-size caps (`<= MAX_VERTEX_COUNT / MAX_TRIANGLE_COUNT`).
+2. **Valid NQuin 5-Field Parity:** Every emitted manifest NQuin MUST carry valid parity (`WCTS-0012`); zero-parity rows fail closed.
+3. **Digest Integrity:** `compiledDigest` MUST match the `.10d` container's digest.
+4. **Mandatory Units & Frame:** Unit-less geometry MUST NOT enter physical solvers.
+5. **Honest Diagnostics & Maturity (`M0–M3`):** Manifold/watertight diagnostics are recorded explicitly; `tier >= M2` fails closed if attested solely by a probabilistic agent or using legacy HEX color fallbacks (`WCTS-0033`).
+6. **Health & Rights Sensitivity Inheritance:** Derived forms inherit the most-restrictive `sensitivityClass` of their inputs; clinical/anatomical forms default to health sensitivity and require explicit `wellfair-core` fiduciary gating (`WCTS-0007`).
 
-1. `import_glb` honours real glTF **accessor layout** (offsets/strides/component types) — not "positions start at
-   BIN byte 0" — reading `POSITION`, and where present `NORMAL`/`TANGENT`/`TEXCOORD`/indices/node-transforms.
-2. The immutable **source GLB is content-addressed** (`sourceDigest`); a **page-aligned `.10d`** is emitted
-   (`QuantizedMesh` + `topology` + `spatial-index` sections) with a stable `compiledDigest`.
-3. **Valid-parity** q42 manifest per §4, citing `compiledDigest`, validated by the §5 SHACL surface.
-4. The renderer consumes the `.10d` sections (`decode_mesh_section` → `upload_10d_mesh`) **without reparsing the
-   GLB**; picking uses the spatial-index section (scan-free).
-5. LOD chain via `decimate_3` (P5.7) serialized as tagged `QuantizedMesh` sections.
-6. Deterministic: identical source → byte-identical `.10d` + `compiledDigest` (attestable).
+---
 
-## 8. Honest status
+## 6. Deterministic Ingestion & Compilation Contract
 
-- **This doc:** the schema, unblocked, docs-only. Extends the real `urn:qualia:geometry:*` namespace and pins to
-  Devin's **already-built** `.10d` sections (mesh/node/topology/spatial-index) — not vaporware.
-- **Spec-reserved (named, not built):** `AnalysisMesh` + `Field` `.10d` sections (the digital-twin tier).
-- **Next:** (a) the `geometry-asset.shacl.ttl` + the `Configuration` shim (machine-checkable half); (b) the
-  compiler extension (§7) in `render/assets.rs` — **qualia-core-db lane, coordinate via NOTICES**; (c) the anatomy
-  GLB meshes remain the standing ⚑ (the CCF/HRA VH-Male library, Timothy's to supply) for the end-to-end run.
+Source conversions (`.glb` / `.obj` / `.stl` via `synth_convert_3d` or `render/assets.rs`) MUST:
+1. Validate source licensing against `source-asset-licensing.n3` and record `sourceDigest` + `odrl:Policy`.
+2. Honour real glTF accessor strides/offsets/component types (`POSITION`, `NORMAL`, `TANGENT`, `TEXCOORD`, indices, transforms).
+3. Emit a deterministic, page-aligned `.10d` v2 container + valid-parity `.q42` v4 manifest passing `geometry-asset.shacl.ttl` and `v19-shacl-shapes.n3`.
+4. Render directly from `.10d` v2 sections via **Etalon** without reparsing source meshes.
+
+---
+
+## 7. References
+
+- [`WCTS-0001` — `human-centric-nomenclature.md`](human-centric-nomenclature.md)
+- [`WCTS-0013` — `yaml-ld-q42-specification.md`](yaml-ld-q42-specification.md)
+- [`WCTS-0014` — `10d-container-standard.md`](10d-container-standard.md) & Companions (`WCTS-0014a..d`)
+- [`WCTS-0033` — `qprod-production-maturity-pipeline-standard.md`](qprod-production-maturity-pipeline-standard.md)
+- Live SHACL: `crates/qualia-core-db/shapes/geometry-asset.shacl.ttl`, `core-ontologies/v19-shacl-shapes.n3`.

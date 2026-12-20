@@ -1,12 +1,20 @@
-# QNF Network Container
+# QNF Network Container (`.qnf` v0.2)
 
-**Status:** Candidate format 0.1; illustrative layout, no reader/writer or frozen byte vectors
+- **Spec ID:** `WCTS-0026`
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Working Draft`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Post-quantum COSE signature suite in `crypto/network/cose/pq_cose.rs` (`ML-DSA-44` `-48`, `ML-DSA-65` `-49`, `ML-DSA-87` `-50`, `QECP-65` `-65065`, and CNSA 2.0 **`QECP-87` `-65087`** combining `Ed25519 + ML-DSA-87`); bounded container patterns in `container_10d` and `bundle`.
+  - **Proposed:** `.qnf` (`QNFNET01`) wire reader/writer (`container_qnf/`), frozen byte vectors, and QDNF-P16 conformance tests.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `qrel:`)
+- **Working Extension:** `.qnf` — Qualia Network Format
+- **Companion Specifications:** [`q42-network-modality-draft.md`](q42-network-modality-draft.md) (`WCTS-0025`), [`pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md) (`WCTS-0030`), [`qualia-decentralized-network-fabric/README.md`](qualia-decentralized-network-fabric/README.md) (`WCTS-0055`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-**Date:** 2026-09-06
+---
 
-**Working extension:** `.qnf` — Qualia Network Format
-
-## 1. Decision and purpose
+## 1. Decision and Purpose
 
 Investigate a dedicated, immutable network artifact container for
 [Qualia Peer Runtime](./qualia-decentralized-network-fabric/peer-runtime.md). QNF stores exact signed
@@ -155,8 +163,8 @@ commitment as SHA-384 of `"QNF-GENERATION-V1"`, the exact header with bytes 192�
 exact directory, in that order. The header includes the directory digest. AUTH offset and exact
 length are already fixed by the chosen proof encoding before commitment/signing.
 
-AUTH contains the profile's required ML-DSA-65 and Ed25519 COSE proofs over the same binding object
-containing that commitment, scope and profile. Verify both using the
+AUTH contains the profile's required CNSA 2.0 dual COSE proof suite — **`Qecp87` (`-65087`, `Ed25519 + ML-DSA-87`)** / standalone **`ML-DSA-87` (`-50`)**, alongside compatibility support for **`ML-DSA-65` (`-49`)** / **`Qecp65` (`-65065`)** (`crypto/network/cose/pq_cose.rs`, `WCTS-0030`) — over the same binding object
+containing that commitment, scope and profile. Verify both components using the
 [PQ proof policy](./qualia-decentralized-network-fabric/post-quantum-security.md); an included key is
 not automatically an authorized publisher. Encode/decode vectors must prove sizing and the absence
 of a header/signature self-reference. No ignored AUTH tail or alternative unsigned header is allowed.

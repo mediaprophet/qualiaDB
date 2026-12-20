@@ -1,67 +1,66 @@
 # Webizen Identifier (`did:webizen`) DID Method Specification
 
-**Status:** W3C Community Group Report–style draft (internal). Not a W3C Technical Report. Not submitted to a Community Group. Not registered in the [W3C DID Specification Registries](https://www.w3.org/TR/did-spec-registries/).
-**Method name:** `webizen`
-**Prefix:** `did:webizen:`
-**Date:** 2026-09-14
-**Version of this draft:** 0.1.0
-**Source decision:** [Standards Backlog §2b](./standards-backlog.md)
-**Implements:** [W3C DID Core 1.0](https://www.w3.org/TR/did-core/) method requirements for Semantic Concepts, Ontology Packages, Bilateral Agreements, and Web of Data Principals with multi-transport resolution (IPFS, WebTorrent, HTTPS).
-
-This document specifies the **Webizen Identifier** (`did:webizen`) method. It is the content-semantic and social coordination layer for the ☉ Human-Centric Internet (HCInet) and the evolved Web of Data. It is distinct from `did:qi` (HCInet network instrument identity) and `did:q42` (topological hardware/memory coordinate).
+- **Spec ID:** `WCTS-0005`
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA — not submitted to a W3C Community Group and not registered in the W3C DID Specification Registries)*
+- **Maturity Status:** Candidate Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Zero-heap `did:webizen:` parser, realm dispatch (`concept`, `ont`, `agreement`, `agent`), 60-bit `MSB = 0` Quin token folding, and legacy deterministic UUID derivation in `crates/qualia-core-db/src/identity/webizen_did.rs`; CNSA 2.0 `QECP` (`Ed25519 + ML-DSA-87`) and `COSE-PQ` signing primitives in `crates/qualia-core-db/src/crypto/network/{qecp.rs,cose/}`.
+  - **Known Live Implementation Gap (Tracked):** `crates/qualia-core-db/src/identity/webizen_did.rs` currently computes concept UUIDs using **SHA-1 (RFC 4122 UUIDv5)** rather than the target **SHA-256 (RFC 9562 UUIDv8)** specified in §4.1 below. Both forms are documented explicitly so implementations do not misreport SHA-1 UUIDv5 as post-quantum UUIDv8.
+  - **Proposed:** Migration of `webizen_did.rs` to UUIDv8 SHA-256 default (retaining UUIDv5 read-only compatibility), full multi-transport IPFS/WebTorrent/QResolve swarm resolver, and automated forward-chaining N3 delta compilation on ingest.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`webizen:`, `qdb:`, `qrel:`, `qlex:`, `qinst:`); read-only compatibility bridge retained for legacy `https://ns.webizen.org/*`.
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
 ---
 
 ## 1. Status and Scope
 
-This specification defines a decentralized identifier method for the **Web of Data**, establishing an immutable, domain-agnostic semantic architecture. It honors the foundational vision of Tim Berners-Lee and the W3C (Linked Data, open vocabularies, decentralized knowledge graphs) while replacing fragile DNS-coupled HTTP URIs and heavy triplestore overhead with:
+This specification defines the **Webizen Identifier (`did:webizen:`)** method — the domain-decoupled semantic concept, versioned ontology package, ratified agreement, and Web of Data agent layer for the **☉ Human-Centric Internet (HCInet)**.
 
-1. **Domain Decoupling:** Concepts have permanent, intrinsic identifiers independent of ICANN domain registrations or HTTP server lifecycles.
-2. **Multi-Transport Resolution:** Support for content-addressed ingress via IPFS (`ipfs://`), peer-to-peer swarm distribution via WebTorrent/BitTorrent (`magnet:`), local zero-copy database shards (`.q42`), and public HTTPS frontdoor gateways (`https://ns.webizen.org/`).
-3. **Declarative Version Evolution:** Explicit Semantic Versioning with declarative migration delta mappings and automated forward-chaining graph rewrites.
-4. **Cryptographic Attestation:** Releases cryptographically signed by authoring `did:qi` network instruments.
+It honors the foundational Linked Data vision while replacing fragile DNS-coupled HTTP URIs and `owl:Ontology`/`owl:sameAs` traps with:
+
+1. **Domain Decoupling:** Concepts and ontology packages carry permanent, intrinsic identifiers independent of ICANN domain registrations or HTTP server lifecycles.
+2. **RDFS + SHACL First (Zero `owl:Thing` / Zero `owl:sameAs` for Living Beings):** Semantic vocabularies under `https://ns.civics.au/*` use RDFS specialization (`rdfs:subClassOf` / `rdfs:subPropertyOf`), `skos:closeMatch`, SHACL, ShEx, and N3Logic.
+3. **Multi-Transport Resolution:** Local zero-copy `.q42` v4 dictionary shards, QDNF `QResolve` (`WCTS-0055`), IPFS (`ipfs://`), WebTorrent (`magnet:`), and optional HTTPS Frontdoor gateways (`https://ns.civics.au/` with legacy read-only compatibility alias `https://ns.webizen.org/`).
+4. **CNSA 2.0 Post-Quantum Attestation:** Ontology releases and ratified agreements are signed by authoring `did:qi:` instruments using **QECP (`Ed25519 + ML-DSA-87`)** and **PQ-COSE** (`WCTS-0030`).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174).
 
 ---
 
-## 2. The Three-Layer Identifier Topology
+## 2. The Three-Layer Identifier Split
 
-QualiaDB and the Webizen ecosystem maintain a strict, non-overlapping three-layer identifier separation:
+QualiaDB and Webizen enforce a strict, non-overlapping three-layer identifier separation (reconciled with `WCTS-0001`, `WCTS-0003`, and `WCTS-0004`):
 
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 1: SEMANTIC CONCEPT, ONTOLOGY & AGENT LAYER — did:webizen:             │
+│ • Realms: concept, ont (@semver), agreement, agent (Web of Data principal)   │
+│ • 60-bit lexicon token (MSB = 0 in 48-byte NQuin)                            │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │ attested & signed by (QECP Ed25519+ML-DSA-87)
+┌──────────────────────────────────────▼───────────────────────────────────────┐
+│ Layer 2: PAIRWISE RELATIONAL CONTROLLER LAYER — did:qi: (WCTS-0003)          │
+│ • HCInet instrument DID inside a qdb:EnumeratedIdentityState (EIS)           │
+│ • Self-certifying SHA-256 genesis digest, QIQECP CRUD, CSCP mailbox hints    │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │ anchors non-person entities / Chronicles
+┌──────────────────────────────────────▼───────────────────────────────────────┐
+│ Layer 3: CONTENT-ADDRESSED ENTITY ANCHOR & QRC — did:q42: (WCTS-0004)        │
+│ • Non-person STEM-E / STEP / CTH / SemanticInstrument / .hmc Chronicle URI   │
+│ • Hot-path 60-bit FNV-1a QRC pointer (MSB = 1 in 48-byte NQuin)              │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│ Layer 1: SEMANTIC & SOCIAL WEB OF DATA LAYER — did:webizen:               │
-│ • Concepts, Ontologies, Agreements, and Web of Data Principals            │
-│ • Domain-decoupled, content-addressed, multi-transport                    │
-└─────────────────────────────────────┬─────────────────────────────────────┘
-                                      │ attested & signed by
-┌─────────────────────────────────────▼─────────────────────────────────────┐
-│ Layer 2: NETWORK INSTRUMENT & CARRIER LAYER — did:qi:                     │
-│ • HCInet network instruments: nodes, relays, mailboxes, controllers       │
-│ • Cryptographic Ed25519 verification methods & UTXO commitments           │
-└─────────────────────────────────────┬─────────────────────────────────────┘
-                                      │ compiled into
-┌─────────────────────────────────────▼─────────────────────────────────────┐
-│ Layer 3: PHYSICAL STORAGE & TOPOLOGICAL LAYER — did:q42: (QRC)            │
-│ • Zero-copy hardware/disk coordinates (MSB=1 in 48-byte Super-Quin)       │
-│ • Non-network RAM address & disk block dispatch                           │
-└───────────────────────────────────────────────────────────────────────────┘
-```
 
-| Identifier | Class | Primary Role | SDO Alignment |
-|---|---|---|---|
-| `did:webizen:` | Semantic / Social DID | Concepts, Ontologies, Agreements, Web of Data | W3C DID Core / RDF / Linked Data |
-| `did:qi:` | Network Instrument DID | Nodes, mailboxes, relays, key controllers | W3C DID Core / IETF CSCP |
-| `did:q42:` | Topological Coordinate (QRC) | VM execution, RAM/disk physical pointer | Qualia Zero-Copy ABI (non-DID) |
+| Identifier | Canonical Role | Hot-Path NQuin Bit 63 | Natural-Person Rule |
+| :--- | :--- | :--- | :--- |
+| **`did:qi:`** | Pairwise relational controller & network instrument (`WCTS-0003`) | N/A (verified by full 32 B digest + `QecpProof87`) | Revocable `qdb:IdentifierInstrument` inside an `EIS` (`qrel:identifiesViaInstrument`) |
+| **`did:q42:`** | Content-addressed non-person entity, `STEM-E`, `STEP`, `CTH`, and `.hmc` Chronicle anchor (`WCTS-0004`) | `MSB = 1` (QRC pointer) | **NEVER** a natural-person human DID |
+| **`did:webizen:`** | Semantic concepts, versioned ontologies, bilateral agreements, and Web of Data agents (this spec) | `MSB = 0` (lexicon token) | `did:webizen:agent:` is an instrument/profile handle, never `owl:sameAs` a living person |
 
 ---
 
 ## 3. Method Syntax & ABNF
-
-A `did:webizen` identifier consists of the prefix `did:webizen:`, a functional realm, and a realm-specific identifier.
-
-### 3.1 ABNF (RFC 5234)
 
 ```abnf
 did-webizen          = "did:webizen:" realm ":" realm-specific-id
@@ -69,7 +68,7 @@ realm                = "concept" / "ont" / "agreement" / "agent"
 
 realm-specific-id    = *( unreserved / pct-encoded / "@" / ":" / "_" / "-" )
 
-; Realm 1: Semantic Concept (deterministic UUIDv5 or canonical slug)
+; Realm 1: Semantic Concept (deterministic UUIDv8 SHA-256, legacy UUIDv5, or canonical slug)
 concept-id           = uuid-str / 1*64( ALPHA / DIGIT / "-" / "_" )
 uuid-str             = 8HEXDIG "-" 4HEXDIG "-" 4HEXDIG "-" 4HEXDIG "-" 12HEXDIG
 
@@ -78,104 +77,89 @@ ont-id               = 1*64( ALPHA / DIGIT / "-" / "_" ) "@" semver
 semver               = 1*DIGIT "." 1*DIGIT "." 1*DIGIT [ "-" 1*32( ALPHA / DIGIT / "." / "-" ) ]
 
 ; Realm 3: Ratified Bilateral Agreement / Micro-Commons
-agreement-id         = "z" 32*48BASE58BTC ; multibase SHA-256 genesis agreement digest
+agreement-id         = "z" 32*48BASE58BTC ; multibase SHA-256 or SHA-384 genesis agreement digest
 
-; Realm 4: Web of Data Agent / Citizen Principal
-agent-id             = "z" 32*48BASE58BTC ; multibase public key fingerprint or DID hash
+; Realm 4: Web of Data Agent / Citizen Principal Instrument
+agent-id             = "z" 32*48BASE58BTC ; multibase public-key or EIS-scoped instrument digest
 
 did-webizen-url      = did-webizen [ "/" path-abempty ] [ "?" query ] [ "#" fragment ]
 ```
 
-### 3.2 Canonical Form and Normalization
-* The scheme `did:` and method name `webizen:` MUST be lowercase.
-* The realm names `concept`, `ont`, `agreement`, and `agent` MUST be lowercase.
-* Realm-specific identifiers MUST be ASCII.
-* UUIDs in `concept` MUST use lowercase hexadecimal characters.
+### Canonical Normalization Rules
+
+- Scheme `did:`, method `webizen:`, and realm labels (`concept`, `ont`, `agreement`, `agent`) MUST be lowercase.
+- `parse_did_webizen` MUST reject foreign methods (`did:q42:`, `did:qi:`, `did:hcai:`, `did:hcinet:`, `did:qualia:`) with `WebizenDidError::RejectedMethod`.
+- UUIDs in `concept` MUST use lowercase hexadecimal characters.
 
 ---
 
 ## 4. Method Realms
 
 ### 4.1 Concept Realm (`did:webizen:concept:`)
-Identifies an individual semantic concept, property, predicate, or class.
-* **Post-Quantum Deterministic Concept UUID (RFC 9562 UUIDv8):** To ensure quantum collision resistance and zero-coordination consensus across independent nodes, concept UUIDs are deterministically derived using SHA-256 over the canonical Webizen namespace:
-  $$\text{UUIDv8}(\text{WEBIZEN\_ONTOLOGY\_NS}, \text{"canonicalTermName"})$$
-  Under Grover's quantum search algorithm, SHA-256 retains 128 bits of security, ensuring long-term post-quantum resistance against preimage and collision attacks.
-* **Legacy Deterministic Concept UUID (RFC 4122 UUIDv5):** Supported for backward compatibility with classical systems using SHA-1.
-* **Canonical URN Alias:** `did:webizen:concept:<uuid>` maps 1-to-1 with `urn:uuid:<uuid>`.
-* **Example:** `did:webizen:concept:8f14e45f-cbf0-5f56-9a2d-3d231908b981` (derived from `"hasTrackId"`).
+
+Identifies an individual semantic concept, RDFS class, or predicate.
+
+- **Target Post-Quantum Deterministic Concept UUID (RFC 9562 UUIDv8 — SHA-256):**
+  $$\text{UUIDv8}(\text{WEBIZEN\_ONTOLOGY\_NAMESPACE}, \text{"canonicalTermName"})$$
+  Deriving the 122 custom/version/variant bits from `SHA-256(namespace || utf8(term))` provides 128-bit quantum collision resistance under Grover's algorithm.
+- **Current Implementation Gap (`crates/qualia-core-db/src/identity/webizen_did.rs`):** The live `0.0.41.6` Rust module currently derives concept UUIDs using **SHA-1 (RFC 4122 UUIDv5)** over `WEBIZEN_ONTOLOGY_NAMESPACE` (`7f18b320-9dad-11d1-80b4-00c04fd430c8`). Implementers MUST treat live UUIDv5 derivation as a classical compatibility profile until `webizen_did.rs` upgrades to SHA-256 UUIDv8 (retaining UUIDv5 as a read-only legacy decoder).
+- **Canonical URN Alias:** `did:webizen:concept:<uuid>` maps 1-to-1 with `urn:uuid:<uuid>`.
 
 ### 4.2 Ontology Package Realm (`did:webizen:ont:`)
-Identifies a published, versioned bundle of vocabulary terms, SHACL constraints, and N3 logic rules.
-* **Versioned Identifier:** Every release requires an explicit SemVer tag: `did:webizen:ont:perception@1.2.0`.
-* **Immutability:** A released version tag MUST NOT be reassigned to different content. Upgrades increment the SemVer version.
+
+Identifies a published, versioned bundle of RDFS vocabularies, SHACL constraints, ShEx schemas, and N3Logic rules (e.g., `did:webizen:ont:v19-nomenclature@1.9.0`). Released version tags MUST NOT be reassigned; upgrades increment SemVer and carry explicit migration deltas (§7).
 
 ### 4.3 Agreement Realm (`did:webizen:agreement:`)
-Identifies a ratified bilateral or multi-party micro-commons contract graph (governance agreement, guardianship treaty, data-sharing covenant).
-* **Hash Anchoring:** The payload is the multibase SHA-256 digest of the ratified agreement terms Quins.
-* **Example:** `did:webizen:agreement:z6MkpTHR8VNs...`
+
+Identifies a ratified bilateral or multi-party micro-commons contract graph (governance covenant, guardianship charter, `PC-PAYDOWN-1.0` commercial recoupment agreement, or `qtool:PurposeLimitationCharter`). Anchored by the multibase cryptographic digest of the ratified canonical terms.
 
 ### 4.4 Agent Realm (`did:webizen:agent:`)
-Identifies a human participant, autonomous persona, or collective custodian within the Web of Data social layer.
-* **Separation from `did:qi`:** While `did:qi` represents the physical/network host or node, `did:webizen:agent` represents the user's human-centric profile, knowledge graph root, and WebID.
+
+Identifies a human-facing Web of Data profile handle, cooperative custodian, or autonomous agent principal in the social/knowledge layer.
+
+- **EIS Firewall Rule:** A `did:webizen:agent:` handle is a `qdb:IdentifierInstrument` linked via `qrel:identifiesViaInstrument` inside a `qdb:EnumeratedIdentityState` (`EIS`), NEVER `owl:sameAs` a `qdb:InalienableHumanNature` living person.
+- **Separation from `did:qi`:** Pairwise controller lifecycle, key rotation, and CSCP/QDNF transport proofs live on `did:qi:` (`WCTS-0003`); `did:webizen:agent:` anchors higher-level social/ontology profiles and MUST use pairwise or context-scoped derivations in sensitive (clinical/legal/financial) domains.
 
 ---
 
 ## 5. Multi-Transport Resolution Contract
 
-A conformant Webizen resolver resolves a `did:webizen` identifier into a **Webizen Entity Document (WED)** or **W3C DID Document** across multiple transport layers:
-
-```
-                        did:webizen:<realm>:<id>
-                                   │
-                 ┌─────────────────┴─────────────────┐
-                 ▼                                   ▼
-        [Phase 1: Local Resolution]         [Phase 2: Network Resolution]
-        • Memory-mapped .q42 shard          • Content: IPFS CID (ipfs://)
-        • Zero-heap FNV-1a lookup           • P2P: WebTorrent (magnet:)
-        • Latency: < 1 microsecond          • Frontdoor: HTTPS Gateway
-```
-
-### 5.1 Resolution Order
-1. **Tier 0 (Local Disk/Memory Shard):** The resolver first checks locally mounted `.q42` dictionary shards and active workspace caches. If present, resolution completes with zero network access and zero heap allocation.
-2. **Tier 1 (Content-Addressed IPFS):** If a local miss occurs and an IPFS Content Identifier (CIDv1) is declared in the local manifest or peer hint, the payload is retrieved via IPFS bit-swap or gateway.
-3. **Tier 2 (WebTorrent Swarm):** For bulk ontology packages, lexicon shards, and multimodal models, the resolver joins the swarm via the declared Info-Hash (`magnet:?xt=urn:btih:...`).
-4. **Tier 3 (HTTPS Frontdoor Gateway):** Resolves via standard Web PKI at `https://ns.webizen.org/did/webizen/<realm>/<id>`.
+1. **Tier 0 (Local `.q42` v4 Shard — Implemented):** Memory-mapped local `.q42` dictionary shards and workspace caches; zero network access, zero heap allocation in hot lookup.
+2. **Tier 1 (QDNF `QResolve` / `QSync` — Proposed):** Native below-IP resolution over `WCTS-0055`.
+3. **Tier 2 (Content-Addressed IPFS / WebTorrent — Proposed):** Retrieval by CIDv1 (`ipfs://`) or Info-Hash (`magnet:`) verified against the publisher's `QECP-87` manifest digest before mounting.
+4. **Tier 3 (HTTPS Frontdoor Gateway — Legacy Compatibility):** Optional read-only resolution at `https://ns.civics.au/did/webizen/<realm>/<id>` (with legacy read-only alias `https://ns.webizen.org/did/webizen/<realm>/<id>`). Marked `legacy-dependent` in evidence.
 
 ---
 
-## 6. Manifest & Distribution Descriptor Schema
+## 6. Manifest & Distribution Descriptor Schema (RDFS + SHACL)
 
-Every published ontology pack or concept set distributes a manifest (in Turtle, JSON-LD, or CBOR-LD) describing its identity and multi-transport carriers:
+Published ontology packs distribute an RDFS + SHACL manifest (Turtle / N3 / CBOR-LD) using canonical `https://ns.civics.au/*` prefixes (retiring `owl:Ontology` and `https://ns.webizen.org/vocab/#`):
 
 ```turtle
-@prefix webizen: <https://ns.webizen.org/vocab/#> .
+@prefix webizen: <https://ns.civics.au/webizen/fiduciary#> .
+@prefix qlex:    <https://ns.civics.au/qualiadb/lexicon#> .
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix dcat:    <http://www.w3.org/ns/dcat#> .
-@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
 
-<did:webizen:ont:perception@1.2.0> a dcat:Dataset, owl:Ontology ;
-    dcterms:identifier "urn:uuid:8f14e45f-cbf0-5f56-9a2d-3d231908b981" ;
-    dcterms:title "Q42 Perception & Multimodal Ontology"@en ;
-    owl:versionInfo "1.2.0" ;
-    webizen:publisher <did:qi:z6MkpTHR8VNs123456789> ;
-    
-    # Multi-Transport Distribution Endpoints
+<did:webizen:ont:v19-nomenclature@1.9.0> a dcat:Dataset, qlex:OntologyPackage ;
+    dcterms:identifier "urn:uuid:8f14e45f-cbf0-8f56-9a2d-3d231908b981" ;
+    dcterms:title "QualiaDB v1.9 Spatiotemporal & Epistemic Nomenclature"@en ;
+    qlex:versionInfo "1.9.0" ;
+    dcterms:publisher <did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu> ;
+    sh:shapesGraph <https://ns.civics.au/qualiadb/core#Shapes> ;
     dcat:distribution [
         a dcat:Distribution ;
         dcat:mediaType "application/x-q42" ;
-        webizen:transport "ipfs" ;
-        dcat:accessURL <ipfs://bafybeic7.../perception-1.2.0.q42>
+        qlex:transport "q42-local" ;
+        dcat:accessURL <ipfs://bafybeic7.../v19-nomenclature-1.9.0.q42>
     ] , [
         a dcat:Distribution ;
-        dcat:mediaType "application/x-q42" ;
-        webizen:transport "webtorrent" ;
-        dcat:accessURL <magnet:?xt=urn:btih:6a3b8c9d...&dn=perception-1.2.0.q42>
-    ] , [
-        a dcat:Distribution ;
-        dcat:mediaType "text/turtle" ;
-        webizen:transport "https" ;
-        dcat:accessURL <https://ns.webizen.org/q42/1.2.0/perception.ttl>
+        dcat:mediaType "text/n3" ;
+        qlex:transport "https-frontdoor" ;
+        dcat:accessURL <https://ns.civics.au/qualiadb/core.n3>
     ] .
 ```
 
@@ -183,10 +167,7 @@ Every published ontology pack or concept set distributes a manifest (in Turtle, 
 
 ## 7. Version Evolution, Deprecation & Migration Mappings
 
-To ensure that downstream code and graphs dependent on earlier ontology versions remain functional, Webizen ontologies mandate **declarative delta mappings**.
-
-### 7.1 Delta Mapping Table
-When terms are upgraded or restructured, the new release MUST include a delta table mapping superseded terms:
+Ontology upgrades MUST carry declarative delta mappings using directional RDFS or `skos:closeMatch` relations (never `owl:sameAs` on living concepts):
 
 ```json
 {
@@ -197,70 +178,62 @@ When terms are upgraded or restructured, the new release MUST include a delta ta
       "from": "did:webizen:concept:legacyBoundingBox",
       "to": "did:webizen:concept:hasBoundingBox",
       "relation": "supersededBy",
-      "mappingRule": "subPropertyOf"
+      "mappingRule": "rdfs:subPropertyOf"
     },
     {
       "from": "did:webizen:concept:oldSoundClass",
       "to": "did:webizen:concept:proposesSoundClass",
-      "relation": "equivalentProperty",
-      "mappingRule": "equivalent"
+      "relation": "closeMatch",
+      "mappingRule": "skos:closeMatch"
     }
   ]
 }
 ```
 
-### 7.2 QualiaDB Forward-Chaining Rewrite Integration
-QualiaDB's AOT rule compiler compiles the delta mapping table into forward-chaining N3 rules at graph ingestion:
-```n3
-# Auto-generated compatibility bridge
-{ ?s <did:webizen:concept:legacyBoundingBox> ?o } => { ?s <did:webizen:concept:hasBoundingBox> ?o } .
-```
-This guarantees that queries formulated against older predicates transparently match newer assertions without data migration.
+### Fail-Closed Gate: Held / Not Yet (`E300`)
 
-### 7.3 Fail-Closed Gate: Held / Not Yet (`E300`)
-If a breaking version transition occurs where:
-1. A concept is deleted without a declared migration target, or
-2. A **living sense** (human rights, welfare, kinship) is reclassified as an artifact,
-
-the ingestion engine MUST fail closed and transition the frame to **Held / Not Yet (`E300`)**, halting execution before silent semantic drift occurs.
+Ingestion MUST fail closed (`E300`) if a version transition:
+1. Deletes a concept without a declared migration target, OR
+2. Reclassifies a **living-SHACL** sense (personhood, human rights, kinship, biosphere organism) into an artifact or `owl:Thing` class.
 
 ---
 
-## 8. Post-Quantum Publisher Attestation (`ML-DSA-65` & `DualProof`)
+## 8. CNSA 2.0 Post-Quantum Publisher Attestation (`QECP-87` & `COSE-PQ`)
 
-To protect semantic definitions against future harvest-now-decrypt-later attacks and quantum forgery, every published Webizen manifest MUST carry a post-quantum cryptographic proof:
+To align with [`pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md) (`WCTS-0030`) and CNSA 2.0 (NIST Security Category 5), published `did:webizen:` ontology manifests and ratified agreements use:
 
-1. **Post-Quantum Primitive (FIPS-204):**
-   * Primary signature algorithm is **ML-DSA-65** (Module-Lattice Digital Signature Algorithm, FIPS-204, NIST Security Category 3, 192-bit security) via the repository's pure-Rust `fips204` engine (`fiduciary_crypto.rs`).
-   * COSE algorithm identifier: `-49` (RFC 9964).
-2. **Hybrid Bound Policy (`DualProof`):**
-   * For dual-stack verification across classical Web 2.0 gateways and edge nodes, manifests MAY carry a `DualProof` combining:
-     - **ML-DSA-65** post-quantum lattice signature (`PK_LEN` = 1952 bytes, `SIG_LEN` = 3309 bytes).
-     - **Ed25519** classical Edwards-curve signature (`PK_LEN` = 32 bytes, `SIG_LEN` = 64 bytes).
-   * **Fail-Closed Rule:** Both signatures must verify over the identical canonical QCDE-1 payload digest. Verifiers MUST NOT accept whichever signature happens to verify.
-3. **Digest Calculation:**
-   * The canonical payload is committed via SHA-384 or SHA-256 (quantum collision-resistant under Grover's algorithm).
+1. **Canonical Hybrid Signature (`QECP-87`):**
+   - **ML-DSA-87** (NIST FIPS 204, Category 5; `PK_LEN = 2592 B`, `SIG_LEN = 4627 B`) bound jointly with
+   - **Ed25519** (RFC 8032; `PK_LEN = 32 B`, `SIG_LEN = 64 B`) via `crates/qualia-core-db/src/crypto/network/qecp.rs` (`QecpProof87`).
+   - **Fail-Closed Dual Rule:** **Both** signatures MUST verify over the identical canonical digest (`SHA-384` or `SHA-256`) with explicit domain-separation context (`<= 255` bytes). Accepting only one valid signature is forbidden (`single_algorithm_is_enough == false`).
+2. **PQ-COSE Envelope (`crates/qualia-core-db/src/crypto/network/cose/`):**
+   - Stored manifests use deterministic CBOR-LD wrapped in `COSE_Sign1` / dual-signature PQ-COSE envelopes carrying registered ML-DSA COSE algorithm identifiers (`ML-DSA-87`: `-50`; legacy `ML-DSA-65`: `-49` accepted only for read-only verification of historical v0.1 manifests).
+3. **Long-Term Archival Diversity:**
+   - Archival ontology releases stored in `.qar` cold archives MAY additionally carry **SLH-DSA** (FIPS 205, `crypto/network/slh_dsa/`) counter-signatures.
 4. **Verification Flow:**
-   * Resolvers extract the publisher's public key from their `did:qi:` document or embedded assertion method.
-   * If the ML-DSA-65 signature is corrupted or missing, the manifest is hard-rejected with error `invalid_pq_proof`.
+   - Resolvers verify the publisher's `QecpPublicKey87` against their `did:qi:` controller document (`WCTS-0003` §9.5). Corrupted or missing PQ proofs fail closed with `invalid_pq_proof`.
 
 ---
 
 ## 9. Binary Wire Encoding & Zero-Heap Engine Representation
 
-To satisfy the 48-byte Super-Quin (`NQuin`) architecture and the 42MB Sentinel budget:
-
-1. **60-bit FNV-1a Folding:**
-   A `did:webizen:concept:<id>` is hashed into the Quin's 60-bit payload slot using compile-time FNV-1a:
-   $$\text{quin\_token} = \text{fnv1a}(\text{did\_bytes}) \;\&\; \text{0x0FFF\_FFFF\_FFFF\_FFFF}$$
-   The `MSB` is set to `0` (denoting a lexicon dictionary entity rather than a `did:q42` physical hardware pointer).
-2. **CBOR-LD Tag 37:**
-   When serialized into binary CBOR-LD, UUID concepts are transmitted as 16-octet raw byte strings with CBOR Tag 37 (RFC 8949), avoiding 36-byte ASCII string bloat.
+- **60-bit Lexicon Folding (`MSB = 0`):** `quin_token = fnv1a(did_bytes) & 0x0FFF_FFFF_FFFF_FFFF`, with bit 63 cleared (`0`) to distinguish dictionary/concept terms from `did:q42:` QRC coordinates (`MSB = 1`).
+- **CBOR Tag 37:** In binary CBOR-LD, UUID concepts serialize as 16-octet byte strings with CBOR Tag 37 (RFC 8949).
 
 ---
 
 ## 10. Security & Privacy Considerations
 
-1. **Immutability of Concept Semantics:** Changing the meaning of a concept under an existing UUID without bumping the SemVer version is strictly prohibited.
-2. **P2P Swarm Poisoning Prevention:** When retrieving `.q42` volumes via WebTorrent or IPFS, nodes MUST verify the SHA-256 root hash against the signed manifest before mounting.
-3. **Privacy of Agent Identifiers:** `did:webizen:agent:` identifiers used in sensitive contexts (medical, financial) MUST use pairwise pseudonymous derivations rather than public global keys.
+1. **Semantic Immutability:** Mutating concept meaning under an existing UUID without a SemVer bump is forbidden.
+2. **Swarm Verification:** Artifacts retrieved via IPFS or WebTorrent MUST verify their full cryptographic digest and `QECP-87` publisher proof prior to mounting.
+3. **Pairwise Agent Privacy:** `did:webizen:agent:` handles in clinical, legal, or financial contexts MUST be pairwise/contextual inside an `EIS` and MUST NEVER serve as a universal person join key.
+
+---
+
+## 11. References
+
+- [`WCTS-0001` — `human-centric-nomenclature.md`](human-centric-nomenclature.md)
+- [`WCTS-0003` — `did-qi-method.md`](did-qi-method.md)
+- [`WCTS-0004` — `did-q42-method-draft.md`](did-q42-method-draft.md)
+- [`WCTS-0030` — `pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md)
+- Code anchor: `crates/qualia-core-db/src/identity/webizen_did.rs`

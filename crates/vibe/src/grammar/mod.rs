@@ -79,23 +79,14 @@ mod tests {
         let from_spec = rest[..end].trim();
         let normalized_file = EBNF
             .replace("\r\n", "\n")
-            .replace(
-                "                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl\n                 | DirectionDecl | CohortDecl | WindFieldDecl | Statement ;",
-                "                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl | Statement ;",
-            )
             .lines()
-            .filter(|line| {
-                !line.starts_with("(* vibe-0.1")
-                    && !line.starts_with("DirectionDecl  ::=")
-                    && !line.starts_with("CohortDecl     ::=")
-                    && !line.starts_with("WindFieldDecl  ::=")
-            })
+            .filter(|line| !line.starts_with("(* vibe-0.1"))
             .collect::<Vec<_>>()
             .join("\n");
         let from_file = normalized_file.trim();
         assert_eq!(
             from_file, from_spec,
-            "crates/vibe/grammar/vibe-0.1.ebnf must preserve vibescript-core.md §3 alongside Puppeteer extensions"
+            "crates/vibe/grammar/vibe-0.1.ebnf must match vibescript-core.md §3 verbatim"
         );
     }
 }

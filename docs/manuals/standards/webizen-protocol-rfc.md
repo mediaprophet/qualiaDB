@@ -1,121 +1,116 @@
-# Webizen Protocol (RFC Draft)
+# Webizen Fiduciary Application Protocol
 
-**Layer 1 Application Protocol over Qualia-DB**
+- **Spec ID:** `WCTS-0057`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `Aether`, `vibe-script@main`, `license@main`
+  - **Implemented:** 48-byte `NQuin` substrate & 42 MiB Prolog Sentinel (`crates/qualia-core-db/`); `did:qi` + `QECP-87` (`Ed25519 + ML-DSA-87`, `did_qi/qecp.rs`); full PQC suite (`crypto/network/`, `WCTS-0030`); `EnumeratedIdentity` & SHACL validator (`qualia-client-core/src/directory_user_ontology.rs`, `qualia-mcp/src/tools/shacl.rs`); VibeScript 0.1 core runtime (`crates/vibe/`); `PC-PAYDOWN-1.0` Two-Pathway Gate (`mediaprophet/license/src/paydown_gate.py`) and `CommonsObligation` (`bundle/cbor_ld_manifest.rs`); v1.9 `webizen:InformaticsFiduciary` & `qctx:*` ontologies (`core-ontologies/v19-*.n3`).
+  - **Proposed:** Complete Aether native `webizen-os-shell` fiduciary mediation UI, automated neurosymbolic inference steering hooks over governed Etalon inference sessions (`WCTS-0043`), and full QDNF `QSession` social-graph replication (`WCTS-0055`).
+- **Canonical Namespaces:** `https://ns.civics.au/webizen/fiduciary#` (`webizen:`), `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`), `https://ns.civics.au/qualiadb/infosphere-layers#` (`qctx:`), `https://ns.civics.au/qualiadb/tool-modality#` (`qtool:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / Finite-Recoupment Permissive Commons (`PC-PAYDOWN-1.0`, free for natural persons).
 
-This specification defines the `Webizen` protocol—the Layer 1 application
-standard that provides identifier management, social-graph resolution, and the
-Permissive Commons rules over the bare-metal Qualia-DB (Layer 0) engine.
-
-While Qualia-DB provides the physical 512MB memory boundary and the zero-allocation Webizen logic VM, the Webizen Protocol dictates how human beings establish cryptographic agency, project personas, and legally govern their shared data.
-
----
-
-## 1. Identifier Nyms as N-Dimensional Inferences
-
-In traditional Web3 or database architectures, "identity" is often treated as
-a static noun—usually a flat JSON document permanently bound to a single public
-key.
-
-The Webizen Protocol rejects that reduction. Human identity is not defined here
-as a DID, nym, credential, or auth token. Instead, the protocol models
-**Identifier Nyms** as technical, contextual projections around human identity
-that continually develop and resolve over time.
-
-Because the underlying engine evaluates data as 48-byte Quins across a
-spatiotemporal context vector, an Identifier Nym is an **n-dimensional
-inference** derived from:
-1. **Subjective Inferences**: Claims made *by* the human author about a
-   specific nym or presentation context.
-2. **Objective Inferences**: Claims made *about* that nym or identifier
-   context by external cryptographic actors in the Address Book.
-3. **Input Format Dynamics**: As the data formats, temporal context
-   (time-of-day, historical epoch), and spatial coordinates shift, the Webizen
-   VM dynamically re-evaluates the active Identifier Nym.
-
-As the analysis of these inferences develops over time, the active identifier
-resolution is never static. Resolution questions are continuously recalculated
-by the logic VM based on the rolling window of the temporal context.
+> **Architectural Revision Note (v1.0.0):** This specification supersedes the pre-`0.0.41` vision draft. It **retires** the JavaScript browser extension (`window.webizen`) bridge, Lightning Network micropayment rails, and Proof-of-Work "Sleep-Cycle Assembly" compute bounties, grounding Webizen in **Aether native RSX + VibeScript**, **`webizen:InformaticsFiduciary`**, the **Four-Way EIS Identity Firewall**, **CNSA 2.0 `QECP` PQC**, and **`PC-PAYDOWN-1.0`**.
 
 ---
 
-## 2. The Address Book Directory
+## 1. Role & Fiduciary Architecture
 
-The Address Book is not a simple contact list; it is the cryptographic foundation of the local subjective reality. 
+The **Webizen Protocol** is the Layer 1 human-centric relational and fiduciary protocol operating over the Layer 2 QualiaDB continuum substrate (`WCTS-0001` §1.1). While QualiaDB supplies the deterministic 48-byte `NQuin` engine, 42 MiB Prolog Sentinel, RDFS/SHACL/N3Logic verifiers, and `.hmc`/`.q42`/`.qap` containers, Webizen governs:
 
-By adding a peer's Decentralized Identifier (DID) to the local directory, the user is mathematically authorizing the Webizen VM to include that peer's objective inferences in the evaluation of the user's social graph. If a peer is removed, their Quins are severed from the resolution graph.
-
----
-
-## 3. The Web-Extension Helper Bridge
-
-To seamlessly interface Webizen Identifier Nyms with standard Web3 and
-social-web applications, the protocol relies on a native **Web-Extension
-Helper Bridge**.
-
-### 3.1 Role of the Extension
-The extension acts as the secure, user-facing proxy to the underlying Qualia-DB Daemon.
-- **Key Management**: It securely holds the root `ed25519-dalek` keypairs, isolating them from malicious web pages.
-- **Nym Injection**: It injects the `window.webizen` provider API into the browser DOM.
-- **Configuration Dashboard**: It provides the UI for users to manage their
-  Address Book, select which specific *Identifier Nym* they want to project to
-  a specific app, and configure advanced Spatiotemporal context vectors.
-
-### 3.2 The Authorization Flow
-When a decentralized app requests to read or write data:
-1. **App Request**: The app calls `window.webizen.requestAccess({ scopes: [...] })`.
-2. **Intercept & Nym Selection**: The Helper Bridge intercepts the call. The
-   user is prompted via the extension UI to select which Identifier Nym
-   (facet) they wish to present to the application.
-3. **Delegated Signing**: The app constructs 48-byte Quins and passes them to `window.webizen.signAndInject(quin)`.
-4. **Merkle Aggregation**: The Helper Bridge signs the data with the selected Nym's sub-key, injecting the authorized objective inference into the Layer 0 graph.
-
-### 3.3 Serverless Sync via WebTorrent (Layer 1 Transport)
-Because Qualia-DB stores its memory state in bounded binary artifacts, the
-broader Webizen architecture has explored **WebTorrent** and WebRTC-oriented
-distribution profiles. However, the currently implemented daemon sync path is a
-libp2p request-response protocol rather than a fully standardized WebRTC mesh.
-This section should therefore be read as an architectural direction, not as the
-final statement of the implemented sync grammar.
-
-### 3.4 Fiduciary Supremacy and SocialWebNet
-The SocialWebNet network stack (including WireGuard tunnels) operates **exclusively** on native node installations. Mobile and WASM web-app clients act merely as a lens and must rely on the native backend via the `window.webizen` RPC bridge. This ensures that private keys never sit in vulnerable mobile memory space, fully realizing Fiduciary Supremacy. During **Sanctuary Mode**, the native node categorically severs access to personhood data paths (`/personhood`), protecting the user even during immersive field research with intermittent connectivity.
+1. Local **`webizen:InformaticsFiduciary`** stewardship bound exclusively to the natural person (or consenting guardian/community charter);
+2. Contextual identity projection under the **Four-Way EIS Firewall** (§2);
+3. Native application scripting and capability mediation via **Aether** + **VibeScript** (§3);
+4. Post-quantum peer trust and social-graph evaluation via **`did:qi`** + **`QECP-87`** (§4); and
+5. Fair-terms commons governance under **`PC-PAYDOWN-1.0`** and **`odrl:Policy`** (§5).
 
 ---
 
-## 4. The Permissive Commons Framework
+## 2. Four-Way Identity Firewall (`EIS` = `EnumeratedIdentityState`)
 
-*Note: This framework relies fundamentally on legacy historical models of the Permissive Commons. It is presented here as a skeletal architecture awaiting specific integration of historical works and supports.*
+Webizen rejects flat platform-owned "user accounts" and never collapses a living person into a keypair, DID, or login tag. All identity operations enforce the normative four-way decomposition (`WCTS-0001` §4):
 
-The Permissive Commons defines how shared data (the Bilateral Micro-Commons) is legally, economically, and computationally governed between peers. 
+1. **`qdb:InalienableHumanNature`:** Living personhood and human dignity (UDHR, ICCPR, ICESCR, CRC, CRPD). Never `owl:Thing`, never linked via `owl:sameAs` to accounts, devices, or DIDs.
+2. **`qdb:CohortSamenessAttribute`:** Time-bounded qualitative affiliations or roles during $\Delta t$ (`qrel:sharesCohortAttribute`).
+3. **`qdb:EnumeratedIdentityState` (`EIS`):** The sole valid technical state definition of identity:
+   $$\text{EIS}(a, C, \Delta t) = \langle \{id_1, \dots, id_k\}_{\text{crypto}}, \{D_1, \dots, D_m\}_{\text{entity}}, J_{\text{fiduciary}} \rangle$$
+   Enforced fail-closed by `qdb:EnumeratedIdentityStateShape`: $\ge 2$ cryptographic `qdb:IdentifierInstrument`s, $\ge 1$ entity-centric dataset, local `webizen:InformaticsFiduciary` stewardship, and zero `commercialPlatformOwner`.
+4. **`qdb:IdentifierInstrument`:** Pairwise/contextual `did:qi:` instruments (`WCTS-0003`), hardware/biometric `BioSeal` anchors (`WCTS-0006`), or verifiable credentials linked strictly via directional `qrel:identifiesViaInstrument`.
 
-### 4.1 Computational Enforcement
-Rules defined within the Permissive Commons are mapped directly to the `Context` and `Metadata` vectors of the 48-byte Quin.
-When the Webizen VM attempts to unify an inference across shared data, it hits a hard Permissive Commons Gate. 
+### 2.1 The Cryptographic Address Book & Subjective/Objective Evaluation
 
-### 4.2 The Adaptive Network Harness
-WebTorrent and IPFS P2P operations can severely deplete bandwidth on mobile or metered connections. The Webizen protocol enforces an **Adaptive Network Harness**:
-- **Offline / Metered (Leech-Only)**: Protects the user's data cap.
-- **Unmetered**: Full P2P seeding to the Permissive Commons.
-Additionally, the Permissive Commons Lightning RPC tracks bytes seeded and matches it against the Compute Bounty, ensuring users are economically compensated for providing network bandwidth.
+The local Address Book is the human-curated trust boundary for social-graph inference:
+- Adding a peer's pairwise `did:qi:` instrument authorizes the local Sentinel to include that peer's signed objective assertions within scoped `qctx:InfosphereLayer` frames.
+- Removing or revoking a peer severs their assertions from active resolution without rewriting historical evidence logs.
+- Contextual identity resolution is evaluated dynamically over `(subject, context_layer, time_interval)` rather than exposing a single static global identifier.
 
-### 4.3 Decentralized AI Compute & Energy Opportunism (The Sleep-Cycle Assembly)
-The Webizen Protocol utilizes a **Hybrid `.q42` Ledger** approach to Decentralized ML/AI. 
-- The `.q42` graph contains the Permissive Commons **Compute Bounties** (the economic and legal rules), accompanied by a WebTorrent Magnet URI pointing to a standard dense ML model (e.g., `.gguf`).
-- When a user's device goes to sleep, if their **Energy Circumstance** allows (e.g., connected to grid power, or off-grid solar batteries are at 100% capacity), the Daemon spins up a **Sleep-Cycle Assembly**. It downloads the model, runs the inference utilizing Fractal GPU Sharding, and submits the cryptographic proof-of-work back to the ledger to earn Lightning micropayments.
+---
 
-### 4.5 Neurosymbolic LLM Override (Axiomatic Spatio-Temporal Intercept)
-When executing Large Language Models from the Permissive Commons, Webizens are not subjected to the black-box hallucinations or generic vector biases of connectionist AI. 
-The protocol enforces a **Neurosymbolic Intercept**:
-- The exact procedural vector matrices of the LLM are mapped into 48-byte `.q42` Quins.
-- Local Webizens define strict **Spatio-Temporal Qualia Contexts** (e.g., `time=1920`, `location=australia`).
-- As the opaque LLM executes natively on the device, the Webizen VM actively monitors the procedural path. If an execution triggers a vector that violates a local Symbolic Axiom (e.g., "thongs" meaning underwear vs. footwear in Australia), the Webizen VM mathematically clips and overrides the active tensor in real-time. This forces the LLM to instantly obey the human-defined, localized boundaries of the Permissive Commons.
+## 3. Native Host Surface: Aether + VibeScript (Retiring `window.webizen`)
 
-### 4.6 Tri-Party Access and WellFair (`wf:`) Domains
-Data stored under the `wf:` (WellFair) domain—covering health, social work, emergency medicine, and legal information—requires strict Tri-Party Authorization. To enforce this, the underlying Qualia-DB engine uses a **bifurcated CRDT consensus** model. Unlike Commons data (`qp:`), which uses Lamport Clock LWW merging, `wf:` data bypasses automated multi-agent merges entirely. Every Tri-Party Access request must be manually authorized by the user via the `window.webizen` bridge.
+Human-centric applications do **not** run through an injected JavaScript `window.webizen` DOM extension.
 
-### 4.5 Open Directives (Pending Integration)
-The following topics require precise definition based on historical Permissive Commons models:
-1. **Ramifications of Works**: What are the strict legal and computational consequences when an actor utilizes an inference from the Commons? 
-2. **Supports and Entitlements**: How are micropayments, algorithmic proof-of-work, or verifiable credential presentations mathematically gated before access is granted?
-3. **Revocation & Epoch Compaction**: If an author revokes consent to a previously shared subjective inference, how does the Permissive Commons dictate the physical erasure of those Quins via Epoch Compaction?
-4. **Derivative Works & Licensing**: How do we encode Permissive Commons licensing rules directly into the 48-byte Quin metadata?
+- **Native GUI & Host Mediation (`WCTS-0052`):** Host shells (`webizen-os-shell`, Poet, WellFair) render natively through **Aether** (`packages/native` + **Etalon** GPU) and mediate capabilities explicitly via the local `webizen:InformaticsFiduciary` runtime.
+- **Application Scripting (`WCTS-0050`, `WCTS-0051`):** Application logic is authored in **VibeScript** (`.vibe`) with explicit `requires [ capability(...) ]` manifests, effect classes (`pure`/`hot`/`cold`/`async`/`effect`), bounded gas/memory limits, and zero ambient authority.
+- **Old-Web Compatibility Isolation (`WCTS-0053`):** Traditional HTML/CSS/JS websites are viewed strictly inside the **Webizen Web Browser** Qap running the MPL-2.0-isolated **Chora** sibling worker (`aether-chora-bridge-protocol`). Old-web pages NEVER hold ambient access to personal vaults, `QECP` signing keys, or `/personhood` graphs; any privileged interaction requires an explicit host-authorized bridge prompt.
+- **Sanctuary Mode:** When engaged, the native node severs external access to sensitive personal and `wf:` (WellFair) paths (`WCTS-0007`) and enforces local-only fiduciary custody.
+
+---
+
+## 4. Post-Quantum Custody & Network Transport
+
+1. **CNSA 2.0 `QECP` Cryptography (`WCTS-0030`):**
+   - Controller authentication and assertion signing use **`QECP-87` (`Ed25519 + ML-DSA-87`)** (`did_qi/qecp.rs`).
+   - Session key establishment uses hybrid **`X-Wing` (`ML-KEM-768 + X25519`)** or CNSA 2.0 **`ML-KEM-1024 + X25519`** (`crypto/network/hybrid_kem/`).
+   - Multi-recipient sealed objects use **RFC 9180 PQ-HPKE** (`crypto/network/hpke_pq/`) and **PQ-COSE** (`crypto/network/cose/`).
+   - Secret keys never sit in untrusted browser memory; hardware/enclave custody (`key_provider`) and `ZeroizeOnDrop` are mandatory.
+2. **Native Networking (`WCTS-0055`):**
+   - Canonical peer sync and social networking target **QDNF** (`QLink` / `QRoute` / `QSession` / `QSync`, below-IP native fabric).
+   - Legacy libp2p sync (`WCTS-0059`) and WebTorrent `.q42` v4 distribution remain strictly optional transition carriers gated by `FLAG_PERMISSIVE_COMMONS` and metered-bandwidth controls (Adaptive Network Harness: leech-only on metered links).
+
+---
+
+## 5. Fair-Terms Commons Governance (`PC-PAYDOWN-1.0` & ODRL)
+
+This protocol retires Lightning micropayments and Proof-of-Work sleep-cycle mining bounties. Economic fairness and contributor compensation are governed by **`PC-PAYDOWN-1.0`** (`WCTS-0031`, implemented in `mediaprophet/license/src/paydown_gate.py` and `bundle/cbor_ld_manifest.rs::CommonsObligation`):
+
+1. **Two-Pathway Gate:**
+   - **Natural Persons & Qualifying Humanitarian Use:** `$0` personal access — no mandatory wallet, no automatic personal debt, no behavioral-data or advertising barter.
+   - **Commercial / Incorporated Use:** Contributes toward a transparent, finite, audited production recoupment pool (`production_cost_cents`, `roi_cap_percent`, `accumulated_pool_cents`).
+2. **Terminal Discharge (`perpetual_fees_prohibited = true`):** Once `accumulated_pool_cents >= target_cap`, `CommonsObligation::is_discharged()` sunsets commercial fees permanently to `$0 PermissiveCommonsDischarged`.
+3. **ODRL Enforcement:** Rights, duties, and `qtool:PurposeLimitationCharter` clauses serialize as `odrl:Policy` graphs bound to `.hmc` Chronicles, `.qap` containers, and `qinst:SemanticInstrument` releases (`WCTS-0032`).
+4. **No PoW Waste:** Compute participation in cooperative swarms uses typed, audited `civics:SemanticUnit` / joule-and-second resource accounting (`WCTS-0055` `finite-project-compensation.md`) — never artificial proof-of-work hashing.
+
+---
+
+## 6. Neurosymbolic Context Steering & WellFair (`wf:`) Tri-Party Access
+
+### 6.1 Epistemic & Infosphere Context Grounding
+
+When a local user invokes an AI assistant or governed Etalon inference session (`WCTS-0043`), the Webizen fiduciary supplies explicit `qctx:InfosphereLayer` frames (time epoch, geographical/cultural vernacular, jurisdictional layer, and `qtool:PurposeLimitationCharter` bounds) and verifies outputs via deterministic RDFS/SHACL/N3Logic checks (`verify-graph` / `Inference.verify_turn`) rather than trusting opaque probabilistic text as ground truth.
+
+### 6.2 Bifurcated CRDT & WellFair (`wf:`) Fiduciary Access (`WCTS-0007`)
+
+- **Commons Graphs (`qp:`):** May use deterministic Lamport-clock LWW merging (`foundation/crdt.rs`).
+- **WellFair Sensitive Domains (`wf:` — health, disability, social work, legal, family):** Bypass automated multi-agent LWW merging entirely. Updates queue into `SuspendedTransactionQueue` and require explicit human/guardian authorization through the native Aether fiduciary prompt, with tiered disclosure and traceability (`WCTS-0007`, `WCTS-0022`).
+
+---
+
+## 7. Open Directives (Tracked for Post-1.0 Evolution)
+
+1. **Epoch Compaction & Revocation Propagation:** Deterministic physical erasure and tombstone compaction when an author revokes a previously shared subjective inference across distributed QDNF cells.
+2. **M-of-N Guardianship Recovery UX:** Native Aether recovery workflows over `crypto/network/threshold_pq/` for children, elders, and incapacitated persons.
+3. **Cross-Node `PC-PAYDOWN-1.0` Ledger Reconciliation:** Multi-cell atomic pay-down receipts aligned with `WCTS-0055` `finite-project-compensation.md`.
+
+---
+
+## 8. References
+
+- [`WCTS-0001` — `human-centric-nomenclature.md`](human-centric-nomenclature.md)
+- [`WCTS-0003` — `did-qi-method.md`](did-qi-method.md)
+- [`WCTS-0007` — `wellfair-fiduciary-vault-standard.md`](wellfair-fiduciary-vault-standard.md)
+- [`WCTS-0030` — `pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md)
+- [`WCTS-0031` — `pc-paydown-licensing-standard.md`](pc-paydown-licensing-standard.md)
+- [`WCTS-0050` — `vibescript-core.md`](vibescript-core.md)
+- [`WCTS-0052` — `aether-native-ui-chora-bridge-standard.md`](aether-native-ui-chora-bridge-standard.md)
+- [`WCTS-0055` — `qualia-decentralized-network-fabric/README.md`](qualia-decentralized-network-fabric/README.md)

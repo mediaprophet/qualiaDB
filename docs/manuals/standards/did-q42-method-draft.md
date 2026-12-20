@@ -1,269 +1,117 @@
-# `did:q42` Method Draft
+# `did:q42` Canonical Anchor & Q42 Resource Coordinate Specification
 
-**Status:** Internal draft  
-**Date:** 2026-06-08  
-**Purpose:** Define the current implementation reality and intended
-standardization path for the `did:q42` method within the Qualia Protocol
-Ecosystem.
+- **Spec ID:** `WCTS-0004`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Zero-heap 64-bit Q42 Resource Coordinate (`QRC`) parser `parse_did_q42` / `parse_did_q42_or_ptr` in `crates/qualia-core-db/src/identity/identifier.rs` (60-bit FNV-1a + `MSB = 1`), N-Triples compilation in `query/mini_parser.rs`, display formatting `did:q42:ptr/{hex}` in `query/resolver.rs`, bytecode dispatch in `governance/webizen_bytecode.rs`, and `.hmc` `chronicle_did` (`did:q42:...`) metadata anchor in `bundle/cbor_ld_manifest.rs`.
+  - **Proposed:** Normative multibase/multihash verification on the external content-addressed URI anchor profile (`did:q42:<multihash>`) and cold-path resolution metadata binding to `.q42` v4 / `QBDL` Chronicle manifests.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/formats#` (`qfmt:`), `https://ns.civics.au/qualiadb/hmc-index#` (`qhmc:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-## 1. Role
+---
 
-`did:q42` is currently used inside QualiaDB as a compact method-specific
-identifier that marks a topological pointer or pointer-derived identifier token
-inside Quin execution paths.
+## 1. Normative Role Lock (Ambiguity Resolved)
 
-At present, the method is:
+This specification resolves the historical role ambiguity around `did:q42:`:
 
-- a machine-facing identifier form
-- a routing and dispatch signal inside the engine
-- a bridge between textual RDF input and a 64-bit encoded Quin value
+1. **`did:q42:` is STRICTLY a non-person content/entity/Chronicle anchor and topological resource coordinate.** It anchors public or vault-resident:
+   - ontological records inside `.q42` v4 NQuin volumes;
+   - `qdb:CharacterizedForm` (`STEM-E`) and `qdb:EngineeredTwin` definitions;
+   - `qdb:CharacterizedPlace` (`STEP`) domains and `qdb:CausalTemporalWeave` (`CTH`) graphs;
+   - `qinst:SemanticInstrument` releases; and
+   - `.hmc` (`QBDL` v1) **Chronicle** bundles (`chronicle_did`).
+2. **`did:q42:` MUST NEVER be used as a natural-person human DID, login key, or network controller identity.**
+   - Human relationships, peer custody, controller documents, and QDNF Who-Plane authentication belong exclusively to **`did:qi:`** (`WCTS-0003`) operating as a revocable `qdb:IdentifierInstrument` inside a **`qdb:EnumeratedIdentityState` (`EIS`)** (`WCTS-0001`).
+   - Domain-decoupled semantic vocabulary concepts, versioned ontologies, and bilateral agreements belong to **`did:webizen:`** (`WCTS-0005`).
+   - `did:qi` parsers (`crates/qualia-core-db/src/identity/did_qi.rs`) fail closed with `DidQiError::RejectedPrefix` if a `did:q42:` string is presented where a `did:qi:` controller is required.
 
-It is not yet:
+### Three-Layer Identifier Separation
 
-- a fully specified DID method with network resolution semantics
-- a stable DID Document production format
-- a definition of human identity outside Qualia environments
+| Identifier | Layer / Plane | Canonical Role | Cryptographic Authority |
+| :--- | :--- | :--- | :--- |
+| **`did:qi:`** (`WCTS-0003`) | Network & Fiduciary Instrument (`Plane::Instrument`) | Pairwise/contextual controller DID inside an `EIS`; `QECP` (`Ed25519 + ML-DSA-87`) CRUD | Full SHA-256 genesis digest + `QecpProof87` |
+| **`did:webizen:`** (`WCTS-0005`) | Semantic Concept & Ontology Package | Concepts, versioned ontologies (`@semver`), agreements, social Web of Data principals | Signed by authoring `did:qi:` via `QECP-87` / COSE-PQ |
+| **`did:q42:`** (this spec) | Entity/Chronicle Anchor & Engine QRC (`Plane::Handle`) | Non-person content-addressed anchor (`did:q42:<multihash>`) + 60-bit FNV-1a MSB=1 hot-path QRC | Content digest verified at cold boundary; 60-bit QRC is a local index only |
 
-## 2. Current Implementation Reality
+---
 
-The current codebase gives `did:q42` a very specific meaning:
+## 2. Reconciling the Two Profiles of `did:q42:`
 
-1. `identifier.rs` parses any non-empty `did:q42:` payload.
-2. The payload bytes after the prefix are hashed with FNV-1a.
-3. Bit 63 is set on the resulting `u64`.
-4. The engine uses that MSB to distinguish the value from ordinary `q_hash`
-   tokens.
+To bridge live `0.0.41.6` hot-path execution (`identifier.rs`) with v1.9 content-addressed Chronicle & ontology anchors (`V1.9-V1.3-RECONCILIATION-BRIDGE.md` §2.2), `did:q42:` defines two explicitly separated representations:
 
-This means the current method behavior is closer to a compact topological or
-dispatch pointer than to a conventional DID resolver ecosystem.
+### 2.1 Profile A — Content-Addressed URI Anchor (`did:q42:<multihash>`) *(External / Cold Boundary)*
 
-Relevant implementation anchors:
+Used in `.hmc` (`QBDL` v1) `qhmc:OntologicalIndex` (`chronicle_did`), `yaml-ld-q42` v2.1 manifests, `.q42` v4 volume headers, and SHACL/RDF graphs to persistently name non-person entities and Chronicles:
 
-- [identifier.rs](../../../crates/qualia-core-db/src/identity/identifier.rs:1)
-- [mini_parser.rs](../../../crates/qualia-core-db/src/query/mini_parser.rs:97)
-- [resolver.rs](../../../crates/qualia-core-db/src/query/resolver.rs:134)
-- [webizen_bytecode.rs](../../../crates/qualia-core-db/src/governance/webizen_bytecode.rs:15)
-
-## 3. Method Name
-
-The method name is:
-
-`q42`
-
-The full DID prefix is:
-
-`did:q42:`
-
-## 4. Current Syntax Contract
-
-The current parser only enforces two rules:
-
-1. the identifier starts with `did:q42:`
-2. the payload after that prefix is non-empty
-
-So the current accepted surface is effectively:
-
-```text
-did:q42:<method-specific-id>
+```abnf
+did-q42-anchor   = "did:q42:" multibase-mh
+multibase-mh     = "z" 32*64BASE58BTC   ; multibase base58btc of BLAKE3-256 or SHA-256 multihash
 ```
 
-Where `<method-specific-id>` is currently any non-empty byte sequence accepted
-by the parser input path.
+- **Status:** **Proposed** for strict multihash grammar validation at ingestion; already used as canonical `chronicle_did` / entity URI strings in `qhmc:OntologicalIndex` (`WCTS-0020`).
+- **Verification rule:** Cryptographic integrity and content equality MUST be verified against the full 256-bit (or 384-bit) digest in the `.q42` / `QBDL` manifest or `QECP-87` signature — never by comparing folded 60-bit QRC pointers.
 
-Important note:
+### 2.2 Profile B — Zero-Heap Q42 Resource Coordinate (`QRC`) *(Internal / Hot Path — Implemented)*
 
-- the comments in `identifier.rs` mention base-58 or multibase expectations
-- the implementation does not currently validate base-58, multibase, or a
-  checksum
+Implemented in `crates/qualia-core-db/src/identity/identifier.rs`:
 
-This draft treats the implementation, not the comment, as the authoritative
-starting point.
-
-## 5. Canonical Internal Encoding
-
-The current internal encoding rule is:
-
-```text
-encoded_pointer = fnv1a(method_specific_id_bytes) | (1 << 63)
+```rust
+encoded_pointer = fnv1a(method_specific_id_bytes) | (1u64 << 63)
 ```
 
-Properties of this rule:
+- **Status:** **Implemented** (`parse_did_q42`, `parse_did_q42_or_ptr`, `query/mini_parser.rs`, `query/resolver.rs`, `governance/webizen_bytecode.rs`).
+- **Accepted input (current parser):** Any byte slice starting with `b"did:q42:"` with a non-empty suffix, plus display round-trip form `did:q42:ptr/<hex>` via `parse_did_q42_or_ptr`.
+- **MSB Flag Convention:** Bit 63 (`1 << 63`) is set to `1`, distinguishing a QRC topological coordinate from ordinary `q_hash` lexicon dictionary tokens (`MSB = 0`, including `did:webizen:concept:` tokens).
+- **Display Convention:** When `query/resolver.rs` formats an MSB-marked `u64` that has no lexicon hit, it renders `<did:q42:ptr/{hex}>`. This display form is strictly a local rendering convenience and NEVER grants raw memory dereference or cryptographic authority.
 
-- deterministic for the same payload bytes
-- zero-allocation in the hot path
-- compact enough for direct Quin field embedding
-- suited to MSB-based dispatch in the bytecode VM
+### 2.3 Projection Law (Profile A → Profile B)
 
-This is the current canonical internal behavior for v0 of the method.
+Every Profile A anchor `did:q42:<multihash>` projects deterministically and without heap allocation into a Profile B 64-bit QRC when loaded into a 48-byte `NQuin` slot:
 
-## 6. Quin Semantics
+$$\text{QRC}(\text{uri}) = \text{FNV1a}_{60}(\text{strip\_prefix}(\text{uri}, \text{"did:q42:"})) \;\lor\; 2^{63}$$
 
-Within the engine, `did:q42` currently occupies a special role in Quin fields.
+- **One-way acceleration only:** `QRC` is a fast dispatch handle inside the 42 MiB Sentinel hot path.
+- **Collision safety:** Because 60-bit FNV-1a is non-cryptographic, security boundaries, authorization gates, and cross-node synchronization MUST dereference the full Profile A anchor and verify the full content digest or `did:qi` `QECP-87` proof.
 
-### Subject and Predicate Context
+---
 
-When a `did:q42` token is compiled from N-Triples-style input through
-`mini_parser.rs`, the resulting `u64` carries bit 63 set. This lets the
-runtime distinguish it from ordinary hash-based identifiers during direct
-matching.
+## 3. Quin & Resolution Semantics
 
-### Object Context
+1. **Subject / Predicate / Object Compilation:** `mini_parser.rs` routes `did:q42:` tokens through `parse_did_q42`, preserving `MSB = 1` in any Quin field.
+2. **Cold Resolution:** Resolving a Profile A `did:q42:<multihash>` locates the corresponding record in mounted `.q42` v4 volumes or `QBDL` v1 `.hmc` `qhmc:OntologicalIndex` tables (via HTTP byte-range or `mmap`), verifies the content digest against the manifest, and returns the RDF/CBOR-LD description of the `STEM-E`, `STEP`, `CTH`, `EngineeredTwin`, `SemanticInstrument`, or `Chronicle`.
+3. **No W3C DID Document CRUD for Persons:** `did:q42:` does not implement mutable controller CRUD (`Create/Update/Deactivate`); mutable controller documents with generation counters, mailbox hints, and key rotation belong exclusively to `did:qi:` (`WCTS-0003`).
 
-In `resolver.rs`, an object value with MSB set and no lexicon match is rendered
-as a `did:q42` pointer surface:
+---
 
-```text
-<did:q42:ptr/{hex}>
-```
+## 4. Conformance Targets
 
-That output form is currently a resolver rendering convention. It should not
-yet be treated as the canonical external method syntax.
+### 4.1 Hot-Path QRC Parser (`crates/qualia-core-db/src/identity/identifier.rs`) — Implemented
+- MUST accept `did:q42:` with non-empty suffix and reject missing prefix (`InvalidPrefix`) or empty suffix (`MalformedHash`).
+- MUST operate with zero heap allocation (`no_std`-compatible `&[u8]` slice input).
+- MUST deterministically set bit 63 (`MSB = 1`).
+- MUST NOT interpret `did:q42:ptr/{hex}` as a raw memory address or authorization grant.
 
-## 7. Resolution Model
+### 4.2 Cold-Path Anchor & Boundary Discipline — Candidate
+- MUST reject `did:q42:` wherever a natural-person controller DID (`did:qi:`) is required (enforced by `DidQiError::RejectedPrefix`).
+- MUST verify full multihash/BLAKE3/SHA-256 digests when admitting external `STEM-E`, `STEP`, `CTH`, or `.hmc` Chronicle anchors; MUST NOT rely on 60-bit FNV-1a equality for cryptographic checks.
+- MUST NOT assert `owl:sameAs` between a `did:q42:` anchor and any `qdb:InalienableHumanNature` or `qdb:NaturalPerson` node.
 
-The current method does not yet define full DID resolution in the W3C sense.
+---
 
-Instead, current resolution behavior is limited to:
+## 5. Security & Privacy Considerations
 
-1. parsing a textual `did:q42:` token
-2. converting it into a 64-bit pointer-marked value
-3. allowing VM and resolver components to treat that value specially
+1. **Non-cryptographic FNV-1a:** 60-bit FNV-1a is susceptible to deliberate collisions. It MUST remain confined to local hot-path indexing after cold-boundary verification.
+2. **No personhood collapse:** Locking `did:q42:` strictly to non-person entities and Chronicles prevents storage pointers or content hashes from becoming global person-tracking keys.
+3. **Immutable content addressing:** Profile A anchors identify immutable content snapshots or versioned entity records; mutating content produces a new digest rather than silently altering an existing anchor.
 
-So the current implementation has:
+---
 
-- parsing behavior
-- normalization by byte-preserving hashing
-- internal dispatch semantics
+## 6. References
 
-It does not yet have:
-
-- DID URL dereferencing rules
-- DID Document retrieval rules
-- representation negotiation
-- verification method conventions
-- service endpoint conventions
-
-## 8. Relationship To Human-Centric Agency
-
-This method draft should not overclaim that every current `did:q42` value is a
-human identity in the richer enumerated sense.
-
-At the moment, `did:q42` serves two overlapping but distinct roles:
-
-- pointer-oriented internal addressing
-- identifier-context anchoring in some higher-level Qualia and Webizen flows
-
-For standards work, those roles must be separated carefully so that:
-
-- human identity is not collapsed into raw storage offsets, nyms, auth
-  material, or credential artifacts
-- method syntax remains technically precise
-- future DID Document semantics can describe people, agreements, groups, or
-  vault contexts without pretending that a DID by itself exhausts human
-  identity
-
-Put differently:
-
-- `did:q42` is an identifier form
-- authentication and authorization remain separate concerns
-- verifiable claims and verifiable credentials are attestation artifacts
-- none of those artifacts should be used as the definition of human identity
-
-## 9. Initial Conformance Targets
-
-The first internal draft should define conformance targets separately:
-
-### `did:q42` Parser
-
-Must:
-
-- accept `did:q42:` prefixes
-- reject missing prefix
-- reject empty payload
-- produce deterministic 64-bit output
-- set bit 63 on the encoded value
-
-### `did:q42` Compiler Integration
-
-Must:
-
-- route `did:q42:` tokens through `parse_did_q42`
-- preserve special handling in subject, predicate, and object positions
-
-### `did:q42` Renderer
-
-Must:
-
-- distinguish lexicon hits from pointer-marked values
-- render non-lexicon MSB-marked values consistently
-
-## 10. Security and Collision Notes
-
-The current implementation uses FNV-1a over the method-specific identifier
-payload. That is simple and fast, but it raises several issues that must be
-named explicitly:
-
-1. FNV-1a is not collision-resistant.
-2. The current method is compact, but not cryptographically self-certifying.
-3. Bit 63 marking is a dispatch convention, not a proof of identity.
-4. The same compact encoding may be useful for runtime routing while being
-   insufficient for external identity assurances.
-
-This means any future external `did:q42` method submission will need a clearer
-story for:
-
-- collision tolerance
-- verification methods
-- DID Document integrity
-- privacy and correlation risks
-
-## 11. Contradictions To Resolve Before Externalization
-
-The codebase is not yet ready to submit `did:q42` externally without narrowing
-or refining the method.
-
-Key contradictions or unfinished areas:
-
-1. The prose sometimes describes `did:q42` as a physical topological pointer,
-   while higher-level flows use it more like an identifier root for human,
-   group, agreement, or vault contexts.
-2. The parser comments mention base-58 or multibase, but no such validation is
-   currently enforced.
-3. The resolver emits `did:q42:ptr/{hex}` as a display surface, but the parser
-   accepts `did:q42:<payload>` with no `ptr/` grammar.
-4. There is no frozen DID Document representation.
-5. There is no method-specific resolution algorithm in the full DID sense.
-
-## 12. Proposed Direction
-
-This draft recommends the following sequence:
-
-1. Keep the current compact MSB-marked encoding as the internal execution form.
-2. Freeze a narrow textual syntax for the method-specific identifier.
-3. Decide whether `did:q42` is:
-   - primarily a pointer method
-   - primarily an identifier method
-   - or a layered method where pointer tokens are one representation profile
-4. Define a minimal DID Document model only after those roles are separated.
-5. Add privacy and security considerations before any W3C-facing submission.
-
-## 13. Open Questions
-
-1. Should the method-specific identifier require multibase explicitly, or
-   should it remain more general?
-2. Should `did:q42:ptr/{hex}` become a formal DID URL path form, or remain only
-   a renderer convenience?
-3. Should human-facing identifier roots and topological pointer forms use the
-   same method syntax, or related but distinct profiles?
-4. What should a minimal DID Document for `did:q42` contain in v1?
-5. How should agreement, group, vault, and personal identity contexts differ
-   under this method?
-
-## 14. Immediate Next Steps
-
-1. Freeze the intended method-specific identifier grammar.
-2. Decide whether current parser comments should be aligned to multibase or
-   removed from the draft.
-3. Define whether `did:q42` is one method with multiple profiles or whether the
-   pointer form should be separated from richer identity forms.
-4. Draft a minimal DID Document example only after the above is settled.
+- [`human-centric-nomenclature.md`](human-centric-nomenclature.md) (`WCTS-0001`) — 4-way EIS firewall & `STEM-E`/`STEP`/`CTH`/`HMC` definitions.
+- [`did-qi-method.md`](did-qi-method.md) (`WCTS-0003`) — Pairwise relational controller DID method (`did:qi`).
+- [`did-webizen-method.md`](did-webizen-method.md) (`WCTS-0005`) — Semantic concept & ontology package DID method (`did:webizen`).
+- [`hmc-container-format.md`](hmc-container-format.md) (`WCTS-0020`) — `.hmc` `QBDL` v1 Chronicle & `qhmc:OntologicalIndex`.
+- Code anchors: `crates/qualia-core-db/src/identity/identifier.rs`, `query/mini_parser.rs`, `query/resolver.rs`, `governance/webizen_bytecode.rs`.

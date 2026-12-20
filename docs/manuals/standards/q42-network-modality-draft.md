@@ -1,10 +1,18 @@
 # Q42 Networking Modality
 
-**Status:** Proposed semantic modality and storage profile; no physical ABI change or opcode assignment
+- **Spec ID:** `WCTS-0025`
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Working Draft`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Canonical 48-byte `NQuin`, reconciled 5-field XOR parity in both `NQuin::calculate_parity` and `foundation/frame_layout.rs::parity`, and unified `.q42` v4 storage.
+  - **Proposed:** Networking modality ontology bundle (`urn:qualia:q42:network:` bridged to `https://ns.civics.au/*`), compiled `AdmissionPlan` execution views, and QDNF-P15 conformance vectors.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qdb:`, `qfmt:`, `qrel:`, `qjur:`, `qtool:`), bridged to working networking profile namespace `urn:qualia:q42:network:` via RDFS / `skos:closeMatch` (never `owl:sameAs`)
+- **Working Profile Identifier:** `urn:qualia:q42:profile:network:1`
+- **Companion Specifications:** [`q42-format-internal-draft.md`](q42-format-internal-draft.md) (`WCTS-0012`), [`qnf-network-container-draft.md`](qnf-network-container-draft.md) (`WCTS-0026`), [`qualia-decentralized-network-fabric/README.md`](qualia-decentralized-network-fabric/README.md) (`WCTS-0055`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-**Date:** 2026-09-06
-
-**Working profile identifier:** `urn:qualia:q42:profile:network:1`
+---
 
 ## 1. Decision
 
@@ -70,11 +78,9 @@ Hot session keys, nonce state and in-flight packet buffers stay in protected eph
 Network measurements and audit receipts may be durable under explicit retention/privacy rules;
 serializing an active session into a graph must never persist its traffic secrets.
 
-## 4. Vocabulary and record classes
+## 4. Vocabulary and Record Classes
 
-The working vocabulary namespace is `urn:qualia:q42:network:`. It is a proposal, not a published
-ontology. Its pinned bundle must include term definitions, SHACL shapes, supported reasoning rules,
-quantity semantics and CBOR-LD compression mappings before interoperability.
+The working vocabulary namespace is `urn:qualia:q42:network:`, bridged via RDFS specialization (`rdfs:subClassOf` / `rdfs:subPropertyOf`) and `skos:closeMatch` (never `owl:sameAs`) to the canonical `https://ns.civics.au/*` namespaces (`qdb:`, `qfmt:`, `qrel:`, `qjur:`, `qtool:`). Its pinned bundle must include term definitions, SHACL shapes, supported reasoning rules, quantity semantics, and CBOR-LD compression mappings before interoperability.
 
 | Record class | Required meaning | Typical lifecycle |
 |---|---|---|
@@ -191,12 +197,11 @@ The current Quin parity operation is an XOR checksum, not a cryptographic authen
 authorization, or a specified Reed–Solomon correction code. Attackers can recompute it. Signatures,
 AEAD and full content commitments provide the relevant security boundaries independently.
 
-There is a concrete implementation mismatch to resolve before networking integration:
-`NQuin::calculate_parity` / `verify_ecc_parity` fold all five non-parity fields, while the inspected
-`frame_layout::parity` / `sealed` / `parity_valid` helpers still fold four and omit metadata. For
-nonzero metadata these can disagree. Networking producers must use the canonical five-field
-operation and cannot accept either checksum opportunistically. P15 tracks a caller audit and
-fixture/migration classification; this documentation change does not silently rewrite stored data.
+**Resolved (`qualiaDB@0.0.41.6`):** Both `NQuin::calculate_parity` / `verify_ecc_parity` and
+`foundation/frame_layout.rs` (`parity`, `sealed`, `parity_valid`) now compute the canonical
+five-field XOR fold (`subject ^ predicate ^ object ^ context ^ metadata`), verified by
+`parity_enforces_canonical_five_field_xor`. Networking producers must enforce this five-field
+operation strictly and reject legacy four-field records fail-closed.
 
 ## 8. If a true 42 + 6 layout is desired
 

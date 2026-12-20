@@ -1,15 +1,17 @@
-# VibeScript Core Language — Version 0.1
+# VibeScript Core Language — Version 0.1.2
 
-**Status:** Normative for implementation (conformance verified: 64 conformance tests across 9 domain verticals)  
-**Language version:** `vibe-0.1`  
-**Language:** Vibe / VibeScript (the JS replacement, for humans and machines)  
-**Host / creative environment:** Poet (UI, CLI, and other hosts)  
-**Copyright © 2026 Timothy Charles Holborn.** All rights reserved.  
-**Principal / inventor:** Timothy Charles Holborn &lt;timothy.holborn@gmail.com&gt;  
-Assignment: [`COPYRIGHT.md`](../COPYRIGHT.md) · Licence: [`LICENSE`](../LICENSE)
+- **Spec ID:** `WCTS-0050`
+- **Version:** `0.1.2` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Normative Specification *(conformance verified across `crates/vibe/` grammar, Puppeteer ABI, nomenclature, and sprint fixtures)*
+- **Language Version:** `vibe-0.1` *(with Track B Puppeteer extensions; companion SDK & 0.2 REPL/Host contract: [`vibescript-abi-and-v02-contract-standard.md`](vibescript-abi-and-v02-contract-standard.md), `WCTS-0051`)*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `vibe-script@main`, `Aether`
+  - **Implemented:** `vibe-0.1` lexer, parser, AST, type/effect checker, interpreter, optional `vibe-bc-0.1` bytecode VM, Track B Puppeteer grammar (`direction`, `cohort`, `wind_field`) and frozen ABI lowering (`crates/vibe/src/puppeteer/`), `STAGE-6:ACTUATE` (`cohort_envelope_actuate`) decoupled from `animation::legacy_compat` (`keyframe_blend`), and `N001–N007` nomenclature diagnostics (`crates/vibe/src/puppeteer/nomenclature.rs`).
+  - **Proposed:** Complete `vibe-0.2` persistent REPL session contract (`WCTS-0051`) and full Zero-CSS native **Aether**/**Etalon** GPU UI layout lowering across all host shells.
+- **Canonical Namespaces:** `https://ns.civics.au/vibescript/runtime#` (`vibe:`), `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/hmc-index#` (`qhmc:`), `https://ns.civics.au/etalon/compute#` (`etalon:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0` ([`LICENSE`](../../../LICENSE), [`LICENSE-QUALIA`](../../../LICENSE-QUALIA)).
 
-This document **is** the implementable language.  
-[`scriptingLang.md`](scriptingLang.md) is the architectural essay. It is **not** normative.
+This document **is** the implementable core language specification. For the `#![no_std]` embedding SDK (`crates/vibescript-abi`), tooling descriptor (`vibescript-tooling-descriptor/1`), and `0.2` persistent session contract, see [`vibescript-abi-and-v02-contract-standard.md`](vibescript-abi-and-v02-contract-standard.md) (`WCTS-0051`).
 
 Consult inputs incorporated here (not restated as competing specs):
 
@@ -64,8 +66,8 @@ A package that uses only this document’s grammar, types, effects, and the **0.
 1. Source MUST be UTF-8. A leading U+FEFF BOM, if present, MUST be stripped and MUST NOT enter the source hash.
 2. Newlines `LF` and `CRLF` are equivalent. Canonical hash form is LF-only.
 3. Identifiers follow UAX #31 with XID_Continue classification. ASCII `[A-Za-z_][A-Za-z0-9_]*` is the base; Unicode identifiers are accepted subject to the T40 security policy (BiDi control rejection per CVE-2021-42574, homoglyph/confusable detection per TR39, mixed-script restriction, max 255 chars). Identifiers are normalized to NFC form.
-4. Keywords (reserved):  
-   `module` `import` `as` `prefix` `requires` `capability` `using` `locale` `fn` `async` `on` `let` `mut` `const` `cell` `present` `enum` `field` `material` `law` `if` `else` `for` `in` `while` `match` `return` `yield` `transaction` `await` `true` `false` `null` `effect` `pure` `hot` `cold`
+4. Keywords (reserved & Track B Puppeteer declaration keywords):  
+   `module` `import` `as` `prefix` `requires` `capability` `using` `locale` `fn` `async` `on` `let` `mut` `const` `cell` `present` `enum` `field` `material` `law` `direction` `aura` `pulse` `cohort` `wind_field` `if` `else` `for` `in` `while` `match` `return` `yield` `transaction` `await` `true` `false` `null` `effect` `pure` `hot` `cold`
 5. Comments: `//` to end of line; `/* … */` non-nested. Comments are not tokens.
 6. Strings: `"…"` with escapes `\\` `\"` `\n` `\r` `\t` `\u{XXXX}`. No interpolation in 0.1. No backtick strings in 0.1.
 7. Integers: decimal digits, optional `_` separators, optional suffix `i32` `u32` `i64` `u64`. Unsuffixed integer is `i64`. Hex `0x…` is `u64` if unsuffixed.
@@ -81,7 +83,7 @@ A package that uses only this document’s grammar, types, effects, and the **0.
 
 ## 3. Grammar (normative)
 
-Every fenced `vibe` example in **this** document MUST be accepted by this grammar. Examples in older essays are non-normative.
+Every fenced `vibe` example in **this** document MUST be accepted by this grammar. The EBNF block below is asserted byte-for-byte against `crates/vibe/grammar/vibe-0.1.ebnf` by `vibe::grammar::tests::ebnf_file_matches_vibescript_core_section_3`.
 
 ```ebnf
 Program        ::= LocaleDecl* ModuleDecl? ImportDecl* PrefixDecl* (UsingDecl | RequiresDecl)* Item* ;
@@ -96,12 +98,16 @@ CapList        ::= CapSpec (',' CapSpec)* ;
 CapSpec        ::= 'capability' '(' StringLiteral (',' NamedArg)* ')' ;
 
 Item           ::= FunctionDecl | HookDecl | ConstDecl | CellDecl | PresentDecl
-                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl | Statement ;
+                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl
+                 | DirectionDecl | CohortDecl | WindFieldDecl | Statement ;
 BindDecl       ::= 'bind' Expression '<->' Expression
                    ('using' Identifier '[' Expression ',' Expression ']')?
                    ('resolve' Identifier)? ';' ;
 CellDecl       ::= EffectClass? 'cell' Identifier ParamList? ('when' Expression)? (':=' | '=') Expression ';' ;
 PresentDecl    ::= 'present' Identifier '{' PresentProp* '}' ;
+DirectionDecl  ::= 'direction' ('aura' | 'pulse')? Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
+CohortDecl     ::= 'cohort' Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
+WindFieldDecl  ::= 'wind_field' Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
 ConstDecl      ::= 'const' Identifier (':' Type)? '=' Expression ';' ;
 FunctionDecl   ::= EffectClass? 'async'? 'fn' Identifier '(' Params? ')'
                    BudgetClause? ('->' Type)? Block ;
@@ -319,14 +325,14 @@ Every reject MUST produce:
 
 | Profile | Host | Poet mode | 0.1 obligation |
 |---|---|---|---|
-| `native-desktop` | Qualia / Webizen Desktop | AST interpreter in-process | Required |
+| `native-desktop` | **Aether** native / Webizen Desktop | AST interpreter in-process | Required |
 | `wasm32` | Browser / studio wasm | same interpreter, `wasm32-unknown-unknown` | Required |
 | `native-mobile` | iOS/Android FFI | same, **no JIT** | Source-compatible; crate feature later |
 | `edge` | stripped host | subset: Pure + declared `pulse` | Not claimed until measured |
 
-`qualia-core-db` is `std`. 0.1 MUST NOT claim `no_std` or “&lt;2MB Micro-Poet.”
+`qualia-core-db` is `std`. 0.1 MUST NOT claim `no_std` or “&lt;2MB Micro-Poet” (the `#![no_std]` ABI boundary lives in `crates/vibescript-abi`, `WCTS-0051`).
 
-wgpu version, AVX-512, raw sockets, and Bao/HMC v2 are **not** language semantics.
+Etalon revision, AVX-512, raw sockets, and Bao/HMC v2 are **not** language semantics.
 
 Canonical 10D extension is **`.10d`**. Spec prose that says `.d10` is non-normative alias only.
 
@@ -352,7 +358,7 @@ These are **library functions**, not grammar. Hosts MUST implement the ones mark
 | `graph.stage(term)` | External | yes | only in `transaction` |
 | `graph.commit()` | External | yes | only in `transaction`; returns `Receipt` |
 | `aura.validate(node, shape)` | Pure | yes | SHACL subset actually implemented |
-| `pulse.publish(topic, payload)` | External | yes | destination allowlisted |
+| `pulse.publish(topic, parcel)` | External | yes | destination allowlisted |
 | `capability.resolve(id)` | Pure | yes | inspect registry; no invoke |
 | `capability.invoke(id, args)` | External | no | 0.1 MAY omit; if present, still gated |
 
@@ -387,7 +393,7 @@ The Omniversal Coordinate System (OCS) bindings expose the `vibe::cosmic` librar
 | `Cosmic.de_broglie_wavelength` | Pure | `{ particle: string, velocity_m_s: f64 }` | `f64` (meters) |
 | `Cosmic.usri_parse` | Pure | `{ uri: string }` | `Record` (parsed USRI) |
 
-Hierarchy levels for `Cosmic.scale_factor`: `L-2` through `L12` (Planck scale through cosmological horizon).
+**Scale-Hierarchy Reconciliation (`L0–L6` vs. OCS `L-2..L12`):** `Cosmic.scale_factor` computes astrophysical scale ratios across OCS spans `L-2` through `L12` (Planck scale through cosmological horizon). Separately, `.qap`, `yaml-ld-q42` v2.1 (`WCTS-0013`), and `.10d` v2 (`WCTS-0014`) manifests declare the canonical **7-Layer Multi-Scale Computational Hierarchy `L0–L6`** (where `L6 = L6QuantumPhysics` covering quantum dynamics, quantum physics, and quantum chemistry). Authors MUST NOT conflate OCS cosmological exponents (`L-2..L12`) with manifest computational-layer tags (`L0–L6`).
 
 ### 11.2 Computational economics bindings
 
@@ -554,6 +560,27 @@ Post-0.1 Host family for dense linear algebra in Vibe apps and the Poet REPL. Th
 
 Hosts MUST fail closed on a dimension mismatch. WASM-ontology without `wasm-scientific` MUST return the scientific-profile diagnostic (E300) rather than a fake product.
 
+### 11.6 Track B Puppeteer ABI, `STAGE-6:ACTUATE` & `N001–N007` Diagnostics (Implemented)
+
+Implemented in `crates/vibe/src/puppeteer/` and `crates/vibe/src/animation/`:
+
+1. **Frozen `#[repr(C, align(16))]` GPU Parcels (`crates/vibe/src/puppeteer/abi.rs`):**
+   - `direction` (`aura` = `0` continuous state modulation | `pulse` = `1` discrete excitation) lowers to **`InstructiveDirectionEnvelope`** (**64 bytes**, `origin_and_radius`, `wind_vector_and_gust`, `time_bounds_and_phase`, `cohort_mask_and_flags`; `ALL_COHORTS_MASK = 0xFFFF_FFFF`).
+   - `cohort` lowers to **`CohortDescriptor`** (**32 bytes**, `instance_offset`, `instance_count`, `diameter_min_m`, `diameter_max_m`, `matter_id`, `flexural_rigidity_ei`, `structural_damping`, `flags`: `WIND_COUPLED = 1<<0`, `ACOUSTIC_EMITTER = 1<<1`, `THERMAL_ACTIVE = 1<<2`).
+   - `wind_field` lowers to **`FluidPressureField`** (**48 bytes**, `cell_origin`, `cell_dimensions`, `grid_resolution`).
+   - Byte layouts match `Etalon` WGSL `std430` buffers byte-for-byte (`WCTS-0044`).
+2. **`STAGE-6:ACTUATE` vs. Decoupled `legacy_compat` (`crates/vibe/src/animation/`):**
+   - `DEFAULT_STAGE6_ACTUATE_PRESET` is **`cohort_envelope_actuate`** (`animation/families/timeline.rs`), driving correlated aero-structural, thermal, evaporative, particulate, optical, and `.qac` acoustic responses across cohorts on Etalon GPU compute.
+   - Traditional spline/vertex **`keyframe_blend`** is decoupled into `animation::legacy_compat` and excluded from default `list_all_presets()`, retained strictly for read-only historical compatibility.
+3. **Automated Nomenclature Diagnostics (`N001–N007`, `crates/vibe/src/puppeteer/nomenclature.rs`):**
+   - `scan_nomenclature` inspects UTF-8 `.vibe` source (comments, strings, identifiers) and flags:
+     - `N001`: `"3d asset"` → `Characterized Form (STEM-E) or Engineered Twin`
+     - `N002`: `"3d scene"` → `Characterized Place (STEP)`
+     - `N003`: `"living form"` → `Characterized Form (STEM-E)`
+     - `N004`: `"living world"` → `Characterized Place (STEP)`
+     - `N005`: `"trueform"` → `Characterized Form (STEM-E)`
+     - `N006` / `N007`: prohibited identity vocabulary (`WCTS-0001` §2.2) → `fiduciary / guardianship / human-agency`
+
 ---
 
 ## 12. Normative examples (MUST parse and type-check)
@@ -636,9 +663,10 @@ pure fn count_conditions(kind: Iri) -> Result<i64, string> {
 
 | Piece | Crate | Reason |
 |---|---|---|
-| Lexer, parser, AST, type/effect check, AST interpreter | new workspace crate `vibe` | Must not grow `qualia-core-db` monolith |
+| Lexer, parser, AST, type/effect check, AST interpreter, Puppeteer ABI | workspace crate `vibe` | Must not grow `qualia-core-db` monolith |
+| `#![no_std]` embedding ABI & provider descriptors | `vibescript-abi` (`WCTS-0051`) | Zero-copy cross-host contract |
 | Quin seal, graph snapshot, SHACL, telemetry | `qualia-core-db` / `qualia-client-core` | Existing truth |
-| Desktop host (load module, grant caps, dispatch `on`) | `webizen-desktop` + studio pane | UI is the test harness |
+| Native GUI host (load `.qap`/`.vibe`, grant caps, dispatch `on`) | **Aether** (`packages/native`) + `webizen-os-shell` / Poet | Native GPU production host (`WCTS-0052`) |
 | WASM | `vibe` with `wasm32-unknown-unknown` | Same interpreter |
 
 Parser implementation: custom (e.g. `logos` + recursive descent or `chumsky`). **Do not** embed Rhai as the Vibe surface — RDF literals, `requires`, and effect checking would become a second language (Gemini’s Rhai path is recorded as a rejected 0.1 option).
@@ -666,11 +694,16 @@ Capturing closures (non-capturing `|x| expr` **is** in 0.1); generics beyond `Op
 
 ---
 
-## 17. Declarative UI Presentation & Zero-Recompilation Workflow
+## 17. Declarative UI Presentation, Native Aether/Etalon Zero-CSS GPU UI & Zero-Recompilation Workflow
 
-VibeScript serves as the authoring language for dynamic UI furniture within the Poet Workbench. By evaluating declarative presentation blocks (`present`, UI component trees, and reactive cells), the Poet Engine updates and hot-reloads interfaces in real time without recompiling the Rust/WASM host binary.
+VibeScript serves as the authoring language for dynamic UI surfaces across **Aether** native hosts and the Poet Workbench (`WCTS-0052`, `WCTS-0054`). By evaluating declarative presentation blocks (`present`, structured `VibeUiNode` trees, and reactive cells), the host updates and hot-reloads interfaces in real time without recompiling the Rust/WASM binary.
 
-### 17.1 UI Node Model
+### 17.1 Two Rendering Backends (One Semantic Tree)
+
+1. **Canonical Production Target — Native Aether / Etalon Zero-CSS GPU UI (`WCTS-0052`):** `VibeUiNode` trees lower directly into Aether native RSX / `refract` lens primitives rendered on **Etalon** GPU (`packages/native`, zero CSS parser or JavaScript/V8 runtime required). Semantic appearance tokens map to observer-governed `webizen:InformaticsFiduciary` hospitality palettes rather than static CSS stylesheets.
+2. **Legacy WebView / WASM HTML-DOM Compatibility:** Browser/WASM compatibility hosts MAY reconcile the identical `VibeUiNode` tree into custom elements (`<q-dock-panel>`, `<q-subtray>`) and CSS tokens; this compatibility path does not constitute native production readiness.
+
+### 17.2 UI Node Model
 
 UI structures are declared as structured VibeScript records or returned directly from evaluated scripts:
 
@@ -698,8 +731,8 @@ let dock_ui = {
             badge: "5 Active",
             collapsed: false,
             children: [
-                { type: "metric", label: "q42:", value: "Qualia Core", color: "var(--accent-cyan)" },
-                { type: "button", label: "📦 Export .hcf", action: "export_hcf" }
+                { type: "metric", label: "qdb:", value: "ns.civics.au", tone: "accent" },
+                { type: "button", label: "Export Chronicle", action: "export_hmc" }
             ]
         }
     ]
@@ -707,9 +740,9 @@ let dock_ui = {
 return dock_ui;
 ```
 
-### 17.2 Zero-Recompilation Loop
+### 17.3 Zero-Recompilation Loop
 
-1. **Authoring**: Developers and agents modify `.vibe` source in files or through the embedded `<q-vibe-ui>` live editor.
-2. **Evaluation**: `vibe::Engine` parses and evaluates the AST into a `VibeUiNode` tree with gas limits and memory bounds.
-3. **Reconciliation**: Poet’s DOM reconciler dynamically constructs and updates `<q-dock-panel>`, `<q-subtray>`, and interactive elements in place.
+1. **Authoring:** Developers and agents modify `.vibe` source in files or through the embedded live editor (checked against `N001–N007` nomenclature diagnostics).
+2. **Evaluation:** `vibe::Engine` parses and evaluates the AST into a `VibeUiNode` tree with gas limits and memory bounds (using `vibescript-abi` host contracts, `WCTS-0051`).
+3. **Reconciliation:** The **Aether** native RSX / Etalon GPU compositor (or legacy WebView compatibility reconciler) updates panels, trays, and interactive lenses in place without a Rust/Cargo rebuild.
 

@@ -1,22 +1,27 @@
-# Finite Project Compensation and Humanitarian Access
+# Finite Project Compensation and Humanitarian Access (`PC-PAYDOWN-1.0`)
 
-**Status:** Proposed requirements, 2026-09-07; implementation pending.
+- **Spec ID:** `WCTS-0055` *(Companion: Finite Project Compensation — aligned with [`pc-paydown-licensing-standard.md`](../pc-paydown-licensing-standard.md), `WCTS-0031`)*
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `license@main`
+  - **Implemented:** Two-Pathway **`PC-PAYDOWN-1.0`** verification gate and `civics:SemanticUnit` accounting in `mediaprophet/license/src/paydown_gate.py`; `CommonsObligation` (`licence_class`, `production_cost_cents`, `roi_cap_percent`, `accumulated_pool_cents`, `transaction_cost_per_mib_cents`, `perpetual_fees_prohibited`, `is_discharged()`) in `crates/qualia-core-db/src/bundle/cbor_ld_manifest.rs` ([`WCTS-0031`](../pc-paydown-licensing-standard.md)).
+  - **Proposed:** Multi-cell atomic QDNF reservation/settlement synchronization across distributed QPR peers (`ECO-01` / `ECO-02` / `CORE-03` in [`06-roles-economics-evidence.md`](../../../plans/qdnf-imp/workstreams/06-roles-economics-evidence.md)).
+- **Canonical Namespaces:** `https://ns.civics.au/*`, `http://www.w3.org/ns/odrl/2/` (`odrl:`), `civics:SemanticUnit`.
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
+
 This profile specializes [commons economics](./commons-and-resource-economics.md) and
-[ontological contracts](./ontological-contracts.md). It implements the user's objective of preventing
-exploitative uncompensated contribution while making humanitarian ICT freely usable by people.
+[ontological contracts](./ontological-contracts.md), and binds directly to the live **`PC-PAYDOWN-1.0` Two-Pathway Gate** (`mediaprophet/license/src/paydown_gate.py`, [`WCTS-0031`](../pc-paydown-licensing-standard.md)) and `qualia_core_db::bundle::cbor_ld_manifest::CommonsObligation`. It prevents exploitative uncompensated contribution while guaranteeing `$0` personal humanitarian access for natural persons.
 
-## 1. Required outcome
+## 1. Required outcome & `PC-PAYDOWN-1.0` Two-Pathway Gate
 
-A cooperative project records accepted contributions, cost and agreed compensation/return.
-Ontologically defined usage classes determine which operations fund that finite obligation.
-Ordinary personal humanitarian use is free of mandatory creation-recovery charges; incorporated
-entities and agents acting for them are the primary required-contribution classes under applicable
-accepted terms. Eligible humanitarian work can be exempt even when performed through an organization.
+A cooperative project records accepted contributions, audited production cost (`civics:SemanticUnit` / `production_cost_cents`), and bounded compensation/return (`roi_cap_percent`, `perpetual_fees_prohibited = true`).
+Ontologically defined usage classes (`odrl:Policy`) determine which operations fund that finite obligation:
+- **Pathway 1 (Natural Persons & Qualifying Humanitarian Use):** Free (`$0`) of mandatory creation-recovery charges; no mandatory wallet, no automatic personal debt, no behavioral-data or advertising barter.
+- **Pathway 2 (Incorporated / Commercial Entities & Agents Acting for Them):** Contributes toward the finite audited recovery pool (`accumulated_pool_cents`) while the named obligation remains open.
 
 Eligible usage contributes an amount above separately accounted event operating costs and fees.
-Only the designated recovery component pays down the named project obligation. When the agreed
-target is fulfilled, that creation-recovery component stops. The profile does not impose perpetual
-royalties, automatic compound debt or a new target merely because another provider serves the asset.
+Only the designated recovery component pays down the named project obligation. When `CommonsObligation::is_discharged()` holds (`c_paid >= c_max`), the obligation sunsets permanently to offline `$0 PermissiveCommonsDischarged` and the creation-recovery component stops. The profile prohibits perpetual royalties, automatic compound debt, or resetting a discharged obligation on mirrors or forks.
 
 This requirement is not a promise that software alone can eradicate exploitation. Contributors
 retain agency, attribution, agreed remuneration and contestable records; voluntary donation of work
@@ -236,4 +241,4 @@ independent multi-cell/rail/exemption tests.
 Use focused libraries under existing economics owners: contributions, valuation, usage_classes,
 recovery_target, reservations, allocations, fulfilment and separate settlement backends/tests.
 No monolithic compensation engine or duplicate ledger. See the
-[implementation workstream](./qdnf-imp/workstreams/06-roles-economics-evidence.md).
+[implementation workstream](../../../plans/qdnf-imp/workstreams/06-roles-economics-evidence.md).

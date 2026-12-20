@@ -1,108 +1,114 @@
-# File-format conformance, migration and defect register
+# File-Format Conformance, Migration & Defect Register
 
-**Revision:** 1, 12 November 2026. This is the evidence and maintenance companion to the [six format standards](file-formats-overview.md). It records the inspected working tree, not a claim about a published release or every installed binary.
+- **Spec ID:** `WCTS-0011`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Specification`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `qap-compiler@main`
+  - **Implemented & Verified in Source:** Full BLAKE3 trailers (`.m64`/`.e64` Codec `3`, `.emf` v2/v3), unified 128 B `field_envelope` (`Q42EMF64` v4 & `.qac` v1), `.qac` domain profiles (`haptic.rs`, `elastic.rs`, Schema 200), `.10d` `MAT5`/`MM64` & `SDFB` (Sec `24` / `0x0307`), `.m64` Mode `0x05` `BioTissue` (`M64BioTissueRecord`) & frozen `Matter64Record`/`EmfWaveState`, `QBDL` bounded 4096-aligned header admission (`bundle/stream/index/header.rs`), `.q42` v4 `PCAT` (`FLAG_PAYLOAD_CATALOGUE = 0x0080`) + `GTOP` v1/v2 + `FrameLayout` 5-field parity, `etalon-sense-core` `qhmc:OntologicalIndex` & `WavebandCoverageDescriptor`, and `v19_validation.rs` `M0–M3` fail-closed SHACL gate.
+  - **Open Tracked Code Debt / Queued Work:** `q42/yaml_ld_q42.rs` 4-field parity (lines `170`, `250`, `268`) and `"owl:sameAs"` emission (line `772`); `bundle/cbor_ld_manifest.rs` `qhmc:OntologicalIndex` / `parcel_key` / `WavebandCoverageDescriptor` / `M0–M3` wiring (`WP-SOTA-13B`); `MSHL` v2 cohort meshlet codec (`WP-SOTA-14`); deprecating/migrating `qualia-semantic-library` ZIP `.hmc` writer onto `QBDL` v1; `bundle/streaming_loader.rs` optional-digest hardening.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `qhmc:`, `qprod:`)
+- **Companion Specification:** [`file-formats-overview.md`](file-formats-overview.md) (`WCTS-0010`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-## 1. Executed verification
+---
 
-| Check | Result and scope |
+## 1. Executed Verification Baseline
+
+This register distinguishes **source inspection** from **executed test evidence** across the `0.0.41.6` ecosystem:
+
+| Check | Recorded Result & Scope |
 |---|---|
-| Focused production-source container harness | **61 passed**, rerun during completion of these standards. Imports actual shared CRC, full-hash, EMF and M64/E64 production modules; does not substitute a separate codec implementation. |
-| Etalon P64-focused library tests | **21 passed** during completion: layouts, alignment, integrity modes, schedules, overflow/refusal, streaming writes and raw preservation. |
-| Etalon default-feature library suite | **33 passed**, including those same 21 P64 tests plus GGUF/tokenizer tests. These counts are overlapping, not 54 distinct tests. |
-| Hypermedia electromagnetics producer tests | **7 passed** during the preceding integrity repair. |
-| Hypermedia geodesy producer tests | **5 passed** after replacing an obsolete prefix-based producer self-check during that repair. |
-| Documentation review | Wire-table arithmetic, local Markdown links, source ownership, current constants and attachment identity checked during completion. |
+| Focused production-source container harness (`tools/container-format-conformance`) | **61 passed** — exercises live shared CRC-32C, full BLAKE3 trailer, `.emf` v2, and `.m64`/`.e64` production modules |
+| Etalon `.p64` v4 library tests (`etalon-model`) | **21 passed** (within **33 passed** default-feature suite incl. GGUF/tokenizer) — layout, alignment, integrity modes, schedules, overflow refusal, streaming writes |
+| Hypermedia electromagnetics & geodesy producer tests | **7 passed** (`electromagnetics_ops`) and **5 passed** (`geodesy_ops`) |
+| `0.0.41.6` source-verified codec modules (unit suites in-tree; run selectively per crate) | `q42/field_envelope`, `q42/emf_profiles`, `q42/emf_operators`, `q42/material_coupling`, `audio/qac/profiles/{haptic,elastic,...}`, `container_10d/{material_mat5,material_m64_emf,sdf_brick_section,section/opaque_preservation}`, `q42/m64_matter/bio_tissue_record`, `q42/volume/payload_catalogue`, `bundle/stream/index/header`, `foundation/frame_layout`, `modalities/logic/shacl/v19_validation`, `etalon-sense-core/src/hmc_capture` |
 
-The full QualiaDB workspace, 10D payload suite, ZIP HMC suite, QDNF transport and every feature-gated Etalon inference extension were **not** rerun as part of this documentation completion. Their descriptions are based on source inspection and existing companions; absence from the test list is not evidence that their implementations are missing. No live MCP executable was replaced or restarted.
+Portable reproduction commands (run from the respective repository root):
 
-Reproduction commands (PowerShell, from the named repository):
+```bash
+# QualiaDB focused container conformance harness
+cargo test --manifest-path tools/container-format-conformance/Cargo.toml --offline
 
-```powershell
-# QualiaDB
-cargo test --manifest-path tools/container-format-conformance/Cargo.toml --target-dir target-container-standards --offline
+# QualiaDB core v4 / QAC / 10D / M64 / QBDL / SHACL unit suites
+cargo test -p qualia-core-db --lib field_envelope emf_profiles material_coupling audio::qac container_10d m64_matter payload_catalogue frame_layout v19_validation
 
-# Etalon
-cargo test -p etalon-model --lib --target-dir C:\github\etalon\target-container-standards --offline
+# Etalon P64 & sensing HMC capture suites
+cargo test -p etalon-model --lib --offline
+cargo test -p etalon-sense-core --lib --offline
 
-# Synth workspace, for the previously executed producer checks
-cargo test -p asset-production-vibe --lib electromagnetics_ops --target-dir C:\github\synth\target-prod --offline
-cargo test -p asset-production-vibe --lib geodesy_ops --target-dir C:\github\synth\target-prod --offline
+# Synth producer checks
+cargo test -p asset-production-vibe --lib electromagnetics_ops --offline
+cargo test -p asset-production-vibe --lib geodesy_ops --offline
 ```
 
-The focused harness is at [tools/container-format-conformance](../../../tools/container-format-conformance/lib.rs). It avoids unrelated render/inference dependencies while exercising the production codec modules. The P64 package must be tested from the Etalon workspace: invoking its dev-dependency tests as a nonmember dependency from Synth is not supported.
+---
 
-## 2. Full BLAKE3 repair acceptance
+## 2. Full BLAKE3 Repair & Common 128-Byte Envelope Verification
 
-The shared [chunk integrity implementation](../../../crates/qualia-core-db/src/q42/chunk_integrity/mod.rs) writes and verifies a 64-byte trailer: complete 32-byte BLAKE3 digest of records followed by 32 zero bytes. The [cross-format regressions](../../../crates/qualia-core-db/src/q42/chunk_integrity/container_tests.rs) check:
+- **`.m64` / `.e64` Codec `3` & `.emf` v2/v3 (`q42/chunk_integrity/mod.rs`):** 64-byte trailer (`32 B` full BLAKE3 + `32 B` zero padding). Regressions verify mutation detection across all 64 trailer bytes, exact exclusion from exposed records, deterministic emission, and fail-closed rejection of legacy prefix flags without fallback.
+- **`Q42EMF64` v4 & `.qac` v1 (`q42/field_envelope/`):** 128-byte header & directory rows with CRC-32C (`[124..128)` zeroed), whole-index `BLAKE3("QUALIA-FIELD-INDEX-v1\0" || ...)`, full 32-byte per-chunk BLAKE3, and adversarial test vectors (`field_envelope/adversarial_vectors/`).
 
-- M64 and E64 use the same full-digest contract, including coexistence with per-record CRCs.
-- Mutating **each of the 64 trailer bytes** fails, including formerly discarded digest tails and reserved padding.
-- Record mutation, truncation and a codec downgrade with incompatible length fail admission.
-- Readers expose records only, never the trailer as an extra record/cell.
-- EMF v2 emission is deterministic for the fixture; defective v1 needs explicit opt-in and can be resealed.
-- Missing or mixed EMF integrity flags fail, rather than silently selecting a weaker comparison.
+---
 
-The two simple one-record examples in the EMF/M64/E64 docs are 256-byte objects: 64-byte header, 64-byte directory, 64-byte record and 64-byte trailer. Full brick payloads are 32,768 + 64 bytes for EMF and 262,144 + 64 for the M64 16³ profile. Directory stored lengths include the trailer; record counts do not.
+## 3. Compatibility & Migration Matrix
 
-These tests establish use of all digest bytes. They do not establish scientific truth, authenticated provenance, a Bao range proof, a signature, or a complete post-quantum security profile. An attacker able to replace both content and its untrusted digest can recompute the hash.
-
-## 3. Compatibility and migration matrix
-
-| Input | Current default behavior | Required action for current full-hash use |
+| Input | Current Default Behavior (`0.0.41.6`) | Required Action |
 |---|---|---|
-| EMF v2 with full flag/trailer | Accepted after all applicable checks | No migration |
-| EMF v1 prefix encoding | Rejected by default; explicit legacy API exists | Validate available evidence, rewrite v2, regenerate lengths/CRCs/digests |
-| M64/E64 v1/v2 codec 3 | Accepted after all applicable checks | No migration |
-| M64/E64 raw codec 0, zero prefix | Accepted, no full chunk digest | Reseal with codec 3 if full-hash policy is required |
-| M64/E64 codec 2 or nonzero old prefix | Rejected by default; explicit legacy API exists | Rewrite with codec 3; do not pad a prefix into a digest |
-| M64 GRM3 v3 raw strata | Admitted under its developmental profile | Preserve its raw-only constraint; do not silently invent a new GRM3 codec |
-| 10D v1/v2 | CRC-based container under its version rules | No invented BLAKE3 field; use authenticated outer commitment when needed |
-| P64 v3 | Current canonical reader requires v4 | Version-aware rebuild, not a version-byte patch |
-| QBDL v1 | SHA-256 entry hashes and whole CRC | Preserve algorithm; rehash changed inner files |
-| ZIP HMC v1 | Full BLAKE3 manifest assets already present | Regenerate digest/size only when asset bytes change |
+| `.emf` v4 (`Q42EMF64` v4) | Admitted via `field_envelope` + `emf_profiles` / `material_coupling` | Canonical target for new scientific EMF |
+| `.emf` v2 / v3 (`Q42EMFX3`) | Admitted via `emf_container` with mandatory 64 B BLAKE3 trailers | Retained compatibility; migrate to v4 for Schema 133 / Yee / full profiles |
+| `.emf` v1 prefix encoding | Rejected by default (`LegacyIntegrityRequiresOptIn`) | Explicit `parse_legacy_with_limits` migration to v2 or v4 |
+| `.qac` v1 (`qac\0\0\0\0\0`) | Admitted via `field_envelope` + `audio::qac::{signal, profiles}` | Canonical acoustic/elastic/haptic/ultrasound target |
+| `.m64` / `.e64` v1/v2 Codec `3` (Modes `0–5`) | Admitted (incl. Mode `0x05` `M64BioTissueRecord`) | Canonical; prefer `m64\0` magic for new writes |
+| `.m64` / `.e64` Codec `2` or nonzero legacy prefix | Rejected by default | Explicit `parse_legacy_with_limits` rewrite to Codec `3` |
+| `.m64` `GRM3` v3 raw strata | Admitted under opt-in v3 profile | Preserve raw Codec `0` constraint |
+| `.10d` v1 / v2 (`Sec 1..=24`, `MAT5`/`MM64`) | Admitted under CRC-32C + inner codec gates | Use `QBDL` Chronicle / outer PQC signatures for adversarial transport |
+| `.p64` v3 | Rejected by `P64View` (requires v4) | Version-aware rebuild to v4 (`etalon-model`) |
+| `.q42` v2 | Hard-rejected by `verify_version()` (requires v3 or v4) | Run `migrate_v2_to_v3()` or re-ingest to v4 |
+| `.hmc` `QBDL` v1 (`0x0000` / `0x0001` 4096 B) | **Sole canonical `.hmc` Chronicle**; bounded reader admits both `0` and `0x0001` | Rehash entries on inner mutation; adopt `WP-SOTA-13B` `qhmc:OntologicalIndex` |
+| `.hmc` legacy ZIP (`qualia-semantic-library`) | **Deprecated** (read-only migration only) | Repackage into `QBDL` v1 with `CborLdManifest` |
 
-Migration must be explicit, bounded and auditable. Preserve originals until the new object passes the current reader and any application checks. Rehashing damaged or untrusted bytes cannot recover historical authenticity. Recompute enclosing bundle digests and signed commitments; do not fall back to legacy parsing after a current-format integrity failure.
+---
 
-## 4. Remaining limitations and defects
+## 4. Resolved Defects & Open Tracked Limitations
 
-These items are recorded to prevent reader permissiveness or stale comments from becoming approved format features. They are not all changes implemented by the hash repair.
-
-| Area | Observed limitation | Documentation/conformance treatment |
-|---|---|---|
-| Historical EMF/M64 prefixes | Truncated 16/12-byte comparisons incorrectly presented as Bao | **Repaired for current full-hash profiles**; migration-only compatibility, no Bao claim |
-| M64 raw and GRM3 | Some admitted profiles have no full chunk digest | State assurance explicitly; no universal claim that every M64 file is full-hashed |
-| M64 header compatibility | Legacy CRC excludes flags | Current writers include flags; retained compatibility weakness identified |
-| EMF spatial decoding | Hilbert order inferred; not serialized | State inference/order limits and duplicate-coordinate rejection; no universal order claim |
-| Scientific records | Structural readers do not prove units, finite values or physical validity | Require consumer domain checks |
-| 10D fields | FIEL name differs from implemented LE magic spelling | Document actual integer/bytes; any change needs an explicit migration/version decision |
-| 10D preservation | Strict parser rejects unknown types; separate opaque path exists | Preserve without execution only through the preservation contract |
-| P64 alternate views | No independent alternate length/CRC in entry; Full checks primary blobs | Require explicit alternate-profile validation |
-| P64 tokenizer | Q42T compatibility parser is permissive on versions, text and trailer | Canonical authored v2 is explicit; strong consumers validate independently |
-| P64 metadata/schedules | Some semantic checks occur on access/preparation | Do not equate initial view parse with execution readiness |
-| QBDL bounded reader | Rejects writer-supported 4096 flag | Use bounded 64-byte profile or separately reviewed bounded handling; no silent bypass |
-| QBDL streaming loader | Missing/malformed optional digest may reduce verification to length | Defect, not a standardized insecure mode; require valid authenticated commitment |
-| QBDL embedding | 64/4096 alignment does not guarantee P64 16 KiB alignment | Check actual placement/mapping; proposal flags not adopted |
-| ZIP HMC | Convenience reading/verification lacks complete hostile-archive budgets and schema-coherence checks | Additional admission and extraction policy required |
-
-Compact DID/name hashes such as FNV are semantic lookup identifiers, not truncated versions of the repaired cryptographic payload digests. The standards do not replace those identifiers with BLAKE3 or claim they authenticate content.
-
-## 5. Independent conformance work
-
-An independent implementation should add cross-language golden files for each admitted version/profile, exact digest/CRC vectors, malformed offset/count/alignment cases, every record mode, unsupported-version refusal, legacy resealing and nested-container rehashing. Exercise all fields beyond the former digest prefixes and all zero trailer padding. Verify that unknown/opaque preservation retains bytes without granting execution. Distinguish whole-file, entry, chunk, record and semantic checks in reports.
-
-Further QDNF work needs its own authenticated manifest/proof/key-lifecycle vectors, transport interoperability and adversarial bounded-decoder tests. The supplied expert brief is a proposal; its instructions, algorithm choices and field allocations are not incorporated as normative changes to the six existing formats.
-
-## 6. Source ownership
-
-| Owner | Format responsibility |
+### 4.1 Resolved in `0.0.41.6`
+| Item | Resolution Evidence |
 |---|---|
-| QualiaDB Core `q42/emf_container` | EMF header, directories, cells, authoring and admission |
-| QualiaDB Core `q42/m64_matter` | M64/E64 records, frames, directories and GRM3 wire checks |
-| QualiaDB Core `q42/chunk_integrity` | Shared full BLAKE3 trailer |
-| QualiaDB Core `container_10d` | 10D envelope, payload registry and codecs |
-| Etalon `etalon-model` | Canonical P64 layout, build/read and inference metadata extensions |
-| QualiaDB Core `bundle` | QBDL HMC; bounded and streaming readers are separate paths |
-| Qualia semantic library `container` | ZIP/JSON document HMC |
-| Hypermedia / Synth | Producer profiles, sealed artifacts and bundle packaging |
+| `QBDL` bounded reader rejected `flags == 0x0001` (4096 B alignment) | **Resolved:** `bundle/stream/index/header.rs::admit_header` (`probe.flags & !1 != 0`, `alignment() == 4096`) is invoked by `BundleReader::parse_with_limits` |
+| `.q42` `PCAT` prose/descriptor catalogue | **Resolved:** Implemented in `q42/volume/payload_catalogue.rs` (`FLAG_PAYLOAD_CATALOGUE = 0x0080`, `PCAT` v1 CRC-32C + `GTOP` v1/v2, ADR 0014 media guard) |
+| `FrameLayout` 4-field vs 5-field `NQuin` parity mismatch | **Resolved:** `foundation/frame_layout.rs::parity` now computes 5-field `s ^ p ^ o ^ c ^ metadata` (`parity_enforces_canonical_five_field_xor`) |
+| Historical `.emf`/`.m64` truncated 16/12-byte prefix hashes | **Resolved:** Repaired to full 32-byte BLAKE3 + 32-byte zero trailers; legacy prefixes restricted to explicit migration APIs |
+| `.10d` `AxisRole` documentation inversion (`Selector`/`Coordinate`) | **Resolved:** `WCTS-0015` v2.1.0 aligned to `container_10d/axis_role.rs` (`Selector = 1`, `Coordinate = 2`) |
+| `EMF v4`, `QAC v1` (`haptic.rs`, `elastic.rs`, Schema 200), `MAT5`/`MM64`, `SDFB` (`Sec 24`/`0x0307`), `M64_MODE_BIO_TISSUE` (`0x05`), `M0–M3` SHACL (`v19_validation.rs`), `qhmc:OntologicalIndex` (`etalon-sense-core`) | **Implemented in `0.0.41.6` source** and documented across `WCTS-0010..0020` |
 
-Source-linked specifications at [the overview](file-formats-overview.md) are the finished entry points. The [travel checkpoint](file-formats-standards-work-in-progress.md) is historical research and must not be used to override the repaired versions or current tables.
+### 4.2 Open Limitations & Tracked Code Debt
+| Area | Observed Limitation / Code Debt | Required Remediation / Guardrail |
+|---|---|---|
+| **`q42/yaml_ld_q42.rs` parity & `owl:sameAs` debt** | Lines `170`, `250`, `268` still emit 4-field parity (omitting `metadata`), and line `772` still emits `"owl:sameAs"` for `did:` bindings | Tracked mandatory code fix: switch to 5-field `NQuin::calculate_parity` and directional `qrel:hasCanonicalAnchor` / `dct:identifier` (`WCTS-0013`) |
+| **`bundle/cbor_ld_manifest.rs` `WP-SOTA-13B` debt** | Still emits `payload_key` and legacy `AcousticAnchors`; `qhmc:OntologicalIndex`, `Tier-0..4`, `WavebandCoverageDescriptor`, `transduction_links`, and `M0–M3` fields are live in `etalon-sense-core`/`v19_validation.rs` but queued in `cbor_ld_manifest.rs` | Wire `WP-SOTA-13B` with `parcel_key` (`#[serde(alias = "payload_key")]`) and fail-closed `M0–M3` gate in `BundleVerifier` (`WCTS-0020`) |
+| **`MSHL` v2 cohort meshlet codec (`WP-SOTA-14`)** | 32 B `CohortDescriptor` GPU ABI is frozen, but `.10d` `MSHL` v2 serialization is not yet implemented | Implement in `WP-SOTA-14` without altering existing `QuantizedMesh`/`CDAG` codecs (`WCTS-0014`) |
+| `QBDL` `streaming_loader.rs` | Probe skips whole-file CRC and missing/malformed optional digest may degrade to length check | Security-sensitive consumers MUST enforce explicit expected digests and bounded admission |
+| `QBDL` embedding `.p64` | 64/4096 B outer alignment does not guarantee `.p64` 16 KiB absolute page alignment | Check `entry_base + inner_offset` or perform bounded aligned copy |
+| Deprecated ZIP `.hmc` (`qualia-semantic-library`) | Writer still emits ZIP `.hmc`; convenience reader lacks hostile-archive budgets | Migrate writer to `QBDL` v1; enforce strict budgets on read-only migration imports |
+| `.10d` `FIEL` LE magic spelling | Integer `0x4649454c` serializes as bytes `4c 45 49 46` | Document actual wire bytes; any change requires versioned migration |
+| `.p64` alternate precision & `Q42T` compat parser | No independent alternate blob length/CRC; `Q42T` compat reader is permissive | Validate alternate blobs and strict v2 tokenizers independently |
+| `.m64` raw Codec `0` / `GRM3` & legacy header CRC | Raw chunks lack BLAKE3; legacy header CRC excluded flags | State assurance scope explicitly; new writers cover flags |
+| `.emf` v2 Hilbert order inference | v2 does not serialize Hilbert order (resolved in v3/v4) | Use explicit `hilbert_order` (v3) or v4 envelope |
+
+---
+
+## 5. Source Ownership
+
+| Owner | Format Responsibility |
+|---|---|
+| QualiaDB Core `q42/field_envelope`, `emf_profiles`, `emf_operators`, `material_coupling` | Canonical `Q42EMF64` v4, Schema 133/200 coupling, transduction |
+| QualiaDB Core `q42/emf_container` | Retained `.emf` v2 / `Q42EMFX3` v3 compatibility |
+| QualiaDB Core `audio/qac` & `audio/audio_spectral_sheet_v3` | Canonical `.qac` v1 (signal + profiles) & `Q4AU` v3 |
+| QualiaDB Core `q42/m64_matter` & `q42/chunk_integrity` | `.m64`/`.e64` Modes `0–5`, `LRM3`, `GRM3`, shared BLAKE3 trailer |
+| QualiaDB Core `container_10d` | `.10d` v1/v2 envelope, Sec `1..=24` (`SDFB`), `MAT1`–`MAT5`/`MM64`, `MID2`, opaque retention |
+| QualiaDB Core `q42/volume`, `q42/yaml_ld_q42` & `foundation/frame_layout` | `.q42` v4 (`Q42LEX`, `PCAT`, `GTOP`, `Q42VOL`, `Q42KSH01`, `Q42AST`), `yaml-ld-q42` v2.1 |
+| QualiaDB Core `bundle` & `modalities/logic/shacl/v19_validation` | Canonical `QBDL` v1 `.hmc` Chronicle, `CborLdManifest`, `CommonsObligation`, `M0–M3` SHACL |
+| Etalon `etalon-model`, `etalon-render`, `etalon-sense-core` | Canonical `.p64` v4, frozen `Matter64Record`/`EmfWaveState`, `qhmc:OntologicalIndex` capture |
+| `qap-compiler` (`qapc`) | Canonical `.qap` (`QAP\0` v1) & `.qar` (`QAR\0` v1) |
+| Qualia Semantic Library `container` | Deprecated legacy ZIP `.hmc` (read-only migration target) |

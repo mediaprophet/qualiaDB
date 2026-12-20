@@ -1,250 +1,136 @@
-# Q42 AcousticPlane — Internal Draft Standard
+# Q42 AcousticPlane & `Q4AU` v3 Real-Time Spatial Audio Companion
 
-**Version:** 0.1.1 (draft)  
-**Date:** 2026-08-15  
-**Status:** Internal draft — not submitted externally  
-**Branch:** `0.0.40`  
-**Normative code:** `crates/qualia-core-db/src/audio/` (`acoustic_plane.rs`, `acoustic_sab.rs`, `audio_spectral_sheet.rs`), `crates/qualia-core-db/src/net/sonic_token.rs`, `crates/qualia-core-db/src/render/acoustic.rs`
-
-This is a **U3 binary contract**, not a Q42 volume layout. It does not encode NQuins
-and is not affected by five-field SuperBlock ECC. Sizes below (8-byte token, 328-byte
-uniform, 1024-byte SAB, 20-byte Q4AU header) are unchanged.
-
----
-
-## Abstract
-
-This draft defines the **U3 AcousticPlane** binary contracts for Qualia WASM: 64-bit Sonic Tokens, the `AcousticUniform` worklet payload, the 1024-byte SharedArrayBuffer (`Q3AS`) layout, and the phenomenal **σ parity** mapping shared with the visual spectral pipeline. It does **not** define LLM waveform generation — U0 emits structure (tokens), never PCM.
+- **Spec ID:** `WCTS-0018a`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Candidate Companion`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** 64-bit `SonicToken` + SPSC `SonicTokenRing`, 328-byte `AcousticUniform`, 1024-byte `Q3AS` SharedArrayBuffer layout (`audio/acoustic_plane.rs`, `acoustic_sab.rs`), `Q4AU` v1/v2 (`20 B` header) and **`Q4AU` v3 (`Q4AuHeaderV3` `64 B` cache-line header + `SofaHrirEntry` HOA/SOFA FIR table, `audio/audio_spectral_sheet_v3.rs`)**, 48-byte **`HolosonicSonicToken48`** (`audio/holosonic.rs`), and zero-heap 4-bus **`SceneAudioBusGraph`** (`audio/scene_audio_graph.rs`).
+  - **Proposed:** Complete Portal/WASM reader migration from `Q4AU` preview sidecars onto canonical `.qac` v1 (`WCTS-0018`) for all scientific and archival audio playback.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `qhmc:`, `etalon:`)
+- **Parent & Related Specifications:** [`qac-acoustic-container.md`](qac-acoustic-container.md) (`WCTS-0018`, canonical `.qac` v1 archival/scientific container), [`q42-10d-tensor-standard.md`](q42-10d-tensor-standard.md) (`WCTS-0015`), [`full-spectrum-field-contract.md`](full-spectrum-field-contract.md) (`WCTS-0017b`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
 ---
 
-## 1. Scope & non-goals
+## 1. Scope & Relationship to Canonical `.qac` v1 (`WCTS-0018`)
 
-### In scope
+This companion defines the **U3 AcousticPlane** real-time runtime binary contracts for QualiaDB native and WASM hosts:
+1. Hot-path symbolic events (64-bit `SonicToken` and 48-byte `HolosonicSonicToken48`).
+2. Zero-heap 4-bus spatial wavefield synthesis (`SceneAudioBusGraph`) with shared SDF+BVH occlusion and camera PGA `Motor` synchronization.
+3. Real-time binaural/HOA spectral sidecars (`Q4AU` v1/v2/v3 with embedded `SofaHrirEntry` FIR tables).
+4. Worklet transport (`AcousticUniform` `328 B` and `Q3AS` `1024 B` SharedArrayBuffer).
 
-- Hot-path symbolic events (Sonic Tokens)
-- Parametric synthesis driven by `Tensor10D` SOA
-- Binaural staging from tensor position + camera yaw
-- Cold STFT sidecar header (`Q4AU` v1) and additive v2 planes (mel + MFCC)
-- CQT mmap kind (`SIDECAR_KIND_CQT` in header `_pad`)
-- Browser transport (SAB + float mirror)
-
-### Out of scope (v0.1)
-
-- KEMAR HRTF table assets (analytic head model only)
-- MP3/AAC as storage truth
-- Neural audio from U0
+**Normative Storage Boundary:** Authoritative archival, scientific, calibrated PCM/STFT, elastodynamic, haptic, and ultrasonic audio storage **MUST** use the canonical **`.qac` v1** container ([`qac-acoustic-container.md`](qac-acoustic-container.md), `WCTS-0018`), not `Q4AU` sidecars or lossy MP3/AAC streams. U0 inference emits structured symbolic tokens, never raw PCM.
 
 ---
 
-## 2. Compute universe placement
+## 2. Compute Universe Placement
 
-| Universe | ID | Ledger | Notes |
-|----------|-----|--------|-------|
-| U0 | `LlmInference` | KV + weights | May push Sonic Tokens; **never PCM** |
-| U1 | `Tensor10D` | SOA pin | U3 **aliases** U1 partition (read-only) |
-| U2 | `Viewport` | Render targets | Visual σ → CIE |
-| U3 | `AcousticPlane` | Same as U1 | Muted when `OperationalMode::Reserve` |
-
----
-
-## 3. Sonic Token (64 bits)
-
-**Size:** 8 bytes (`#[repr(C)]`, `Pod`).  
-**Magic flag:** `0x0053` (`'S'`) in bits 48–63 for validated events.
-
-### 3.1 Bit layout
-
-```
-Bits     Width   Field
-──────────────────────────────────────
-[0..7]     8     delta_time
-[8..11]    4     event_type
-[12..15]   4     channel
-[16..23]   8     note
-[24..31]   8     velocity
-[32..47]  16     tensor_index
-[48..63]  16     flags (SONIC_MAGIC = 0x53 in low byte)
-```
-
-### 3.2 Event types
-
-| Value | Name | Semantics |
-|-------|------|-----------|
-| `0` | NoteOn | MIDI-like onset tied to `tensor_index` |
-| `1` | NoteOff | Release |
-| `2` | ControlChange | CC lane |
-| `3` | Parametric | Engine pulse (no note number) |
-
-### 3.3 Encoding (reference)
-
-```rust
-raw = delta_time
-    | ((event_type & 0x0f) << 8)
-    | ((channel & 0x0f) << 12)
-    | ((note as u64) << 16)
-    | ((velocity as u64) << 24)
-    | ((tensor_index as u64 & 0xffff) << 32)
-    | ((flags as u64 & 0xffff) << 48);
-```
-
-### 3.4 Transport
-
-- **Ring:** process-local SPSC (`SonicTokenRing` in `acoustic_plane.rs`):
-  `UnsafeCell<[u64; 128]>` + `AtomicU32` write/read sequences. Capacity
-  `SONIC_RING_CAP = 128`. This is **not** the `rtrb` logit/control rings used
-  by Phase 8 inference.
-- **Drain:** `drain_sonic_tokens(&mut [u64])` → count written; WASM
-  `drain_sonic_tokens(max)` → JS array of `u64`
-- **SAB slots:** 16 × 8 B at offset 384 (see §5)
+| Universe | ID | Memory Discipline | Notes |
+|---|---|---|---|
+| U0 | `LlmInference` | KV + `.p64` weights | May emit symbolic Sonic Tokens; **never PCM** |
+| U1 | `Tensor10D` | SOA pin | U3 aliases U1 read-only |
+| U2 | `SpatialLens` (`Viewport`) | Render targets | Visual physical/preview projection |
+| U3 | `AcousticPlane` | Same as U1 (zero-heap hot path) | Muted when `OperationalMode::Reserve` |
 
 ---
 
-## 4. AcousticUniform (328 bytes)
+## 3. Symbolic Audio Tokens (`SonicToken` 8 B & `HolosonicSonicToken48` 48 B)
 
-**Alignment:** 4-byte (`f32` fields).  
-**Float export count:** 82 = 18 scalars + 64 preview bins.
+### 3.1 Compact `SonicToken` (8 Bytes, `#[repr(C)]`, `Pod`)
+- Bit layout: `[0..7]` `delta_time` (`u8`), `[8..11]` `event_type` (`0` NoteOn, `1` NoteOff, `2` ControlChange, `3` Parametric), `[12..15]` `channel`, `[16..23]` `note`, `[24..31]` `velocity`, `[32..47]` `tensor_index` (`u16`), `[48..63]` `flags` (`SONIC_MAGIC = 0x0053`).
+- Transport: Process-local SPSC `SonicTokenRing` (`SONIC_RING_CAP = 128`, `UnsafeCell<[u64; 128]>` + `AtomicU32` indices) and 16 × 8 B slots inside `Q3AS`.
 
-### 4.1 C struct (logical)
+### 3.2 `HolosonicSonicToken48` (48 Bytes, `#[repr(C)]`, `Pod` — `audio/holosonic.rs`)
+Zero-heap volumetric wavefield telemetry record emitted by `HolosonicTelemetryBus` (`size_of == 48`):
 
-```rust
-#[repr(C)]
-pub struct AcousticUniform {
-    pub alpha: f32,
-    pub mu: f32,
-    pub position: [f32; 3],
-    pub track_v: f32,
-    pub manifold_w: f32,
-    pub epistemic_q: f32,
-    pub fm_index: f32,
-    pub frequency_hz: f32,
-    pub enabled: u32,
-    pub gain_l: f32,
-    pub gain_r: f32,
-    pub itd_seconds: f32,
-    pub azimuth_rad: f32,
-    pub elevation_rad: f32,
-    pub room_damp: f32,
-    pub stft_frame: f32,
-    pub preview_bins: [f32; 64],
-}
-```
-
-`size_of::<AcousticUniform>() == 328`.
-
-### 4.2 Binaural fields
-
-Populated by `apply_binaural_to_uniform(uniform, listener_yaw)`:
-
-- Source: `position` from tensor `(x, y, z)`
-- Listener yaw: `portal` camera yaw (radians)
-- Model: analytic ITD/ILD (`audio/hrtf.rs`) — not KEMAR tables in v0.1
+| Offset | Bytes | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 8 | `origin_quin_hash: u64` | 64-bit origin `NQuin` hash or semantic entity identifier |
+| 8 | 1 | `archetype: u8` | `HolosonicModality`: `0` VectorCorridor, `1` WaterResonance, `2` FloraWind, `3` Bioacoustic, `4` LandmarkBeacon |
+| 9 | 1 | `deontic_permit: u8` | `0` Permitted, `1` Obligatory, `2` Forbidden/Escrow |
+| 10 | 2 | `flags: u16` | `SONIC_MAGIC` and status bits |
+| 12 | 4 | `tensor_index: u32` | Associated `Tensor10D` node index |
+| 16 | 4 | `fundamental_hz: f32` | Base fundamental frequency (Hz) |
+| 20 | 4 | `phase_rad: f32` | Instantaneous wavefield phase at listener (rad) |
+| 24 | 4 | `epistemic_q: f32` | Epistemic certainty `q` in `[0.0, 1.0]` |
+| 28 | 4 | `interference_gain: f32` | Constructive/destructive wave interference gain ratio |
+| 32 | 4 | `occlusion_gain: f32` | Direct-path acoustic occlusion transmission gain `[0.0, 1.0]` |
+| 36 | 12 | `position: [f32; 3]` | World-space emitter position `[x, y, z]` (m) |
 
 ---
 
-## 5. Acoustic SharedArrayBuffer (`Q3AS`, 1024 bytes)
+## 4. `SceneAudioBusGraph` (Zero-Heap 4-Bus Spatial Graph — `audio/scene_audio_graph.rs`)
 
-**Magic:** `0x5133_4153` (`"Q3AS"`)  
-**Version:** `1`
-
-| Region | Offset | Size | Content |
-|--------|--------|------|---------|
-| Header | 0 | 32 | Slot is 32 B; `AcousticSabHeader` pod is 28 B (includes `_pad: u32`) |
-| Uniform | 32 | 352 | `AcousticUniform` pod (328 B used) |
-| Tokens | 384 | 128 | 16 × 8 B Sonic Token ring |
-| Float mirror | 512 | 328 | `f32[82]` for worklet `Float32Array` view |
-| Reserved | 840 | 184 | Zero (future STFT frame ptr) |
-
-### 5.1 Header fields
-
-| Field | Type | Semantics |
-|-------|------|-----------|
-| `magic` | `u32` | `0x5133_4153` |
-| `version` | `u16` | `1` |
-| `uniform_seq` | `u16` | Incremented each `publish_acoustic_sab` |
-| `token_write` | `u32` | Ring write index |
-| `token_read` | `u32` | Ring read index (worklet) |
-| `stft_frame` | `u32` | Sidecar frame hint |
-| `sample_rate` | `u32` | Default `48000` |
-
-Worklet polls `uniform_seq` (offset 6, `u16` LE) against last seen sequence.
+Synchronizes `AudioListenerPose` (`position`, `forward`, `up`, `right`, `velocity`, `yaw_rad`, `manifold_w`) directly from the camera's 3D PGA `Motor`, managing up to `MAX_SCENE_AUDIO_EMITTERS = 64` emitters with shared analytical SDF + BVH obstacle occlusion (`evaluate_acoustic_occlusion_zero_heap`, material-specific rock/timber/foliage/water absorption, Fresnel diffraction delay, RBJ DF2T biquad low-pass filtering) across four zero-heap buses:
+1. **`DirectBinauralBus`:** Continuous Holosonic wave superposition, per-emitter DF2T occlusion filtering, and short-FIR HRIR binaural convolution (`ZERO_HEAP_HRIR_TAPS = 16`, ITD + ILD + head-shadow).
+2. **`EarlyReflectionsBus`:** 6-tap (`EARLY_REFLECTION_TAPS = 6`) stereo early-reflection delay line driven by scene geometry.
+3. **`LateReverbFreeverbBus`:** Stereo Schroeder/Freeverb 4-comb + 2-allpass network modulated by enclosure density and manifold coordinate $w$.
+4. **`HolosonicTelemetryBus`:** Fixed 64-entry ring (`HOLOSONIC_TELEMETRY_RING_CAP = 64`) of 48-byte `HolosonicSonicToken48` records plus SPSC publication to `SonicTokenRing`.
 
 ---
 
-## 6. Phenomenal σ parity
+## 5. `AcousticUniform` (328 B) & SharedArrayBuffer (`Q3AS`, 1024 B)
 
-Shared fractal wavelength:
-
-```
-fract(σ) = σ - floor(σ)
-λ_nm     = 400 + fract(σ) × 300        // 400–700 nm
-t        = clamp((λ_nm - 400) / 300, 0, 1)
-f_hz     = clamp(1760 × (1 - t) + 110 × t, 55, 8000)
-```
-
-**Visual twin:** `portal_spectral::sigma_to_cie_xyz(σ)` uses the same λ band.  
-**Auditory carrier:** `phenomenal_voice_frequency_hz` blends `f_hz` (72%) with bin-peak heuristic (28%).
-
-**Invariant:** `f_hz(σ) == f_hz(σ + n)` for integer `n`.
+- **`AcousticUniform` (`328 B`, `#[repr(C)]`, 82 floats):** `alpha`, `mu`, `position[3]`, `track_v`, `manifold_w`, `epistemic_q`, `fm_index`, `frequency_hz`, `enabled: u32`, `gain_l`, `gain_r`, `itd_seconds`, `azimuth_rad`, `elevation_rad`, `room_damp`, `stft_frame`, `preview_bins[64]`.
+- **`Q3AS` (`1024 B`, magic `0x5133_4153`, version `1`):**
+  - `[0..32)`: `AcousticSabHeader` (`28 B` Pod + 4 B slot pad: `magic`, `version`, `uniform_seq`, `token_write`, `token_read`, `stft_frame`, `sample_rate` default `48000`)
+  - `[32..384)`: `AcousticUniform` (`328 B` used in `352 B` slot)
+  - `[384..512)`: `16 × 8 B` `SonicToken` ring
+  - `[512..840)`: `f32[82]` float mirror for worklet `Float32Array` view
+  - `[840..1024)`: Reserved zero (`184 B`)
+- Readers **MUST** reject SAB buffers whose `byteLength != 1024`.
 
 ---
 
-## 7. Spectral sidecar header (`Q4AU`, 20 bytes)
+## 6. Legacy Phenomenal $\sigma$ Preview Mapping (Non-Authoritative)
 
-```rust
-#[repr(C)]
-pub struct AudioSpectralSidecarHeader {
-    pub magic: u32,       // 0x5134_4155 "Q4AU"
-    pub version: u16,     // 1 = plane-0 only; 2 = plane-0 + appended v2 planes
-    pub _pad: u16,        // SIDECAR_KIND_STFT = 0, SIDECAR_KIND_CQT = 1
-    pub bin_count: u32,   // typically 64
-    pub frame_count: u32,
-    pub sample_rate: u32, // typically 48000
-}
-// v1 payload: frame_count × bin_count × f32 LE  (plane-0)
-```
+For legacy portal UI previews only (`audio/acoustic_plane.rs`), scalar `Tensor10D.sigma` projects via:
+$$\lambda_{\text{nm}} = 400 + \operatorname{fract}(\sigma)\times 300, \qquad t = \operatorname{clamp}\!\left(\frac{\lambda_{\text{nm}} - 400}{300}, 0, 1\right), \qquad f_{\text{Hz}} = \operatorname{clamp}\bigl(1760(1 - t) + 110 t,\; 55,\; 8000\bigr)$$
+satisfying integer-wrap invariance $f_{\text{Hz}}(\sigma) = f_{\text{Hz}}(\sigma + n)$.
 
-`version == 1` remains valid. `version == 2` does **not** change the 20-byte header
-or plane-0 layout. After plane-0, v2 appends:
-
-```
-SpectralV2SubHeader (12 B): magic 0x324D_3451 "Q4M2", n_mel u32, n_mfcc u32
-mel plane:  frame_count × n_mel  × f32 LE
-MFCC plane: frame_count × n_mfcc × f32 LE
-```
-
-Cold bake: `bake_stft_sidecar_demo(frames)` / `bake_cqt_sidecar_demo(frames)` in
-portal WASM; native `bake_spectral_v2_from_samples`. mmap path:
-`{storage}/spectral/audio/{hash}.bin`.
+**Legacy-Projection Note (v1.9):** This `400–700 nm` mapping is strictly a **legacy human-visible UI preview sonification heuristic**, NOT a physical equivalence between electromagnetic wavelength and acoustic frequency. Authoritative multi-band electromagnetic fields use arbitrary-Hz `.emf` v4 / `EmfWaveState` (`WCTS-0017`, `WCTS-0017b`), authoritative acoustics use `.qac` v1 (`WCTS-0018`), and any physical cross-domain coupling requires an explicit `qrel:transducesWaveBetween` operator.
 
 ---
 
-## 8. Conformance
+## 7. Spectral Sidecar Format (`Q4AU` v1/v2 & Live `Q4AU` v3)
 
-Implementations MUST:
+### 7.1 `Q4AU` v1/v2 (`20 B` Header — `audio/audio_spectral_sheet.rs`)
+Magic `0x5134_4155` (`"Q4AU"`), `version: u16` (`1` plane-0 only; `2` appends 12-byte `Q4M2` sub-header + mel & MFCC planes), `_pad: u16` (`0 = STFT`, `1 = CQT`), `bin_count: u32`, `frame_count: u32`, `sample_rate: u32`.
 
-1. Keep hot-path audio APIs zero-heap (`&mut [T]` out buffers).
-2. Never store MP3/AAC as semantic truth — sheets + tokens only.
-3. Preserve σ parity formulas byte-identical to `audio/acoustic_plane.rs` oracles.
-4. Reject SAB buffers whose `byteLength !== 1024`.
+### 7.2 `Q4AU` v3 (`Q4AuHeaderV3` 64 B + `SofaHrirEntry` — `audio/audio_spectral_sheet_v3.rs`)
+Cache-line-aligned `#[repr(C, align(64))]` 64-byte header (`Q4AU_VERSION_V3 = 3`) supporting Higher-Order Ambisonics up to 3rd order (`(L+1)^2 <= 16` channels, `SN3D_ACN = 0` or `N3D_ACN = 1`), embedded SOFA HRIR FIR tables, octave-band RT60, and acoustic portal coupling:
 
-### Test vectors
+| Offset | Bytes | Field | Normative Meaning |
+|---:|---:|---|---|
+| 0 | 4 | `magic: u32` | `0x5134_4155` (`"Q4AU"`) |
+| 4 | 2 | `version: u16` | `3` (`Q4AU_VERSION_V3`) |
+| 6 | 2 | `transform_kind: u16` | `0 = STFT`, `1 = CQT`, `2 = HOA_STFT` |
+| 8 | 4 | `bin_count: u32` | Frequency bins per frame (`> 0`) |
+| 12 | 4 | `frame_count: u32` | Frame count (`> 0`) |
+| 16 | 4 | `sample_rate: u32` | Sample rate (Hz, e.g. `48000`) |
+| 20 | 1 | `ambisonic_order: u8` | HOA order $L \in \{0..=3\}$ (`(L+1)^2` channels) |
+| 21 | 1 | `channel_normalization: u8` | `0 = SN3D_ACN`, `1 = N3D_ACN` |
+| 22 | 2 | `sofa_fir_taps: u16` | FIR taps per ear in SOFA table (default `64`) |
+| 24 | 4 | `sofa_direction_count: u32` | Number of `SofaHrirEntry` directions |
+| 28 | 4 | `sofa_block_offset: u32` | Absolute byte offset to SOFA table (`0` if absent) |
+| 32 | 2 | `mel_count: u16` | Mel band count (`0` if absent) |
+| 34 | 2 | `mfcc_count: u16` | MFCC count (`0` if absent) |
+| 36 | 12 | `rt60_bands_sec: [f32; 3]` | Low / mid / high octave-band RT60 decay times (s) |
+| 48 | 8 | `portal_coupling_did_hash: u64` | Linked acoustic portal boundary DID hash |
+| 56 | 4 | `portal_transmission_gain: f32` | Portal transmission scalar gain `[0.0, 1.0]` |
+| 60 | 4 | `header_crc32c: u32` | CRC-32C over header bytes `[0..60)` |
 
-```powershell
+Each **`SofaHrirEntry`** (`#[repr(C)]`, `524` bytes for `SOFA_DEFAULT_FIR_TAPS = 64`) stores `azimuth_deg: f32`, `elevation_deg: f32`, `itd_samples: f32`, `left_fir: [f32; 64]`, and `right_fir: [f32; 64]`. Zero-heap `encode_hoa_acn_sn3d` computes ACN/SN3D real spherical-harmonic gains into caller-supplied `[f32; 16]`.
+
+---
+
+## 8. Conformance Verification
+
+Conforming implementations MUST preserve zero-heap hot-path APIs (`&mut [T]` caller buffers), reject `Q3AS` buffers with `byteLength != 1024`, validate `Q4AuHeaderV3` CRC-32C and HOA order bounds, and store archival/scientific audio in `.qac` v1 (`WCTS-0018`):
+
+```bash
 cargo test -p qualia-core-db audio:: --lib
 cargo test -p qualia-core-db phenomenal_hrtf phenomenal_sigma_visual_audio_parity --lib
-node docs/tests/phenomenal-verify.mjs
 ```
-
----
-
-## 9. Changelog
-
-| Version | Date | Change |
-|---------|------|--------|
-| 0.1 | 2026-06-17 | Initial draft — shipped U3 on Pages |
-| 0.1.1 | 2026-08-15 | Paths + SPSC ring match crate; Q4AU-v2 + CQT kind recorded without changing v1 sizes |
-
----
-
-*See [`standards-backlog.md`](standards-backlog.md) for external submission timeline.*

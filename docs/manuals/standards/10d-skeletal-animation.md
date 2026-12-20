@@ -1,4 +1,17 @@
-# SKL1, SKL2 & SSM1 Skeletal Animation and Biomechanical Rig Section
+# `SKL1`, `SKL2` & `SSM1` Skeletal Animation and Biomechanical Rig Section
+
+- **Spec ID:** `WCTS-0014c`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Companion`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** `SKL1` rigid dual-quaternion / PGA motor rig & clip codec (`container_10d::skeletal_section::mod.rs`, `skeletal_container.rs`), `SKL2` multi-regime biomechanical rig (`v1` 32 B / `v2` 64 B joints, 5 `KinematicSolverRegime`s, loop closures, landmarks, actuation pathways) and `SSM1` PCA statistical shape basis (`container_10d::skeletal_section::skl2.rs`), plus GPU skinning in `etalon_render::skeletal`.
+  - **Proposed:** None beyond existing `SKL2` / `SSM1` v2 baseline.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `etalon:`)
+- **Parent Specification:** [`10d-container-standard.md`](10d-container-standard.md) (`WCTS-0014`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
+
+---
 
 Source implementation: `container_10d::skeletal_section` (`mod.rs` and `skl2.rs`) and
 `container_10d::skeletal_container`. Container section tag: 16

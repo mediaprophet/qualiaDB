@@ -1,76 +1,43 @@
-# G-COORD — CoordinateSystem · Realm · Position (v0)
+# G-COORD — Coordinate System, Realm & Spatial Envelope Shapes
 
-**Packet:** W5 / COORD-01 · **Status:** shapes + dialect + **remap bind landed** (2026-09-05)  
-**Rule:** G-COORD does not replace DNS/IP. Network identity, adjacency, and routing without DNS/IP live in **QDNF** (`qualia-decentralized-network-fabric/`) — **wait: that spec is still in design; do not implement QLink/QRoute yet.** `did:q42` here is a storage/QRC locus, not a DNI. Locus is not a person.  
-**Script:** all labels, aliases, and authored place names are **UTF-8**. Do not ASCII-fold language. Machine tokens (`earth` / `cosmos` / `fictional`) are identifiers, not display text.
+- **Spec ID:** `WCTS-0054d`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion *(Companion to [`unified-authoring-mcp-contract-standard.md`](unified-authoring-mcp-contract-standard.md), `WCTS-0054`)*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `poet@0.0.41.6`
+  - **Implemented:** In-process `vibe::catalog::cosmic` (`Cosmic.geodetic_to_ecef`, `Cosmic.geodetic_distance`, `Cosmic.body_profile`, `Cosmic.flrw_distance`, `Cosmic.stardate_to_gregorian`), `GraphDatabase.sparql`, `Render.gpu_set_camera`, `poet_host/invoke/ids/mod.rs` (1,262 IDs), and Track B Puppeteer spatial envelope coordinates (`FluidPressureField` 48 B, `InstructiveDirectionEnvelope` 64 B in `crates/vibe/src/puppeteer/abi.rs`).
+  - **Proposed:** Complete native **Aether**/**Etalon** Map Lens & Cosmos Lens multi-scale rendering over `.hmc` `QBDL` v1 `Tier-0..4` streams.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/vibescript/runtime#` (`vibe:`), `http://www.opengis.net/ont/geosparql#` (`geo:`), `http://www.w3.org/2006/time#` (`time:`); bridged to legacy `q42:` in `core-ontologies/v19-bridge.n3`.
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-## Classes (OWL-ok technical CRS records)
+---
 
-### `q42:CoordinateSystem`
+## 1. Normative Scope & Network Separation
 
-A named CRS or fictional frame. Grounding, in order:
+`G-COORD` models coordinate reference systems, realms, and spatiotemporal positions for **Characterized Places (`STEP`)**, Map/Spatial Lenses, and VibeScript cells:
+- **Not a Network Address:** Network identity, below-IP adjacency, and routing live strictly in **QDNF** (`WCTS-0055`). A `CoordinateSystem` or `Position` is NEVER an IP address, DNS name, or DNI.
+- **Not a Person:** `did:q42:` anchors non-person entities and topological QRC loci (`WCTS-0004`); a coordinate locus is NEVER a natural person (`WCTS-0001`).
+- **UTF-8 First:** All authored place names, Indigenous/custodial toponyms, and aliases MUST remain full UTF-8 without ASCII folding; machine tokens (`earth`, `cosmos`, `fictional`, `speculative`, `viewpoint`) are identifiers, not display labels.
 
-1. GeoSPARQL / WGS84-class geo when the realm is Earth
-2. Existing `did:q42` topological locus (identifier.rs) for native pointers
-3. Temporal axis via Allen/LTL already in the engine — not a new Host clock
+---
 
-### `q42:Realm`
+## 2. Classes & Canonical Bridge (`q42:*` → `https://ns.civics.au/*`)
 
-| Value | Meaning |
-|-------|---------|
-| `earth` | Geospatial; OSM-class layers |
-| `cosmos` | Celestial / FLRW-class; live `Cosmic.*` if used |
-| `fictional` | Authored worlds |
-| `speculative` | Counterfactual / hypothetical |
-| `viewpoint` | Observer-relative; not a network address |
+- **`q42:CoordinateSystem`** *(bridged to `qdb:CoordinateReferenceFrame`)*: Grounds in (1) GeoSPARQL / WGS84 (`geo:`) for Earth, (2) `did:q42:` QRC/anchor coordinates (`WCTS-0004`) and `.10d` `Tensor10D` frames (`WCTS-0015`), and (3) `time:ProperInterval` / Allen interval algebra (`modalities/spatio_temporal.rs`).
+- **`q42:Realm`:** `earth` (geospatial/OSM/GIS), `cosmos` (celestial/FLRW via `Cosmic.*`), `fictional` (authored worlds), `speculative` (counterfactual/what-if), `viewpoint` (observer-relative `SpatialLens`).
+- **`q42:Position`:** Realm-scoped coordinate (`q42:inRealm`, `q42:inSystem`, optional `q42:time`). Also aligns directly with metric `[x, y, z]` world origins in `FluidPressureField::cell_origin` and `InstructiveDirectionEnvelope::origin_and_radius` (`WCTS-0050` §11.6) for `STAGE-6:ACTUATE`.
 
-### `q42:Position`
+---
 
-Realm-scoped coordinate. Properties: `q42:inRealm`, `q42:inSystem`,
-`q42:time` (optional). A Vibe cell MAY carry `q42:hasPosition` without being a
-map container.
+## 3. VibeScript Surface & Live Host Binds
 
-## Vibe dialect (no new keywords)
+Positions are represented as typed VibeScript records or `direction` / `wind_field` metric tuples without inventing unregistered `qualia.coord.*` invokes:
 
-Human:
-
-```vibe
-using GraphDatabase;
-
-effect fn place(query: string) -> List {
-    return GraphDatabase.sparql({
-        query: query,
-        take: 64
-    });
-}
-```
-
-Position as data, not syntax:
-
-```vibe
-let here = {
-    realm: "earth",
-    system: "wgs84",
-    lat: -37.8,
-    lon: 144.9
-};
-```
-
-Unknown realm names are ordinary record fields. Diagnose stays E100/E001 for
-bad types; there is no `E9xx` coord family until a live bind exists.
-
-## Bind (thinnest) — landed as remap, no new Host id
-
-| Want | Live fit | Action |
-|------|----------|--------|
-| Geo query | `GraphDatabase.sparql` | remap (empty local kernel; daemon for live graph) |
-| Earth position | `Cosmic.geodetic_to_ecef` / `geodetic_distance` | **live in-process** (`vibe::catalog::cosmic`) |
-| Celestial math | `Cosmic.body_profile` / `flrw_distance` | **live in-process** |
-| Fiction time | `Cosmic.stardate_to_gregorian` | **live in-process** |
-| GPU camera | `Render.gpu_set_camera` | remap (preview dock) |
-| Dedicated CRS invoke | none | **do not add** `qualia.coord.*` |
-
-## Chrome
-
-Map containers: Earth (geo) + Cosmos + Fiction skins on the remaps above.
-Temporal scrubber is the Timeline **aspect**, not a Host clock. UTF-8 place labels.
+| Operation | Live `vibe:InvokeId` (`poet_host/invoke/ids/mod.rs`) | Execution |
+| :--- | :--- | :--- |
+| Geospatial graph query | `GraphDatabase.sparql` | Local kernel / daemon |
+| Earth geodetic transforms | `Cosmic.geodetic_to_ecef`, `Cosmic.geodetic_distance` | In-process (`vibe::catalog::cosmic`) |
+| Celestial / cosmological math | `Cosmic.body_profile`, `Cosmic.flrw_distance` | In-process |
+| Narrative / epoch time | `Cosmic.stardate_to_gregorian` | In-process |
+| Etalon Spatial Lens camera | `Render.gpu_set_camera` | Native Aether/Etalon preview |
+| Puppeteer spatial wind/gust | `direction` / `wind_field` (`crates/vibe/src/puppeteer/`) | Frozen 48 B / 64 B Etalon GPU parcels |

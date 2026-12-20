@@ -1,50 +1,60 @@
 # Qualia Identifier (`did:qi`) DID Method Specification
 
-**Status:** W3C Community Group Report–style draft (internal). Not a W3C Technical Report. Not submitted to a Community Group. Not registered in the [W3C DID Specification Registries](https://www.w3.org/TR/did-spec-registries/).
-**Method name:** `qi`
-**Prefix:** `did:qi:`
-**Date:** 2026-09-10
-**Version of this draft:** 0.1.0
-**Source decision:** [DID-QI-01](./qualia-decentralized-network-fabric/qdnf-imp/cscp-imp/decisions/did-qi-git-utxo.md)
-**Implements:** [W3C DID Core 1.0](https://www.w3.org/TR/did-core/) method requirements for Create, Read, Update, Deactivate, DID documents, resolution metadata, security considerations, and privacy considerations.
+- **Spec ID:** `WCTS-0003`
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA — not a W3C Technical Report, not submitted to a Community Group, not registered in the [W3C DID Specification Registries](https://www.w3.org/TR/did-spec-registries/))*
+- **Maturity Status:** Candidate Specification
+- **Method Name / Prefix:** `qi` / `did:qi:`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Full in-process zero-heap CRUD runtime in `crates/qualia-core-db/src/did_qi/` (`create`, `read`, `update`, `deactivate`, `GitObjectStore`, caller-supplied UTXO verification, `reject_forbidden_locators`, offline test vectors); **Post-Quantum Hybrid `QIQECP` (`Ed25519 + ML-DSA-87`) controller lifecycle** in `crates/qualia-core-db/src/did_qi/qecp.rs` (`create_qecp`, `read_qecp`, `update_qecp`, `deactivate_qecp`, `QecpProof87`, `did:qi:qecp:document:v1`, `MAX_QECP_RECORD`); and zero-heap URI/hint verifier in `crates/qualia-core-db/src/identity/did_qi.rs`.
+  - **Proposed:** Public relay/MASQUE deployment (`CSCP-08`), W3C DID Spec Registry registration, and external IETF/W3C liaison.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`), `https://ns.civics.au/webizen/fiduciary#` (`webizen:`); compatibility context `https://webizen.network/ns/did-qi/v1` retained verbatim for byte-exact v0.1 QCDE-1 test vectors (§9.1, §20).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
+- **Source Decision:** [DID-QI-01](../../plans/qdnf-imp/cscp-imp/decisions/did-qi-git-utxo.md)
+- **Implements:** [W3C DID Core 1.0](https://www.w3.org/TR/did-core/) method requirements for Create, Read, Update, Deactivate, DID documents, resolution metadata, security considerations, and privacy considerations.
 
-This document is the Qualia Identifier method specification for ☉ Human-Centric Internet (HCInet) **instrument** identity (node, organisation, contextual persona). It is not Human-Centered AI (🎯). It is not `did:q42` (Q42 Resource Coordinate). It is not a CSCP relay, not Gate B, and not an IETF Internet-Draft.
+This document is the Qualia Identifier method specification for **☉ Human-Centric Internet (HCInet)** pairwise and contextual **instrument** identity (`qdb:IdentifierInstrument` inside a `qdb:EnumeratedIdentityState` [`EIS`], linked via `qrel:identifiesViaInstrument`). It is not Human-Centered AI (🎯). It is not `did:q42` (non-person entity/Chronicle anchor & QRC, `WCTS-0004`). It is not a CSCP relay, not Gate B, and not an IETF Internet-Draft.
 
 ---
 
 ## 1. Status of this document
 
-This is a **complete DID method specification** in the style of a W3C Community Group Report. An independent reviewer asked “is this a DID method spec?” must answer **yes**: the four DID Core operations are defined here with algorithms, encodings, fail-closed errors, and implementable test vectors. No CRUD operation is left as a stub.
+This is a **complete DID method specification** aligned with the live `qualiaDB@0.0.41.6` runtime (`crates/qualia-core-db/src/did_qi/` and `crates/qualia-core-db/src/did_qi/qecp.rs`). All four DID Core operations (`Create`, `Read`, `Update`, `Deactivate`) are specified and implemented in-tree in both classical QCDE-1 compatibility mode (`QiDocumentSignature2026`, §9.4) and **post-quantum hybrid `QIQECP` (`Ed25519 + ML-DSA-87`) mode** (§9.5), with fail-closed errors and offline test vectors (§20).
 
 It is **not**:
 
-- registered (`qi` is absent from DID Spec Registries as of this draft);
-- implemented as a shipping resolver (see sibling assignment DID-QI-IMPL);
-- a claim that CSCP-08 (public MASQUE / live relay URL) or CSCP-12 (datatracker submit) is done;
-- authorisation to mint production identifiers or to treat git / UTXO / DNS as a connectivity gate.
-
-SDO path if later submitted: W3C Community Group Report for the method; DID Spec Registries registration is a **separate** step that this draft does not perform.
+- registered (`qi` is absent from W3C DID Spec Registries as of v0.2.0);
+- a claim that CSCP-08 (public MASQUE / live relay URL) or CSCP-12 (external datatracker submit) is done;
+- authorization to treat git / UTXO / DNS as a connectivity gate or to collapse a natural person into a single DID string.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
 ---
 
-## 2. Relationship to DID Core
+## 2. Relationship to DID Core & the v1.9 Four-Way EIS Firewall
 
 A W3C Decentralized Identifier is `did:<method>:<method-specific-id>`. [DID Core 1.0](https://www.w3.org/TR/did-core/) requires a method to define:
 
-| DID Core operation | This method |
-|---|---|
-| Create | §11. First signed document; DID derived from the SHA-256 genesis payload digest |
-| Read | §12. Resolve from an invitation-scoped git object store, an in-memory store, or caller-supplied UTXO transaction bytes |
-| Update | §13. Controller signature; monotonic `qi.generation`; git tag analogue; optional UTXO spend-and-recommit |
-| Deactivate | §14. Tombstone generation; empty CSCP services; optional UTXO tombstone; further updates fail closed |
+| DID Core operation | Classical QCDE-1 (`did_qi/method.rs`) | Hybrid PQ `QIQECP` (`did_qi/qecp.rs`) |
+|---|---|---|
+| Create | §11. `create()` — SHA-256 genesis payload digest + Ed25519 proof | §9.5. `create_qecp()` — `QIQECP` record carrying `QecpPublicKey87 + QecpProof87` |
+| Read | §12. `read()` — memory / invitation-scoped git / caller-supplied UTXO | §9.5. `read_qecp()` — verifies both Ed25519 & ML-DSA-87 + canonical round-trip |
+| Update | §13. `update()` — monotonic `qi.generation`, `previousDigest`, controller proof | §9.5. `update_qecp()` — controller rotation/update gated by `QecpProof87` |
+| Deactivate | §14. `deactivate()` — tombstone generation, empty services, fail-closed | §9.5. `deactivate_qecp()` — PQ-signed permanent tombstone |
+
+### 2.1 Four-Way Identity Firewall Integration (`WCTS-0001`)
+
+Under the v1.9 Four-Way Identity Firewall (`human-centric-nomenclature.md` §4):
+
+- A `did:qi:` identifier is strictly a revocable **`qdb:IdentifierInstrument`**, NEVER `owl:sameAs` a living natural person (`qdb:InalienableHumanNature`).
+- Natural-person relationships bind one or more pairwise `did:qi:` instruments into a **`qdb:EnumeratedIdentityState` (`EIS`)** via directional **`qrel:identifiesViaInstrument`**, stewarded locally by a **`webizen:InformaticsFiduciary`** (requiring $\ge 2$ cryptographic instruments, $\ge 1$ entity-centric dataset, and zero `commercialPlatformOwner`).
+- `did:qi:` instruments also anchor pairwise custody, `BioSeal` morph-salt binding (`WCTS-0006`), and QDNF Who-Plane routing (`WCTS-0055`) without ever serving as a global public correlation key.
 
 Resolution returns a DID document plus `didDocumentMetadata` and `didResolutionMetadata` (§15). Verification relationships used by this method are `authentication`, `assertionMethod`, and `capabilityInvocation` (§9). Security and privacy considerations are §18 and §19.
 
-QDNF already required this bar before anyone calls a string a DID method ([identifier-resolution.md](./qualia-decentralized-network-fabric/identifier-resolution.md) §3). `did:q42:` does not meet it and remains a Q42 Resource Coordinate.
+QDNF already required this bar before anyone calls a string a DID method ([identifier-resolution.md](./qualia-decentralized-network-fabric/identifier-resolution.md) §3). `did:q42:` (`WCTS-0004`) is locked strictly to non-person entity/Chronicle anchors and QRC pointers.
 
-This method publishes **identity and a DID document**. CSCP MAY put mailbox keys and approved relay **hints** in `service` entries. The method does **not** forward datagrams. Git objects, UTXO commitments, and `did.json` on a hostname do not replace CSCP Gate B.
+This method publishes **instrument identity and a DID document**. CSCP MAY put mailbox keys and approved relay **hints** in `service` entries. The method does **not** forward datagrams. Git objects, UTXO commitments, and `did.json` on a hostname do not replace CSCP Gate B.
 
 ---
 
@@ -218,12 +228,14 @@ Git objects and UTXO commitments in this method use these digests as specified i
 
 ### 9.1 JSON-LD `@context`
 
-A published document MUST include `@context` as an array whose first element is `https://www.w3.org/ns/did/v1`. This method’s documents also include:
+A published document MUST include `@context` as an array whose first element is `https://www.w3.org/ns/did/v1`.
 
-- `https://w3id.org/security/suites/ed25519-2020/v1` — `Ed25519VerificationKey2020`
-- `https://webizen.network/ns/did-qi/v1` — `qi`, `CscpMailbox`, `HostnameAlias`, `QiDocumentSignature2026`
+- **Canonical v0.2 Namespace Alignment:** Vocabulary definitions for `qi`, `CscpMailbox`, `HostnameAlias`, `QecpProof87`, and EIS bindings (`qdb:EnumeratedIdentityState`, `qrel:identifiesViaInstrument`) live under **`https://ns.civics.au/*`** (`https://ns.civics.au/qualiadb/core#`, `https://ns.civics.au/webizen/fiduciary#`).
+- **v0.1 Vector Compatibility Context:** Existing QCDE-1 test vectors (§20) and `did_qi/document.rs` preserve the original `@context` array:
+  - `https://w3id.org/security/suites/ed25519-2020/v1` — `Ed25519VerificationKey2020`
+  - `https://webizen.network/ns/did-qi/v1` — compatibility IRI for `qi`, `CscpMailbox`, `HostnameAlias`, `QiDocumentSignature2026`
 
-The third IRI is a stable name for this draft’s JSON-LD terms. The vocabulary document need not be fetched to verify proofs; verification uses QCDE-1 and Ed25519, not remote context expansion. Resolvers MUST NOT dereference `@context` URLs as a Read dependency (offline test vectors).
+Resolvers MUST NOT dereference `@context` URLs over the network as a Read dependency (offline deterministic verification).
 
 ### 9.2 Required properties
 
@@ -231,13 +243,13 @@ The third IRI is a stable name for this draft’s JSON-LD terms. The vocabulary 
 |---|---|
 | `id` | Exactly the `did:qi:` string derived in §7. MUST match the store key. |
 | `controller` | The same DID (self-controlled instrument). Controller rotation is an Update that keeps `id` and changes `verificationMethod`. |
-| `verificationMethod` | At least one `Ed25519VerificationKey2020` with `publicKeyMultibase` (`z` \|\| base58btc(`0xed 0x01` \|\| 32-octet public key)). `id` is a DID URL fragment on this DID. `controller` is this DID. |
+| `verificationMethod` | At least one `Ed25519VerificationKey2020` with `publicKeyMultibase` (`z` \|\| base58btc(`0xed 0x01` \|\| 32-octet public key)); in `QIQECP` mode (§9.5), paired with `QecpPublicKey87` (`Ed25519 + ML-DSA-87`). `id` is a DID URL fragment on this DID. `controller` is this DID. |
 | `authentication` | DID URL(s) of keys allowed to authenticate as the instrument. |
 | `assertionMethod` | DID URL(s) of keys allowed to assert credentials as the instrument. |
 | `capabilityInvocation` | DID URL(s) of keys allowed to Update/Deactivate this document and to invoke QDNF route-update capability ([identifier-resolution.md](./qualia-decentralized-network-fabric/identifier-resolution.md) §2 item 4). A session `authentication` key MUST NOT Update the document unless it is also listed here. |
 | `service` | Array, possibly empty. Types defined in §10. |
 | `qi` | Object: `generation` (uint32), `deactivated` (boolean), `createdUnix` (uint32 Unix seconds of genesis, immutable), optional `previousDigest` (multibase SHA-256 of the prior unsigned document), optional `disclosure` duplicate of mailbox disclosure for document-level policy. |
-| `proof` | Qi Document Proof v1 (§9.4). |
+| `proof` | Qi Document Proof v1 (§9.4) or `QIQECP` hybrid PQ proof record (§9.5). |
 
 `alsoKnownAs` is OPTIONAL. It MAY contain `did:web:<domain>` Frontdoor aliases and other DID URLs. A hostname belongs here or in `HostnameAlias` — **never** in `id`. Rotating DNS, GitHub Pages, or a registrar MUST NOT change the DID.
 
@@ -259,11 +271,9 @@ Relative verification-method ids (`#key-0`) appear only in the **genesis payload
 - `createdUnix` is copied unchanged from genesis through all generations (document birth time, not update time).
 - `deactivated` false until Deactivate; then true forever for this DID.
 
-### 9.4 Qi Document Proof v1
+### 9.4 Qi Document Proof v1 (Classical Compatibility Mode)
 
-This method does **not** use RDF Dataset Canonicalization (URDNA2015) and does **not** claim conformance to W3C Data Integrity `eddsa-rdfc-2022` or `Ed25519Signature2020` as a Linked Data proof suite. Keys are still `Ed25519VerificationKey2020` so the public-key encoding matches HCAI-ANP Frontdoor documents.
-
-Proof type name: `QiDocumentSignature2026`.
+This mode uses `QiDocumentSignature2026` over QCDE-1 (implemented in `crates/qualia-core-db/src/did_qi/method.rs`). It does **not** claim conformance to W3C Data Integrity `eddsa-rdfc-2022` and does **not** satisfy CNSA 2.0 post-quantum requirements on its own (see §9.5 for the live hybrid PQ mode).
 
 ```
 message = "did:qi:document:v1" || 0x00 || unsignedDigest
@@ -282,6 +292,22 @@ proof.proofValue = "z" || base58btc(proofValue_raw)
 | `verificationMethod` | DID URL of the `capabilityInvocation` key used |
 
 Verify: drop `proof`; QCDE-1; SHA-256; rebuild `message`; Ed25519 verify against the referenced public key. Failure is `invalid_proof`.
+
+### 9.5 Post-Quantum Hybrid `QIQECP` Controller Lifecycle (`Ed25519 + ML-DSA-87`, Implemented)
+
+Implemented in `crates/qualia-core-db/src/did_qi/qecp.rs` (`create_qecp`, `read_qecp`, `update_qecp`, `deactivate_qecp`, `encode_qecp_record`), aligned with [`pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md) (`WCTS-0030`):
+
+- **Wire Record Envelope (`MAX_QECP_RECORD = 10 + QECP_BUNDLE87_WIRE_LEN + MAX_CANONICAL`):**
+  - Bytes `[0..6]`: ASCII magic `QIQECP`
+  - Bytes `[6..10]`: `u32` little-endian `unsigned_canonical.len()` (bounded by `MAX_CANONICAL = 8192`)
+  - Bytes `[10..10 + 7321]`: `QecpPublicKey87 + QecpProof87` signed bundle (`ML-DSA-87` PK 2592 B + `Ed25519` PK 32 B + `ML-DSA-87` sig 4627 B + `Ed25519` sig 64 B + 6 B bundle header)
+  - Remaining bytes: exact QCDE-1 `unsigned_canonical` document
+- **Domain Separation Context:** `did:qi:qecp:document:v1` passed as the FIPS 204 ML-DSA-87 / QECP context string over `proof_message(&sha256_32(unsigned_canonical))`.
+- **Fail-Closed Verification Invariants:**
+  1. **Both** the `Ed25519` signature AND the NIST FIPS 204 `ML-DSA-87` signature MUST verify (`verify_qecp87`); accepting only one valid signature is forbidden.
+  2. `out.controller_pk` MUST equal `pk.ed25519_pk` (`QiError::ControllerMismatch` otherwise).
+  3. Re-encoding the decoded `QiDocument` via `encode_unsigned` MUST match `unsigned_canonical` byte-for-byte (`QiError::MalformedDocument` otherwise).
+  4. Relay-only locator checks (`check_relay_only`), monotonic generation increments, and permanent tombstone enforcement apply identically to `create_qecp`, `update_qecp`, and `deactivate_qecp`.
 
 ---
 
@@ -764,7 +790,7 @@ Empty-store Read MUST fail closed (`not_found`), not invent a document from the 
 This specification does **not**:
 
 - register `qi` in DID Spec Registries or any IANA registry;
-- implement a Rust resolver, git daemon, or chain client;
+- ship a network git daemon or chain RPC client (the live Rust implementation in `crates/qualia-core-db/src/did_qi/` is an in-process zero-heap CRUD + `QIQECP` verifier using local stores and caller-supplied UTXO bytes);
 - complete CSCP-08 (live public relay URL / MASQUE Internet) or CSCP-12 (IETF datatracker submit);
 - set Internet honesty flags;
 - replace Gate B, QSession, or a RelayLease;
@@ -773,7 +799,7 @@ This specification does **not**:
 - lock the method to one ticker, one forge, or `git://` as the security profile;
 - put ☉ in DID strings;
 - claim HCAI-ANP handshake/WebRTC binding is implemented;
-- authorise `owl:sameAs` merger of NaturalAgents.
+- authorise `owl:sameAs` merger of `qdb:InalienableHumanNature` / `NaturalAgent` records.
 
 `did:hcinet` remains a reserved alternative method string if `qi` is later judged too opaque. It is not specified and not registered here.
 
@@ -790,7 +816,7 @@ This specification does **not**:
 | `did:ion` | Sidetree + Bitcoin batching; different architecture |
 | `did:pkh` | CAIP-10 account ids; account model, not this UTXO profile |
 | Historical `did:git` drafts | Git object backing; do not take GitHub as the method |
-| `did:q42` | QRC pointer; not CRUD |
+| `did:q42` | Non-person entity/Chronicle anchor & QRC pointer (`WCTS-0004`); not mutable controller CRUD |
 
 ---
 
@@ -798,13 +824,14 @@ This specification does **not**:
 
 - W3C DID Core 1.0, https://www.w3.org/TR/did-core/
 - W3C DID Specification Registries, https://www.w3.org/TR/did-spec-registries/ (this method is not listed)
-- RFC 8032 Ed25519, RFC 8785 JCS, RFC 4648 / multibase base58btc, FIPS 180-4 SHA-256
+- RFC 8032 Ed25519, NIST FIPS 204 ML-DSA-87, RFC 8785 JCS, RFC 4648 / multibase base58btc, FIPS 180-4 SHA-256
 - CAIP-2 blockchain namespace identifiers
-- [DID-QI-01](./qualia-decentralized-network-fabric/qdnf-imp/cscp-imp/decisions/did-qi-git-utxo.md)
-- [human-centric-nomenclature.md](./human-centric-nomenclature.md)
+- [DID-QI-01](../../plans/qdnf-imp/cscp-imp/decisions/did-qi-git-utxo.md)
+- [human-centric-nomenclature.md](./human-centric-nomenclature.md) (`WCTS-0001`)
+- [pqc-cryptographic-suite-standard.md](./pqc-cryptographic-suite-standard.md) (`WCTS-0030`)
 - [identifier-resolution.md](./qualia-decentralized-network-fabric/identifier-resolution.md) §3 QRC
-- [hcai-agreement-negotiation-protocol.md](./hcai-agreement-negotiation-protocol.md) (`did:web` Frontdoor; nomenclature)
-- CSCP `-00` ContactDescriptor generation and relay-only Direct exclusion
+- [hcai-agreement-negotiation-protocol.md](./hcai-agreement-negotiation-protocol.md) (`WCTS-0056`)
+- Code anchors: `crates/qualia-core-db/src/did_qi/` (`method.rs`, `qecp.rs`, `document.rs`, `utxo.rs`, `vectors.rs`), `crates/qualia-core-db/src/identity/did_qi.rs`.
 
 ---
 
@@ -812,4 +839,5 @@ This specification does **not**:
 
 | Date | Change |
 |---|---|
-| 2026-09-10 | Initial complete method specification (Create/Read/Update/Deactivate, QCDE-1, git SHA-256 objects, parameterized UTXO, four offline vectors). Method not registered. Runtime not in this assignment. |
+| 2026-09-10 | v0.1.0 — Initial complete method specification (Create/Read/Update/Deactivate, QCDE-1, git SHA-256 objects, parameterized UTXO, four offline vectors). |
+| 2026-12-20 | v0.2.0 (`WCTS-0003`) — Documented live `crates/qualia-core-db/src/did_qi/` runtime and `did_qi/qecp.rs` (`QIQECP` hybrid `Ed25519 + ML-DSA-87`, `QecpProof87`, `did:qi:qecp:document:v1`), migrated normative vocabulary to `https://ns.civics.au/*` (retaining `webizen.network` for byte-exact v0.1 vectors), and integrated the v1.9 Four-Way EIS Firewall (`qdb:EnumeratedIdentityState`, `qrel:identifiesViaInstrument`). |

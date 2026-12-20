@@ -1,20 +1,22 @@
 # QPR Post-Quantum Security and Crypto Reuse
 
-**Status:** Proposed replacement-runtime security profile; integration and independent review required
+- **Spec ID:** `WCTS-0055` *(Companion: Post-Quantum Transport & Record Profile `qpr-pq-1` / CNSA 2.0)*
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion *(Master PQC Specification: [`pqc-cryptographic-suite-standard.md`](../pqc-cryptographic-suite-standard.md), `WCTS-0030`)*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented (`crates/qualia-core-db/src/crypto/network/`):** Full NIST FIPS 203 (`kem/`: `ML-KEM-512/768/1024`), FIPS 204 (`mldsa/`: `ML-DSA-44/65/87` + `HashML-DSA`), FIPS 205 (`slh_dsa/`: `SLH-DSA` SHA2 & SHAKE `128s/128f/192s/192f/256s/256f`), hybrid KEM (`hybrid_kem/`: IETF `X-Wing` `ML-KEM-768 + X25519` & CNSA 2.0 `ML-KEM-1024 + X25519`), CNSA 2.0 `QECP-87` (`qecp.rs`: `Ed25519 + ML-DSA-87`, wired into `did_qi/qecp.rs`), `pq_handshake/` (`CRY-02` staged handshake + `minima.rs` fail-closed downgrade guard), RFC 9180 `PQ-HPKE` (`hpke_pq/` + `object_stream/`), `COSE-PQ` (`cose/`), alternative-assumption PQC (`fn_dsa/` Falcon-512/1024, `hqc_kem/` HQC-128/192/256, `stateful_hbs/` LMS/HSS), M-of-N threshold custody (`threshold_pq/`), and NIST ACVP KAT vectors (`vectors/`).
+  - **Proposed:** Complete live multi-node QLink/QSession bearer integration and independent third-party cryptographic audit over the full QPR state machine.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/webizen/fiduciary#` (`webizen:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-**Working profile:** `qpr-pq-1`, target default for the new implementation
+**Working profile:** `qpr-pq-1` & CNSA 2.0 (`WCTS-0030`), mandatory default (`minima.rs` forbids `PROFILE_CLASSICAL`).
 
 ## 1. Security objective and profile boundary
 
-The new [Qualia Peer Runtime](./peer-runtime.md) targets quantum-resistant confidentiality and
-authentication using established primitives from QualiaDB's crypto libraries. The innovation is
-their integration with governed peer operation, compact evidence and bounded execution. This design
-does not invent a cipher, KEM or signature algorithm, or assert that the proposed protocol is proven.
+The [Qualia Peer Runtime](./peer-runtime.md) enforces quantum-resistant confidentiality and authentication using QualiaDB's live `crates/qualia-core-db/src/crypto/network/` PQC library ([`WCTS-0030`](../pqc-cryptographic-suite-standard.md)). The architectural contribution is binding those standardized NIST/IETF primitives with governed peer operation, compact evidence, `ZeroizeOnDrop`, and bounded zero-heap hot-path handles. This design does not invent a cipher, KEM, or signature algorithm, and does not assert FIPS 140-3 module validation.
 
-The earlier `qdnf-crypto-1` suite is a classical compatibility profile. It cannot satisfy the QPR
-replacement's post-quantum release claim. `qpr-pq-1` is a new, explicitly negotiated profile, with
-distinct transcript/record/schema versions. Its identifiers and larger digest fields cannot be
-inserted into version-1 bytes without a version change. No silent fallback is permitted.
+The earlier `qdnf-crypto-1` suite is a classical compatibility reference only. `minima.rs` enforces `PROFILE_CLASSICAL` rejection fail-closed (`CryptoError::Downgrade`, zero automatic classical retry, `single_algorithm_is_enough == false`).
 
 Distinguish three claims: resistance to later decryption of recorded traffic, resistance to an
 active quantum attacker forging authentication, and durability of signed historical evidence.
@@ -22,39 +24,34 @@ Hybrid key establishment alone addresses neither the controller-authority chain 
 forgery. Each capability, route, contract, checkpoint and recovery authorization in a claimed PQ
 trust path must have an accepted PQ binding. Transport upgrade does not repair classical-only roots.
 
-## 2. Target algorithm choices
+## 2. Target algorithm choices (Aligned with `WCTS-0030`)
 
-| Purpose | `qpr-pq-1` choice | Role |
+| Purpose | Live `0.0.41.6` Primitive (`crypto/network/`) | Role |
 |---|---|---|
-| Online key establishment | Fresh X25519 plus ML-KEM-768 | Combine classical and post-quantum contributions, with validated inputs and transcript-bound key confirmation |
-| Controller/session and durable record proofs | ML-DSA-65 and Ed25519, both required under one bound proof policy | Migration hedge against failure of either family; never accept whichever signature happens to verify |
-| Transcript, authority and artifact commitments | SHA-384 with explicit algorithm/length | Versioned full digests outside compact Quin fields; avoid a hidden SHA-256-only commitment bottleneck |
-| Key derivation and private tokens | HKDF-SHA-384 / HMAC-SHA-384 with separate purpose labels | Independent link/session/record/discovery keys; no ambiguous concatenation of secrets or contexts |
-| Packet encryption | ChaCha20-Poly1305 with 256-bit keys | Symmetric traffic protection, bounded usage and nonce discipline; retain separate forgery/data limits |
-| Optional offline recovery/root evidence | SLH-DSA-SHA2-256s under a separate profile | Hash-based algorithm diversity for infrequent evidence, not packet signing or an automatic fallback |
+| Online key establishment | `hybrid_kem/`: **X-Wing** (`ML-KEM-768 + X25519`) and CNSA 2.0 **`ML-KEM-1024 + X25519`** | Hybrid classical + FIPS 203 KEM with validated inputs, all-zero X25519 rejection, and transcript-bound key confirmation |
+| Controller/session & durable proofs | **`QECP-87`** (`Ed25519 + ML-DSA-87`, `qecp.rs`) and `dual_sign.rs` (`ML-DSA-65 + Ed25519`) | Mandatory dual-proof policy; both signatures must verify (`single_algorithm_is_enough == false`) |
+| Transcript, authority & artifact commitments | SHA-384 / SHA-256 / BLAKE3 with explicit algorithm/length | Versioned full digests outside compact 48 B Quin fields |
+| Key derivation & private tokens | HKDF-SHA-384 / HKDF-SHA-256 / HMAC with domain labels | Independent link/session/record/discovery keys |
+| Packet encryption | ChaCha20-Poly1305 & AES-256-GCM (256-bit keys) | Symmetric traffic protection with bounded nonce discipline |
+| Multi-recipient sealed custody | **`hpke_pq/`** (RFC 9180 HPKE `Base`/`Auth` over X-Wing / ML-KEM-768/1024) + **`cose/`** (`COSE-PQ`) | Sealed `.qap`, `.q42`, `.10d`, and `.hmc` recipient wrapping |
+| Archival root & non-lattice diversity | **`slh_dsa/`** (FIPS 205 SHA2/SHAKE `128s..256f`), **`fn_dsa/`**, **`hqc_kem/`**, **`stateful_hbs/`** (LMS/HSS), **`threshold_pq/`** | Long-term `.qar` / `.q42` archival seals, backup code-based KEM, compact edge sigs, and M-of-N recovery custody |
 
-ML-KEM, ML-DSA and SLH-DSA are specified respectively by
-[NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final),
-[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) and
-[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). Parameter-set labels do not establish one
-end-to-end security category for the protocol. Hashes, AEAD tags, authentication roots, implementation
-leakage, and key handling all constrain a claim. Dependency names do not imply FIPS module validation.
+## 3. Live `0.0.41.6` Crypto Module Anchors (`crates/qualia-core-db/src/crypto/network/`)
 
-## 3. Existing libraries and repair boundaries
-
-| Repository anchor | Existing implementation | Required network integration |
+| Module Anchor | Implemented Capability (`0.0.41.6`) | Master Spec Section |
 |---|---|---|
-| [crypto dependencies](../../../../crates/qualia-core-db/Cargo.toml) | `fips203`, `fips204`, `fips205`, SHA-2 and HKDF dependencies; ML-KEM shim behind `pq-kem` | Select feature closure explicitly; audit actual locked versions, advisories and native/WASM behavior |
-| [KEM shim](../../../../crates/qualia-core-db/src/crypto/pq_kem_shim.rs) | Real ML-KEM key generation/encapsulation/decapsulation with fixed-size wrappers | Name on-wire algorithms ML-KEM, not historical Kyber variants; remove secret `Copy`/`Debug` exposure, provide zeroizing ownership, bounded nonallocating errors and measured workspaces |
-| [ML-DSA signer](../../../../crates/qualia-core-db/src/crypto/fiduciary_crypto.rs) | Real ML-DSA-65 signing/verification | Keys/signatures/context use `Vec`; current context hashing concatenates domain and purpose without lengths. Add a versioned unambiguous network context and caller-buffered primitives without changing old signatures implicitly |
-| [crypto library signing](../../../../crates/qualia-core-db/src/specialized_libs/cryptographic_library/signing.rs) | ML-DSA and SLH-DSA calls | Reuse primitive dispatch, separate bounded protocol verification from authoring/audit allocations; test selected COSE semantics |
-| [key management](../../../../crates/qualia-core-db/src/specialized_libs/cryptographic_library/key_management/mod.rs) | Generation, vault/access, rotation and recovery structure | Bind paired keys, authorized epochs and recovery thresholds to verified controller records; no generic algorithm label as proof of authority |
+| `crypto/network/kem/` | Unified FIPS 203 `ML-KEM-512 / 768 / 1024` with ACVP seed entry points & `ZeroizeOnDrop` | `WCTS-0030` §2 |
+| `crypto/network/mldsa/` | Unified FIPS 204 `ML-DSA-44 / 65 / 87` + `HashML-DSA` (`<= 255` B context) | `WCTS-0030` §3 |
+| `crypto/network/slh_dsa/` | Full FIPS 205 `SLH-DSA` SHA2 & SHAKE `128s/128f/192s/192f/256s/256f` archival seals | `WCTS-0030` §4 |
+| `crypto/network/hybrid_kem/` | IETF `X-Wing` (`ML-KEM-768 + X25519`), CNSA 2.0 `ML-KEM-1024 + X25519`, 48 B `QecpKemRef` | `WCTS-0030` §5 |
+| `crypto/network/qecp.rs` & `did_qi/qecp.rs` | `QECP-87` (`Ed25519 + ML-DSA-87`) hybrid proofs wired into `did:qi` CRUD | `WCTS-0030` §6, `WCTS-0003` §9.5 |
+| `crypto/network/pq_handshake/` & `minima.rs` | `CRY-02` staged PQ handshake, session rekeying, 0-RTT disabled, classical downgrade rejected | `WCTS-0030` §7 |
+| `crypto/network/hpke_pq/` & `object_stream/` | RFC 9180 PQ-HPKE & multi-recipient `.qap`/`.q42`/`.10d` wrapping | `WCTS-0030` §8 |
+| `crypto/network/cose/` & `threshold_pq/` | PQ-COSE (`ML-DSA-*`, `SLH-DSA-*`, `QECP-*`, `COSE-HPKE`) & M-of-N threshold custody | `WCTS-0030` §9–10 |
+| `crypto/network/{fn_dsa,hqc_kem,stateful_hbs}/` | FN-DSA (Falcon-512/1024), HQC-128/192/256, crash-safe monotonic LMS/HSS | `WCTS-0030` §11 |
+| `crypto/network/vectors/` & `crypto/{pq_sd,zk_pq}/` | NIST ACVP KAT vectors, Merkle-salted PQ selective disclosure, transparent PQ ZK | `WCTS-0030` §12–13 |
 
-Implement focused network-facing adapters beside the existing crypto owners; do not fork primitive
-implementations into the peer library. A fixed-size struct is not evidence of zero allocations in
-the dependency or its rejection paths. Large signature/KEM variants must be accounted at their
-actual enum/slab size, including worker stacks and any secret copies. Do not embed kilobyte proof
-arrays in every peer-table entry; use leased buffers and validated evidence handles.
+All QPR network adapters reuse these single-source modules directly rather than forking primitives. Large signature/KEM buffers use leased caller-owned arenas rather than inflating per-peer hot tables.
 
 ## 4. Online handshake design
 

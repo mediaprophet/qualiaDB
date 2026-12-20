@@ -1,12 +1,25 @@
-# P64 weight container standard
+# P64 Weight Container Standard (`.p64` v4.0)
 
-**Revision:** 2, 12 November 2026. **Status:** Internal implementation-aligned standard for **P64 version 4**. This revision supersedes the older v3 description at this path. Canonical ownership is Etalon's `etalon-model`; QualiaDB provides compatibility re-exports and consumers. See the [format overview](file-formats-overview.md).
+- **Spec ID:** `WCTS-0019`
+- **Version:** `4.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Specification`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Etalon `etalon-model` `.p64` v4 64-byte header, 16 KiB default page alignment, 64-byte hyperparameters, 64-byte tensor table (including MoE roles `0x20–0x26` and preserved unknown `0xfffe`), `Q4_K_SOA` & ternary packing, layer schedules, 64-byte `Epistemic10D` manifold records, `Q42T` v1/v2 tokenizer compatibility, `ETLMDTA` locator, `ETLIMD1` (`736 B`) & `ETLMOE2` (`784 B`) inference metadata extensions, and `Structure`/`Metadata`/`Full` CRC-32C integrity modes.
+  - **Proposed:** Complete alternate-precision parcel validation profile (length/CRC per alternate blob); outer alignment preservation flags for 16 KiB embedding inside `QBDL` v1.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `etalon:`, `anvil:`)
+- **Companion Specifications:** [`file-formats-overview.md`](file-formats-overview.md) (`WCTS-0010`), [`file-format-conformance.md`](file-format-conformance.md) (`WCTS-0011`), [`etalon-governed-inference-standard.md`](etalon-governed-inference-standard.md) (`WCTS-0043`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-## 1. Scope and admission boundary
+---
 
-P64 is a page-aware model-weight container with tensor descriptors, model hyperparameters, tokenizer data, manifold coordinates, optional layer schedules and primary tensor blobs. It preserves source identity alongside supported transformed representations. A valid file is not proof that a model architecture, tokenizer, alternate precision, accelerator or operator package is supported by a runtime.
+Canonical ownership is Etalon's `etalon-model`; QualiaDB provides compatibility re-exports and consumers. This specification defines **P64 version 4**, superseding older v3 drafts.
 
-Canonical magic is `70 36 34 00` (`p64` plus NUL). The current `P64View` reader requires version 4; it does not automatically accept v3. All numeric wire fields are little-endian. Core metadata structures are 64 bytes, but a P64 manifold record is ten f32 values plus padding, not the 40-byte Tensor10D node record from 10D.
+## 1. Scope and Admission Boundary
+
+P64 is a page-aware model-weight container with tensor descriptors, model hyperparameters, tokenizer data, manifold coordinates, optional layer schedules, and primary tensor blobs. It preserves source identity alongside supported transformed representations. A valid file is not proof that a model architecture, tokenizer, alternate precision, accelerator, or operator package is supported by a runtime.
+
+Canonical magic is `70 36 34 00` (`p64` plus NUL). The current `P64View` reader requires version 4; it does not automatically accept v3. All numeric wire fields are little-endian. Core metadata structures are 64 bytes, and a P64 `Epistemic10D` manifold record is ten `f32` values plus 24 zero bytes — distinct from the 40-byte `Tensor10D` coordinate atom in `.10d` (`WCTS-0015` §1.2).
 
 ## 2. Header: 64 bytes
 

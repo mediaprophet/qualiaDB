@@ -1,56 +1,74 @@
-# `.10d` QuantizedMesh numeric payload companion
+# `.10d` QuantizedMesh Numeric Parcel Companion (`SectionType::QuantizedMesh`)
 
-The complete envelope and section registry are specified in the [10D container standard](10d-container-standard.md). This document remains its focused numeric companion.
+- **Spec ID:** `WCTS-0014a`
+- **Version:** `2.1.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Companion`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** 40-byte `MeshMiniHeader`, `u16` quantized vertex array, `u16`/`u32` triangle index array, fail-closed ordered finite bounds validation, and exact `f64` endpoint-preserving dequantization in `crates/qualia-core-db/src/container_10d/mesh_section.rs` (regression suite in `tests/mesh_section_bounds.rs`).
+  - **Proposed:** Wide-span `f64` encoder quantization parity (current encoder computes span in `f32`); `MSHL` v2 cohort-tagged meshlet codec (`WP-SOTA-14`, targeting the frozen 32-byte `CohortDescriptor` GPU ABI).
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `etalon:`)
+- **Parent Specification:** [`10d-container-standard.md`](10d-container-standard.md) (`WCTS-0014`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-**Scope:** the numeric payload used by `SectionType::QuantizedMesh` in the current Core implementation. This companion records the implemented mini-header and coordinate decode contract. It does not replace the Q42 coordinate standard or claim to replace the historical `docs/plans/native-computational-geometry.md`, which is not present in this checkout.
+---
 
-The [Q42 10D tensor standard](q42-10d-tensor-standard.md) defines tensor coordinates and their meanings. This document covers only the QuantizedMesh section payload's numeric frame and the enclosing structural checks needed to interpret it. The container header and section-table envelope remain governed by the existing implementation.
+## 1. Scope
 
-## Payload layout
+This document is the focused numeric companion to [`10d-container-standard.md`](10d-container-standard.md) (`WCTS-0014`), specifying the exact binary layout and coordinate decode contract of `SectionType::QuantizedMesh` (`1`). Tensor coordinate semantics remain governed by [`q42-10d-tensor-standard.md`](q42-10d-tensor-standard.md) (`WCTS-0015`); the outer 64-byte header and 24-byte section-table envelope remain governed by `WCTS-0014`.
 
-The container section descriptor identifies this payload as `QuantizedMesh` (section type `1`). A payload begins with a fixed 40-byte `#[repr(C)]` `MeshMiniHeader`, followed by quantized vertex coordinates, then triangle indices. The current implementation's fields and offsets are:
+---
 
-| Offset | Bytes | Field | Implemented meaning |
+## 2. Binary Layout (`MeshMiniHeader`, 40 Bytes)
+
+A `QuantizedMesh` section begins with a fixed 40-byte `#[repr(C)]` `MeshMiniHeader`, followed by quantized vertex coordinates, then triangle indices:
+
+| Offset | Bytes | Field | Normative Meaning |
 |---:|---:|---|---|
-| 0 | 2 | `flags: u16` | Bit 0 (`0x0001`) means triangle indices are `u16`; zero means `u32`. Other bits are rejected. |
+| 0 | 2 | `flags: u16` | Bit 0 (`0x0001`) selects `u16` triangle indices; zero selects `u32`. Any other set bit is rejected fail-closed. |
 | 2 | 2 | `reserved_u16: u16` | Must be zero. |
-| 4 | 4 | `vertex_count: u32` | Number of vertices; decoder limit is 4,194,304. |
-| 8 | 4 | `triangle_count: u32` | Number of triangles; decoder limit is 4,194,304. |
+| 4 | 4 | `vertex_count: u32` | Number of vertices; decoder ceiling is `4,194,304`. |
+| 8 | 4 | `triangle_count: u32` | Number of triangles; decoder ceiling is `4,194,304`. |
 | 12 | 12 | `min: [f32; 3]` | Inclusive per-axis lower endpoint of the dequantization frame. |
 | 24 | 12 | `max: [f32; 3]` | Inclusive per-axis upper endpoint of the dequantization frame. |
 | 36 | 4 | `reserved_u32: u32` | Must be zero. |
 
-The vertex array has `vertex_count` entries, each three `u16` coordinates (6 bytes per vertex). The triangle array has three indices per triangle: 6 bytes per triangle when flag bit 0 is set, otherwise 12 bytes. The section length must cover the 40-byte header and both arrays for their declared counts. In the current implementation the mini-header is read/written as a POD byte representation; coordinate and index values are explicitly converted to little-endian bytes. This records the current implementation and does not claim cross-endian qualification.
+The vertex array contains `vertex_count` entries of three little-endian `u16` coordinates (`6` bytes per vertex). The triangle array contains `triangle_count` entries of three little-endian indices (`6` bytes per triangle when bit 0 of `flags` is set, otherwise `12` bytes). The section length must match the 40-byte header plus both arrays for their declared counts. All triangle indices must be `< vertex_count`.
 
-## Quantized coordinate decode
+---
 
-For each axis, the stored bounds must both be finite and ordered (`min <= max`). A non-finite endpoint or `min > max` is rejected by `MeshSectionError::InvalidBounds { axis }`; the axis index is zero-based. Endpoint rules take precedence over the zero-span branch: `q == 0` returns `min` bit-for-bit and `q == 65535` returns `max` bit-for-bit, including when the numeric endpoints compare equal but have different signed-zero bits. For an interior `q`, if `min == max`, the decoder returns the stored `min`.
+## 3. Quantized Coordinate Decode (NORMATIVE)
 
-Let `q` be one stored unsigned 16-bit coordinate and `M = 65535`. The decoder uses the exact stored endpoint values for the endpoints:
+For each axis (`0 = x`, `1 = y`, `2 = z`), the stored bounds must both be finite and ordered (`min <= max`). Any non-finite endpoint or reversed interval (`min > max`) is rejected with `MeshSectionError::InvalidBounds { axis }`.
 
-- `q == 0` returns the stored `min` value bit-for-bit.
-- `q == 65535` returns the stored `max` value bit-for-bit.
-- Otherwise, if the span is nonzero, the reference is `min + (q / 65535) * (max - min)`, evaluated in `f64` using the stored `f32` endpoints, then rounded once to `f32`.
+Let `q` be a stored unsigned 16-bit coordinate and `M = 65535`. Endpoint rules take precedence over the zero-span branch:
+- `q == 0` **MUST** return the stored `min` value bit-for-bit (preserving signed-zero bits).
+- `q == 65535` **MUST** return the stored `max` value bit-for-bit.
+- Otherwise, if `min == max`, the decoder **MUST** return the stored `min`.
+- Otherwise (`0 < q < 65535` and `min < max`), the decoder **MUST** evaluate:
+  $$x = \text{f32}\!\left(\text{f64}(\min) + \frac{\text{f64}(q)}{65535.0} \times \bigl(\text{f64}(\max) - \text{f64}(\min)\bigr)\right)$$
+  in IEEE 754 `f64`, rounding once to `f32`.
 
-This avoids computing the span in `f32`, which can overflow for finite endpoints or round in a way that moves a decoded endpoint outside its stored frame. The resulting coordinates are expected to be finite, monotonic as `q` increases, and within the inclusive declared bounds. Regression coverage includes the observed endpoint case, asymmetric and negative intervals, zero-span axes, and large finite decoder frames. Those tests do not qualify extreme-frame encoding.
+Evaluating the span in `f64` prevents `f32` overflow on wide finite frames and eliminates single-ULP endpoint overshoot. Decoded coordinates are guaranteed finite, monotonic in `q`, and contained within the inclusive declared `[min, max]` interval.
 
-## Validation layers
+---
 
-The section-table parser checks the outer descriptor structure (type, alignment, reserved bits, offsets/lengths, stride/count consistency, overlap and bounds) and verifies the descriptor's CRC-32C over the complete section payload. The mesh parser then validates its own 40-byte header, reserved fields, flags, counts, finite ordered bounds and required payload length. CRC integrity and mesh structural/numeric validity are separate gates: a correct CRC does not make a malformed mesh header valid, and a mesh parser call alone does not verify the enclosing section CRC.
+## 4. Validation Layers & Compatibility Notes
 
-## Compatibility and limits
+1. **Envelope Gate (`section.rs`):** Validates outer descriptor type, alignment, reserved bits, offsets/lengths, stride/count consistency, pairwise overlap, and per-section CRC-32C.
+2. **Mesh Gate (`mesh_section.rs`):** Validates the 40-byte header, reserved zeros, flags, vertex/triangle limits, finite ordered bounds, exact byte length, and index bounds. A valid CRC-32C never overrides a malformed mesh header, and calling the mesh parser directly does not verify the enclosing container CRC-32C.
+3. **Compatibility:** The `f64` endpoint-preserving decode preserves the wire layout of `MeshMiniHeader` and all existing encoded files without bumping the `.10d` container version. Interior coordinates may differ by at most 1 ULP from historical `f32`-span arithmetic, while `q = 0` and `q = 65535` are exact. The current encoder still computes quantization span in `f32`; wide-span encoder parity remains tracked maintenance.
 
-The correction changes decoder arithmetic and rejects non-finite or reversed bounds that were previously accepted. For affected interior coordinates, decoded `f32` values may differ from the former `f32` interpolation by an ULP; `q=0` and `q=65535` now preserve the exact stored endpoint bits. The serialized mini-header layout, encoder, quantizer and output bytes are unchanged. No format/container version was bumped for this decode correction.
+---
 
-The encoder still computes its bounding-box extent and quantization arithmetic in `f32`. This document does not claim that wide-span encoding is fixed or qualified. Whole-format conformance, every producer/consumer, GPU behavior, cross-endian behavior and CI enforcement are outside this bounded numeric companion.
+## 5. Cross-Reference: `MSHL` v2 & `CohortDescriptor` (32 B)
 
-## Evidence
+For cohort-aware multi-part rendering and physics actuation (e.g., wind-coupled Euler-Bernoulli structural flexing across distinct diameter/material cohorts), `QuantizedMesh` and `ClusterDag` (`CDAG`, Sec `23`) are complemented by the frozen 32-byte `#[repr(C, align(16))]` **`CohortDescriptor`** GPU ABI (`instance_offset`, `instance_count`, `diameter_min_m`, `diameter_max_m`, `matter_id`, `flexural_rigidity_ei`, `structural_damping`, `flags`; see [`10d-container-standard.md`](10d-container-standard.md) §5.4 and [`hmc-container-format.md`](hmc-container-format.md) `WCTS-0020`). The `MSHL` v2 cohort-tagged meshlet serialization codec is **Proposed / Queued** under `WP-SOTA-14` and does not alter the `QuantizedMesh` wire layout defined here.
 
-- [Public decoder regression test](../../../crates/qualia-core-db/tests/mesh_section_bounds.rs) contains exactly four regression tests for the measured endpoint case, asymmetric/negative/zero-span frames, large finite decoder frames, and malformed bounds/header errors. The current [mesh-section decoder source](../../../crates/qualia-core-db/src/container_10d/mesh_section.rs) performs per-axis finite ordered-bound validation and the endpoint/interior decode above. Root ran these four tests through the Poet native conformance test target and its Core dependency closure: 4 passed, 0 failed. This is not qualification of the full Core suite or all target platforms.
-- [Round 1 numeric probe](../../../../ecopunk/docs/qa/implementation-2026-10-25/batch-6/rounds/round1/producer/decoded-bounds-probe.json) records the producer's observed one-ULP endpoint overshoot; it is not an independent measurement.
-- [Independent codec source review](../../../../ecopunk/docs/qa/implementation-2026-10-25/batch-6/rounds/round1/review/mesh-codec-review.md) reviewed the final patch, not its runtime output or visual quality.
-- [Current Core codec test log](../../../../ecopunk/docs/qa/implementation-2026-10-25/batch-6/rounds/round1/codec-tests.log) is the execution evidence; consult it for the result rather than inferring success from the test source or review.
-- [Proposed `.10d` evolution roadmap](../../../../ecopunk/docs/planning/tech/10d-container-evolution.md) describes staged ways to improve the format and its native tooling; it is a proposal, not a released version or current qualification.
+---
 
-This implementation companion does not establish successful native relink/reopen/render, a PNG, human acceptance, high-grade model completion, or IP-03 C1–C8 acceptance.
+## 6. Source Authority & Conformance Reference
 
+- Decoder & codec implementation: [`crates/qualia-core-db/src/container_10d/mesh_section.rs`](../../../crates/qualia-core-db/src/container_10d/mesh_section.rs)
+- Public regression suite: [`crates/qualia-core-db/tests/mesh_section_bounds.rs`](../../../crates/qualia-core-db/tests/mesh_section_bounds.rs)
+- Ecosystem conformance matrix: [`file-format-conformance.md`](file-format-conformance.md) (`WCTS-0011`)

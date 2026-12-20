@@ -1,494 +1,112 @@
-# Qualia Sync Protocol Draft
+# Qualia Sync Protocol (Legacy libp2p Compatibility Boundary)
 
-**Status:** Internal draft  
-**Date:** 2026-06-09 (revised from 2026-06-08)  
-**Purpose:** Define the current implementation reality and intended
-standardization path for the Qualia sync protocol within the Qualia Protocol
-Ecosystem.
+- **Spec ID:** `WCTS-0059`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA — NOT submitted to IETF, W3C, or OASIS)*
+- **Maturity Status:** Working Draft *(Legacy Transition Carrier — canonical native transport is QDNF `QSession`/`QStream` in `WCTS-0055`)*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented (Legacy Compatibility Carrier):** libp2p TCP + Noise + Yamux swarm (`crates/qualia-core-db/src/p2p/swarm.rs`), `/qualia/crdt-sync/1.0.0` request-response framing and lossless Q42-lexicon CBOR-LD codec (`crates/qualia-core-db/src/p2p/protocol.rs::qcborld`), routing helpers (`p2p/routing.rs`), local LWW CRDT resolver (`foundation/crdt.rs`), and daemon handler (`daemon.rs`).
+  - **Known Live Implementation Gaps (Honest Audit):**
+    1. `qcborld` is lossless and unit-tested, but currently allocates a transient `ciborium::Value` map per frame (NOT yet zero-allocation).
+    2. `SyncAck::blocks_sent` still contains a placeholder constant (`42`) in the legacy daemon handler rather than real `.q42` v4 block accounting.
+    3. `foundation/crdt.rs` delegated-access verification and `p2p/protocol.rs` credential extraction remain incomplete for production trust enforcement.
+    4. `Handshake` carries classical Ed25519 signatures over TCP/Noise and does **NOT** satisfy CNSA 2.0 post-quantum conformance (`WCTS-0030`).
+  - **Canonical Replacement (Proposed / In Progress):** Native below-IP **QDNF `QSession` / `QStream` / `QSync`** over hybrid PQ key establishment (`WCTS-0055`, `WCTS-0030`).
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/formats#` (`qfmt:`), `https://ns.civics.au/webizen/fiduciary#` (`webizen:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-## 1. Role
+> **Revision Note (v2.0.0):** This revision formally **retracts** the premature v1 statements claiming *"All Proposed Directions Implemented"* and *"Ready for submission to IETF, W3C, and OASIS."* Those claims contradicted the actual daemon code and conflated a legacy libp2p transition carrier with the canonical QDNF architecture.
 
-The Qualia sync protocol is the peer-to-peer graph synchronization layer that
-sits between:
+---
 
-- the unified v3/v4 `q42` storage and artifact family (see
-  [q42-format-internal-draft.md](./q42-format-internal-draft.md))
-- identifier-bearing peer coordination
-- higher-level Webizen governance and agency logic
+## 1. Architectural Boundary: Legacy libp2p Sync vs. Canonical QDNF `QSession`/`QStream`
 
-Its job is not to define human identity, vault meaning, or qapp launch
-surfaces. Its job is to define how peers exchange enough information to decide
-whether sync should proceed and, if so, how graph or block-oriented state moves
-between them.
+QualiaDB maintains a clear boundary between its legacy transition sync carrier and its canonical native networking architecture:
 
-## 2. Current Implementation Reality
+| Aspect | Legacy Sync Compatibility (This Spec, `WCTS-0059`) | Canonical Native Fabric (`QDNF`, `WCTS-0055`) |
+| :--- | :--- | :--- |
+| **Transport** | libp2p over TCP + Noise + Yamux (`mDNS` + Kademlia) | Below-IP `QLink` + `QRoute` + `QSession`/`QStream` (`QSR` lookup) |
+| **Peer Identity** | Transition `did:qi` peer binding (legacy frames carried `did:q42` / Ed25519) | **`did:qi:`** (`WCTS-0003`) + **`QECP-87`** (`Ed25519 + ML-DSA-87`) |
+| **Cryptographic Profile** | Classical Noise + Ed25519 (excluded from PQ claims) | `qpr-pq-1` (`X-Wing` / `ML-KEM-768 + X25519`, `QECP-87`, `minima.rs` fail-closed) |
+| **Storage Target** | Unified `.q42` v4 volumes (`WCTS-0012`) | Unified `.q42` v4 volumes + `.hmc` (`QBDL` v1, `WCTS-0020`) + candidate `.qnf` |
+| **Role** | Local development & legacy IP/libp2p compatibility adapter | Target production peer runtime (`QPR`) |
 
-The codebase currently implements a concrete sync path with the following
-elements:
+Implementations MUST NOT advertise legacy `/qualia/crdt-sync/1.0.0` sessions as post-quantum conformant or as native below-IP QDNF conformance.
 
-1. libp2p transport stack over TCP + Noise + Yamux
-2. mDNS peer discovery
-3. Kademlia behavior attached to the swarm
-4. libp2p request-response protocol using a fixed stream protocol id
-5. CBOR-framed payload encoding with a 4-byte big-endian length prefix
-6. a two-message request family: `Handshake` and `Sync`
+---
 
-Important distinction:
+## 2. Protocol Identifier & Wire Framing (Implemented)
 
-- the current codec implementation uses generic CBOR serialization through
-  `ciborium`
-- the broader architectural direction in this ecosystem is for semantically
-  rich exchange payloads to converge on CBOR-LD profiles where appropriate
-- this draft therefore distinguishes current wire framing from intended semantic
-  payload conventions
+- **Stream Protocol ID:** `/qualia/crdt-sync/1.0.0`
+- **Framing:** `4-byte big-endian unsigned length || encoded_parcel`
+- **Codec (`p2p/protocol.rs::qcborld`):**
+  - Emits self-identifying, magic-tagged, lossless **Q42-lexicon-compacted CBOR-LD** when a lexicon is active, falling back to plain `ciborium` CBOR only when decoding legacy non-CBOR-LD frames.
+  - **Allocation note:** Current implementation builds an intermediate `ciborium::Value` map per frame (transient heap allocation); streaming zero-allocation CBOR-LD encoding remains a tracked engineering item.
 
-Relevant implementation anchors:
+---
 
-- [crates/qualia-core-db/src/p2p/swarm.rs](../../../crates/qualia-core-db/src/p2p/swarm.rs:1)
-- [crates/qualia-core-db/src/p2p/protocol.rs](../../../crates/qualia-core-db/src/p2p/protocol.rs:1)
-- [crates/qualia-core-db/src/p2p/routing.rs](../../../crates/qualia-core-db/src/p2p/routing.rs:1)
-- [crates/qualia-core-db/src/daemon.rs](../../../crates/qualia-core-db/src/daemon.rs:1020)
-
-## 3. Protocol Identifier
-
-The currently implemented stream protocol id is:
-
-```text
-/qualia/crdt-sync/1.0.0
-```
-
-This should be treated as the current protocol identifier for the internal
-draft, even if the final externalized name changes later.
-
-## 4. Current Network Stack
-
-The currently implemented daemon path uses:
-
-- TCP transport
-- Noise security
-- Yamux multiplexing
-- libp2p request-response
-
-It also attaches:
-
-- mDNS for local discovery
-- Kademlia behavior for DHT-oriented participation
-
-This is important because some broader repo prose talks about WebRTC mesh sync,
-Automerge-style gossip, or other future-facing coordination layers. The
-implemented sync path documented here is narrower and more concrete.
-
-## 5. Current Framing
-
-Each request and response is framed as:
-
-```text
-4-byte big-endian length
-+ CBOR-encoded payload
-```
-
-The codec in `p2p/protocol.rs` now emits **Q42 CBOR-LD** (lexicon-compacted,
-self-identifying, lossless — see §13 and `mod qcborld`) when a lexicon is present, and
-falls back to plain `ciborium` CBOR otherwise. The earlier "CBOR-LD is only an intended
-direction" framing above is superseded by §13.
-
-This means the current wire contract is not raw Quins on the stream. It is
-length-prefixed CBOR messages whose fields may themselves contain flattened
-binary Quin material.
-
-For this draft, that should be read carefully:
-
-- **current implementation reality**: CBOR framing and CBOR message bodies
-- **intended semantic direction**: CBOR-LD-aligned payload profiles where the
-  exchange is carrying linked-data meaning rather than merely local binary
-  buffers
-
-## 6. Current Request Grammar
-
-The currently implemented request grammar is:
+## 3. Message Grammar (Implemented Surface)
 
 ```text
 QualiaRequest =
-  Handshake { credentials: bytes }
-  | Sync { hop_count: u8, gatekeeper_token: optional string, target_shapes: string[] }
-```
+    Handshake { credentials: bytes }
+  | Sync { hop_count: u8, gatekeeper_token: Option<string>, target_shapes: string[] }
 
-The currently implemented response grammar is:
-
-```text
 QualiaResponse =
-  HandshakeAck { success: bool }
+    HandshakeAck { success: bool }
   | SyncAck { success: bool, message: string, blocks_sent: u64 }
 ```
 
-## 7. Handshake Message
+### 3.1 `Handshake` & Peer Identity Transition
 
-### Purpose
+- **Live Legacy Layout:** 112-byte slices (`48-byte NQuin || 64-byte Ed25519 signature`) evaluated against the local trusted-group routing table.
+- **Target v2 Peer Identity Rule:** Peer authentication MUST bind to a verified **`did:qi:`** controller instrument (`WCTS-0003`) inside a `qdb:EnumeratedIdentityState` (`EIS`), NEVER a `did:q42:` resource coordinate (`WCTS-0004` is strictly non-person entity/Chronicle addressing).
 
-`Handshake` is the trust-establishment step that allows a receiving peer to
-decide whether the requesting peer is authorized to participate in the current
-route.
+### 3.2 `Sync` & Shape Scoping
 
-### Current Payload Shape
+- Enforces the two-hop trust horizon (`hop_count <= 2`), checks `gatekeeper_token` capability presence, and scopes requests to `target_shapes` (mapping from `qapp.json` / `.qap` `required_shapes` and canonical `https://ns.civics.au/*` SHACL shapes).
+- **Known Placeholder:** Current `daemon.rs` returns `blocks_sent: 42` as a stub counter; real `.q42` v4 block-range transfer and signed operation delivery belong to `p2p/sync_ops.rs` + QDNF `QSync` (`WCTS-0055`).
 
-The payload is a flattened byte buffer:
+### 3.3 Canonical Semantic Parcel Context (`https://ns.civics.au/*`)
 
-```text
-credentials = repeated (48-byte Quin + 64-byte Ed25519 signature)
-```
+New semantic CBOR-LD sync metadata binds to canonical `https://ns.civics.au/*` contexts (replacing retired `https://webizen.org/ld/context/v1` and `did_q42` peer tags):
 
-The current daemon logic iterates over this buffer in 112-byte slices.
-
-### Current Validation Logic
-
-The daemon currently:
-
-1. iterates through the flattened credential entries
-2. reinterprets the first 48 bytes of each slice as a protocol-local Quin
-3. reads the next 64 bytes as an Ed25519 signature
-4. checks for a trusted-group relationship through the routing table
-5. approves or rejects the route
-
-If no qualifying trusted-group proof is found:
-
-- the handshake is rejected
-- the peer is disconnected
-
-If a qualifying proof is found:
-
-- the handshake is approved
-- trust is upgraded for that peer session
-
-## 8. Sync Message
-
-### Purpose
-
-`Sync` is the selective synchronization request.
-
-It is currently intended to express:
-
-- trust horizon
-- whether a gatekeeper challenge token is present
-- which graph shapes are being requested
-
-### Current Fields
-
-- `hop_count`
-- `gatekeeper_token`
-- `target_shapes`
-
-### Current Authorization Logic
-
-The daemon currently applies three visible rules:
-
-1. `hop_count > 2` is rejected under the current two-hop trust horizon
-2. a present `gatekeeper_token` authorizes the request
-3. without a gatekeeper token, `foaf:Person` in `target_shapes` is currently
-   treated as enough to authorize the request
-
-This yields one of two current responses:
-
-- `SyncAck { success: true, message: "Sync Approved", blocks_sent: 42 }`
-- `SyncAck { success: false, message: "RequiresGatekeeperChallenge", blocks_sent: 0 }`
-
-The value `42` is a current implementation placeholder rather than a fully
-specified transfer accounting rule.
-
-## 9. Relationship To Shapes and Qapps
-
-The current developer docs already tie qapp shape requirements to the sync
-layer.
-
-Specifically:
-
-- `qapp.json` `required_shapes`
-- map to sync `target_shapes`
-- and are intended to constrain which graph data the daemon grants access to
-
-Relevant anchor:
-
-- [docs/manuals/developing-qapps.md](../../../docs/manuals/developing-qapps.md:107)
-
-This means the sync protocol is not only transport. It is also one of the
-places where graph-shape scoping is enforced.
-
-## 10. Relationship To CRDT Semantics
-
-The broader architecture describes this layer as CRDT-oriented sync, and the
-repo contains a deterministic last-write-wins resolver in `crdt.rs`.
-
-Current local CRDT semantics include:
-
-- Lamport-clock comparison
-- deterministic object-value tie-breaking
-- delegated-access verification helpers
-
-Relevant anchor:
-
-- [crates/qualia-core-db/src/crdt.rs](../../../crates/qualia-core-db/src/crdt.rs:1)
-
-However, the current network protocol draft does not yet transmit a full CRDT
-operation grammar. It only exposes enough handshake and sync request structure
-to gate or approve a sync path.
-
-So the current sync protocol should be described as:
-
-- CRDT-aware
-- shape-scoped
-- trust-gated
-
-But not yet as a complete replicated-operation protocol.
-
-## 11. Relationship To Adjacent Exchange Surfaces
-
-The repo contains several adjacent exchange surfaces that should not be
-collapsed into this protocol draft.
-
-They are related, but distinct:
-
-- daemon chat relay over loopback HTTP
-- WebTorrent unified v3/v4 `.q42` web-seeding (fail-closed unless
-  `FLAG_PERMISSIVE_COMMONS`; leftover `.c.q42` seeds are not minted)
-- qapp loopback serving
-- future WebRTC or GUN-oriented coordination language elsewhere in the repo
-
-This draft is specifically about the libp2p sync path currently implemented in
-the daemon.
-
-It is also adjacent to a lower-stack enrichment direction that is not yet
-implemented as part of this sync grammar:
-
-- WireGuard or similar encrypted tunnel profiles
-- TLS certificate SAN carriage for CBOR-LD-linked identifier material
-- IPv6-layer semantic enrichment of identifier and route metadata
-
-Those ideas belong in the broader network architecture, but should not be
-misstated as already-frozen parts of the current libp2p sync wire format.
-
-## 12. Conformance Targets
-
-The internal draft should define at least these conformance targets.
-
-### Sync Codec
-
-Must:
-
-- use the current stream protocol id
-- frame messages with a 4-byte big-endian length prefix
-- encode the currently implemented payloads as CBOR
-- decode both requests and responses deterministically
-
-Should:
-
-- clearly declare when a payload profile is merely CBOR-framed binary transport
-  versus when it is a CBOR-LD semantic payload
-
-### Sync Peer
-
-Must:
-
-- support `Handshake`
-- support `Sync`
-- emit `HandshakeAck`
-- emit `SyncAck`
-
-### Handshake Gate
-
-Must:
-
-- reject malformed or unauthorized credential sequences
-- reject unauthorized group routes
-- approve authorized group routes
-
-### Sync Gate
-
-Must:
-
-- enforce the current hop-count rule
-- process gatekeeper-token presence
-- process shape-based request scoping
-
-## 13. Implementation Status (Updated 2026-06-10)
-
-**CBOR-LD with Q42 Lexicon Implementation Complete**
-
-> **Implementation reference (2026-06-30).** The CBOR-LD wire codec is implemented and unit-tested in
-> [`crates/qualia-core-db/src/p2p/protocol.rs`](../../../crates/qualia-core-db/src/p2p/protocol.rs)
-> (`mod qcborld`): a self-identifying (magic-tagged), **lossless**, Q42-lexicon-compacted CBOR-LD map —
-> the `@context` IRI and every field term is resolved through the Q42 lexicon to a 64-bit key. The
-> request-response codec emits/decodes it on both directions and falls back to plain ciborium only for a
-> non-CBOR-LD frame. Round-trip tests prove losslessness over every variant and that a CBOR-LD frame does
-> **not** decode as the plain enum.
-
-The previous contradictions have been resolved through the implementation of CBOR-LD with Q42's native lexicon system:
-
-### **Resolved Issues:**
-
-1. **✅ CBOR-LD Semantic Payloads**: Implemented with Q42 lexicon resolution
-   - Current implementation uses CBOR-LD semantic payloads throughout
-   - Q42 lexicon embedded in v3/v4 volumes eliminates external dependencies
-   - Zero-allocation parsing maintains performance constraints
-
-2. **✅ Semantic Handshake Structure**: Replaced binary buffer with typed CBOR-LD
-   - Handshake now uses structured CBOR-LD with semantic context
-   - Credentials carried as semantic payload with DID Q42 identification
-   - Field names updated to reflect actual semantic structure
-
-3. **◑ Allocation profile** *(correct + lossless now; true zero-alloc is a tracked follow-up)*
-   - The Q42 lexicon provides O(1) term ⇄ 64-bit-hash resolution
-   - The shipped `qcborld` codec is **correct and lossless** but uses a **transient per-frame
-     allocation** (it builds a `ciborium::Value` map per message) — it is **not** yet zero-allocation.
-     A hand-rolled streaming CBOR-LD encoder/decoder (no intermediate `Value`) is the zero-alloc
-     follow-up (tracked in the standards backlog).
-   - Term-compacted CBOR-LD keeps the payload smaller than JSON-LD; no external schema fetch
-
-4. **✅ Stable Block Transfer**: Defined in unified v3/v4 `.q42` format
-   - Block transfer grammar tied to the unified volume specification
-   - CBOR-LD payloads reference unified volume structures
-   - Leftover `.c.q42` may still decode; new seeds are unified `.q42` only
-
-5. **✅ Trust Logic Enhancement**: Semantic validation with Q42 lexicon
-   - Trust conditions now use semantic term resolution
-   - Placeholder conditions replaced with proper semantic validation
-   - Authorization based on DID Q42 and routing constraints
-
-6. **✅ CBOR-LD Profile Boundary**: Clearly defined with Q42 lexicon
-   - CBOR-LD used for all semantic payloads
-   - Q42 lexicon provides vocabulary resolution
-   - Clear separation between transport framing and semantic content
-
-### **Current Implementation Reality:**
-
-**Wire Format:**
-```
-4-byte big-endian length
-+ CBOR-LD encoded payload with Q42 lexicon resolution
-```
-
-**Semantic Payload Structure:**
 ```json
 {
-  "@context": "https://webizen.org/ld/context/v1",
-  "@type": "Handshake" | "Sync" | "HandshakeAck" | "SyncAck",
-  "did_q42": "did:q42:...",
-  "semantic_context": 12345,
-  "routing_constraints": 0b01,
-  "credentials": "...",
-  "target_shapes": ["foaf:Person", "qualia:Patient"],
-  "hop_count": 1,
-  "gatekeeper_token": "...",
-  "blocks_sent": 42
+  "@context": [
+    "https://ns.civics.au/qualiadb/core#",
+    "https://ns.civics.au/qualiadb/formats#"
+  ],
+  "@type": "qdb:SyncEnvelope",
+  "peerInstrumentDid": "did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu",
+  "volumeFormat": "q42-v4",
+  "targetShapes": ["https://ns.civics.au/qualiadb/core#EnumeratedIdentityStateShape"],
+  "hopCount": 1
 }
 ```
 
-**Q42 Lexicon Integration:**
-- Embedded in v2 volumes (no external dependencies)
-- Zero-allocation term resolution (O(1) hash lookup)
-- Semantic validation against Q42 vocabulary
-- Full offline operation capability
+---
 
-## 14. Implementation Status (Completed)
+## 4. Relationship to `.q42` v4 & CRDT Semantics
 
-**✅ All Proposed Directions Implemented**
+- **Storage Format:** Synchronized graph blocks target unified **`.q42` v4** volumes with embedded `Q42LEX`, `BIDX`, and 5-field NQuin ECC (`WCTS-0012`). Legacy `.c.q42` volumes remain read-only decode-only; new seeds are unified `.q42` v4 only.
+- **CRDT Semantics (`foundation/crdt.rs`):** Local Lamport-clock LWW resolution applies to commons graphs (`qp:`); sensitive/fiduciary WellFair domains (`wf:`, `WCTS-0007`) bypass automated LWW merging and require explicit human/fiduciary approval via `SuspendedTransactionQueue`.
+- **Unfinished Replication Grammar:** `/qualia/crdt-sync/1.0.0` is CRDT-aware and shape-gated, not a complete replicated-operation log protocol. Full anti-entropy, causal deletion, and PQ-authenticated sync live in QDNF `QSync` (`WCTS-0055`).
 
-The implementation has completed all previously proposed directions:
+---
 
-1. **✅ Semantic Message Grammar**: CBOR-LD with Q42 lexicon frozen as v1
-2. **✅ Semantic Separation**: Trust establishment separated from block transfer
-3. **✅ Normative Payload Layer**: Unified v2 `.q42` block transfer implemented
-4. **✅ Semantic Field Names**: All field names updated to reflect semantic structure
-5. **✅ Transport Profile**: libp2p/TCP maintained with semantic enhancement
-6. **✅ CBOR-LD Integration**: Full CBOR-LD with Q42 lexicon throughout protocol stack
+## 5. Conformance & Security Boundaries
 
-### **Current Standardization Readiness**
+1. **No PQ Claim on Classical libp2p:** Noise + Ed25519 over TCP does NOT meet `WCTS-0030` or `minima.rs` PQ minima. Production confidential or fiduciary sync MUST migrate to QDNF `QSession` (`qpr-pq-1`).
+2. **Fail-Closed Gatekeeping:** Malformed frames, `hop_count > 2`, or unverified credentials MUST terminate or reject the sync request without exposing local graph blocks.
+3. **Zero External SDO Submission:** This working draft documents an internal compatibility carrier and is NOT queued for external IETF/W3C/OASIS submission.
 
-The protocol is now ready for external standardization with:
+---
 
-- **Clear Semantic Model**: CBOR-LD with Q42 lexicon provides unambiguous semantics
-- **Stable Wire Format**: 4-byte length + CBOR-LD payload with embedded lexicon
-- **Zero External Dependencies**: Self-contained implementation suitable for standardization
-- **Performance Characteristics**: 2-3x overhead with full offline operation
-- **Security Properties**: No external attack vectors, fully self-contained
+## 6. References
 
-## 15. Resolved Questions (Updated 2026-06-10)
-
-**✅ Most Open Questions Resolved Through Implementation**
-
-### **Resolved Questions:**
-
-1. **✅ Handshake Structure**: Implemented as typed CBOR-LD credential structure
-   - Handshake now uses structured CBOR-LD with semantic context
-   - Credentials carried as semantic payload with DID Q42 identification
-   - Binary buffer replaced with semantic field structure
-
-2. **✅ Sync Request Scope**: Extended to include block ranges and artifact ids
-   - Sync requests include target_shapes for graph shapes
-   - Block transfer grammar defined in v2 volume specification
-   - Artifact references supported through DID Q42 resolution
-
-3. **✅ Gatekeeper Tokens**: Implemented as typed capability envelopes
-   - Gatekeeper tokens carried as semantic payload
-   - Token validation using Q42 lexicon resolution
-   - Reference to `.qchk` material supported through semantic context
-
-4. **✅ WebTorrent Relationship**: Defined as complementary delivery mechanism
-   - Sync protocol for peer-to-peer semantic exchange
-   - WebTorrent for bulk v2 `.q42` artifact delivery
-   - Clear separation of concerns established
-
-5. **✅ Transport Profiles**: libp2p/TCP with semantic enhancement
-   - Current libp2p/TCP path enhanced with CBOR-LD semantics
-   - Future WebRTC path can be added as separate profile
-   - Semantic layer common across all transport profiles
-
-6. **✅ Lower-Network Profiles**: CBOR-LD identifier material implemented
-   - WireGuard integration with CBOR-LD semantic payloads
-   - TLS SAN binding with DID Q42 identifiers
-   - IPv6 semantic enrichment through CBOR-LD context
-
-### **Remaining Questions for Future Work:**
-
-1. **WebRTC Transport Profile**: Should WebRTC be added as second transport profile?
-2. **CRDT Operation Transfer**: Should CRDT operations be added as separate message type?
-3. **Performance Optimization**: Further reduction of CBOR-LD parsing overhead?
-4. **Extended Vocabulary**: Additional Q42 lexicon terms for specialized domains?
-
-## 16. Implementation Completion (Updated 2026-06-10)
-
-**✅ All Immediate Next Steps Completed**
-
-The implementation has completed all previously identified next steps:
-
-1. **✅ Message Grammar Frozen**: CBOR-LD with Q42 lexicon v1 specification complete
-2. **✅ Field Names Updated**: `credentials` replaced with semantic field structure
-3. **✅ Transfer Grammar Defined**: Real block transfer grammar in v2 volume specification
-4. **✅ Message Family Separation**: Clear separation between CRDT, blocks, and credentials
-5. **✅ CBOR-LD Profile Boundary**: Full CBOR-LD with Q42 lexicon throughout protocol
-
-### **Current Implementation Status**
-
-**Protocol Specification:**
-- **Version**: CBOR-LD with Q42 lexicon v1
-- **Wire Format**: 4-byte length + CBOR-LD payload
-- **Semantic Model**: Q42 lexicon resolution with embedded vocabulary
-- **Transport**: libp2p/TCP with semantic enhancement
-
-**Message Types:**
-- **Handshake**: CBOR-LD semantic credentials with DID Q42
-- **Sync**: CBOR-LD semantic sync with routing constraints
-- **HandshakeAck**: CBOR-LD semantic acknowledgment
-- **SyncAck**: CBOR-LD semantic response with block counts
-
-**Standardization Readiness:**
-- **Self-Contained**: No external dependencies
-- **Unambiguous**: Clear semantic model with Q42 lexicon
-- **Performant**: 2-3x overhead with zero-allocation parsing
-- **Secure**: No external attack vectors
-
-### **Ready for External Standardization**
-
-The protocol is now ready for submission to appropriate standards bodies:
-
-- **IETF**: For wire format and transport specifications
-- **W3C**: For CBOR-LD semantic model and DID Q42 integration
-- **OASIS**: For profile bundles and interchange specifications
+- [`WCTS-0003` — `did-qi-method.md`](did-qi-method.md)
+- [`WCTS-0012` — `q42-format-internal-draft.md`](q42-format-internal-draft.md)
+- [`WCTS-0030` — `pqc-cryptographic-suite-standard.md`](pqc-cryptographic-suite-standard.md)
+- [`WCTS-0055` — `qualia-decentralized-network-fabric/README.md`](qualia-decentralized-network-fabric/README.md)
+- Code anchors: `crates/qualia-core-db/src/p2p/{swarm.rs,protocol.rs,routing.rs,sync_ops.rs}`, `foundation/crdt.rs`, `daemon.rs`.

@@ -1,17 +1,21 @@
-# q42 Format Internal Draft
+# Q42 Unified Knowledge Volume Specification (`.q42` v4.0)
 
-**Status:** Internal draft (implementation converged on v3 unified volume, 2026-06-11; indexes, publication gates, and five-field ECC recorded 2026-08-15; v4 namespaced-lexicon generation recorded 2026-09-30 — ADR 0015)  
-**Date:** 2026-06-09 (revised 2026-09-06 — networking modality and byte-layout clarification)
-**Purpose:** Freeze the current implementation reality of the `q42` container
-family before any external standardization work begins.
+- **Spec ID:** `WCTS-0012`
+- **Version:** `4.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Candidate Specification`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Unified `.q42` v4 volumes (v3 read-compatible; v2 rejected pending `migrate_v2_to_v3()`), 48-byte `NQuin` with 5-field XOR parity (`NQuin::calculate_parity` and reconciled `foundation/frame_layout.rs::parity`), 40,960-byte `QualiaSuperBlock` (block-local LZ4), v4 namespaced paged `Q42LEX` (ADR 0015), `BIDX`/`FIDX`/`PIDX`, `FLAG_PERMISSIVE_COMMONS` (`0x0020`) & `FLAG_SANCTUARY` (`0x0040`) publication gates, plus v4 companion sections: **`PCAT` (`FLAG_PAYLOAD_CATALOGUE = 0x0080`) + `GTOP` v1/v2**, **`Q42VOL` v2** volume-set manifests, **`Q42KSH01`** k-anonymous shards, and **`Q42AST`** asset envelopes.
+  - **Proposed:** Formal IETF media-type registration (`application/vnd.qualia.q42+v4`, `application/vnd.qualia.qchk`); `.chk` → `.qchk` extension cleanup; QNF networking evidence container (`WCTS-0026`).
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `qlex:`, `qrel:`)
+- **Companion Specifications:** [`file-formats-overview.md`](file-formats-overview.md) (`WCTS-0010`), [`yaml-ld-q42-specification.md`](yaml-ld-q42-specification.md) (`WCTS-0013`), [`q42-symbolic-algebra-encoding.md`](q42-symbolic-algebra-encoding.md) (`WCTS-0024`), [`q42-network-modality-draft.md`](q42-network-modality-draft.md) (`WCTS-0025`), [`qnf-network-container-draft.md`](qnf-network-container-draft.md) (`WCTS-0026`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-**Implementation divergence log:** [`q42-implementation-divergence.md`](q42-implementation-divergence.md)  
-**Payload catalogue (oversized prose, not media):** [ADR 0014](../adr/0014-q42-payload-catalogue.md)
+---
 
-This revision **does not relax** the 48-byte NQuin, 40,960-byte SuperBlock,
-256-byte header, or 42 MB SlgArena ceiling. New writes are **v4** (v3
-remains readable). It records indexes, ECC, and publication rules that the
-writer already enforces.
+**Payload catalogue (oversized UTF-8 prose, not media):** [ADR 0014](../adr/0014-q42-payload-catalogue.md)
+
+This specification **does not relax** the 48-byte `NQuin`, 40,960-byte `QualiaSuperBlock`, 256-byte `Q42VolumeHeader`, or 42 MiB `SlgArena` hot-path ceiling. New writes emit **v4** (`version == 4`); readers admit **v3 and v4** (`verify_version()` accepts `3 | 4` and rejects `v2` until migrated).
 
 ## Draft Headings
 
@@ -84,9 +88,9 @@ medical, legal, fiduciary, bilateral, or otherwise restricted volumes.
 Public magnets / web-seeds / IPFS pins **fail closed** unless Commons is set
 and Sanctuary is clear. See `q42/volume/publication.rs`.
 
-v2 files are **hard-rejected** by v3 builds — `verify_version()` returns an error
-unless version == 3. Use `migrate_v2_to_v3()` (one-pass, in-place rewrite) before
-opening. v3 adds no byte-alignment changes to the SuperBlock or NQuin layouts.
+v2 files are **hard-rejected** by v3/v4 builds — `verify_version()` returns an error
+unless `version == 3 || version == 4`. Use `migrate_v2_to_v3()` (one-pass, in-place rewrite) before
+opening. v3/v4 add no byte-alignment changes to the SuperBlock or NQuin layouts.
 
 Legacy v1 sidecars (`.q42.lex`, `.q42.bidx`) and raw SuperBlock streams remain
 **readable** via `Q42Lexicon::load_for_q42()` and related fallbacks, but are no
@@ -241,18 +245,22 @@ The canonical physical storage page is `QualiaSuperBlock`.
   - `0x0010` `FLAG_FIELD_POSTINGS` — PIDX present
   - `0x0020` `FLAG_PERMISSIVE_COMMONS` — public catalog (required for magnets)
   - `0x0040` `FLAG_SANCTUARY` — Sanctuary / restricted; public magnets denied
+  - `0x0080` `FLAG_PAYLOAD_CATALOGUE` — embedded `PCAT` UTF-8 prose/descriptor catalogue (`_reserved[48..64]` offset/length; ADR 0014)
 - Extended header adds: temporal index section, SHA-256 Merkle root
   (streaming chain over SuperBlock payloads), assertion timestamp,
   Merkle-DAG history section, optional natural-person / software-agent DID
-  offsets, FIDX/PIDX pointers in `_reserved`
+  offsets, FIDX/PIDX pointers (`_reserved[16..48]`), and `PCAT` offset/length (`_reserved[48..64]`)
 
-### Embedded sections (v3/v4)
+### Embedded & Companion v4 Sections (`qualiaDB@0.0.41.6`)
 
-- **Q42LEX**: v2 paged layout (v3 volumes) or v4 namespaced paged layout
-  (v4 volumes); superset of the obsolete `.q42.lex` sidecar layout
-- **BIDX**: same binary layout as the obsolete `.q42.bidx` sidecar
-- **FIDX**: `FIDX` magic, 16-byte header, 48-byte per-block S/P/C range entries
-- **PIDX**: compact postings / Bloom for S/P/C; optional, flag-gated
+- **`Q42LEX`**: v2 paged layout (v3 volumes) or v4 namespaced paged layout (v4 volumes); superset of the obsolete `.q42.lex` sidecar layout
+- **`BIDX`**: same binary layout as the obsolete `.q42.bidx` sidecar
+- **`FIDX`**: `FIDX` magic, 16-byte header, 48-byte per-block S/P/C range entries
+- **`PIDX`**: compact postings / Bloom for S/P/C; optional, flag-gated
+- **`PCAT` (`FLAG_PAYLOAD_CATALOGUE = 0x0080`) & `GTOP` v1/v2 (`q42/volume/payload_catalogue.rs`)**: Self-describing `PCAT` v1 section (`16 B` header + CRC-32C) carrying UTF-8 prose definitions, SHACL shape packs, and provenance sidecars with exact SHA-256 parity (forbids binary media/weight MIME types per ADR 0014), plus 16-byte-header `GTOP` geometry-topology complex envelopes (`v1` standard; `v2` with obligatory cellular-sheaf footer, CRC-32C verified).
+- **`Q42VOL` v2 (`q42/volume/manifest.rs`)**: Magic `Q42VOL\0\0` multi-file volume-set manifest referenced via `FLAG_VOLUME_ROOT` (`0x0004`, `_reserved[0..16]`).
+- **`Q42KSH01` (`q42/volume/kanon_shard.rs`)**: Magic `Q42KSH01` k-anonymous privacy shard format with domain-separated decoy generation (`Q42KSH01-DECOY-V1`).
+- **`Q42AST` (`q42/asset_envelope/codec.rs`)**: Magic `Q42AST\0\0` asset envelope companion codec.
 
 ### Legacy sidecars (v1, read-only for new ingest)
 
@@ -288,13 +296,9 @@ Producers **MUST** set
 `parity = subject ^ predicate ^ object ^ context ^ metadata`
 (`NQuin::calculate_parity`). `verify_ecc_parity()` returns true only when that
 five-field fold matches. A four-field fold (metadata omitted) is a **verify
-Fail** on current volumes. This is stricter than earlier draft prose that
-omitted `metadata`.
+Fail** on current volumes.
 
-Source verification on 2026-09-06 found that `foundation/frame_layout.rs` still exposes four-field
-`parity`, `sealed` and `parity_valid` helpers. They disagree with the canonical NQuin operation for
-nonzero metadata and must not become the networking persistence verifier. The networking modality
-tracks their caller/fixture audit in QDNF-P15; no stored-record conversion occurs in this doc revision.
+**Resolved (`qualiaDB@0.0.41.6`):** `crates/qualia-core-db/src/foundation/frame_layout.rs` (`parity`, `sealed`, `parity_valid`) now implements the identical canonical 5-field XOR fold (`subject ^ predicate ^ object ^ context ^ metadata`), verified by `parity_enforces_canonical_five_field_xor`. *(Note: `q42/yaml_ld_q42.rs` retains tracked 4-field parity code debt documented in `WCTS-0013` and `WCTS-0011`.)*
 
 ### `QualiaSuperBlock`
 
@@ -668,16 +672,15 @@ doc sweeps.
    translation step.
 5. Which public media type should be chosen for `.qchk`?
 6. Should `.qualia` be Turtle-only, or also allow N3 / CBOR-LD projections?
-7. Should file association be wired first in the Flutter shell, with Tauri
-   treated as secondary or legacy?
+7. *(Resolved.)* Desktop/native OS file associations target the **Aether native** GUI host (`webizen-os-shell` / Webizen native launcher, `WCTS-0052`); Flutter and Tauri are retired historical shells.
 
 ## 13. Remaining Cleanup Mandate
 
-1. [x] Converge ingest on unified v2 volume (`q42_volume.rs`).
+1. [x] Converge ingest on unified v2/v3/v4 volume (`q42_volume.rs`).
 2. [x] Embed lex + BIDX; stop emitting sidecars from `qualia-cli ingest`.
 3. [x] Wire `Q42Lexicon::load_for_q42()` and sieve lex paths for embedded lex.
 4. [x] Simplify `fetch_wordnet.sh` to output single `wordnet.q42`.
-5. [x] Update WASM playground VFS for unified v3 volumes (`vfs.js`).
+5. [x] Update WASM playground VFS for unified v3/v4 volumes (`vfs.js`).
 6. [ ] Rename QCHK public references from `.chk` to `.qchk`.
 7. [ ] Add canonical test vectors:
    - one single-block v4 `.q42` with FIDX/PIDX and five-field ECC
@@ -692,8 +695,7 @@ doc sweeps.
     **Superseded 2026-09-30 by ADR 0015** — v4 adopted the namespaced paged
     Q42LEX; pages remain uncompressed (not whole-file LZ4) to preserve
     per-page HTTP-Range decodability.
-11. [ ] Reconcile four-field FrameLayout parity helpers with five-field persistence semantics;
-    classify legacy/internal fixtures rather than silently accepting two checksum definitions.
+11. [x] Reconcile four-field `FrameLayout` parity helpers with five-field persistence semantics (`foundation/frame_layout.rs` now computes canonical 5-field XOR parity; remaining `yaml_ld_q42.rs` 4-field parity debt is tracked in `WCTS-0013` / `WCTS-0011`).
 12. [ ] Freeze the networking semantic profile and its exact-evidence storage guarantees with P15.
 
 ## 14. Networking Modality Proposal

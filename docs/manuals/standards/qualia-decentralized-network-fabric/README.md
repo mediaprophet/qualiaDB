@@ -1,11 +1,16 @@
-# Qualia Decentralized Network Fabric
+# Qualia Decentralized Network Fabric (QDNF)
 
-**Short name:** QDNF
-**Status:** Design specification 0.1
-**Date:** 2026-09-07
-**Scope:** A clean-slate decentralized network plus an isolated legacy-Internet gateway
+- **Spec ID:** `WCTS-0055`
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `license@main`
+  - **Implemented:** Full post-quantum cryptographic suite (`crates/qualia-core-db/src/crypto/network/`: FIPS 203 `ML-KEM`, FIPS 204 `ML-DSA`, FIPS 205 `SLH-DSA`, `X-Wing`, `QECP-87`, `PQ-HPKE`, `COSE-PQ`, `FN-DSA`, `HQC`, `LMS/HSS`, `threshold_pq`, `minima.rs` fail-closed policy — [`WCTS-0030`](../pqc-cryptographic-suite-standard.md)); `did:qi` + `QIQECP` CRUD (`crates/qualia-core-db/src/did_qi/qecp.rs`, [`WCTS-0003`](../did-qi-method.md)); v1.9 Four-Way EIS Firewall (`core-ontologies/v19-*.n3`, [`WCTS-0001`](../human-centric-nomenclature.md)); `PC-PAYDOWN-1.0` Two-Pathway Gate (`mediaprophet/license/src/paydown_gate.py`, [`WCTS-0031`](../pc-paydown-licensing-standard.md)); transition carriers (`p2p/social_webnet.rs`, `p2p/wireguard_runtime.rs`, `p2p/swarm.rs`, `p2p/protocol.rs`).
+  - **Proposed:** Complete native below-IP `QLink`/`QRoute`/`QResolve`/`QSession`/`QSR` peer runtime (`QPR`) passing all acceptance gates in [`docs/plans/qdnf-imp/`](../../../plans/qdnf-imp/README.md).
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qdb:`, `qrel:`, `webizen:`, `qtool:`, `qfmt:`, `qctx:`) + `odrl:`.
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / Finite-Recoupment Permissive Commons (`PC-PAYDOWN-1.0`, free for natural persons).
 
-**Implementation review (2026-09-09):** See the [0.0.40 enhancement plan](qdnf-imp/0.0.40-enhancement-plan.md) for verified implementation gaps, qualification gates and detailed implementation assignments, including [sensitive medical/biometric operations](qdnf-imp/sensitive-operations-blueprint.md) and [advanced algorithm recipes](qdnf-imp/advanced-algorithm-recipes.md). Native modules exist; the review does not certify a completed or secure deployment.
+**Implementation programme:** See the [QDNF implementation plan](../../../plans/qdnf-imp/0.0.40-enhancement-plan.md) for verified gaps, qualification gates, and task assignments, including [sensitive medical/biometric operations](../../../plans/qdnf-imp/sensitive-operations-blueprint.md) and [advanced algorithm recipes](../../../plans/qdnf-imp/advanced-algorithm-recipes.md). Native modules exist; this specification does not certify a completed external deployment.
 
 ## 1. Purpose
 
@@ -21,19 +26,16 @@ It replaces those dependencies with:
 - **QResolve**, persistent DID/content/resource resolution without DNS;
 - **QPolicy**, relationship, capability, consent, and deontic authorization;
 - **QSession**, encrypted datagrams and reliable multiplexed streams; and
-- **QSync**, signed, bounded Q42 and CRDT exchange.
+- **QSync**, signed, bounded `.q42` v4 and CRDT exchange.
 
 Ordinary Internet access remains available through a deliberately separate **Legacy Internet
 Gateway (LIG)**. A QDNF node can therefore use the old web without making old Internet mechanisms
 part of QDNF identity, naming, routing, or trust.
 
-The fabric also supports permissive commons through ontology-defined CBOR-LD agreements. Energy
-and time, together with typed compute work, form independent resource accounts; contributions, prices, and optional
-micropayments determine how obligations are met. Gifts, reciprocal work, community-funded access,
-and paid services share this model without requiring a network-wide currency or payment provider.
+The fabric also supports permissive commons through ontology-defined CBOR-LD agreements (`https://ns.civics.au/*`, `odrl:Policy`, [`WCTS-0031`](../pc-paydown-licensing-standard.md) `PC-PAYDOWN-1.0`). Energy and time, together with typed compute work (`civics:SemanticUnit`), form independent resource accounts; contributions, prices, and optional settlement determine how finite commercial obligations are discharged while preserving `$0` natural-person access.
 
-QualiaDB's core and `.q42` files supply shared indexes, semantic records and policy execution.
-The proposed [QNF container](../qnf-network-container-draft.md) explores exact network evidence and
+QualiaDB's core and `.q42` v4 files supply shared indexes, semantic records and policy execution.
+The proposed [QNF container](../qnf-network-container-draft.md) (`WCTS-0026`) explores exact network evidence and
 compiled views under that same core lifecycle. QDNF adds protocol lifecycles and bounded state on that
 substrate. The design includes a comparison with Cloudflare's cache-layout work and specific reuse
 requirements in [Core Storage and Cache](./core-storage-and-cache.md).
@@ -46,11 +48,11 @@ QPR is the software library over QDNF, with no new database or mandatory payment
 Its target lookup algorithm is [Qualia Scoped Rendezvous](./qualia-scoped-rendezvous.md):
 scope-bound semantic indexes and authenticated partition coverage over QRoute. This replaces the
 earlier proposed Kademlia overlay; comparative gains remain subject to measured evaluation.
-The [agent-swarm implementation programme](./qdnf-imp/README.md) expands this design into 30
+The [agent-swarm implementation programme](../../../plans/qdnf-imp/README.md) expands this design into 30
 dependency-ordered task packages and 490 detailed checks, with single-purpose library boundaries,
 file ownership, review gates, handoff templates and a machine-readable task register.
-Its target default includes hybrid post-quantum key establishment and post-quantum authentication
-using QualiaDB's crypto libraries. An optional libp2p migration adapter is outside the replacement
+Its target default enforces hybrid post-quantum key establishment and CNSA 2.0 post-quantum authentication
+using QualiaDB's live PQC suite ([`WCTS-0030`](../pqc-cryptographic-suite-standard.md)). An optional libp2p migration adapter ([`WCTS-0059`](../qualia-sync-protocol.md)) is outside the replacement
 runtime and is never required for its operation or acceptance.
 
 Agents can enable [network-provider roles](./semantic-network-roles.md), including dedicated routing,
@@ -59,8 +61,7 @@ Capable hosts may run multiple [Network Cells](./network-cell.md), each ordinari
 42 MiB remains the separate Sentinel pass limit. Smaller profiles and declared exceptional workloads
 retain host budgets. Roles and their semantics lead the design; concrete layouts remain candidates.
 
-[Identifier Fabric integration](./identifier-fabric-integration.md) keeps entities, claims, handles
-and instruments distinguishable through resolution, authorization and accountability. The
+[Identifier Fabric integration](./identifier-fabric-integration.md) aligns QDNF directly with the v1.9 **Four-Way Identity Firewall (`EIS` = `qdb:EnumeratedIdentityState`)** ([`WCTS-0001`](../human-centric-nomenclature.md)), keeping natural persons (`qdb:InalienableHumanNature`), cohort attributes, `EIS` states, and revocable `did:qi` instruments distinguishable through resolution, authorization, and accountability. The
 [evidence lifecycle](./electronic-evidence-and-retention.md) separates temporary telemetry from selected
 preserved originals, interpretation context and custody records needed for later examination.
 
@@ -255,4 +256,4 @@ native dependencies:
 
 ## QBDL streaming advisory work
 
-The [QBDL streaming expert advisory brief](../qbdl-streaming-expert-advisor-brief.md) considers a native profile of the existing content-swarm service, with PQ protection and an HTTP compatibility binding. It integrates the existing policy, Commons, contracts and resource-accounting designs. It is an initial review document, not a new allocated service or a claim of implemented interoperability.
+The [QBDL streaming expert advisory brief](../../../reviews/standards-reviews/qbdl-streaming-expert-advisor-brief.md) considers a native profile of the existing content-swarm service, with PQ protection and an HTTP compatibility binding. It integrates the existing policy, Commons, contracts and resource-accounting designs. It is an initial review document, not a new allocated service or a claim of implemented interoperability.

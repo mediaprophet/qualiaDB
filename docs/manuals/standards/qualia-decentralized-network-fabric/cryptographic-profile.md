@@ -1,22 +1,21 @@
-# QDNF Cryptographic Profile
+# QDNF Cryptographic Profile (Classical Compatibility Reference)
 
-**Status:** Classical compatibility design 0.1; see the QPR replacement profile below
-**Profile identifier:** `qdnf-crypto-1`
+- **Spec ID:** `WCTS-0055` *(Companion: Classical Compatibility Reference `qdnf-crypto-1`)*
+- **Version:** `0.2.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion *(Deprecated for live PQ negotiation — see [`pqc-cryptographic-suite-standard.md`](../pqc-cryptographic-suite-standard.md), `WCTS-0030`, and [`post-quantum-security.md`](./post-quantum-security.md))*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented Enforcement (`crates/qualia-core-db/src/crypto/network/minima.rs`):** `PROFILE_CLASSICAL = 0` is **strictly forbidden as a negotiated/selected result** (`select_profile` maps classical offers to `CryptoError::Downgrade` with `automatic_classical_retry == false` and `classical_only_authority_is_enough == false`). Only `PROFILE_QPR_PQ_1` (`qpr-pq-1`) and CNSA 2.0 `WCTS-0030` suites are admitted.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/webizen/fiduciary#` (`webizen:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
 ## 1. Scope
 
-This profile defines cryptographic algorithms, key purposes, transcript construction, key
-derivation, signatures, record encryption, nonces, rotation, and validation order for QLink,
-QRoute, QResolve, QPolicy, and QSession.
+This profile documents the historical classical suite (`qdnf-crypto-1`: X25519, Ed25519, SHA-256, classical HPKE) and the shared transcript/nonce/key-separation invariants inherited by QLink, QRoute, QResolve, QPolicy, and QSession.
 
-It does not define a universal trust root. Trust in a public key comes from the relevant DID method,
-realm constitution, relationship agreement, content digest, or locally configured authority.
+It does not define a universal trust root. Trust in a public key comes from the relevant DID method (`did:qi` `WCTS-0003`), realm constitution, relationship agreement, content digest, or locally configured authority.
 
-The new QPR implementation targets [post-quantum security](./post-quantum-security.md) by default.
-That profile defines hybrid X25519/ML-KEM-768, dual ML-DSA-65/Ed25519 authority proofs, SHA-384
-commitments, staged handshake keys and bounded PQ bootstrap. Sections below specify the original
-classical suite only; its X25519 key schedule, Ed25519-only proofs and classical HPKE envelopes do
-not satisfy a PQ claim. New suite/record/transcript versions are mandatory, with no silent fallback.
+**Mandatory Post-Quantum Negotiation Gate (`WCTS-0030` & `minima.rs`):** The live QualiaDB `0.0.41.6` cryptographic policy in `crates/qualia-core-db/src/crypto/network/minima.rs` **forbids selecting `PROFILE_CLASSICAL` as a negotiated session result** (`CryptoError::Downgrade`, zero silent fallback, `single_algorithm_is_enough == false`). All production QDNF/QPR sessions MUST negotiate the post-quantum suite specified in [`post-quantum-security.md`](./post-quantum-security.md) and [`pqc-cryptographic-suite-standard.md`](../pqc-cryptographic-suite-standard.md) (`WCTS-0030`: hybrid `X-Wing` / `ML-KEM-768|1024 + X25519`, `QECP-87` `Ed25519 + ML-DSA-87`, RFC 9180 `PQ-HPKE`, and `COSE-PQ`). Sections below remain strictly as a reference for historical/classical record verification and shared transcript/nonce framing.
 
 ## 2. Design principles
 

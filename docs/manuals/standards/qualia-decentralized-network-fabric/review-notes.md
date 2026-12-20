@@ -13,7 +13,7 @@
 - Human input needed: none this step. Rates, threshold targets, and community funding allocations
   remain participant decisions.
 - Next: integrate the new economics profile into the fabric and verify links and consistency.
-- Workspace note: edits use the supplied `C:\github\qualiaDB` tree. The historical coordination feed
+- Workspace note: edits use the supplied `qualiaDB` repository tree. The historical coordination feed
   was absent; creation of the missing `docs/plans` directory was denied by filesystem permissions.
   This workstream's progress record is therefore kept here beside the specification.
 

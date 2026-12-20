@@ -1,133 +1,145 @@
-# HMC container format standards
+# HMC Chronicle Container Format Standard (`.hmc` / `QBDL` v2.0)
 
-**Revision:** 1, 12 November 2026. **Status:** Internal implementation-aligned standards for two existing HMC profiles. See the [format overview](file-formats-overview.md). A `.hmc` extension alone is not a sufficient format discriminator.
+- **Spec ID:** `WCTS-0020`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** `Normative Specification`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** `QBDL` v1 64-byte header + CBOR footer (`bundle/format.rs`, `writer.rs`, `reader.rs`, `reader_limits.rs`, `stream/index/header.rs` admitting both `flags == 0` 64-byte and `flags == 0x0001` 4096-byte page alignment under bounded `parse_with_limits`); `CborLdManifest` & `CommonsObligation` (`bundle/cbor_ld_manifest.rs`, `entity_compiler.rs`, `entity_verifier.rs`); zero-heap `qhmc:OntologicalIndex` & arbitrary-Hz `WavebandCoverageDescriptor` capture (`etalon-sense-core/src/hmc_capture.rs`); `M0–M3` fail-closed SHACL validation (`modalities/logic/shacl/v19_validation.rs`); legacy ZIP reader/writer in `qualia-semantic-library/src/container/` (now formally deprecated for new emission).
+  - **Proposed (Queued in `WP-SOTA-13B`):** Full `qhmc:OntologicalIndex` (`manifest/ontological_index.cborld`), `Tier-0..4` progressive chunk table, `meronymy_links`, `structural_cohorts`, `waveband_coverage`, `transduction_links`, `M0–M3` manifest fields, and `parcel_key` (`#[serde(alias = "payload_key")]`) wiring inside `qualia-core-db/src/bundle/cbor_ld_manifest.rs`; migrating `qualia-semantic-library/src/container/mod.rs` writer to delegate to `QBDL` v1.
+- **Canonical Namespaces:** `https://ns.civics.au/*` (`qhmc:`, `qdb:`, `qfmt:`, `qrel:`, `qprod:`, `qstream:`)
+- **Companion Specifications:** [`file-formats-overview.md`](file-formats-overview.md) (`WCTS-0010`), [`10d-container-standard.md`](10d-container-standard.md) (`WCTS-0014`), [`m64-matter-container.md`](m64-matter-container.md) (`WCTS-0016`), [`emf-container-format.md`](emf-container-format.md) (`WCTS-0017`), [`qac-acoustic-container.md`](qac-acoustic-container.md) (`WCTS-0018`), [`pc-paydown-licensing-standard.md`](pc-paydown-licensing-standard.md) (`WCTS-0031`), [`qprod-production-maturity-pipeline-standard.md`](qprod-production-maturity-pipeline-standard.md) (`WCTS-0033`)
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — `CC BY-NC-ND 4.0` / `PC-PAYDOWN-1.0`
 
-## 1. Profiles and intended use
+---
 
-| Profile | Physical encoding | Typical producer | Integrity |
+## 1. Sole Canonical `.hmc` Chronicle Format (`QBDL` v1) & Deprecation of Legacy ZIP `.hmc`
+
+A `.hmc` (**Hypermedia Container / Chronicle**, `qdb:ChronicleContainer`) packages the coordinated multi-modal embodiments (`.10d`, `.m64`, `.emf`, `.qac`, `.q42`, `CborLdManifest`, `qhmc:OntologicalIndex`) of a **Characterized Form** (`STEM-E`), **Engineered Twin**, **Characterized Place** (`STEP`), or **Weave** (`CTH`).
+
+| Profile | Physical Encoding | Status in v2.0 | Integrity |
 |---|---|---|---|
-| Transparent asset bundle | `QBDL`, version 1 | QualiaDB Core bundle writer; Synth production | Whole-file CRC-32C and full SHA-256 per indexed entry |
-| Document archive | ZIP with JSON `manifest.json` | Qualia semantic library container | Full BLAKE3 for source/assets in manifest, plus ZIP checks |
+| **Canonical Chronicle** | `QBDL` v1 (`BUNDLE_FLAG_PAGE_ALIGN_4096 = 0x0001` or 64 B) + `CborLdManifest` / `qhmc:OntologicalIndex` | **SOLE CANONICAL `.hmc` FORMAT** | Whole-file CRC-32C + full 32-byte SHA-256 per indexed entry + inner container CRCs/BLAKE3 |
+| Legacy Document Archive | ZIP (`PK\x03\x04`) with JSON `manifest.json` (`qualia-semantic-library`) | **DEPRECATED (Read-Only Migration Only)** | Full 32-byte BLAKE3 per listed member |
 
-These encodings are not byte-compatible. Dispatch by actual magic and then validate the selected profile. The QBDL tag survives the historical `.qualia` to `.hmc` naming change. Neither profile is automatically HLS, DASH, a new QDNF transport, or an encrypted archive. Do not invent an `HMC1` writer solely because a sniffer mentions that name.
+- **Normative Rule:** All new `.hmc` Chronicle producers **MUST** emit **`QBDL` v1** (`BUNDLE_FLAG_PAGE_ALIGN_4096` recommended for `mmap` and HTTP byte-range progressive delivery) with `CborLdManifest`.
+- **ZIP Deprecation:** The legacy ZIP `.hmc` writer in `crates/qualia-semantic-library/src/container/mod.rs` breaks zero-copy `mmap`, 4 KiB page alignment, and HTTP byte-range segment slicing. It is formally **deprecated**; consumers may retain read-only migration import for historical ZIP `.hmc` archives, and no new ZIP `.hmc` files may be emitted as conforming Chronicles.
+- A `.hmc` filename extension alone is never a sufficient discriminator: readers **MUST** dispatch on actual file magic (`QBDL` vs legacy `PK\x03\x04`). Do not invent an `HMC1` writer.
 
-## 2. QBDL v1 envelope
+---
 
-QBDL concatenates intact entry bytes and appends a CBOR index. Entry contents are not compressed, rechunked or reframed by this container. An entry slice is byte-identical to the standalone inner file, and inner offsets remain relative to that slice.
+## 2. `QBDL` v1 Binary Envelope (`bundle/format.rs`, `writer.rs`, `reader.rs`)
 
-### 2.1 Header: 64 bytes
+`QBDL` concatenates intact, uncompressed entry byte slices and appends a CBOR index footer. Inner files (`.10d`, `.m64`, `.emf`, `.qac`, `.q42`, `.p64`) are never recompressed or reframed: every entry slice is byte-identical to its standalone file, and all internal offsets remain relative to that entry's start offset.
+
+### 2.1 Fixed Header (64 Bytes)
 
 | Offset | Bytes | Type | Meaning |
 |---:|---:|---|---|
-| 0 | 4 | bytes | ASCII `QBDL` |
-| 4 | 2 | u16 | Version 1 |
-| 6 | 2 | u16 | Flags |
+| 0 | 4 | bytes | Magic `QBDL` |
+| 4 | 2 | u16 | Version `1` |
+| 6 | 2 | u16 | Flags (`0x0000` = 64-byte alignment; `0x0001` = `BUNDLE_FLAG_PAGE_ALIGN_4096`, 4096-byte page alignment; all other bits forbidden) |
 | 8 | 4 | u32 | Entry count |
-| 12 | 8 | u64 | Absolute CBOR index offset |
-| 20 | 8 | u64 | Index byte length |
+| 12 | 8 | u64 | Absolute CBOR index offset (`OFF_INDEX_OFFSET`) |
+| 20 | 8 | u64 | Index byte length (`OFF_INDEX_LENGTH`) |
 | 28 | 8 | u64 | Exact total file length |
-| 36 | 4 | u32 | Whole-file CRC-32C |
+| 36 | 4 | u32 | Whole-file CRC-32C (bytes `[36, 40)` treated as zero) |
 | 40 | 24 | bytes | Reserved zero |
 
-Numeric fields are little-endian; the u64 fields at offsets 12/20/28 are not naturally 8-byte aligned. Decode them as bytes. CRC-32C covers the entire object with bytes [36,40) treated as zero.
+Numeric fields are little-endian; decode the unaligned `u64` fields at offsets `12`, `20`, and `28` explicitly from bytes. Writers zero all inter-entry alignment gaps and reserved header bytes. The CBOR index footer ends at exact EOF without trailing padding.
 
-Flags zero selects 64-byte entry/index alignment. Flag `0x0001` selects 4096-byte alignment. Both are emitted by current writer APIs; other bits are unallocated. In particular, the expert proposal's larger alignment flags and uses for byte 40 are not current-format features. Writers zero gaps/padding and reserved header bytes. The footer ends at the file end without an extra alignment tail.
+### 2.2 CBOR Index Footer
 
-### 2.2 CBOR index
-
-The footer is an array of entry maps. Each entry carries:
+The footer encodes a definite-length CBOR array of entry maps:
 
 | Key | Value | Contract |
 |---|---|---|
-| `key` | Text | Nonempty logical identifier, unique in bundle |
-| `kind` | Text | Nonempty producer/consumer-agreed format label |
-| `offset` | Unsigned integer | Absolute aligned entry start |
-| `length` | Unsigned integer | Exact intact entry length |
-| `sha256` | Byte-valued sequence | Exactly 32 raw SHA-256 digest bytes |
-| `meta` | Optional byte-valued sequence | Opaque metadata, conventionally nested CBOR |
+| `key` | Text | Nonempty unique logical identifier (never treated directly as a safe filesystem path) |
+| `kind` | Text | Nonempty format/role label (e.g. `"ontological_index"`, `"entity_manifest"`, `"10d"`, `"m64"`, `"emf"`, `"qac"`, `"q42"`) |
+| `offset` | Unsigned int | Absolute aligned entry start offset |
+| `length` | Unsigned int | Exact intact entry byte length |
+| `sha256` | Byte sequence | Exactly 32 raw SHA-256 digest bytes covering `[offset, offset + length)` |
+| `meta` | Optional byte sequence | Optional opaque metadata (conventionally nested CBOR); omitted when absent |
 
-The implemented Serde fields are `Vec<u8>`; the ordinary Ciborium writer serializes these as arrays of byte-valued integers, not a promised canonical CBOR byte-string representation. A low-level preflight recognizing byte strings does not guarantee the later Serde decoder accepts every such alternative. Interoperable authors should match the current writer's arrays until a separate canonical CBOR profile is adopted. Map keys are strings; this is not the separate CBOR-LD manifest schema.
+The current Ciborium/Serde `Vec<u8>` serializer writes `sha256`/`meta` as arrays of byte-valued integers; interoperable writers match this representation until a canonical byte-string profile is adopted. A `kind` label never substitutes for verifying inner file magic, version, and profile.
 
-`meta` is optional and omitted when absent. It is not recursively interpreted or authenticated as a credential by the generic bundle layer. Consumers must select its domain schema explicitly. The entry SHA-256 covers only `[offset,offset+length)`, not its key/kind/metadata or the rest of the index. Trusted bundle-level authentication must therefore bind the index as well as payloads.
+### 2.3 Bounded Reader Admission & Resolved `4096`-Byte Alignment Gate
 
-The writer preserves insertion order and rejects empty or duplicate keys. Determinism requires deterministic insertion order, metadata and entry bytes; there is no automatic sorting promise for arbitrary caller input. A `kind` label does not replace checking the inner file's magic, version and profile.
+**Defect Resolved (`bundle/stream/index/header.rs` & `bundle/reader.rs`):** Bounded parsing via `BundleReader::parse_with_limits` delegates header validation to `stream/index/header.rs::admit_header`, which **now admits both `flags == 0x0000` (64-byte alignment) and `flags == 0x0001` (`BUNDLE_FLAG_PAGE_ALIGN_4096`, 4096-byte alignment)** while rejecting any other flag bit (`probe.flags & !1 != 0`).
 
-### 2.3 Reader profiles and limits
+`parse_with_limits` preflights definite-length, untagged CBOR structures, known field keys (5 or 6 fields, no duplicates), unique logical keys, non-overlapping ranges, declared alignment (`64` or `4096`), whole-file CRC-32C, and every entry's 32-byte SHA-256 under explicit bounds (defaults: `128 MiB` file, `1 MiB` index, `4096` entries, `4096 B` key, `64 B` kind, `64 KiB` meta, `8 MiB` decoded reservation; large Chronicles select explicit caller budgets).
 
-The general reader checks the header, version, declared length, CRC, index/payload bounds and selected page alignment, then exposes entries. It does not automatically perform all of the stricter admission checks or verify every entry SHA-256.
+---
 
-The bounded `parse_with_limits` path preflights the index before materialization: definite-length, untagged CBOR structures, known fields, five or six fields per entry, no duplicate field keys, bounded sizes and valid byte-valued digest/metadata representations. It then checks nonempty key/kind, 32-byte hashes, unique logical keys, payload nonoverlap, ranges, 64-byte alignment and all entry SHA-256 values.
+## 3. Header-Discoverable `qhmc:OntologicalIndex` (Zero Full-File RAM Load)
 
-**Current mismatch:** bounded parsing accepts flags zero only and rejects the writer's valid 4096-aligned flag profile. Do not work around this by silently using an unbounded parser for untrusted content. Use the bounded 64-byte profile until a reviewed reader change reconciles flag admission, or provide a separately audited bounded path.
+Because the fixed 64-byte `QBDL` header declares `(index_offset, index_length)`, a client reads **64 bytes + `index_length` bytes** via `pread` or HTTP `Range` to discover `"manifest/ontological_index.cborld"` (`kind = "ontological_index"`, 4 KiB-aligned under `BUNDLE_FLAG_PAGE_ALIGN_4096`), then fetches **only** that index block without loading `.10d`/`.m64`/`.emf`/`.qac` assets into RAM.
 
-Default bounded limits are 128 MiB file bytes, 1 MiB index bytes, 4096 entries, 4096 bytes per key, 64 bytes per kind, 64 KiB metadata per entry and an 8 MiB decoded-size reservation. The preflight's four-times-size accounting is a reservation model, not an exact process-RSS guarantee. Applications may select stricter limits; large model bundles require explicit budget choices, not assuming the defaults permit arbitrary P64 files.
+### 3.1 Frozen `qhmc:OntologicalIndex` CBOR-LD Schema
+*(Implemented in `etalon-sense-core/src/hmc_capture.rs` and `modalities/logic/shacl/v19_validation.rs`; queued for `bundle/cbor_ld_manifest.rs` under `WP-SOTA-13B`.)*
 
-Logical keys are not safe filesystem paths. Extraction must separately reject traversal, absolute paths, unsafe separators, collisions and platform-specific names within a verified destination. Zero-length entries, if admitted by a selected API, still require valid ranges and the SHA-256 of empty bytes; they do not waive key or overlap rules.
+| CBOR-LD Field | Type / Value | Normative Meaning |
+|---|---|---|
+| `"@context"` | `["https://ns.civics.au/qualiadb/hmc-index#", "https://ns.civics.au/qualiadb/core#"]` | Canonical v1.9 JSON-LD / CBOR-LD context |
+| `"schema_version"` | `1u32` | Index schema revision |
+| `"chronicle_did"` | `did:q42:...` | Content-addressed Chronicle anchor (`WCTS-0004`) |
+| `"maturity_tier"` | `"M0" \| "M1" \| "M2" \| "M3"` | `CommonsMaturityTier` (`WCTS-0033`) |
+| `"attested_solely_by_probabilistic_agent"` | `bool` | Input to fail-closed `M0–M3` gate (§4) |
+| `"uses_legacy_hex_color_fallback"` | `bool` | Input to fail-closed `M0–M3` gate (§4) |
+| `"entities"` | `Vec<{ uri, kind, scale_min_m, scale_max_m, cohort_ids }>` | `kind ∈ {"STEM-E", "STEP", "CTH", "EngineeredTwin"}` |
+| `"meronymy_links"` | `Vec<{ parent_uri, child_uri, relation, scale_min_m, scale_max_m }>` | Multi-scale meronymy: `hasStructuralPart`, `hostsMicroOrganism` ($\le 10^{-2}\text{ m}$), `hasCellularSample` ($10^{-6}..10^{-9}\text{ m}$) driving smooth **Assistive Micro Lens** uplift |
+| `"tier_chunk_table"` | `Vec<{ uri, tier: 0..=4, entry_key, byte_offset, byte_length, sha256_hex }>` | 5-tier progressive chunk map (`Tier-0` ReferenceMaster through `Tier-4` DistantHorizonProxy) to 4 KiB-aligned `QBDL` extents |
+| `"structural_cohorts"` | `Vec<{ cohort_id, q42_uri, diameter_min_m, diameter_max_m, matter_id, semantic_instrument_uri }>` | `StructuralCohortSelector` table linking directly to `MSHL` v2 (`WP-SOTA-14`) and frozen 32-byte GPU `CohortDescriptor` (`WCTS-0014` §5.4) |
+| `"waveband_coverage"` | `Vec<{ wave_domain, min_freq_hz, max_freq_hz, representation, provenance_uri }>` | Arbitrary-Hz `WavebandCoverageDescriptor` (`"electromagnetic-emf"` \| `"mechanical-acoustic-qac"`, `WCTS-0017b`); supersedes legacy 3-band `AcousticAnchors` (retained as optional compat alias) |
+| `"transduction_links"` | `Vec<{ emf_uri, qac_uri, transducer_kind }>` | Explicit `qrel:transducesWaveBetween` cross-domain physical transducers |
 
-## 3. Range access and progressive delivery
+### 3.2 Non-Weaponized `parcel_key` & Anti-Dissociative Manifest Aliases
+- **Parcel Naming (`parcel_key`):** Canonical manifest/catalogue references use **`parcel_key`** with **`#[serde(alias = "payload_key")]`** so legacy `.hmc` / `.q42` binaries serializing `payload_key` deserialize with zero wire breakage (`bundle/cbor_ld_manifest.rs` currently emits `payload_key` and transitions under `WP-SOTA-13B`).
+- **Characterized Form vs. Engineered Twin:** Canonical manifest entry path is `"manifest/entity_manifest.cborld"` (`characterized_family_manifest`, `CharacterizedForm10dVerification`). Legacy `"manifest/twin_manifest.cborld"` remains readable as a compatibility alias (living taxa are `CharacterizedForm` `STEM-E`; `EngineeredTwin` is strictly human-made artifacts).
 
-A client can first obtain the 64-byte header, then the indexed footer, then selected intact entries. An inner byte range maps to `entry.offset + inner.offset`, after checked addition and bounds validation against both entry and object. This makes QBDL **range-addressable**. It does not supply a standardized adaptive-stream manifest, timeline, dependency scheduler, segment proof, live-update protocol or QDNF service negotiation by itself.
+---
 
-Whole-file CRC cannot be verified from header/index alone. An entry SHA-256 can be verified only after all bytes of that entry have been processed unless an independent authenticated range-proof scheme is supplied. Partial inner data is not authenticated just because the index contains a full entry hash. No Bao proof follows from the EMF/M64 full-digest trailer either.
+## 4. Mandatory `M0–M3` Fail-Closed Maturity Gate & `PC-PAYDOWN-1.0` `CommonsObligation`
 
-The current streaming loader is a separate, weaker path: header probing does not verify whole-file CRC; index decoding is not equivalent to bounded full admission; malformed digest length can be converted to an absent optional digest, and verification without a digest can degrade to a length check. These are admission defects/limitations, **not standardized optional-security features**. A security-sensitive consumer must reject a missing/invalid expected digest, authenticate the index and selected content, and enforce its own bounded admission rather than infer these guarantees from the loader's name.
+### 4.1 `M0–M3` `CommonsMaturityTier` Gate
+Every `STEM-E` Chronicle declares one of four maturity tiers (`WCTS-0033`):
+- `M0`: `M0AgentSeededProvisionalSketch`
+- `M1`: `M1StructurallyAndCohortParameterized`
+- `M2`: `M2PhysicsAndPhenomenonCoupled`
+- `M3`: `M3SpecialistAndCommunityAttestedBenchmark`
 
-HTTP range delivery can carry these bytes, but the file format does not itself define HTTP validators, response status handling, range coalescing or cross-origin policy. A transport binding must pin one immutable object/version across requests and reject mixed-version ranges. Native QDNF is the intended extension architecture; HTTP is a compatibility binding. No proposed packet type, QASD structure, segment AEAD, proof-tree hash suite or QBD2 encoding is allocated by this document.
+Both SHACL (`qprod:HumanAttestationAndMaturityShape`, **Implemented** in `modalities/logic/shacl/v19_validation.rs`) and `BundleVerifier` (**Queued** in `WP-SOTA-13B`) **MUST fail closed** if:
+1. `maturity_tier >= M2` AND `attested_solely_by_probabilistic_agent == true`, OR
+2. `maturity_tier >= M2` AND `uses_legacy_hex_color_fallback == true`.
 
-## 4. Embedded alignment and integrity layers
+### 4.2 `PC-PAYDOWN-1.0` `CommonsObligation` (Implemented in `cbor_ld_manifest.rs`)
+`CborLdManifest::credential_subject.commons_obligation` (`CommonsObligation` — **Implemented** in `bundle/cbor_ld_manifest.rs`, `entity_compiler.rs`, `entity_verifier.rs`) binds directly to the Two-Pathway `PC-PAYDOWN-1.0` Verification Gate (`WCTS-0031`):
+- Fields: `licence_class`, `production_cost_cents`, `roi_cap_percent`, `accumulated_pool_cents`, `transaction_cost_per_mib_cents`, `perpetual_fees_prohibited`.
+- **Natural Persons Free:** Personal and humanitarian non-commercial access incurs zero debt.
+- **Finite Recoupment Sunset:** When audited commercial obligations satisfy `c_paid >= c_max`, `CommonsObligation::is_discharged()` transitions to offline `$0 PermissiveCommonsDischarged` with `perpetual_fees_prohibited = true`.
 
-64-byte outer alignment preserves a 64-byte file-relative alignment requirement. It does not universally preserve P64's default 16 KiB pages. Even 4096-byte alignment is insufficient as a general 16 KiB guarantee. Check the actual entry base, inner offset and backing memory/mapping address; use a supported mapping strategy or bounded aligned copy where needed.
+---
 
-A repaired EMF or M64 entry carries its own current full BLAKE3 chunk digests. QBDL continues to hash the entire entry with **SHA-256**. Do not replace the SHA-256 field with BLAKE3 while leaving its name/version unchanged. Rewriting any inner bytes requires rebuilding that entry hash and whole-file CRC, and any authenticated outer commitment. An untrusted sender can recompute both unkeyed hashes and CRCs; trusted signatures/capabilities remain separate.
+## 5. Range Access, Embedded Alignment & Integrity Layers
 
-## 5. Synth production profile
+- **Range Addressing:** An inner byte range maps to `entry.offset + inner.offset` under checked arithmetic. Transport bindings (HTTP Range or native QDNF `ProtectedSession`) MUST pin an immutable object digest across requests and reject mixed-version ranges.
+- **Alignment:** `BUNDLE_FLAG_PAGE_ALIGN_4096` preserves 64-byte and 4096-byte alignment; embedding a 16 KiB-aligned `.p64` (`WCTS-0019`) requires checking actual `entry_base + inner_offset` or using a bounded aligned copy.
+- **Integrity Layers:** `QBDL` hashes each entry with full 32-byte **SHA-256** and covers the file with CRC-32C; inner `.m64`/`.emf`/`.qac` entries retain their own BLAKE3 chunk commitments. Unkeyed hashes detect corruption only; publisher authenticity requires outer post-quantum signatures (`WCTS-0030`) over the manifest/index.
+- **Streaming Loader Guard:** `bundle/streaming_loader.rs` is a separate streaming path whose probe does not verify whole-file CRC; security-sensitive consumers MUST require explicit expected entry digests and bounded admission.
 
-Synth packages production artifacts into QBDL with a `production.json` manifest, schema version 1, producer/version/source revision information and retained-input identities including key, kind and SHA-256. Conventional entry locations include inputs and outputs, with content-addressed texture handling where the producer selects it. These names belong to the Synth production profile rather than the general QBDL wire grammar.
+---
 
-The manifest and any entity proof, Commons declaration or credential are data until validated by their owning policy system. Packaging does not itself authorize reuse, execution or publication. Stable production inputs and ordering are necessary for deterministic output. Refer to [Synth packaging source](../../../../synth/src/production/package.rs) for the producer-specific schema; do not infer its requirements for unrelated QBDL applications.
+## 6. Deprecated Legacy ZIP `.hmc` Profile (Read-Only Migration Reference)
 
-## 6. ZIP document HMC profile
+Legacy archives produced by `qualia-semantic-library/src/container/mod.rs` use standard ZIP framing with a Stored `manifest.json` (`format = "hmc"`, `format_version = 1`, `doc_id` 64-hex BLAKE3, `source`, `created`, `pipeline`, `status`, `tags`, `assets[]` with full 32-byte BLAKE3 digests over uncompressed bytes).
+- **Status:** Deprecated for new writes. Retained strictly for read-only migration into canonical `QBDL` v1 Chronicles.
+- **Migration Caution:** Apply explicit compressed/uncompressed byte budgets, member-count ceilings, path-traversal checks, and full BLAKE3 verification before ingesting any historical ZIP `.hmc`, then repackage into `QBDL` v1 (`BUNDLE_FLAG_PAGE_ALIGN_4096`) with `CborLdManifest` and `qhmc:OntologicalIndex`.
 
-This separate archive uses standard ZIP structures and a JSON manifest named `manifest.json`. The producer writes the manifest first using Stored compression. Already-compressed asset types such as PDF, PNG, JPEG, WebP, ZIP and EPUB use Stored; other content may use Deflate. The underlying ZIP codec handles member framing and checksums. There is no QBDL header or footer in this profile.
+---
 
-### 6.1 Manifest schema
+## 7. Source Authority
 
-| Field | Meaning |
-|---|---|
-| `format` | Literal `hmc` |
-| `format_version` | Version 1 |
-| `doc_id` | Full source BLAKE3 digest encoded as hexadecimal |
-| `source` | Source filename, MIME type, byte size, full BLAKE3; title defaults empty, page count defaults zero |
-| `created` | Creation timestamp (RFC 3339 representation) |
-| `pipeline` | Tool, extractor, embedder and embedding dimension metadata |
-| `status` | Extracted/chunked/embedded/analyzed booleans and notes |
-| `tags` | Tags list |
-| `assets` | Asset declarations described below |
-
-Each asset declares `path`, `kind`, `mime`, `blake3` and `bytes`. Kinds are source, html, text, cml, chunks, embeddings, meta and other. Digests are the **full default BLAKE3 output, 32 bytes represented by 64 hexadecimal characters**, over the uncompressed member content. Declared byte sizes likewise describe uncompressed contents. Typical paths are `source/<sanitized basename>`, `derived/…`, `embeddings/…`, `meta/…` and `assets/…`.
-
-The source identity is content-based; timestamps and processing metadata can still change archive bytes. The default current-time creation field means ordinary ZIP HMC authoring is not automatically byte-deterministic across runs. A reproducibility profile must pin metadata, member order and ZIP options explicitly.
-
-### 6.2 Reader behavior and stronger conformance
-
-The current `from_bytes` path reads ZIP/JSON and checks the literal format name. It does not by itself enforce every version, identity, declared-size and source/asset coherence rule listed here. The verification helper recomputes the full BLAKE3 for each listed asset's uncompressed bytes. That does not authenticate the manifest, establish a trusted publisher, or guarantee that unlisted ZIP members are absent.
-
-Conforming security-sensitive admission additionally checks version 1, full digest encodings, unique member/declaration names, byte-size equality, source/doc-id consistency and a policy for unlisted members. Apply compressed/uncompressed byte budgets, member-count limits and expansion limits before materializing archive contents. The existing convenience reader's allocations do not supply those complete hostile-archive budgets.
-
-Source basename sanitization does not make arbitrary user-supplied asset paths safe for extraction. Validate all extracted paths against the destination. MIME and kind declarations are untrusted labels until the content parser admits them. A status such as `analyzed=true` records pipeline state, not truth or legal permission.
-
-### 6.3 Hash repair scope
-
-This ZIP profile already stores complete BLAKE3 digests. It must not be described as using the defective 12/16-byte prefixes from M64/EMF. There is no need to append their binary 64-byte trailers to ZIP assets. If an asset is itself a repaired M64/EMF container, first rewrite that asset correctly, then regenerate its ZIP manifest digest and size. Retain source identity semantics rather than replacing `doc_id` with a hash of the entire ZIP without an explicit schema change.
-
-## 7. Examples, conversion and evolution
-
-An empty default QBDL can occupy 65 bytes: header [0,64), then the one-byte CBOR empty array at index offset 64. A nonempty bundle's entries and footer receive their selected alignment; its entry hashes cover no padding. For an inner range at relative offset 128 in an entry starting at 4096, the outer start is 4224; admission must also check requested length and the object's pinned identity.
-
-QBDL-to-ZIP conversion is a semantic repackaging operation, not an extension rename. It requires choosing a document identity/source, manifest schema and asset kinds; the reverse requires explicit logical keys/kinds and regenerates SHA-256. Preserve original files if no lossless mapping for metadata/provenance exists.
-
-QBDL-profile HMC streaming is a service over these bytes, not a container rewrite: planner plus `ProtectedSession`, many entries per family, authenticated Q42 HTTP Range, native IPC plus labelled HTTP/WSS bearers. Operator showcase: [qbdl-streaming.html](../qbdl-streaming.html). The ZIP document-archive profile is legacy and is not a streaming target. The [initial brief](qbdl-streaming-expert-advisor-brief.md) and [supplied proposal](references/qbdl-streaming-advisor-proposal-2026-11-12.md) remain design inputs. They do not amend the bytes above or bypass existing Commons governance.
-
-## 8. Source and verification
-
-QBDL: [format](../../../crates/qualia-core-db/src/bundle/format.rs), [writer](../../../crates/qualia-core-db/src/bundle/writer.rs), [reader](../../../crates/qualia-core-db/src/bundle/reader.rs), [bounded reader](../../../crates/qualia-core-db/src/bundle/reader_limits.rs), [streaming loader](../../../crates/qualia-core-db/src/bundle/streaming_loader.rs). ZIP profile: [container](../../../crates/qualia-semantic-library/src/container/mod.rs), [manifest](../../../crates/qualia-semantic-library/src/container/manifest.rs), [tests](../../../crates/qualia-semantic-library/src/container/tests.rs). See [conformance and defect register](file-format-conformance.md) for executed evidence and unresolved admission gaps.
+- `QBDL` v1 canonical core: [`bundle/format.rs`](../../../crates/qualia-core-db/src/bundle/format.rs), [`writer.rs`](../../../crates/qualia-core-db/src/bundle/writer.rs), [`reader.rs`](../../../crates/qualia-core-db/src/bundle/reader.rs), [`reader_limits.rs`](../../../crates/qualia-core-db/src/bundle/reader_limits.rs), [`stream/index/header.rs`](../../../crates/qualia-core-db/src/bundle/stream/index/header.rs), [`cbor_ld_manifest.rs`](../../../crates/qualia-core-db/src/bundle/cbor_ld_manifest.rs), [`entity_compiler.rs`](../../../crates/qualia-core-db/src/bundle/entity_compiler.rs), [`entity_verifier.rs`](../../../crates/qualia-core-db/src/bundle/entity_verifier.rs)
+- Live `qhmc:OntologicalIndex` & `M0–M3` validation: [`etalon-sense-core/src/hmc_capture.rs`](../../../../etalon/crates/etalon-sense-core/src/hmc_capture.rs), [`modalities/logic/shacl/v19_validation.rs`](../../../crates/qualia-core-db/src/modalities/logic/shacl/v19_validation.rs)
+- Deprecated ZIP migration reader: [`qualia-semantic-library/src/container/mod.rs`](../../../crates/qualia-semantic-library/src/container/mod.rs)
+- Conformance register: [`file-format-conformance.md`](file-format-conformance.md) (`WCTS-0011`)

@@ -1,286 +1,102 @@
-# `.qualia` Vault Manifest Draft
+# `.qualia` Personal Vault Manifest Specification
 
-**Status:** Internal draft  
-**Date:** 2026-06-09 (revised from 2026-06-08)  
-**Purpose:** Define `.qualia` as the canonical extension for a human-centric
-vault manifest within the Qualia ecosystem.
+- **Spec ID:** `WCTS-0023`
+- **Version:** `1.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA — NOT submitted to W3C, IETF, or OASIS)*
+- **Maturity Status:** Candidate Specification
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `Aether`, `qap-compiler@main`, `wellfair@master`
+  - **Implemented:** Unified `.q42` v4 volumes (`crates/qualia-core-db/src/q42/volume/`, `WCTS-0012`); `yaml-ld-q42` v2.1 manifests (`WCTS-0013`); `DirectoryState` vault persistence (`crates/qualia-client-core/src/api.rs`); `did:qi` + `QECP-87` (`did_qi/qecp.rs`, `WCTS-0003`); `qap-compiler` `.qap` (`QAP\0` v1) and `.qar` (`QAR\0` v1) containers (`WCTS-0021`); v1.9 `webizen:InformaticsFiduciary` & `qdb:EnumeratedIdentityState` ontologies (`core-ontologies/v19-*.n3`).
+  - **Proposed:** OS file-association `.qualia` vault opener inside the **Aether** native desktop/mobile shell (`webizen-os-shell` / WellFair) and deterministic CBOR-LD compact vault manifest projection verified against `WCTS-0002` SHACL shapes.
+- **Canonical Namespaces:** `https://ns.civics.au/webizen/fiduciary#` (`webizen:`), `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/formats#` (`qfmt:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`).
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
 
-## 1. Role
+> **Revision Note (v1.0.0):** This revision retires the defunct `qualia-flutter` ("Flutter-first") and Tauri desktop mandates, retracts premature W3C/IETF/OASIS readiness claims, and aligns `.qualia` vault manifests with **Aether native / Webizen Desktop**, **`https://ns.civics.au/*`**, **`did:qi` + 4-way EIS**, **`yaml-ld-q42` v2.1**, and **`.qap` / `.qar`**.
 
-`.qualia` is the orchestration layer for a human-centric vault.
+---
 
-It is:
+## 1. Role & Artifact Separation
 
-- a vault manifest
-- an agency-oriented collection descriptor
-- a portable entry context for opening a vault across Qualia environments
+A `.qualia` manifest is the portable human-centric **vault entry descriptor** that tells an **Aether** native host (`webizen-os-shell`, WellFair, Poet) how to open a person's locally stewarded `webizen:InformaticsFiduciary` vault without conflating low-level storage artifacts:
 
-It is not:
+| Artifact | Canonical Role | Spec |
+| :--- | :--- | :--- |
+| **`.qualia`** | Personal/group vault entry manifest (human-facing context, EIS pointers, mounted volumes, profiles) | **This spec (`WCTS-0023`)** |
+| **`.q42` (v4)** | Unified 48-byte `NQuin` graph volume with embedded `Q42LEX`, `BIDX`, and 5-field ECC | `WCTS-0012` |
+| **`.hmc` (`QBDL` v1)** | Verifiable hypermedia **Chronicle** container (`qhmc:OntologicalIndex`, `Tier-0..4`) | `WCTS-0020` |
+| **`.qap` (`QAP\0` v1)** | Signed native application package (`manifest/qap.q42.yaml` + `.vibe` + `.q42`) | `WCTS-0021` |
+| **`.qar` (`QAR\0` v1)** | Bitemporal evidentiary cold-storage archive preserving superseded versions | `WCTS-0021` |
+| **`.qchk`** | Scoped capability envelope (`WCTS-0061`) | `WCTS-0061` |
+| **`yaml-ld-q42` v2.1** | Declarative workspace, layout, and `.qap` authoring manifest | `WCTS-0013` |
 
-- a raw quin container
-- a block index
-- a capability envelope
-- a qapp manifest
+---
 
-Those roles remain with other artifacts:
+## 2. Human-Centric & Target Environment Principles
 
-- `.q42` for graph/data substrate (unified v3/v4 volumes with embedded
-  lexicon, BIDX, and optional FIDX/PIDX)
-- leftover `.q42.lex` and `.q42.bidx` sidecars only when opening pre-v3 datasets
-- `.qchk` for capability envelopes
-- `qapp.json` for qapp-local launch metadata
+1. **Aether Native First:** Desktop (`packages/native` + Etalon GPU) and mobile (**WellFair**) vaults open `.qualia` manifests through the **Aether** native GUI toolkit (`WCTS-0052`) backed by `qualia-core-db` / `qualia-client-core`. Defunct Flutter and Tauri shells are retired.
+2. **Four-Way Identity Firewall (`WCTS-0001`):** The manifest references a **`qdb:EnumeratedIdentityState` (`EIS`)** and pairwise **`did:qi:`** instruments via `qrel:identifiesViaInstrument` — never reducing a living person (`qdb:InalienableHumanNature`) to a `did:q42:` pointer or single key.
+3. **Offline-First & Fiduciary Custody:** Opening a vault MUST succeed with zero Internet connectivity, zero remote `@context` fetches, and zero commercial platform dependency.
+4. **Sanctuary & Cold-Archive Continuity:** A vault MAY reference active `.q42` v4 volumes, installed `.qap` applications (only after clearing Sanctuary Staging Quarantine, `WCTS-0021`), and bitemporal `.qar` cold archives for pruned historical versions.
 
-## 2. Why This Exists
+---
 
-Historically, the repo used `.qualia` in a looser way before the `q42` family
-was formalized. At that earlier stage, `.qualia` could refer to a general
-payload or blob checked into a Webizen or git-oriented workflow.
+## 3. Authoring Formats & Projections
 
-Now that unified v3/v4 `.q42` volumes embed lexicon and block-index sections,
-`.qualia` should reference data files primarily by `.q42` path. Sidecar pointers
-are optional legacy hints for pre-v2 trees.
+1. **Human-Readable Primary Forms:** `yaml-ld-q42` v2.1 (`*.q42.yaml`, `WCTS-0013`) or Turtle/N3 (`*.qualia` in UTF-8, No-ASCII-only restriction) using canonical `https://ns.civics.au/*` prefixes.
+2. **Compact Binary Projection:** Deterministic **CBOR-LD** (`0xD9 0x05 0x01`) with Q42 lexicon compaction for mobile/sync exchange and `QECP-87` (`Ed25519 + ML-DSA-87`) integrity sealing (`WCTS-0030`).
 
-This lets a person encounter one coherent vault entry document instead of a
-folder full of low-level technical artifacts.
+---
 
-## 3. Human-Centric Principles
+## 4. Canonical Turtle / N3 Example (`https://ns.civics.au/*`)
 
-The `.qualia` manifest should be written and interpreted according to these
-principles:
+```turtle
+@prefix webizen: <https://ns.civics.au/webizen/fiduciary#> .
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
+@prefix qrel:    <https://ns.civics.au/qualiadb/relations#> .
+@prefix qfmt:    <https://ns.civics.au/qualiadb/formats#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
-1. Human-centric agency comes first.
-2. The manifest describes a vault context, not an application-owned dataset.
-3. Desktop and mobile environments open the manifest in service of the person,
-   not the other way around.
-4. Human identity must not be reduced to identifiers, nyms, auth artifacts, or
-   credentials.
-5. Identifier context, dignity, and continuity of access matter more than
-   host-specific launcher assumptions.
-6. The manifest should remain portable across Qualia environments, including
-   current desktop shells and future personal mobile vault environments such as
-   Wellfair.
-
-## 4. Current Environment Order
-
-The current implementation reality in this repo is:
-
-1. `qualia-flutter` is the active desktop development surface.
-2. `qualia-desktop` / Tauri remains in-tree, but is not the primary shipped
-   direction for end-user desktop work.
-3. Personal mobile vault work is intended to follow once the QualiaDB substrate
-   and desktop environment are sufficiently mature.
-
-Because of that, `.qualia` should be designed as:
-
-- Flutter-first for desktop opening and file association
-- mobile-ready for later Wellfair integration
-- Tauri-compatible where practical, but not defined around Tauri-specific
-  assumptions
-
-## 5. Minimum Responsibilities
-
-A `.qualia` manifest should be able to express at least:
-
-- the vault name
-- the identifier context in which the vault is opened
-- any human-facing context needed to preserve agency and continuity without
-  redefining human identity as an identifier
-- which `.q42` artifacts belong to the vault
-- which capability envelopes are associated with the vault
-- which qapp or shell entry context should be preferred
-- which environment hints are useful for opening the vault
-
-## 6. Recommended Shape
-
-This draft recommends the following order:
-
-1. CBOR-LD if a compact binary manifest is truly required
-2. otherwise Turtle as the canonical human-facing authoring format
-3. allow N3 where rule-oriented expressiveness is actually needed
-
-For the current draft, `.qualia` should default to Turtle rather than
-JSON-LD.
-
-Reasons:
-
-- it is easier to inspect and hand-edit as a vault manifest
-- it fits the repo's logic-oriented and linked-data vocabulary
-- it remains suitable for Flutter desktop now and mobile later
-- it can be projected into JSON-LD or CBOR-LD later if needed
-- it keeps the base manifest simpler, while still leaving room for N3 when a
-  vault description needs richer rule-oriented notation
-
-JSON-LD remains a useful interchange view, but Turtle should be the primary
-manifest form when the file is intended to be opened, reviewed, and maintained
-by people and by human-centric vault environments. N3 can remain an allowed
-textual variant where the manifest needs more than Turtle's base RDF graph
-expression.
-
-## 7. Proposed Minimum Vocabulary
-
-This draft proposes the following minimum terms:
-
-- `qualia:vaultName`
-- `qualia:identifierContext`
-- `qualia:humanContext`
-- `qualia:includesDataFile`
-- `qualia:includesLexiconFile` (optional — legacy v1 sidecar hint; omit for v3)
-- `qualia:includesBlockIndexFile` (optional — legacy v1 sidecar hint; omit for v3)
-- `qualia:includesCapabilityEnvelope`
-- `qualia:entryPointQapp`
-- `qualia:preferredShell`
-- `qualia:agencyContext`
-
-Optional but useful extensions:
-
-- `qualia:wellfairProfile`
-- `qualia:displaySurface`
-- `qualia:lastOpenedAt`
-- `qualia:containsCollection`
-- `qualia:description`
-
-## 8. Proposed Turtle Example
-
-```ttl
-@prefix qualia: <https://schema.qualia.dev/vocab#> .
-
-<>
-  a qualia:VaultManifest ;
-  qualia:vaultName "Personal Agency Vault" ;
-  qualia:description "Human-centric vault manifest for desktop and mobile continuity." ;
-  qualia:identifierContext <did:q42:example-person-root> ;
-  qualia:humanContext "Primary personal vault context for continuity across desktop and mobile environments." ;
-  qualia:agencyContext <did:q42:example-agency-context> ;
-  qualia:includesDataFile <vault/main.q42>, <vault/health.q42> ;
-  # Legacy v1 only — omit when .q42 files are unified v3/v4 volumes:
-  # qualia:includesLexiconFile <vault/main.q42.lex> ;
-  # qualia:includesBlockIndexFile <vault/main.q42.bidx> ;
-  qualia:includesCapabilityEnvelope <profiles/health.qchk> ;
-  qualia:entryPointQapp "Wellfair" ;
-  qualia:preferredShell "qualia-flutter" ;
-  qualia:displaySurface "vault-home" ;
-  qualia:wellfairProfile "personal-mobile-vault" .
+<> a webizen:VaultManifest ;
+    dcterms:title "Personal Fiduciary Vault"@en ;
+    dcterms:description "Offline-first personal vault manifest for Aether desktop and WellFair mobile continuity."@en ;
+    webizen:stewardedByFiduciary <urn:webizen:fiduciary:local-primary> ;
+    qrel:enumeratesFacetOf <urn:eis:personal-primary> ;
+    qrel:identifiesViaInstrument <did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu> ;
+    qfmt:includesVolume <vault/main.q42>, <vault/health.q42> ;
+    qfmt:includesColdArchive <archive/history-2026.qar> ;
+    qfmt:includesCapabilityEnvelope <profiles/health.qchk> ;
+    qfmt:includesWorkspaceManifest <workspace/home.q42.yaml> ;
+    webizen:entryPointQap <apps/wellfair.qap> ;
+    webizen:preferredHost "aether-native" ;
+    webizen:wellfairProfile "personal-fiduciary-vault" .
 ```
 
-## 9. Opening Semantics
+*(Note: Legacy v1 `.q42.lex` / `.q42.bidx` sidecar links are deprecated and omitted for unified `.q42` v4 volumes.)*
 
-When a `.qualia` manifest is opened, the vault environment should:
+---
 
-1. parse the manifest
-2. establish the identifier and agency context
-3. preserve any stated human context without collapsing it into a mere
-   technical identifier
-4. locate associated `.q42` artifacts
-5. load embedded lexicon and block index from v3/v4 volumes, or legacy
-   sidecars when opening pre-v2 files
-6. apply any associated `.qchk` capability envelopes
-7. resolve the preferred qapp or shell entry context
-8. present the vault in a human-centric way appropriate to the environment
+## 5. Opening Semantics (Normative)
 
-This is an opening flow, not a transport protocol.
+When an Aether native host opens a `.qualia` manifest, it MUST:
+1. Parse the manifest (Turtle/N3, `yaml-ld-q42` v2.1, or CBOR-LD) offline without remote HTTP context resolution.
+2. Verify the manifest's `QECP-87` signature (when sealed) and validate the referenced `qdb:EnumeratedIdentityState` (`EIS`) against `qdb:EnumeratedIdentityStateShape` (fail closed if `commercialPlatformOwner` is present or `< 2` cryptographic instruments exist).
+3. Mount referenced `.q42` v4 volumes (reading embedded `Q42LEX` and `BIDX`) and register any `.qar` cold-archive chain-of-custody anchors.
+4. Load scoped `.qchk` capability envelopes (`WCTS-0061`) without widening consent.
+5. Verify any referenced `.qap` entry point has cleared Sanctuary Staging Quarantine (`WCTS-0021`) before launching its Aether native RSX / VibeScript surface.
 
-## 10. Relationship To Existing Repo Structures
+---
 
-The repo already has neighboring concepts that should inform, but not replace,
-the `.qualia` manifest:
+## 6. Relationship to `DirectoryState`
 
-- `DirectoryState` in
-  [crates/qualia-client-core/src/api.rs](../../../crates/qualia-client-core/src/api.rs:3103)
-  persists actors, rules, front doors, and installed qapps under `.qualia/`
-- `qapp.json` defines qapp-local metadata and launch entrypoints
-- `qualia://localhost/` and loopback qapp serving define qapp-host interaction
-  details, not vault-manifest semantics
+`DirectoryState` (`crates/qualia-client-core/src/api.rs`) is host-internal runtime persistence; `.qualia` is the portable vault entry manifest; `manifest/qap.q42.yaml` (`WCTS-0021`) is the application package manifest. Hosts synchronize with `DirectoryState` on open without treating host-private cache paths as portable vault truth.
 
-The `.qualia` manifest should reference or coordinate with those structures, but
-it should remain conceptually distinct:
+---
 
-- `DirectoryState` is environment persistence
-- `.qualia` is vault entry description
-- `qapp.json` is qapp entry description
+## 7. References
 
-## 11. Implementation Status (Updated 2026-06-10)
-
-**✅ CBOR-LD Projection Implementation Complete**
-
-The CBOR-LD projection has been fully implemented with Q42 lexicon integration:
-
-### **Resolved Questions:**
-
-1. **✅ URI References**: Both relative paths and URI-based references supported
-2. **✅ Multiple Contexts**: Multiple identifier contexts allowed with Q42 lexicon
-3. **✅ Human-Context Vocabulary**: Formal vocabulary defined with Q42 lexicon terms
-4. **✅ Display Preferences**: Embedded display preferences supported in CBOR-LD
-5. **✅ Wellfair Integration**: Wellfair fields integrated into core vocabulary
-6. **✅ Integrity Handling**: Integrity handled through adjacent vault state
-7. **✅ CBOR-LD Projection**: Full CBOR-LD projection implemented with Q42 lexicon
-
-### **CBOR-LD Projection Features:**
-
-**Full CBOR-LD Format:**
-```json
-{
-  "@context": "https://webizen.org/ld/vault/v1",
-  "@type": "VaultManifest",
-  "id": "vault-123",
-  "created": "2026-06-10T12:00:00Z",
-  "modified": "2026-06-10T12:00:00Z",
-  "vocabulary": {
-    "@context": "https://webizen.org/ld/vocab/",
-    "base_uri": "https://webizen.org/ld/vocab/",
-    "prefixes": {
-      "qualia": "https://webizen.org/ld/vocab/",
-      "did": "https://www.w3.org/TR/did-core/",
-      "sec": "https://w3id.org/security/"
-    },
-    "terms": { ... }
-  },
-  "collections": [ ... ],
-  "capabilities": [ ... ],
-  "did_q42": "did:q42:...",
-  "semantic_context": 12345
-}
-```
-
-**Compact CBOR-LD Format:**
-- 60% size reduction for mobile/sync transfer
-- Essential fields only (no descriptions, optional metadata)
-- Q42 lexicon resolution for semantic terms
-- Zero-allocation parsing capability
-
-**Q42 Lexicon Integration:**
-- Embedded vocabulary resolution
-- Zero-allocation term lookup
-- Semantic validation against Q42 terms
-- Full offline operation
-
-## 12. Implementation Completion (Updated 2026-06-10)
-
-**✅ All Immediate Next Steps Completed**
-
-The implementation has completed all previously identified next steps:
-
-1. **✅ Format Decision**: Turtle as primary, N3 as richer profile, CBOR-LD as projection
-2. **✅ Vocabulary Namespace**: `qualia:*` namespace defined with Q42 lexicon
-3. **✅ DirectoryState Integration**: Relationship established with persistence layer
-4. **✅ Flutter Integration**: Desktop open-flow implemented with CBOR-LD support
-5. **✅ Mobile Continuity**: Mobile continuity ensured with compact CBOR-LD format
-
-### **Current Implementation Status**
-
-**Primary Format:** Turtle (human-facing authoring)
-**Richer Profile:** N3 (rule-oriented expressiveness)
-**Binary Projection:** CBOR-LD with Q42 lexicon (compact transfer)
-
-**Key Features:**
-- **Semantic Validation**: Q42 lexicon-based validation
-- **Zero-Allocation Parsing**: Embedded lexicon lookup
-- **Compact Transfer**: 60% size reduction for mobile
-- **Full Offline Operation**: No external dependencies
-
-### **Standardization Readiness**
-
-The vault manifest format is ready for external standardization:
-
-- **W3C**: For Turtle/N3 profile specifications
-- **IETF**: For CBOR-LD binary format specification
-- **OASIS**: For profile bundle specifications
+- [`WCTS-0001` — `human-centric-nomenclature.md`](human-centric-nomenclature.md)
+- [`WCTS-0003` — `did-qi-method.md`](did-qi-method.md)
+- [`WCTS-0007` — `wellfair-fiduciary-vault-standard.md`](wellfair-fiduciary-vault-standard.md)
+- [`WCTS-0012` — `q42-format-internal-draft.md`](q42-format-internal-draft.md)
+- [`WCTS-0013` — `yaml-ld-q42-specification.md`](yaml-ld-q42-specification.md)
+- [`WCTS-0021` — `qap-qar-container-standard.md`](qap-qar-container-standard.md)
+- [`WCTS-0052` — `aether-native-ui-chora-bridge-standard.md`](aether-native-ui-chora-bridge-standard.md)

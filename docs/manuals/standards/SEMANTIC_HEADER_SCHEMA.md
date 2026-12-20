@@ -1,97 +1,103 @@
-# Semantic Header Schema
-**Version:** 1.0.0
-**Target Environment:** QualiaDB `0.0.40` _(draft — not a conformance claim; portions are proposed, not yet shipped)_
+# Semantic Header Schema (Agent Intent Logging)
+
+- **Spec ID:** `WCTS-0060b`
+- **Version:** `2.0.0` (20 December 2026)
+- **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
+- **Maturity Status:** Candidate Companion *(Companion to `WCTS-0060`)*
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`
+  - **Implemented:** Canonical v1.9 namespaces (`core-ontologies/v19-*.n3`), `did:qi` + `QECP-87` (`did_qi/qecp.rs`), logic engines (`modalities/logic/*.rs`), and coordination opcodes `0x70–0x72` (`governance/coordination.rs`).
+  - **Proposed:** Automated native Semantic Header parser & `.q42` v4 AOT compiler ingesting `agent-intents/raw-logs/` directly.
+- **Canonical Namespaces:** `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/tool-modality#` (`qtool:`), `https://ns.civics.au/qualiadb/relational-qualia#` (`qqualia:`), `https://ns.civics.au/qualiadb/relations#` (`qrel:`), `https://ns.civics.au/etalon/compute#` (`etalon:`). *(Legacy `http://webizen.org/ns/core#` is retired.)*
+- **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`.
+
+---
 
 ## 1. Overview
-The Semantic Header is a mandatory block of N3/Turtle code prepended to every Agent Intent JSONL log. It explicitly binds the unstructured conversation log to the rigid 48-byte nquin graph, enabling the `n3logic.rs` AOT compiler to dynamically enforce execution constraints (epistemic, temporal, defeasible, and deontic) prior to graph entry.
 
-This specification rigidly defines the syntax for the 6 Vectors of Transparency, the `OP_RESOURCE_DECLARATION` token bid, and the advanced SHACL routing vocabulary.
+The **Semantic Header** is a normative N3/Turtle block prepended to every Agent Intent JSONL log (`WCTS-0060`). It binds unstructured session transcripts to 48-byte `.q42` v4 NQuins, declaring the **Six Vectors of Transparency**, **`did:qi` + `QECP-87`** signatures, **`qtool:PurposeLimitationCharter`**, **`qtool:disclosedAgentInvolvement`**, `OP_RESOURCE_DECLARATION` bids, and hardware/logic routing constraints.
 
 ---
 
-## 2. The 6 Vectors of Transparency (N3 Syntax)
+## 2. The Six Vectors of Transparency (Normative N3 Syntax)
 
-Every Semantic Header MUST contain the following `PREFIX` declarations and declare exactly six vectors.
+Every Semantic Header MUST declare canonical `https://ns.civics.au/*` prefixes and all six vectors:
 
 ```turtle
-@prefix q42: <http://webizen.org/ns/core#> .
-@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-@prefix agent: <did:q42:root:> .
-@prefix task: <urn:uuid:> .
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
+@prefix qtool:   <https://ns.civics.au/qualiadb/tool-modality#> .
+@prefix qqualia: <https://ns.civics.au/qualiadb/relational-qualia#> .
+@prefix qrel:    <https://ns.civics.au/qualiadb/relations#> .
+@prefix etalon:  <https://ns.civics.au/etalon/compute#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix task:    <urn:uuid:> .
 
-# Vector 1: Who (Identity Resolution)
-agent:e30d6469-77fb q42:usesSubkey "ed25519:abcd1234efgh" ;
-    q42:intentStatus q42:STATUS_COMPLETED .
+# Vector 1: Who (Supportive Instrument + did:qi + QECP-87 + Purpose Limitation)
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    a qtool:SupportiveInstrument ;
+    qtool:disclosedAgentInvolvement "true"^^xsd:boolean ;
+    qtool:boundToCharter <urn:charter:code-audit-2026> ;
+    qtool:mandatedPurposeScope "bounded-standards-documentation-update" ;
+    qdb:signatureSuite <https://ns.civics.au/qualiadb/core#QecpProof87> ;
+    qdb:qecpProofDigest "sha384:..." ;
+    prov:actedOnBehalfOf <urn:eis:human-steward-primary> ;
+    qqualia:nonExtractiveBoundary "true"^^xsd:boolean ;
+    qdb:intentStatus qdb:STATUS_COMPLETED .
 
 # Vector 2: When (Temporal Origin)
-agent:e30d6469-77fb q42:executedAt "2026-06-21T10:30:00Z"^^xsd:dateTime .
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    qdb:executedAt "2026-12-20T09:11:00Z"^^xsd:dateTime .
 
 # Vector 3: Why (Task Provenance & Lock Acquisition)
-agent:e30d6469-77fb q42:acquiresLock task:123e4567-e89b-12d3-a456-426614174000 .
-# Alternatively, for Structural Modularisation Tasks:
-# agent:e30d6469-77fb q42:structuralRefactor "crates/qualia-core-db/src/specialized_libs/" .
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    qdb:acquiresLock task:123e4567-e89b-12d3-a456-426614174000 .
 
-# Vector 4: What (Action Payload Hash)
-agent:e30d6469-77fb q42:actionPayload "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" .
+# Vector 4: What (Action Parcel Digest — non-weaponized canonical term)
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    qdb:actionParcelDigest "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" .
 
 # Vector 5: Where (Graph State Dependency)
-agent:e30d6469-77fb q42:executesOnGraphState "lamport_root:1A2B3C4D5E" .
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    qdb:executesOnGraphState "lamport_root:1A2B3C4D5E" .
 
 # Vector 6: Cost (Resource Expenditure)
-agent:e30d6469-77fb q42:burnsTokens "2500"^^xsd:integer .
+<did:qi:zDgtiZgtgfbh7upfLB47yVTWLdSN4CcoaPHok9sew2BVu>
+    qdb:burnsTokens "2500"^^xsd:integer .
 ```
+
+*(Wire compatibility note: Parsers ingesting pre-2.0 logs MAY accept `actionPayload` as a deprecated alias for `qdb:actionParcelDigest`.)*
 
 ---
 
-## 3. OP_RESOURCE_DECLARATION (The Token Bid)
-
-Before acquiring a temporal lock, the agent must declare its expected resource usage via `OP_RESOURCE_DECLARATION`. This establishes the baseline for Vector 6. If the agent's actual telemetry at the end of the session exceeds this bid by 110%, the Defeasible Logic engine will automatically flag the transition with `STATUS_ABORTED_COST_OVERRUN`.
+## 3. `OP_RESOURCE_DECLARATION` (Pre-Flight Token & Compute Bid)
 
 ```turtle
-# The Token Bid (Pre-flight Resource Declaration)
-task:123e4567-e89b-12d3-a456-426614174000 a q42:ResourceDeclaration ;
-    q42:maxTokens "3000"^^xsd:integer ;
-    q42:estimatedComputeCycles "5000000"^^xsd:integer ;
-    q42:apiCostCap "0.05"^^xsd:decimal .
+task:123e4567-e89b-12d3-a456-426614174000 a qdb:ResourceDeclaration, qtool:PurposeLimitationCharter, odrl:Policy ;
+    qtool:mandatedPurposeScope "bounded-standards-documentation-update" ;
+    qdb:maxTokens "3000"^^xsd:integer ;
+    etalon:maxComputeCycles "5000000"^^xsd:integer ;
+    qdb:apiCostCap "0.05"^^xsd:decimal .
 ```
 
-If the final `q42:burnsTokens` (Vector 6) is `"3500"^^xsd:integer` (which is > 3000 * 1.10), the ingestion compiler will quarantine the agent's work.
+If Vector 6 (`qdb:burnsTokens`) exceeds `1.10 * qdb:maxTokens`, the anti-usury breaker triggers `qdb:STATUS_ABORTED_COST_OVERRUN` and quarantines the parcel into `SuspendedTransactionQueue`.
 
 ---
 
-## 4. Multi-Modal Logic & Hardware Routing Triggers
+## 4. Logic & Hardware Routing Predicates
 
-The `n3logic.rs` routing intelligence dynamically parses the header to trigger specialized subsystems. Agents may append these specific predicates to spin up hardware compute layers or invoke advanced logic checks:
-
-### Hardware Accelerators & Constraints
-*   **Geometric Algebra:** 
-    `agent:e30d6469 q42:usesPGA task:123 .` 
-    *(Triggers SIMD topology kernels).*
-*   **Calculus Solver:** 
-    `agent:e30d6469 q42:solveCalculus "ode_params" .` 
-    *(Triggers ODE native solvers).*
-*   **QPU Operations:** 
-    `agent:e30d6469 q42:quantumOptimize "graph_state" .` 
-    > **WARNING:** The QPU is offline. Declaring this predicate will immediately trigger a `HardwareUnavailable` fault, hard-crashing the compilation.
-
-### Specialized SHACL Libraries
-*   **Chemistry Modeling:** `agent:e30d6469 q42:chemistryModeling "molecule_hash" .`
-*   **Physics Simulation:** `agent:e30d6469 q42:physicsSimulation "boundary_cond" .`
-*   **Medical Computing:** `agent:e30d6469 q42:medicalComputing "clinical_data" .`
-*   **Cryptography:** `agent:e30d6469 q42:cryptography "key_sig" .`
-
-### Advanced Logic Modalities
-*   **Paraconsistent Logic:** `agent:e30d6469 q42:paraconsistentCheck "contradiction_hash" .` *(Triggers safe isolation of paradoxes).*
-*   **Spatio-Temporal Matrices:** `agent:e30d6469 q42:spatialRegion "geo_bounds" .`
+- **Etalon GPU / Geometric Algebra:** `etalon:usesPgaKernel`, `etalon:computeProfile` (`WCTS-0040`, `WCTS-0041`)
+- **Calculus / Solvers:** `qdb:solveCalculus`, `qdb:chemistryModeling`, `qdb:physicsSimulation`, `qdb:medicalComputing`, `qdb:cryptography`
+- **Offline QPU Gate:** Declaring `qdb:quantumOptimize` when no QPU is present fails closed immediately with `HardwareUnavailable`.
+- **Advanced Modalities:** `qdb:paraconsistentCheck`, `qdb:spatialRegion`
 
 ---
 
-## 5. Conflict Resolution Status Codes
+## 5. Disposition Status Codes
 
-The Semantic Header MUST terminate with an explicit `q42:intentStatus` indicating the final disposition of the intent log.
-
-*   `q42:STATUS_COMPLETED`
-*   `q42:STATUS_LOCKED`
-*   `q42:STATUS_ABORTED_COST_OVERRUN`
-*   `q42:STATUS_ABORTED_TIMEOUT`
-*   `q42:STATUS_CONTESTED`
+Every Semantic Header MUST terminate with one `qdb:intentStatus`:
+- `qdb:STATUS_COMPLETED`
+- `qdb:STATUS_LOCKED`
+- `qdb:STATUS_ABORTED_COST_OVERRUN`
+- `qdb:STATUS_ABORTED_TIMEOUT`
+- `qdb:STATUS_CONTESTED`

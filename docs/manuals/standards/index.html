@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QualiaDB Standards (0.0.41)</title>
+    <title>Web Civics Technical Specifications — QualiaDB Ecosystem (0.0.41.6)</title>
     <link rel="stylesheet" href="../../css/tailwind-built.css">
     <link rel="stylesheet" href="../../css/site-nav.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -22,92 +22,128 @@
             </div>
         </div>
     </nav>
-    <main class="max-w-3xl mx-auto px-6 py-12">
-        <h1 class="text-3xl font-semibold mb-2">Standards (0.0.41)</h1>
-        <p class="text-slate-400 text-sm mb-8">Draft specifications for the Qualia Protocol Ecosystem (0.0.41). Items marked
-            <span class="text-amber-300">(draft)</span> are working drafts and do <span class="text-white">not</span>
-            assert external conformance; some describe a proposed surface whose implementation is in progress.</p>
+    <main class="max-w-4xl mx-auto px-6 py-12">
+        <h1 class="text-3xl font-semibold mb-2">Web Civics Technical Specifications (0.0.41.6)</h1>
+        <p class="text-slate-400 text-sm mb-4">
+            Canonical standards suite for the QualiaDB, Etalon, Anvil, Aether, Chora, Synth, Poet, WellFair,
+            <code>qap-compiler</code>, <code>license</code>, and <code>vibe-script</code> ecosystem.
+            Stewarded under the <span class="text-white">Web Civics Standards Track</span>
+            (<span class="text-amber-300">External SDO Liaison: None / TBA</span>).
+        </p>
+        <p class="text-slate-400 text-sm mb-8">
+            Start with <a href="../../read.html?doc=manuals/standards/WCTS-REGISTRY.md" class="text-cyan-400 hover:underline font-medium">WCTS-REGISTRY.md</a>
+            for governance policy, numbering, and maturity levels, or browse
+            <a href="../../read.html?doc=manuals/standards/DIRECTORY_INDEX.md" class="text-cyan-400 hover:underline">DIRECTORY_INDEX.md</a>.
+        </p>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Decentralized network fabric</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Series 0001–0009: Humanitarian Premise, Nomenclature, Lexicon &amp; Identity</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="qualia-decentralized-network-fabric/index.html" class="hover:underline">QDNF standards and implementation record</a> <span class="text-slate-500 text-sm">&mdash; public index for the design, programme, CSCP, identity, and qualification evidence</span></li>
-            <li><a href="../../qdnf-status.html" class="hover:underline">QDNF implementation status</a> <span class="text-slate-500 text-sm">&mdash; implemented local slices, transition bearers, held qualifications, and false Internet flags</span></li>
-            <li><a href="../../qdnf.html" class="hover:underline">QDNF architecture overview</a> <span class="text-slate-500 text-sm">&mdash; operator map of QLink / DNI / QRoute / QPR (<a href="../../qdnf.html" class="hover:underline">root qdnf.html</a>)</span></li>
+            <li><a href="../../read.html?doc=manuals/standards/human-centric-nomenclature.md" class="hover:underline">WCTS-0001 — Spatiotemporal &amp; Epistemic Nomenclature (v1.9.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/v19-machine-native-lexicon-standard.md" class="hover:underline">WCTS-0002 — v1.9 Machine-Native Lexicon, SHACL/ShEx/N3Logic &amp; 4-Way EIS Firewall (v1.9.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/did-qi-method.md" class="hover:underline">WCTS-0003 — did:qi Pairwise Contextual Method with QECP-87 (v0.2.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/did-q42-method-draft.md" class="hover:underline">WCTS-0004 — did:q42 Canonical Entity/Chronicle Anchor &amp; QRC Handle (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/did-webizen-method.md" class="hover:underline">WCTS-0005 — did:webizen Concept &amp; Agent Method (v0.2.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/physical-anchor-custody-standard.md" class="hover:underline">WCTS-0006 — Physical, Biometric &amp; EMF Anchor Custody / BioSeal (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/wellfair-fiduciary-vault-standard.md" class="hover:underline">WCTS-0007 — WellFair InformaticsFiduciary Vault &amp; HumanBelongingContinuum (v1.0.0)</a></li>
         </ul>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Q42 container &amp; tensors (.q42 v4)</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Series 0010–0029: Binary Containers, Media, Packaging &amp; Knowledge Formats</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/p64-weight-container-standard.md" class="hover:underline">P64 weight container (v4, draft v0.1)</a> <span class="text-slate-500 text-sm">&mdash; byte layout, roles, manifold records, tokenizer, alignment, and CRC-32C validation</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/q42-format-internal-draft.md" class="hover:underline">Q42 unified volume (.q42 v4)</a> <span class="text-slate-500 text-sm">— container, index sections, block layout</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/q42-10d-tensor-standard.md" class="hover:underline">Q42 10D tensor (v1.2)</a> <span class="text-slate-500 text-sm">— query-class metric + GPU/CPU determinism</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/q42-symbolic-algebra-encoding.md" class="hover:underline">Q42 symbolic algebra encoding (draft v0.1)</a></li>
-            <li><a href="../../read.html?doc=manuals/standards/q42-acoustic-plane-draft.md" class="hover:underline">Q42 AcousticPlane — sonic token + SAB (draft v0.1)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/file-formats-overview.md" class="hover:underline">WCTS-0010 — QualiaDB File-Format Standards Overview (v2.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/file-format-conformance.md" class="hover:underline">WCTS-0011 — File-Format Conformance &amp; Defect Register (v2.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/q42-format-internal-draft.md" class="hover:underline">WCTS-0012 — .q42 Unified Volume Format (v4.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/yaml-ld-q42-specification.md" class="hover:underline">WCTS-0013 — YAML-LD ↔ Q42 Specification (v2.1.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/10d-container-standard.md" class="hover:underline">WCTS-0014 — .10d Container Standard (v2.1.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/10d-container-format.md" class="hover:underline">10d-container-format</a>,
+                    <a href="../../read.html?doc=manuals/standards/10d-typed-field-payloads.md" class="hover:underline">typed-field-payloads</a>,
+                    <a href="../../read.html?doc=manuals/standards/10d-skeletal-animation.md" class="hover:underline">skeletal-animation</a>,
+                    <a href="../../read.html?doc=manuals/standards/10d-opaque-preservation.md" class="hover:underline">opaque-preservation</a>)
+                </span>
+            </li>
+            <li><a href="../../read.html?doc=manuals/standards/q42-10d-tensor-standard.md" class="hover:underline">WCTS-0015 — Tensor10D Coordinate Basis, Metric &amp; QUBO Standard (v2.1.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/m64-matter-container.md" class="hover:underline">WCTS-0016 — .m64 Matter Container &amp; Frozen Matter64Record ABI (v2.1.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/e64-compatibility-format.md" class="hover:underline">e64-compat</a>,
+                    <a href="../../read.html?doc=manuals/standards/m64-georaster-v3.md" class="hover:underline">m64-georaster-v3</a>)
+                </span>
+            </li>
+            <li><a href="../../read.html?doc=manuals/standards/emf-container-format.md" class="hover:underline">WCTS-0017 — .emf Container (Q42EMF64 v4) &amp; Frozen EmfWaveState ABI (v4.0.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/emf-v3-extension.md" class="hover:underline">emf-v3-extension</a>,
+                    <a href="../../read.html?doc=manuals/standards/full-spectrum-field-contract.md" class="hover:underline">full-spectrum-field-contract</a>)
+                </span>
+            </li>
+            <li><a href="../../read.html?doc=manuals/standards/qac-acoustic-container.md" class="hover:underline">WCTS-0018 — .qac Mechanical Acoustic Container (v1.1.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/q42-acoustic-plane-draft.md" class="hover:underline">q42-acoustic-plane</a>)
+                </span>
+            </li>
+            <li><a href="../../read.html?doc=manuals/standards/p64-weight-container-standard.md" class="hover:underline">WCTS-0019 — .p64 Neural Weight Container (v4.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/hmc-container-format.md" class="hover:underline">WCTS-0020 — .hmc Chronicle Container (QBDL v1 + qhmc:OntologicalIndex, v2.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qap-qar-container-standard.md" class="hover:underline">WCTS-0021 — .qap Application Package &amp; .qar Evidentiary Cold Archive (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qualia-embedded-credential-pdf-standard.md" class="hover:underline">WCTS-0022 — QEC-PDF Embedded Credential PDF Standard (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qualia-vault-manifest.md" class="hover:underline">WCTS-0023 — Qualia Personal Vault Manifest (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/q42-symbolic-algebra-encoding.md" class="hover:underline">WCTS-0024 — Q42 Symbolic Algebra Encoding (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/q42-network-modality-draft.md" class="hover:underline">WCTS-0025 — Q42 Network Modality Profile (v0.2.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qnf-network-container-draft.md" class="hover:underline">WCTS-0026 — QNF Network Container Draft (v0.2.0)</a></li>
         </ul>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Renderer / viewport</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Series 0030–0039: Post-Quantum Cryptography, Licensing, Semantic Instruments &amp; Production</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/webizen-renderer-sdk-spec.md" class="hover:underline">Webizen N-Dimensional Renderer SDK (draft v0.2)</a> <span class="text-amber-300 text-sm">(draft — manifold→projection→view, zero-heap GPU ABI, native/WASM volumetric 3D, scene SDK)</span></li>
+            <li><a href="../../read.html?doc=manuals/standards/pqc-cryptographic-suite-standard.md" class="hover:underline">WCTS-0030 — Comprehensive Post-Quantum Cryptography Suite (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/pc-paydown-licensing-standard.md" class="hover:underline">WCTS-0031 — PC-PAYDOWN-1.0 Two-Pathway Licensing &amp; ODRL Rights Standard (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/semantic-instrument-unification-standard.md" class="hover:underline">WCTS-0032 — SemanticInstrument Unification (si: / qinst:) &amp; Guardianship (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qprod-production-maturity-pipeline-standard.md" class="hover:underline">WCTS-0033 — 9-Stage qprod:* Pipeline, M0–M3 Maturity &amp; Synth Validator (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/geometry-asset-ontology.md" class="hover:underline">WCTS-0034 — Characterized Form (STEM-E) &amp; Geometry Ontology (v1.0.0)</a></li>
         </ul>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Identifier / DID</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Series 0040–0049: Hardware, GPU Shaders, Sensing, Inference &amp; Rendering</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/did-q42-method-draft.md" class="hover:underline">did:q42 method (draft)</a> <span class="text-slate-500 text-sm">— method syntax, normalization, resolution</span></li>
-            <li><a href="../../qdnf-did-qi.html" class="hover:underline font-medium">did:qi method (draft)</a> <span class="text-slate-500 text-sm">— instrument identity; not DID Spec Registries; not a CSCP tick</span></li>
+            <li><a href="../../read.html?doc=manuals/standards/anvil-hardware-capability-standard.md" class="hover:underline">WCTS-0040 — Anvil Hardware Capability, NodeProfile64 (NP64) &amp; H0–H6 Tiers (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/etalon-wgsl-wesl-shader-standard.md" class="hover:underline">WCTS-0041 — Etalon WGSL/WESL Shader, Prism, SemanticCapsule &amp; Broadcast QC (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/etalon-multi-sensor-capture-standard.md" class="hover:underline">WCTS-0042 — Etalon Multi-Sensor Capture &amp; WavebandCoverageDescriptor (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/etalon-governed-inference-standard.md" class="hover:underline">WCTS-0043 — Etalon Governed Inference, Model-IO Leases &amp; Operator Codecs (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/webizen-renderer-sdk-spec.md" class="hover:underline">WCTS-0044 — Webizen Native Etalon/Prism Renderer SDK &amp; SpatialLens (v1.0.0)</a></li>
         </ul>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Vault / manifest</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Series 0050–0069: Scripting, UI, Engine Boundaries, Authoring, Networking &amp; Interop</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/qualia-vault-manifest.md" class="hover:underline">.qualia vault manifest (draft)</a> <span class="text-slate-500 text-sm">— Turtle/N3 manifest + CBOR-LD projection</span></li>
+            <li><a href="../../read.html?doc=manuals/standards/vibescript-core.md" class="hover:underline">WCTS-0050 — VibeScript Core Language &amp; Puppeteer Cohort ABI (v0.1.2)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/vibescript-abi-and-v02-contract-standard.md" class="hover:underline">WCTS-0051 — vibescript-abi SDK, Tooling Descriptor &amp; VibeScript 0.2 Contract (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/aether-native-ui-chora-bridge-standard.md" class="hover:underline">WCTS-0052 — Aether Native GUI, Refract, Zero-CSS GPU UI &amp; Chora IPC Bridge (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/chora-engine-boundary-standard.md" class="hover:underline">WCTS-0053 — Chora Old-Web MPL-2.0 Boundary, C-ABI &amp; PQ TLS Traits (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/unified-authoring-mcp-contract-standard.md" class="hover:underline">WCTS-0054 — Unified Authoring (qualia-app-contract), Poet Lenses &amp; qualia-mcp (v1.0.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/poet-container-manifold-link-shapes.md" class="hover:underline">poet-container-manifold-link-shapes</a>,
+                    <a href="../../read.html?doc=manuals/standards/poet-motion-contract.md" class="hover:underline">poet-motion-contract</a>,
+                    <a href="../../read.html?doc=manuals/standards/poet-ontology-join-contract.md" class="hover:underline">poet-ontology-join-contract</a>,
+                    <a href="../../read.html?doc=manuals/standards/g-coord-coordinate-system-shapes.md" class="hover:underline">g-coord-shapes</a>,
+                    <a href="../../read.html?doc=manuals/standards/lexicon-pack-shape-G-LEXICON-0.md" class="hover:underline">lexicon-pack-shape</a>,
+                    <a href="../../read.html?doc=manuals/standards/q42-volume-shape-G-B-001.md" class="hover:underline">q42-volume-shape</a>)
+                </span>
+            </li>
+            <li><a href="qualia-decentralized-network-fabric/index.html" class="hover:underline font-medium">WCTS-0055 — Qualia Decentralized Network Fabric (QDNF v0.2, 32 specs)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/hcai-agreement-negotiation-protocol.md" class="hover:underline">WCTS-0056 — HCAI Agreement Negotiation Protocol (v0.2.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/webizen-protocol-rfc.md" class="hover:underline">WCTS-0057 — Webizen Fiduciary Protocol (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qualia-qapp-loopback-protocol.md" class="hover:underline">WCTS-0058 — Qualia QApp Loopback Compatibility Protocol (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/qualia-sync-protocol.md" class="hover:underline">WCTS-0059 — Qualia Sync Legacy Compatibility vs. QDNF (v2.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/AGENT_INTENT_LOGGING_SPEC.md" class="hover:underline">WCTS-0060 — Agent Intent Logging, Multi-Agent &amp; Semantic Headers (v2.0.0)</a>
+                <span class="text-slate-500 text-sm">
+                    (<a href="../../read.html?doc=manuals/standards/MULTI_AGENT_PROTOCOL.md" class="hover:underline">MULTI_AGENT_PROTOCOL</a>,
+                    <a href="../../read.html?doc=manuals/standards/SEMANTIC_HEADER_SCHEMA.md" class="hover:underline">SEMANTIC_HEADER_SCHEMA</a>)
+                </span>
+            </li>
+            <li><a href="../../read.html?doc=manuals/standards/solid-qchk-local-bridge-profile.md" class="hover:underline">WCTS-0061 — Solid-Webizen Bridge, QCHK &amp; Native :4242 Local Bridge (v1.0.0)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/sparql-conformance-and-audit-ontology-standard.md" class="hover:underline">WCTS-0062 — QualiaDB SPARQL Conformance &amp; audit: Ontology Standard (v1.0.0)</a></li>
         </ul>
 
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Transport / host boundary</h2>
+        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Conformance Vectors, References &amp; Query Extensions</h2>
         <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../qdnf.html" class="hover:underline font-medium">QDNF showcase (0.0.41)</a> <span class="text-slate-500 text-sm">&mdash; operator map of QLink / DNI / QRoute / QPR</span></li>
-            <li><a href="qualia-decentralized-network-fabric/index.html" class="hover:underline font-medium">Qualia Decentralized Network Fabric</a> <span class="text-slate-500 text-sm">&mdash; specification programme (static HTML)</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/qualia-sync-protocol.md" class="hover:underline">Qualia sync protocol</a> <span class="text-slate-500 text-sm">&mdash; peer handshake, CRDT exchange, CBOR-LD payloads</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/qualia-qapp-loopback-protocol.md" class="hover:underline">Qualia qapp loopback protocol</a> <span class="text-slate-500 text-sm">&mdash; localhost asset-serving + trust model</span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Languages &amp; Hypermedia</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/vibescript-core.md" class="hover:underline">VibeScript Core (vibe-0.1)</a> <span class="text-slate-500 text-sm">&mdash; normative language; parser contract</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/vibescript-specification.md" class="hover:underline">VibeScript &amp; Poet Engine (essay)</a> <span class="text-slate-500 text-sm">&mdash; not the parser contract; do not call v1.0</span></li>
-            <li><a href="../../read.html?doc=manuals/standards/hypermedia-content-format-hcf.md" class="hover:underline">Hypermedia Content Format (HCF) (draft v1.0)</a> <span class="text-slate-500 text-sm">&mdash; yaml-ld-q42 / CBOR-LD, Ontological Graphemes (universal languages), Generative Articulatory Speech Pipeline (q42/p64/d10), Bao streaming</span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Serializations</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/yaml-ld-q42-specification.md" class="hover:underline">YAML-LD ↔ Q42 specification</a></li>
-            <li><a href="../../read.html?doc=manuals/standards/CBOR_LD_SDO_Update_Summary.md" class="hover:underline">CBOR-LD SDO update summary</a> <span class="text-slate-500 text-sm">— notes / changelog</span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Agent / multi-agent</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/AGENT_INTENT_LOGGING_SPEC.md" class="hover:underline">Agent intent semantic logging (v1.1)</a></li>
-            <li><a href="../../read.html?doc=manuals/standards/SEMANTIC_HEADER_SCHEMA.md" class="hover:underline">Semantic header schema (v1.0)</a></li>
-            <li><a href="../../read.html?doc=manuals/standards/MULTI_AGENT_PROTOCOL.md" class="hover:underline">Human-centric multi-agent coordination (v1.0)</a></li>
-            <li><a href="../../read.html?doc=manuals/standards/hcai-agreement-negotiation-protocol.md" class="hover:underline">HCAI agreement negotiation protocol</a> <span class="text-amber-300 text-sm">(draft — negotiation layer not yet implemented)</span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Protocol (broad)</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/webizen-protocol-rfc.md" class="hover:underline">Webizen protocol RFC</a> <span class="text-amber-300 text-sm">(draft — Layer 1 over the core engine)</span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Query-engine extensions <span class="text-slate-500 text-sm font-normal">(live under <code>../query-engine/</code>)</span></h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../query-engine/qualia-shacl-extensions.html" class="hover:underline">Qualia SHACL extensions</a> <span class="text-slate-500 text-sm">— deontic / epistemic / temporal / scientific constraint vocabulary</span></li>
-            <li><a href="../../read.html?doc=manuals/query-engine/sparql-temporal-extension.md" class="hover:underline">SPARQL temporal extension</a> <span class="text-slate-500 text-sm">— <code>AS OF</code> / <code>AT TIME</code></span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Rights / human-centric (external WIP)</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="init-draft-standards-wip-main/rights/index.html" class="hover:underline">Rights ontology (draft)</a> <span class="text-slate-500 text-sm">— vendored from <code>init-draft-standards-wip</code></span></li>
-        </ul>
-
-        <h2 class="text-lg font-medium text-cyan-300 mt-8 mb-2">Planning</h2>
-        <ul class="space-y-2 text-cyan-400">
-            <li><a href="../../read.html?doc=manuals/standards/standards-backlog.md" class="hover:underline">Standards backlog</a> <span class="text-slate-500 text-sm">— priorities, exit criteria, what is still to be written</span></li>
+            <li><a href="../../read.html?doc=manuals/standards/vectors/DIRECTORY_INDEX.md" class="hover:underline">Conformance Vectors (<code>vectors/</code>)</a></li>
+            <li><a href="../../read.html?doc=manuals/standards/references/qbdl-streaming-advisor-proposal-2026-11-12.md" class="hover:underline">External Advisor Reference (<code>references/</code>, non-normative)</a></li>
+            <li><a href="../query-engine/qualia-shacl-extensions.html" class="hover:underline">Qualia SHACL Extensions (<code>../query-engine/</code>)</a></li>
+            <li><a href="../../read.html?doc=manuals/query-engine/sparql-temporal-extension.md" class="hover:underline">SPARQL Temporal Extension (<code>../query-engine/</code>)</a></li>
         </ul>
 
         <p class="mt-10 text-slate-500 text-sm"><a href="../index.html" class="text-slate-400 hover:underline">← All manuals</a></p>
