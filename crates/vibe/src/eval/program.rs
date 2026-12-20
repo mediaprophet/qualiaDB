@@ -137,6 +137,49 @@ impl<'a, H: Host> Engine<'a, H> {
                     rec.insert("has_consequence".to_string(), Value::Bool(true));
                     env.laws.insert(l.name.clone(), Value::Record(rec));
                 }
+                Item::Direction(d) => {
+                    let mut rec = std::collections::BTreeMap::new();
+                    rec.insert("name".to_string(), Value::String(d.name.clone()));
+                    rec.insert(
+                        "mode".to_string(),
+                        Value::String(
+                            match d.mode {
+                                DirectionModeAst::Aura => "aura",
+                                DirectionModeAst::Pulse => "pulse",
+                            }
+                            .to_string(),
+                        ),
+                    );
+                    for prop in &d.properties {
+                        let v = self.eval_expr(&prop.value, env)?;
+                        rec.insert(prop.name.clone(), v);
+                    }
+                    let val = Value::Record(rec);
+                    env.vars.insert(d.name.clone(), val.clone());
+                    last = val;
+                }
+                Item::Cohort(c) => {
+                    let mut rec = std::collections::BTreeMap::new();
+                    rec.insert("name".to_string(), Value::String(c.name.clone()));
+                    for prop in &c.properties {
+                        let v = self.eval_expr(&prop.value, env)?;
+                        rec.insert(prop.name.clone(), v);
+                    }
+                    let val = Value::Record(rec);
+                    env.vars.insert(c.name.clone(), val.clone());
+                    last = val;
+                }
+                Item::WindField(w) => {
+                    let mut rec = std::collections::BTreeMap::new();
+                    rec.insert("name".to_string(), Value::String(w.name.clone()));
+                    for prop in &w.properties {
+                        let v = self.eval_expr(&prop.value, env)?;
+                        rec.insert(prop.name.clone(), v);
+                    }
+                    let val = Value::Record(rec);
+                    env.vars.insert(w.name.clone(), val.clone());
+                    last = val;
+                }
             }
         }
         Ok(last)

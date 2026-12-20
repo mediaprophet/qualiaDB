@@ -157,6 +157,37 @@ pub fn project_item(item: &Item, opts: &ProjectOptions, out: &mut String) {
             });
             out.push_str(";\n");
         }
+        Item::Direction(dd) => {
+            let mode = match dd.mode {
+                crate::ast::DirectionModeAst::Aura => "aura",
+                crate::ast::DirectionModeAst::Pulse => "pulse",
+            };
+            write!(out, "direction {mode} {} {{\n", dd.name).unwrap();
+            for prop in &dd.properties {
+                write!(out, "{}{}: ", opts.indent, prop.name).unwrap();
+                project_expr(&prop.value, opts, out);
+                out.push_str(",\n");
+            }
+            out.push_str("}\n");
+        }
+        Item::Cohort(cd) => {
+            write!(out, "cohort {} {{\n", cd.name).unwrap();
+            for prop in &cd.properties {
+                write!(out, "{}{}: ", opts.indent, prop.name).unwrap();
+                project_expr(&prop.value, opts, out);
+                out.push_str(",\n");
+            }
+            out.push_str("}\n");
+        }
+        Item::WindField(wd) => {
+            write!(out, "wind_field {} {{\n", wd.name).unwrap();
+            for prop in &wd.properties {
+                write!(out, "{}{}: ", opts.indent, prop.name).unwrap();
+                project_expr(&prop.value, opts, out);
+                out.push_str(",\n");
+            }
+            out.push_str("}\n");
+        }
         Item::Statement(s) => {
             project_stmt(s, opts, out, 0);
             out.push('\n');

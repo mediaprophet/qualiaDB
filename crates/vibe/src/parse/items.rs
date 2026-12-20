@@ -33,6 +33,15 @@ impl<'a> Parser<'a> {
         if self.kw("law") {
             return Ok(Item::Law(self.parse_law()?));
         }
+        if self.looks_like_direction() {
+            return Ok(Item::Direction(self.parse_direction()?));
+        }
+        if self.looks_like_cohort() {
+            return Ok(Item::Cohort(self.parse_cohort()?));
+        }
+        if self.looks_like_wind_field() {
+            return Ok(Item::WindField(self.parse_wind_field()?));
+        }
         if self.looks_like_geometry_or_topology() {
             let decl = self.parse_geometry_or_topology_decl()?;
             return Ok(Item::Statement(Stmt::Block(decl.lower_to_block())));
@@ -510,5 +519,135 @@ impl<'a> Parser<'a> {
             break;
         }
         Ok(params)
+    }
+
+    fn ident_prefix_len(s: &str) -> usize {
+        s.chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .map(char::len_utf8)
+            .sum()
+    }
+
+    pub(crate) fn looks_like_direction(&self) -> bool {
+        if self.cur.kind != TokenKind::Ident || self.text() != "direction" {
+            return false;
+        }
+        let rest = self.lex.source()[self.cur.span.end as usize..].trim_start();
+        let first_len = Self::ident_prefix_len(rest);
+        if first_len == 0 {
+            return false;
+        }
+        let after_first = rest[first_len..].trim_start();
+        if after_first.starts_with('{') {
+            return true;
+        }
+        let second_len = Self::ident_prefix_len(after_first);
+        second_len > 0 && after_first[second_len..].trim_start().starts_with('{')
+    }
+
+    pub(crate) fn looks_like_cohort(&self) -> bool {
+        if self.cur.kind != TokenKind::Ident || self.text() != "cohort" {
+            return false;
+        }
+        let rest = self.lex.source()[self.cur.span.end as usize..].trim_start();
+        let name_len = Self::ident_prefix_len(rest);
+        name_len > 0 && rest[name_len..].trim_start().starts_with('{')
+    }
+
+    pub(crate) fn looks_like_wind_field(&self) -> bool {
+        if self.cur.kind != TokenKind::Ident || self.text() != "wind_field" {
+            return false;
+        }
+        let rest = self.lex.source()[self.cur.span.end as usize..].trim_start();
+        let name_len = Self::ident_prefix_len(rest);
+        name_len > 0 && rest[name_len..].trim_start().starts_with('{')
+    }
+
+    fn parse_braced_named_args(&mut self, kind: &str) -> Result<(Vec<NamedArg>, u32), Diagnostic> {
+        self.expect(TokenKind::LBrace, &format!("expected '{{' after {kind} name"))?;
+        let mut properties = Vec::new();
+        while self.cur.kind != TokenKind::RBrace && self.cur.kind != TokenKind::Eof {
+            let pstart = self.cur.span.start;
+            let key = self.expect_ident()?;
+            self.expect(
+                TokenKind::Colon,
+                &format!("expected ':' in {kind} property"),
+            )?;
+            let value = self.parse_expr()?;
+            let pend = value.span.end;
+            properties.push(NamedArg {
+                span: Span::new(pstart, pend),
+                name: key,
+                value,
+            });
+            if self.cur.kind == TokenKind::Comma || self.cur.kind == TokenKind::Semicolon {
+                self.bump()?;
+            }
+        }
+        let end = self
+            .expect(TokenKind::RBrace, &format!("expected '}}' after {kind}"))?
+            .end;
+        if self.cur.kind == TokenKind::Semicolon {
+            self.bump()?;
+        }
+        Ok((properties, end))
+    }
+
+    /// Parse a first-class `direction (aura | pulse) <name> { ... }` declaration.
+    pub(crate) fn parse_direction(&mut self) -> Result<DirectionDecl, Diagnostic> {
+        let start = self.cur.span.start;
+        self.bump()?; // 'direction'
+        let first_span = self.cur.span;
+        let first = self.expect_ident()?;
+        let (mode, name) = if self.cur.kind == TokenKind::LBrace {
+            (DirectionModeAst::Aura, first)
+        } else {
+            let mode = match first.as_str() {
+                "aura" => DirectionModeAst::Aura,
+                "pulse" => DirectionModeAst::Pulse,
+                other => {
+                    return Err(Diagnostic::new(
+                        DiagCode::E001,
+                        first_span,
+                        format!("unknown direction mode '{other}'; expected 'aura' or 'pulse'"),
+                    ));
+                }
+            };
+            let name = self.expect_ident()?;
+            (mode, name)
+        };
+        let (properties, end) = self.parse_braced_named_args("direction")?;
+        Ok(DirectionDecl {
+            span: Span::new(start, end),
+            mode,
+            name,
+            properties,
+        })
+    }
+
+    /// Parse a first-class `cohort <name> { ... }` structural cohort selector declaration.
+    pub(crate) fn parse_cohort(&mut self) -> Result<CohortDecl, Diagnostic> {
+        let start = self.cur.span.start;
+        self.bump()?; // 'cohort'
+        let name = self.expect_ident()?;
+        let (properties, end) = self.parse_braced_named_args("cohort")?;
+        Ok(CohortDecl {
+            span: Span::new(start, end),
+            name,
+            properties,
+        })
+    }
+
+    /// Parse a first-class `wind_field <name> { ... }` correlated wind field declaration.
+    pub(crate) fn parse_wind_field(&mut self) -> Result<WindFieldDecl, Diagnostic> {
+        let start = self.cur.span.start;
+        self.bump()?; // 'wind_field'
+        let name = self.expect_ident()?;
+        let (properties, end) = self.parse_braced_named_args("wind_field")?;
+        Ok(WindFieldDecl {
+            span: Span::new(start, end),
+            name,
+            properties,
+        })
     }
 }

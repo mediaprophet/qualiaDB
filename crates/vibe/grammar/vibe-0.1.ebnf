@@ -11,12 +11,16 @@ CapList        ::= CapSpec (',' CapSpec)* ;
 CapSpec        ::= 'capability' '(' StringLiteral (',' NamedArg)* ')' ;
 
 Item           ::= FunctionDecl | HookDecl | ConstDecl | CellDecl | PresentDecl
-                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl | Statement ;
+                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl
+                 | DirectionDecl | CohortDecl | WindFieldDecl | Statement ;
 BindDecl       ::= 'bind' Expression '<->' Expression
                    ('using' Identifier '[' Expression ',' Expression ']')?
                    ('resolve' Identifier)? ';' ;
 CellDecl       ::= EffectClass? 'cell' Identifier ParamList? ('when' Expression)? (':=' | '=') Expression ';' ;
 PresentDecl    ::= 'present' Identifier '{' PresentProp* '}' ;
+DirectionDecl  ::= 'direction' ('aura' | 'pulse')? Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
+CohortDecl     ::= 'cohort' Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
+WindFieldDecl  ::= 'wind_field' Identifier '{' (NamedArg (',' | ';')?)* '}' ';'? ;
 ConstDecl      ::= 'const' Identifier (':' Type)? '=' Expression ';' ;
 FunctionDecl   ::= EffectClass? 'async'? 'fn' Identifier '(' Params? ')'
                    BudgetClause? ('->' Type)? Block ;

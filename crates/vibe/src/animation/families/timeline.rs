@@ -1,10 +1,14 @@
-//! Multi-Track Timelines Animation Family (Polymetric phase, Spline keyframes, Cascades).
+//! Multi-Track Timelines & `STAGE-6:ACTUATE` Cohort/Envelope Actuation Family.
 
 use crate::animation::curves::EasingCurve;
+use crate::animation::legacy_compat;
 use crate::animation::pga::Motor;
 use crate::animation::presets::AnimationSample;
 
-/// Evaluates the families family.
+/// Default `STAGE-6:ACTUATE` actuation preset driven by hierarchical cohort envelopes.
+pub const DEFAULT_STAGE6_ACTUATE_PRESET: &str = "cohort_envelope_actuate";
+
+/// Evaluates the multi-track timeline / cohort actuation family.
 pub fn eval(preset: &str, t: f64) -> AnimationSample {
     match preset {
         "polymetric_sync" => {
@@ -20,17 +24,18 @@ pub fn eval(preset: &str, t: f64) -> AnimationSample {
                 settled: false,
             }
         }
-        "keyframe_blend" => {
-            let cycle = (t * 0.5) % 3.0;
-            let idx = cycle.floor() as usize;
-            let frac = cycle - cycle.floor();
-            let ease = EasingCurve::CubicInOut.eval(frac);
-            let val = (idx as f64) + ease;
+        "cohort_envelope_actuate" | "stage6_actuate" | "" => {
+            // Reduced-order phase-lagged cohort response (primary trunk -> secondary branch -> terminal twig).
+            let env = 1.0 - (-t.max(0.0) * 1.6).exp();
+            let primary = env * (t * 0.85).sin();
+            let secondary = env * ((t - 0.18) * 1.95).sin();
+            let terminal = env * ((t - 0.32) * 4.20).sin();
+            let energy = (primary * primary + secondary * secondary + terminal * terminal) / 3.0;
             AnimationSample {
-                scalar: val,
-                vector: [val, ease, 1.0 - ease],
+                scalar: primary * 0.5 + secondary * 0.35 + terminal * 0.15,
+                vector: [primary, secondary, terminal],
                 motor: Motor::identity(),
-                secondary: frac,
+                secondary: energy,
                 settled: false,
             }
         }
@@ -52,6 +57,6 @@ pub fn eval(preset: &str, t: f64) -> AnimationSample {
                 settled: t >= (n as f64 * stagger + 1.0),
             }
         }
-        _ => AnimationSample::default(),
+        other => legacy_compat::eval_legacy_preset(other, t).unwrap_or_default(),
     }
 }

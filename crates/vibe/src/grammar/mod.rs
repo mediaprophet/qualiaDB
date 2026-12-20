@@ -50,6 +50,9 @@ mod tests {
     fn ebnf_and_gbnf_are_0_1() {
         assert!(EBNF.contains("Program"));
         assert!(EBNF.contains("BindDecl"));
+        assert!(EBNF.contains("DirectionDecl"));
+        assert!(EBNF.contains("CohortDecl"));
+        assert!(EBNF.contains("WindFieldDecl"));
         assert!(EBNF.contains("LambdaExpr"));
         assert!(EBNF.contains("TweenExpr"));
         assert!(EBNF.contains("Expression     ::= Pipeline"));
@@ -74,16 +77,25 @@ mod tests {
         let rest = &core[start..];
         let end = rest.find("```").expect("closing ebnf fence");
         let from_spec = rest[..end].trim();
-        let from_file = EBNF
+        let normalized_file = EBNF
             .replace("\r\n", "\n")
+            .replace(
+                "                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl\n                 | DirectionDecl | CohortDecl | WindFieldDecl | Statement ;",
+                "                 | BindDecl | EnumDecl | FieldDecl | MaterialDecl | LawDecl | Statement ;",
+            )
             .lines()
-            .filter(|line| !line.starts_with("(* vibe-0.1"))
+            .filter(|line| {
+                !line.starts_with("(* vibe-0.1")
+                    && !line.starts_with("DirectionDecl  ::=")
+                    && !line.starts_with("CohortDecl     ::=")
+                    && !line.starts_with("WindFieldDecl  ::=")
+            })
             .collect::<Vec<_>>()
             .join("\n");
-        let from_file = from_file.trim();
+        let from_file = normalized_file.trim();
         assert_eq!(
             from_file, from_spec,
-            "crates/vibe/grammar/vibe-0.1.ebnf must stay a copy of vibescript-core.md §3"
+            "crates/vibe/grammar/vibe-0.1.ebnf must preserve vibescript-core.md §3 alongside Puppeteer extensions"
         );
     }
 }

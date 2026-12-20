@@ -285,6 +285,9 @@ fn declaration_name(item: &Item) -> Option<&str> {
         Item::Material(m) => Some(&m.name),
         Item::Law(l) => Some(&l.name),
         Item::Present(p) => Some(&p.name),
+        Item::Direction(d) => Some(&d.name),
+        Item::Cohort(c) => Some(&c.name),
+        Item::WindField(w) => Some(&w.name),
         Item::Statement(Stmt::Let { name, .. }) => Some(name),
         _ => None,
     }

@@ -32,6 +32,9 @@ pub const ITEM_KINDS: &[NodeKindDescriptor] = kinds!(
     "Item.Cell", "ast::Item::Cell", "CellDeclaration";
     "Item.Present", "ast::Item::Present", "Declaration";
     "Item.Bind", "ast::Item::Bind", "Declaration";
+    "Item.Direction", "ast::Item::Direction", "Declaration";
+    "Item.Cohort", "ast::Item::Cohort", "Declaration";
+    "Item.WindField", "ast::Item::WindField", "Declaration";
     "Item.Statement", "ast::Item::Statement", "Statement";
 );
 

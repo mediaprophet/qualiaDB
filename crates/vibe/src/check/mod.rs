@@ -372,7 +372,73 @@ fn check_item(
             }
             Ok(effect)
         }
+        Item::Cohort(c) => {
+            let mut effect = Effect::Pure;
+            for prop in &c.properties {
+                effect = effect.join(walk_expr(
+                    &prop.value,
+                    env,
+                    aliases,
+                    granted,
+                    Effect::External,
+                    false,
+                    false,
+                )?);
+            }
+            let consts = collect_const_values(env);
+            let (cid, _) = crate::puppeteer::lower_cohort_decl(c, &consts, false)?;
+            let assigned = cid.unwrap_or(env.cohort_ids.len() as u32);
+            env.cohort_ids.insert(c.name.clone(), assigned);
+            env.insert(c.name.clone(), Type::Record);
+            Ok(effect)
+        }
+        Item::WindField(w) => {
+            let mut effect = Effect::Pure;
+            for prop in &w.properties {
+                effect = effect.join(walk_expr(
+                    &prop.value,
+                    env,
+                    aliases,
+                    granted,
+                    Effect::External,
+                    false,
+                    false,
+                )?);
+            }
+            let consts = collect_const_values(env);
+            crate::puppeteer::lower_wind_field_decl(w, &consts, false)?;
+            env.insert(w.name.clone(), Type::Record);
+            Ok(effect)
+        }
+        Item::Direction(d) => {
+            let mut effect = Effect::Pure;
+            for prop in &d.properties {
+                effect = effect.join(walk_expr(
+                    &prop.value,
+                    env,
+                    aliases,
+                    granted,
+                    Effect::External,
+                    false,
+                    false,
+                )?);
+            }
+            let consts = collect_const_values(env);
+            crate::puppeteer::lower_direction_decl(d, &consts, &env.cohort_ids, false)?;
+            env.insert(d.name.clone(), Type::Record);
+            Ok(effect)
+        }
     }
+}
+
+fn collect_const_values(env: &CheckEnv) -> HashMap<String, crate::value::Value> {
+    let mut out = HashMap::new();
+    for (k, expr) in &env.values {
+        if let Some(v) = crate::puppeteer::eval_static_expr(expr, &out) {
+            out.insert(k.clone(), v);
+        }
+    }
+    out
 }
 
 /// Checks cell.

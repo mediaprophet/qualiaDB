@@ -319,6 +319,9 @@ pub(super) fn item_span(item: &Item) -> Span {
         Item::Cell(c) => c.span,
         Item::Present(p) => p.span,
         Item::Bind(b) => b.span,
+        Item::Direction(d) => d.span,
+        Item::Cohort(c) => c.span,
+        Item::WindField(w) => w.span,
         Item::Statement(s) => s.span(),
     }
 }

@@ -275,6 +275,37 @@ pub fn decompile_item(out: &mut String, item: &Item, indent: usize, opts: &Decom
             });
             out.push_str(";\n");
         }
+        Item::Direction(d) => {
+            let mode = match d.mode {
+                DirectionModeAst::Aura => "aura",
+                DirectionModeAst::Pulse => "pulse",
+            };
+            let _ = writeln!(out, "{pad}direction {mode} {} {{", d.name);
+            for prop in &d.properties {
+                let _ = write!(out, "{pad}  {}: ", prop.name);
+                decompile_expr(out, &prop.value);
+                out.push_str(",\n");
+            }
+            let _ = writeln!(out, "{pad}}}");
+        }
+        Item::Cohort(c) => {
+            let _ = writeln!(out, "{pad}cohort {} {{", c.name);
+            for prop in &c.properties {
+                let _ = write!(out, "{pad}  {}: ", prop.name);
+                decompile_expr(out, &prop.value);
+                out.push_str(",\n");
+            }
+            let _ = writeln!(out, "{pad}}}");
+        }
+        Item::WindField(w) => {
+            let _ = writeln!(out, "{pad}wind_field {} {{", w.name);
+            for prop in &w.properties {
+                let _ = write!(out, "{pad}  {}: ", prop.name);
+                decompile_expr(out, &prop.value);
+                out.push_str(",\n");
+            }
+            let _ = writeln!(out, "{pad}}}");
+        }
     }
 }
 

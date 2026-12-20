@@ -3,8 +3,19 @@
 use crate::check::{check_cell, check_program};
 #[allow(unused_imports)]
 pub use crate::check::fabric_guard::FabricSuggestedFix;
-use crate::error::Diagnostic;
+use crate::error::{DiagCode, Diagnostic};
 use crate::parse::{parse_cell, parse_program};
+pub use crate::puppeteer::nomenclature::{
+    scan_nomenclature as diagnose_nomenclature, NomenclatureWarning,
+};
+
+/// Convert nomenclature warnings into standard VibeScript [`Diagnostic`] records (`E500`).
+pub fn diagnose_nomenclature_diagnostics(src: &str) -> Vec<Diagnostic> {
+    diagnose_nomenclature(src)
+        .into_iter()
+        .map(|w| Diagnostic::new(DiagCode::E500, w.span, w.message).with_fix(w.replacement))
+        .collect()
+}
 
 /// Result of [`diagnose`].
 #[derive(Debug, Clone, PartialEq)]

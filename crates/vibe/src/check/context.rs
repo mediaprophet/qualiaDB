@@ -12,6 +12,7 @@ pub(crate) struct CheckEnv {
     pub(super) strict_grants: bool,
     pub(super) budget_expression: bool,
     pub(crate) values: HashMap<String, Expr>,
+    pub(crate) cohort_ids: std::collections::BTreeMap<String, u32>,
 }
 
 impl Deref for CheckEnv {

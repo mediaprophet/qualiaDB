@@ -59,6 +59,9 @@ pub enum Item {
     Cell(CellDecl),
     Present(PresentDecl),
     Bind(BindDecl),
+    Direction(DirectionDecl),
+    Cohort(CohortDecl),
+    WindField(WindFieldDecl),
     Statement(Stmt),
 }
 
@@ -251,6 +254,38 @@ pub struct LawDecl {
     pub condition: Expr,
     /// The consequence expression (after `=>`).
     pub consequence: Expr,
+}
+
+/// Actuation mode for `direction aura|pulse <name> { ... }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectionModeAst {
+    Aura,
+    Pulse,
+}
+
+/// First-class `InstructiveDirectionEnvelope` declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectionDecl {
+    pub span: Span,
+    pub mode: DirectionModeAst,
+    pub name: String,
+    pub properties: Vec<NamedArg>,
+}
+
+/// First-class `StructuralCohortSelector` declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CohortDecl {
+    pub span: Span,
+    pub name: String,
+    pub properties: Vec<NamedArg>,
+}
+
+/// First-class `CorrelatedWindField` declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindFieldDecl {
+    pub span: Span,
+    pub name: String,
+    pub properties: Vec<NamedArg>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

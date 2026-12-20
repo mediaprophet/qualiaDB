@@ -328,6 +328,38 @@ fn encode_item(enc: &mut CborEncoder, item: &Item) {
                 None => enc.null(),
             };
         }
+        Item::Direction(d) => {
+            enc.map(4);
+            enc.str("type");
+            enc.str("Direction");
+            enc.str("mode");
+            enc.str(match d.mode {
+                DirectionModeAst::Aura => "aura",
+                DirectionModeAst::Pulse => "pulse",
+            });
+            enc.str("name");
+            enc.str(&d.name);
+            enc.str("properties");
+            encode_named_args(enc, &d.properties);
+        }
+        Item::Cohort(c) => {
+            enc.map(3);
+            enc.str("type");
+            enc.str("Cohort");
+            enc.str("name");
+            enc.str(&c.name);
+            enc.str("properties");
+            encode_named_args(enc, &c.properties);
+        }
+        Item::WindField(w) => {
+            enc.map(3);
+            enc.str("type");
+            enc.str("WindField");
+            enc.str("name");
+            enc.str(&w.name);
+            enc.str("properties");
+            encode_named_args(enc, &w.properties);
+        }
     }
 }
 

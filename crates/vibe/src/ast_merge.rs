@@ -171,6 +171,9 @@ fn item_key(item: &Item) -> String {
         Item::Field(fld) => format!("field:{}", fld.name),
         Item::Cell(cd) => format!("cell:{}", cd.name),
         Item::Present(pd) => format!("present:{}", pd.name),
+        Item::Direction(dd) => format!("direction:{}", dd.name),
+        Item::Cohort(cd) => format!("cohort:{}", cd.name),
+        Item::WindField(wd) => format!("wind_field:{}", wd.name),
         Item::Bind(b) => format!(
             "bind:{}",
             strip_debug_spans(&format!("{:?}<->{:?}", b.left, b.right))

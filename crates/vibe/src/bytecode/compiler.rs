@@ -1290,9 +1290,12 @@ impl Compiler {
                 | Item::Material(_)
                 | Item::Law(_)
                 | Item::Present(_)
-                | Item::Bind(_) => {
+                | Item::Bind(_)
+                | Item::Direction(_)
+                | Item::Cohort(_)
+                | Item::WindField(_) => {
                     return Err(CompileError::Unsupported(
-                        "hooks/fields/materials/laws/present/bind require the AST evaluator",
+                        "hooks/fields/materials/laws/present/bind/puppeteer require the AST evaluator",
                     ));
                 }
             }

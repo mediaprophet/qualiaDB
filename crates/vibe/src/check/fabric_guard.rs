@@ -170,6 +170,21 @@ fn check_item_fabric(
                 walk_expr_fabric(&prop.value, env_tags, errors);
             }
         }
+        Item::Direction(d) => {
+            for prop in &d.properties {
+                walk_expr_fabric(&prop.value, env_tags, errors);
+            }
+        }
+        Item::Cohort(c) => {
+            for prop in &c.properties {
+                walk_expr_fabric(&prop.value, env_tags, errors);
+            }
+        }
+        Item::WindField(w) => {
+            for prop in &w.properties {
+                walk_expr_fabric(&prop.value, env_tags, errors);
+            }
+        }
         Item::Enum(_) | Item::Field(_) => {}
     }
 }

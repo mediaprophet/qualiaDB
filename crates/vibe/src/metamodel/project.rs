@@ -71,6 +71,9 @@ fn item_kind_local(item: &Item) -> &'static str {
         Item::Cell(_) => "Item.Cell",
         Item::Present(_) => "Item.Present",
         Item::Bind(_) => "Item.Bind",
+        Item::Direction(_) => "Item.Direction",
+        Item::Cohort(_) => "Item.Cohort",
+        Item::WindField(_) => "Item.WindField",
         Item::Statement(_) => "Item.Statement",
     }
 }

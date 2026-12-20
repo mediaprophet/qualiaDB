@@ -57,6 +57,7 @@ pub mod physics;
 pub mod presentation;
 pub mod pretty;
 pub mod projectional;
+pub mod puppeteer;
 pub mod quantity;
 pub mod reactive_cell;
 pub mod reflection;
@@ -75,11 +76,11 @@ pub use accel::{
     add_f64_slices, cell_batch_cap, detect_available_tier, CELL_BATCH_NATIVE, CELL_BATCH_WASM,
 };
 pub use ast::{
-    Arg, ArmBody, BinOp, BindDecl, BindResolve, Block, CapSpec, CellDecl, ColorLit, ConstDecl,
-    EffectClass, EnumDecl, EnumVariant, Expr, ExprKind, FieldDecl, FieldRepresentation,
-    FieldSupport, FunctionDecl, HookDecl, ImportDecl, Item, LawDecl, Literal, LocaleDecl, MatchArm,
-    MaterialDecl, ModalKind, ModuleDecl, NamedArg, Param, Pattern, PrefixDecl, PresentDecl,
-    Program, Stmt, TypeExpr, UnOp,
+    Arg, ArmBody, BinOp, BindDecl, BindResolve, Block, CapSpec, CellDecl, CohortDecl, ColorLit,
+    ConstDecl, DirectionDecl, DirectionModeAst, EffectClass, EnumDecl, EnumVariant, Expr,
+    ExprKind, FieldDecl, FieldRepresentation, FieldSupport, FunctionDecl, HookDecl, ImportDecl,
+    Item, LawDecl, Literal, LocaleDecl, MatchArm, MaterialDecl, ModalKind, ModuleDecl, NamedArg,
+    Param, Pattern, PrefixDecl, PresentDecl, Program, Stmt, TypeExpr, UnOp, WindFieldDecl,
 };
 pub use ast_query::{
     builtin_policies, check_custom_policies, check_policies, function_has_budget, hook_has_budget,
@@ -108,7 +109,10 @@ pub use deontic_interrupt::{
     AgentSandbox, DeonticInterrupt, InterruptType, LeaseError, Phase, PhaseLeaser,
     MAX_CAPS_PER_PHASE, MAX_PHASES, MAX_SANDBOX_AGENTS,
 };
-pub use diagnose::{diagnose, DiagnoseReport};
+pub use diagnose::{
+    diagnose, diagnose_nomenclature, diagnose_nomenclature_diagnostics, DiagnoseReport,
+    NomenclatureWarning,
+};
 pub use error::{DiagCode, Diagnostic};
 pub use eval::{populate_import_aliases, Engine, Env};
 pub use grammar::{DIAGNOSTIC_SCHEMA_JSON, EBNF, GBNF, SOURCE_SCHEMA_JSON};

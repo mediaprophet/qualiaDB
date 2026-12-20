@@ -398,6 +398,21 @@ fn query_item(item: &Item, pattern: &QueryPattern, results: &mut Vec<PolicyViola
                 query_expr(&prop.value, pattern, results);
             }
         }
+        Item::Direction(d) => {
+            for prop in &d.properties {
+                query_expr(&prop.value, pattern, results);
+            }
+        }
+        Item::Cohort(c) => {
+            for prop in &c.properties {
+                query_expr(&prop.value, pattern, results);
+            }
+        }
+        Item::WindField(w) => {
+            for prop in &w.properties {
+                query_expr(&prop.value, pattern, results);
+            }
+        }
         Item::Bind(b) => {
             query_expr(&b.left, pattern, results);
             query_expr(&b.right, pattern, results);

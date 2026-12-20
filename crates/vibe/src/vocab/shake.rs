@@ -100,6 +100,21 @@ fn collect_prefixed(program: &Program) -> Vec<(String, String, Span)> {
                     walk_expr(&prop.value, &mut out);
                 }
             }
+            Item::Direction(d) => {
+                for prop in &d.properties {
+                    walk_expr(&prop.value, &mut out);
+                }
+            }
+            Item::Cohort(c) => {
+                for prop in &c.properties {
+                    walk_expr(&prop.value, &mut out);
+                }
+            }
+            Item::WindField(w) => {
+                for prop in &w.properties {
+                    walk_expr(&prop.value, &mut out);
+                }
+            }
             Item::Statement(s) => walk_stmt(s, &mut out),
             Item::Enum(_) | Item::Field(_) | Item::Material(_) => {}
         }

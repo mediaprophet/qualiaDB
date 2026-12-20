@@ -532,6 +532,62 @@ fn decode_item(dec: &mut CborDecoder) -> Result<Item, DecodeError> {
                 resolve,
             }))
         }
+        "Direction" => {
+            let mut mode = DirectionModeAst::Aura;
+            let mut name = String::new();
+            let mut properties = Vec::new();
+            for (k, v) in fields {
+                match (k.as_str(), v) {
+                    ("mode", ItemField::Str(s)) => {
+                        mode = match s.as_str() {
+                            "pulse" => DirectionModeAst::Pulse,
+                            _ => DirectionModeAst::Aura,
+                        };
+                    }
+                    ("name", ItemField::Str(s)) => name = s,
+                    ("properties", ItemField::NamedArgs(ps)) => properties = ps,
+                    _ => {}
+                }
+            }
+            Ok(Item::Direction(DirectionDecl {
+                span: Span::new(0, 0),
+                mode,
+                name,
+                properties,
+            }))
+        }
+        "Cohort" => {
+            let mut name = String::new();
+            let mut properties = Vec::new();
+            for (k, v) in fields {
+                match (k.as_str(), v) {
+                    ("name", ItemField::Str(s)) => name = s,
+                    ("properties", ItemField::NamedArgs(ps)) => properties = ps,
+                    _ => {}
+                }
+            }
+            Ok(Item::Cohort(CohortDecl {
+                span: Span::new(0, 0),
+                name,
+                properties,
+            }))
+        }
+        "WindField" => {
+            let mut name = String::new();
+            let mut properties = Vec::new();
+            for (k, v) in fields {
+                match (k.as_str(), v) {
+                    ("name", ItemField::Str(s)) => name = s,
+                    ("properties", ItemField::NamedArgs(ps)) => properties = ps,
+                    _ => {}
+                }
+            }
+            Ok(Item::WindField(WindFieldDecl {
+                span: Span::new(0, 0),
+                name,
+                properties,
+            }))
+        }
         _ => Err(DecodeError::UnexpectedType("Item")),
     }
 }
@@ -554,7 +610,7 @@ enum ItemField {
 
 fn decode_item_field(key: &str, dec: &mut CborDecoder) -> Result<ItemField, DecodeError> {
     match key {
-        "name" => Ok(ItemField::Str(dec.str()?)),
+        "name" | "mode" => Ok(ItemField::Str(dec.str()?)),
         "path" => {
             if (dec.peek()? >> 5) == 4 {
                 let n = dec.array()?;

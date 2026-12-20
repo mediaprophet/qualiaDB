@@ -15,6 +15,10 @@
 use crate::animation::families;
 use crate::animation::pga::Motor;
 
+/// Default `STAGE-6:ACTUATE` timeline actuation preset (replaces legacy keyframe blending).
+pub const DEFAULT_TIMELINE_ACTUATE_PRESET: &str =
+    crate::animation::families::timeline::DEFAULT_STAGE6_ACTUATE_PRESET;
+
 /// The 10 Animation Families.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AnimationFamily {
@@ -229,7 +233,7 @@ pub fn list_all_presets() -> &'static [PresetInfo] {
             preset: "resonant_formant",
             description: "Multi-pole acoustic vocal tract resonant peak sweep",
         },
-        // 7. Multi-Track Timelines
+        // 7. Multi-Track Timelines (STAGE-6:ACTUATE)
         PresetInfo {
             family: "multitrack_timelines",
             preset: "polymetric_sync",
@@ -237,8 +241,8 @@ pub fn list_all_presets() -> &'static [PresetInfo] {
         },
         PresetInfo {
             family: "multitrack_timelines",
-            preset: "keyframe_blend",
-            description: "Smooth Hermite spline curve through multi-channel keys",
+            preset: "cohort_envelope_actuate",
+            description: "STAGE-6:ACTUATE hierarchical cohort/envelope actuation via aura/pulse Puppeteer fields",
         },
         PresetInfo {
             family: "multitrack_timelines",
