@@ -270,9 +270,7 @@ impl VolumetricFogGpu {
             self.resources = None;
             return Ok(());
         };
-        uniform.grid_dims_flags[0] = dims[0];
-        uniform.grid_dims_flags[1] = dims[1];
-        uniform.grid_dims_flags[2] = dims[2];
+        uniform.grid_dims_flags[..3].copy_from_slice(&dims);
         uniform
             .validate()
             .map_err(|e| format!("invalid FroxelFogUniform: {e:?}"))?;
@@ -280,6 +278,19 @@ impl VolumetricFogGpu {
         self.sun_cascade = sun_cascade;
         self.enabled = self.ensure_resources(device, tier);
         Ok(())
+    }
+
+    pub(crate) fn apply_tier(&mut self, device: &etalon::Device, tier: FroxelHardwareTier) {
+        self.tier = tier;
+        let Some(dims) = tier.froxel_dimensions() else {
+            self.enabled = false;
+            self.resources = None;
+            return;
+        };
+        self.uniform.grid_dims_flags[..3].copy_from_slice(&dims);
+        if self.enabled {
+            self.enabled = self.ensure_resources(device, tier);
+        }
     }
 
     pub(crate) fn record_pass(

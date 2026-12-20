@@ -187,6 +187,13 @@ impl PostOpticsRuntimeGpu {
         }
     }
 
+    pub(crate) fn apply_anvil_output_mode(&mut self, output_mode: u32, rig_locked_exposure: bool) {
+        self.oa.params.mode_flags[0] = output_mode;
+        if rig_locked_exposure {
+            self.ae_enabled = false;
+        }
+    }
+
     pub(crate) fn configure_taa_jitter(
         &mut self,
         enabled: bool,

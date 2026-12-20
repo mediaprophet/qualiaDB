@@ -14,6 +14,11 @@ impl std::ops::Deref for ShadowTarget {
     }
 }
 impl ShadowTarget {
+    pub fn set_active_cascades(&mut self, count: usize) {
+        let max_c = self.0.views.len().max(1);
+        self.0.active_cascades = count.clamp(1, max_c);
+    }
+
     pub fn try_new(device: &etalon::Device) -> Option<Self> {
         etalon_render::shadows::ShadowTarget::try_new(device, |bytes| {
             global_vram_ledger()

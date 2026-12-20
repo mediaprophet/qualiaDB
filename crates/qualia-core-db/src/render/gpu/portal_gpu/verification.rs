@@ -839,6 +839,8 @@ impl PortalGpu {
                 )],
             );
         }
+        self.last_pass_trace
+            .set_anvil_summary(self.sota16.anvil_summary.clone());
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.last_pass_trace.dump_if_env_configured()?;

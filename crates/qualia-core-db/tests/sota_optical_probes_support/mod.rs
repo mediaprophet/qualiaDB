@@ -1,5 +1,11 @@
 //! Procedural geometry builders, PNG writers, and optical metric evaluators for WP-SOTA-01 probes.
 
+#[allow(dead_code)]
+pub mod anvil_parity_probe;
+#[allow(dead_code)]
+mod anvil_parity_scene;
+#[allow(dead_code)]
+pub mod anvil_zero_fallback_probe;
 pub mod biome_probe;
 mod biome_probe_assets;
 mod biome_probe_textures;

@@ -1,5 +1,6 @@
 //! Decomposed portal GPU lifecycle, pass dispatch, and execution submodules.
 
+pub(super) mod anvil_profile;
 pub(super) mod biome_scatter;
 pub(super) mod cohort_deform;
 pub(super) mod constructors;

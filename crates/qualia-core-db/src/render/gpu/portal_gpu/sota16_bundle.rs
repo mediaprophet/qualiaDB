@@ -182,6 +182,8 @@ pub(crate) struct Sota16PassesGpu {
     pub(crate) readback_pool: ReadbackStagingPool,
     pub(crate) encoder_guard: FrameEncoderBudgetGuard,
     pub(crate) frame_index: u64,
+    pub(crate) anvil_knobs: Option<etalon_render::EtalonTierKnobSet>,
+    pub(crate) anvil_summary: Option<etalon_render::AnvilTraceSummary>,
 }
 
 impl Sota16PassesGpu {
@@ -212,6 +214,8 @@ impl Sota16PassesGpu {
             readback_pool,
             encoder_guard: FrameEncoderBudgetGuard::new(),
             frame_index: 0,
+            anvil_knobs: None,
+            anvil_summary: None,
         }
     }
 

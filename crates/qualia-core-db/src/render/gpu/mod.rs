@@ -33,6 +33,12 @@ pub use etalon_render::meshlet_dag::{
     COHORT_FLAG_ACOUSTIC_EMITTER, COHORT_FLAG_THERMAL_ACTIVE, COHORT_FLAG_WIND_COUPLED,
     COHORT_KNOWN_FLAGS, MESHLET_ROOT_ERROR_SENTINEL,
 };
+pub use etalon_render::anvil_runtime::{
+    validate_no_silent_downgrade, verify_monotonic_tier_progression, verify_tier_slice,
+    AnvilAoMode, AnvilGiLadderTier, AnvilRuntimeError, AnvilRuntimeProfile, AnvilSsrMode,
+    AnvilTraceSummary, EtalonTierKnobSet, OUTPUT_MODE_OUT01_REC2020_HDR,
+    OUTPUT_MODE_OUT06_WEBGL2_ATLAS, OUTPUT_MODE_OUT07_MULTI_FRUSTUM_DISPLAY,
+};
 pub use etalon_render::verification_telemetry::{
     strict_no_fallback_enabled, AovOutputMode, PassTraceEntry, RenderFallbackCounters,
     RenderPassTrace,
