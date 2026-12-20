@@ -240,6 +240,28 @@ impl PortalGpu {
         } else {
             None
         };
+        let cohort_deform_pass = self.cohort_deform.record_pass(
+            &self.queue,
+            &mut encoder,
+            time,
+            self.mesh_generation,
+        );
+        if cohort_deform_pass.is_some() {
+            self.shadow_map_dirty = true;
+        }
+        let meshlet_eye = crate::render::camera::orbit_eye_position_target(
+            self.camera.yaw,
+            self.camera.pitch,
+            self.camera.zoom,
+            self.camera.target,
+        );
+        let meshlet_cut_pass = self.meshlet_dag.record_cut_pass(
+            &self.queue,
+            &mut encoder,
+            meshlet_eye,
+            self.height,
+            self.mesh_generation,
+        );
         let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
         let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
         let ddgi_gi_pass = self.record_ddgi_gi_pass(&mut encoder);
@@ -287,6 +309,8 @@ impl PortalGpu {
             cluster_light_pass,
             ddgi_gi_pass,
             thermal_emf_pass,
+            cohort_deform_pass,
+            meshlet_cut_pass,
             hzb_cull_stats,
             biome_grass_stats,
             ao_prepass_draws,
@@ -379,40 +403,53 @@ impl PortalGpu {
                         ));
 
                 if let (Some(mesh), Some(mesh_pipe)) = (self.mesh.as_ref(), mesh_hdr) {
-                    let mut material_variant = None;
-                    pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
-                    pass.set_bind_group(1, &self.mesh_model_bind, &[]);
-                    pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
-                    pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-                    pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
-                    pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
-                    pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
-                    pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
-                    pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
-                    for draw in &mesh.material_gpu.draws {
-                        if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
-                            continue;
-                        }
-                        if material_variant != Some(draw.missing_material_maps) {
-                            pass.set_pipeline(mesh_pipe.select(draw.missing_material_maps));
-                            material_variant = Some(draw.missing_material_maps);
-                        }
-                        pass.set_bind_group(
-                            2,
-                            &mesh.material_gpu.material_bind_groups[draw.material_index],
-                            &[draw.material_offset],
+                    if self.meshlet_dag.is_active_for(self.mesh_generation) {
+                        let m_draws = self.meshlet_dag.record_draws(
+                            &mut pass,
+                            &self.mesh_frame_bind,
+                            &self.mesh_model_bind,
+                            mesh,
+                            mesh_pipe,
+                            self.mesh_generation,
                         );
-                        for (indices, instances) in super::super::instance_groups::draw_ranges(
-                            &self.mesh_instance_groups,
-                            draw.first_index,
-                            draw.index_count,
-                            self.visible_mesh_instances.count(),
-                            true,
-                        ) {
-                            pass.draw_indexed(indices, 0, instances);
-                            trace_counts.mesh_opaque_draws =
-                                trace_counts.mesh_opaque_draws.saturating_add(1);
+                        trace_counts.mesh_opaque_draws =
+                            trace_counts.mesh_opaque_draws.saturating_add(m_draws);
+                    } else {
+                        let mut material_variant = None;
+                        pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
+                        pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                        pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
+                        pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                        pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                        pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
+                        pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
+                        pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
+                        pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
+                        pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                        for draw in &mesh.material_gpu.draws {
+                            if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
+                                continue;
+                            }
+                            if material_variant != Some(draw.missing_material_maps) {
+                                pass.set_pipeline(mesh_pipe.select(draw.missing_material_maps));
+                                material_variant = Some(draw.missing_material_maps);
+                            }
+                            pass.set_bind_group(
+                                2,
+                                &mesh.material_gpu.material_bind_groups[draw.material_index],
+                                &[draw.material_offset],
+                            );
+                            for (indices, instances) in super::super::instance_groups::draw_ranges(
+                                &self.mesh_instance_groups,
+                                draw.first_index,
+                                draw.index_count,
+                                self.visible_mesh_instances.count(),
+                                true,
+                            ) {
+                                pass.draw_indexed(indices, 0, instances);
+                                trace_counts.mesh_opaque_draws =
+                                    trace_counts.mesh_opaque_draws.saturating_add(1);
+                            }
                         }
                     }
                     if let Some(blend_pipe) = self.mesh_pipeline_hdr_blend.as_ref() {
@@ -566,40 +603,53 @@ impl PortalGpu {
                     ));
 
             if let Some(mesh) = self.mesh.as_ref() {
-                let mut material_variant = None;
-                pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
-                pass.set_bind_group(1, &self.mesh_model_bind, &[]);
-                pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
-                pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-                pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
-                pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
-                pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
-                pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
-                pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
-                for draw in &mesh.material_gpu.draws {
-                    if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
-                        continue;
-                    }
-                    if material_variant != Some(draw.missing_material_maps) {
-                        pass.set_pipeline(self.mesh_pipeline.select(draw.missing_material_maps));
-                        material_variant = Some(draw.missing_material_maps);
-                    }
-                    pass.set_bind_group(
-                        2,
-                        &mesh.material_gpu.material_bind_groups[draw.material_index],
-                        &[draw.material_offset],
+                if self.meshlet_dag.is_active_for(self.mesh_generation) {
+                    let m_draws = self.meshlet_dag.record_draws(
+                        &mut pass,
+                        &self.mesh_frame_bind,
+                        &self.mesh_model_bind,
+                        mesh,
+                        &self.mesh_pipeline,
+                        self.mesh_generation,
                     );
-                    for (indices, instances) in super::super::instance_groups::draw_ranges(
-                        &self.mesh_instance_groups,
-                        draw.first_index,
-                        draw.index_count,
-                        self.visible_mesh_instances.count(),
-                        true,
-                    ) {
-                        pass.draw_indexed(indices, 0, instances);
-                        trace_counts.mesh_opaque_draws =
-                            trace_counts.mesh_opaque_draws.saturating_add(1);
+                    trace_counts.mesh_opaque_draws =
+                        trace_counts.mesh_opaque_draws.saturating_add(m_draws);
+                } else {
+                    let mut material_variant = None;
+                    pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
+                    pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                    pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
+                    pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                    pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                    pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
+                    pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
+                    pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
+                    pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
+                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    for draw in &mesh.material_gpu.draws {
+                        if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
+                            continue;
+                        }
+                        if material_variant != Some(draw.missing_material_maps) {
+                            pass.set_pipeline(self.mesh_pipeline.select(draw.missing_material_maps));
+                            material_variant = Some(draw.missing_material_maps);
+                        }
+                        pass.set_bind_group(
+                            2,
+                            &mesh.material_gpu.material_bind_groups[draw.material_index],
+                            &[draw.material_offset],
+                        );
+                        for (indices, instances) in super::super::instance_groups::draw_ranges(
+                            &self.mesh_instance_groups,
+                            draw.first_index,
+                            draw.index_count,
+                            self.visible_mesh_instances.count(),
+                            true,
+                        ) {
+                            pass.draw_indexed(indices, 0, instances);
+                            trace_counts.mesh_opaque_draws =
+                                trace_counts.mesh_opaque_draws.saturating_add(1);
+                        }
                     }
                 }
                 if !mesh.material_gpu.transparent_draw_order.is_empty() {

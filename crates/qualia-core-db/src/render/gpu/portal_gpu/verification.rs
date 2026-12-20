@@ -231,6 +231,44 @@ impl PortalGpu {
                 ],
             );
         }
+        if let Some(cohort) = counts.cohort_deform_pass {
+            push(
+                &mut self.last_pass_trace,
+                "cohort_deform",
+                "portal-cohort-deform-pipeline",
+                0,
+                cohort.dispatches,
+                vec![
+                    "cohort_descriptors_32b".into(),
+                    "cohort_rest_vertices".into(),
+                    "mesh_vertex_buf_rw".into(),
+                    "mesh_normal_buf_rw".into(),
+                    format!("vertices:{}", cohort.vertex_count),
+                    format!("cohorts:{}", cohort.cohort_count),
+                    format!("cpu_vertex_reuploads:{}", cohort.cpu_vertex_reuploads),
+                ],
+            );
+        }
+        if let Some(mcut) = counts.meshlet_cut_pass {
+            push(
+                &mut self.last_pass_trace,
+                "meshlet_dag_cut",
+                if mcut.used_gpu_compute {
+                    "portal-meshlet-cut-pipeline"
+                } else {
+                    "portal-meshlet-cut-cpu-fallback"
+                },
+                0,
+                mcut.dispatches,
+                vec![
+                    "meshlet_clusters_gpu".into(),
+                    "meshlet_draw_indirect_cmds".into(),
+                    "meshlet_cut_counters".into(),
+                    format!("total_clusters:{}", mcut.total_clusters),
+                    format!("threshold_px_milli:{}", mcut.error_threshold_px_milli),
+                ],
+            );
+        }
         if let Some(ddgi) = counts.ddgi_gi_pass {
             push(
                 &mut self.last_pass_trace,
@@ -747,6 +785,8 @@ pub(super) struct FramePassCounts {
     pub cluster_light_pass: Option<(u64, usize)>,
     pub ddgi_gi_pass: Option<super::gi_ddgi::DdgiPassSummary>,
     pub thermal_emf_pass: Option<super::thermal_emf::ThermalEmfPassSummary>,
+    pub cohort_deform_pass: Option<super::cohort_deform::CohortDeformPassSummary>,
+    pub meshlet_cut_pass: Option<super::meshlet_dag_gpu::MeshletCutPassSummary>,
     pub hzb_cull_stats: Option<super::super::SlabCullStats>,
     pub biome_grass_stats: Option<super::super::BiomeGrassStats>,
     pub ao_prepass_draws: Option<u64>,

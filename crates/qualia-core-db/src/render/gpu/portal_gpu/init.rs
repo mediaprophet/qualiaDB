@@ -990,6 +990,8 @@ impl PortalGpu {
             height,
         );
         let thermal_emf = super::thermal_emf::ThermalEmfGpu::new(&device);
+        let cohort_deform = super::cohort_deform::CohortDeformGpu::new(&device);
+        let meshlet_dag = super::meshlet_dag_gpu::MeshletDagGpu::new(&device);
         Ok(Self {
             pass_timings,
             device,
@@ -1141,6 +1143,8 @@ impl PortalGpu {
             gi_ddgi,
             gi_reflections,
             thermal_emf,
+            cohort_deform,
+            meshlet_dag,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),
             aov_output_mode: super::super::AovOutputMode::Beauty,

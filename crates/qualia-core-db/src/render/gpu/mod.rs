@@ -23,12 +23,24 @@ pub use etalon_render::terrain::{
     TerrainDecalGpu, TerrainLayerParamsGpu, TerrainLayerTextures, TerrainMaterialConfig,
     TerrainMeshInput, TerrainUniformGpu, TerrainVertex, MAX_TERRAIN_DECALS, MAX_TERRAIN_LAYERS,
 };
+pub use etalon_render::meshlet_dag::{
+    cpu_select_meshlet_cut, euler_bernoulli_cantilever_deflection_m,
+    euler_bernoulli_cantilever_state_m, euler_bernoulli_deformed_vertex_pos_m,
+    meshlet_error_threshold_px_for_tier, meshlet_projection_scale, pack_meshlet_lod_tag,
+    project_meshlet_error_px, validate_meshlet_clusters_monotonic, CohortDeformUniform,
+    CohortDescriptor, CohortRestVertexGpu, CohortValidationError, MeshletClusterGpu,
+    MeshletCutCountersGpu, MeshletCutUniform, MeshletValidationError,
+    COHORT_FLAG_ACOUSTIC_EMITTER, COHORT_FLAG_THERMAL_ACTIVE, COHORT_FLAG_WIND_COUPLED,
+    COHORT_KNOWN_FLAGS, MESHLET_ROOT_ERROR_SENTINEL,
+};
 pub use etalon_render::verification_telemetry::{
     strict_no_fallback_enabled, AovOutputMode, PassTraceEntry, RenderFallbackCounters,
     RenderPassTrace,
 };
 pub use five_band_substrate::*;
+pub use portal_gpu::cohort_deform::CohortDeformPassSummary;
 pub use portal_gpu::indirect_slab::{SlabAssetInput, SlabInstanceInput, SLAB_REP_BREP};
+pub use portal_gpu::meshlet_dag_gpu::MeshletCutPassSummary;
 pub use portal_gpu::thermal_emf::ThermalEmfPassSummary;
 
 mod ao;
@@ -674,6 +686,8 @@ pub struct PortalGpu {
     gi_ddgi: portal_gpu::gi_ddgi::DdgiRuntimeGpu,
     gi_reflections: portal_gpu::gi_reflections::GiReflectionsGpu,
     thermal_emf: portal_gpu::thermal_emf::ThermalEmfGpu,
+    cohort_deform: portal_gpu::cohort_deform::CohortDeformGpu,
+    meshlet_dag: portal_gpu::meshlet_dag_gpu::MeshletDagGpu,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,

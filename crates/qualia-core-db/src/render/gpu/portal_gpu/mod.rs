@@ -1,6 +1,7 @@
 //! Decomposed portal GPU lifecycle, pass dispatch, and execution submodules.
 
 pub(super) mod biome_scatter;
+pub(super) mod cohort_deform;
 pub(super) mod constructors;
 pub(super) mod gi_ddgi;
 mod gi_ddgi_atlas;
@@ -16,6 +17,7 @@ mod indirect_slab_pipelines;
 mod indirect_slab_record;
 pub(super) mod init;
 pub(super) mod lighting_passes;
+pub(super) mod meshlet_dag_gpu;
 pub(super) mod picking;
 pub(super) mod readback;
 pub(super) mod render_frame;

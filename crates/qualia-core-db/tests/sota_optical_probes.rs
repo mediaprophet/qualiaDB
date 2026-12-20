@@ -315,28 +315,48 @@ fn optical_probe_suite_and_aov_bundle() {
         sota_optical_probes_support::thermal_probe::run_differential_solar_heating_probe(
             &out_dir, 384, 256,
         );
+    let (meshlet_watertight_metrics, meshlet_cut_trace) =
+        sota_optical_probes_support::meshlet_probe::run_meshlet_watertight_and_lod0_probe(
+            &out_dir, 512, 320,
+        );
+    let (cohort_compute_metrics, cohort_compute_trace) =
+        sota_optical_probes_support::cohort_probe::run_cohort_euler_bernoulli_probe(
+            &out_dir, 512, 320,
+        );
 
-    // Emit the live WP-SOTA-12B thermal_emf_solve pass trace as render_pass_trace.json.
+    // Emit the live WP-SOTA-14 cohort_deform + meshlet_dag_cut pass trace as render_pass_trace.json.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&thermal_emf_trace)
-            .expect("serialize thermal_emf render_pass_trace"),
+        serde_json::to_string_pretty(&cohort_compute_trace)
+            .expect("serialize cohort_compute render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-12B",
+        "work_packet": "WP-SOTA-14",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": thermal_emf_trace.fallback_counters,
+        "fallback_counters": cohort_compute_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": cohort_compute_trace.passes.len(),
+            "total_draws": cohort_compute_trace.total_draws(),
+            "total_dispatches": cohort_compute_trace.total_dispatches(),
+            "active_tonemap": cohort_compute_trace.active_tonemap,
+            "hdr_active": cohort_compute_trace.hdr_active,
+            "ibl_cubemap_bound": cohort_compute_trace.ibl_cubemap_bound,
+            "passes": cohort_compute_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "meshlet_cut_pass_trace_summary": {
+            "pass_count": meshlet_cut_trace.passes.len(),
+            "total_draws": meshlet_cut_trace.total_draws(),
+            "total_dispatches": meshlet_cut_trace.total_dispatches(),
+            "passes": meshlet_cut_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "thermal_emf_pass_trace_summary": {
             "pass_count": thermal_emf_trace.passes.len(),
             "total_draws": thermal_emf_trace.total_draws(),
             "total_dispatches": thermal_emf_trace.total_dispatches(),
-            "active_tonemap": thermal_emf_trace.active_tonemap,
-            "hdr_active": thermal_emf_trace.hdr_active,
-            "ibl_cubemap_bound": thermal_emf_trace.ibl_cubemap_bound,
             "passes": thermal_emf_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "gi_h3_pass_trace_summary": {
@@ -401,6 +421,8 @@ fn optical_probe_suite_and_aov_bundle() {
             "cornell_gi": cornell_metrics,
             "gi_reflections_ladder": gi_ladder_metrics,
             "differential_solar_heating_black_vs_white": thermal_emf_metrics,
+            "meshlet_watertight_and_lod0_integrity": meshlet_watertight_metrics,
+            "cohort_euler_bernoulli_compute": cohort_compute_metrics,
             "seam_2x2": seam_metrics,
             "gtao_crevice": gtao_metrics,
             "multi_light_cluster": cluster_metrics,
@@ -426,6 +448,9 @@ fn optical_probe_suite_and_aov_bundle() {
         "shadow.png",
         "indirect.png",
         "lod_heatmap.png",
+        "meshlet_lod_beauty.png",
+        "meshlet_lod_heatmap.png",
+        "cohort_euler_bernoulli_beauty.png",
         "mirror_sphere_ibl.png",
         "water_reflection_ibl.png",
         "shadow_grounding.png",

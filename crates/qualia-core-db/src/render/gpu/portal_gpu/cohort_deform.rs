@@ -1,0 +1,370 @@
+//! Copyright (c) 2026 Timothy Charles Holborn. CC BY-NC-ND 4.0.
+//!
+//! GPU Euler-Bernoulli Structural Cohort Compute Runtime (`WP-SOTA-14`).
+//! Dispatches `etalon_render::shaders::COHORT_DEFORM_WGSL` against the frozen 32-byte
+//! `CohortDescriptor` storage buffer and immutable rest-pose vertices, writing deformed
+//! `Float32x3` positions and rotated normals directly into `mesh.vertex_buf` and
+//! `mesh.normal_buf` with zero CPU vertex re-uploads.
+
+use super::super::PortalGpu;
+use etalon::util::DeviceExt;
+use etalon_render::shaders::COHORT_DEFORM_WGSL;
+use etalon_render::{CohortDeformUniform, CohortDescriptor, CohortRestVertexGpu};
+
+const WORKGROUP_SIZE_X: u32 = 64;
+
+/// Pass telemetry recorded into `RenderPassTrace` for live `cohort_deform` GPU compute passes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CohortDeformPassSummary {
+    pub dispatches: u64,
+    pub vertex_count: u32,
+    pub cohort_count: u32,
+    pub cpu_vertex_reuploads: u64,
+}
+
+struct CohortDeformBuffers {
+    uniform_buf: etalon::Buffer,
+    _cohorts_buf: etalon::Buffer,
+    _rest_vertices_buf: etalon::Buffer,
+    bind_group: etalon::BindGroup,
+    vertex_count: u32,
+    cohort_count: u32,
+    mesh_generation: u64,
+}
+
+/// Resident GPU pipeline and storage buffers for `cohort_deform.wgsl`.
+pub(crate) struct CohortDeformGpu {
+    layout: Option<etalon::BindGroupLayout>,
+    pipeline: Option<etalon::ComputePipeline>,
+    buffers: Option<CohortDeformBuffers>,
+    uniform: CohortDeformUniform,
+    cpu_vertex_reuploads: u64,
+    last_summary: Option<CohortDeformPassSummary>,
+}
+
+impl CohortDeformGpu {
+    pub(crate) fn new(device: &etalon::Device) -> Self {
+        let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
+            && device.limits().max_storage_buffers_per_shader_stage >= 4;
+        if !compute_ok {
+            return Self {
+                layout: None,
+                pipeline: None,
+                buffers: None,
+                uniform: CohortDeformUniform::default(),
+                cpu_vertex_reuploads: 0,
+                last_summary: None,
+            };
+        }
+        let cs = etalon::ShaderStages::COMPUTE;
+        let buf_entry = |binding, ty| etalon::BindGroupLayoutEntry {
+            binding,
+            visibility: cs,
+            ty: etalon::BindingType::Buffer {
+                ty,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
+            label: Some("portal-cohort-deform-layout"),
+            entries: &[
+                buf_entry(0, etalon::BufferBindingType::Uniform),
+                buf_entry(1, etalon::BufferBindingType::Storage { read_only: true }),
+                buf_entry(2, etalon::BufferBindingType::Storage { read_only: true }),
+                buf_entry(3, etalon::BufferBindingType::Storage { read_only: false }),
+                buf_entry(4, etalon::BufferBindingType::Storage { read_only: false }),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
+            label: Some("portal-cohort-deform-pipeline-layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
+            label: Some("portal-cohort-deform-shader"),
+            source: etalon::ShaderSource::Wgsl(COHORT_DEFORM_WGSL.into()),
+        });
+        let pipeline = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
+            label: Some("portal-cohort-deform-pipeline"),
+            layout: Some(&pipeline_layout),
+            module: &shader,
+            entry_point: Some("cs_cohort_euler_bernoulli"),
+            compilation_options: etalon::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+        Self {
+            layout: Some(layout),
+            pipeline: Some(pipeline),
+            buffers: None,
+            uniform: CohortDeformUniform::default(),
+            cpu_vertex_reuploads: 0,
+            last_summary: None,
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.buffers = None;
+        self.last_summary = None;
+    }
+
+    pub(crate) fn configure(
+        &mut self,
+        device: &etalon::Device,
+        cohorts: &[CohortDescriptor],
+        rest_vertices: &[CohortRestVertexGpu],
+        mesh_vertex_buf: &etalon::Buffer,
+        mesh_normal_buf: &etalon::Buffer,
+        mesh_vertex_count: u32,
+        mesh_generation: u64,
+    ) -> Result<(), String> {
+        let Some(layout) = self.layout.as_ref() else {
+            return Err("cohort_deform compute pipeline unavailable on this adapter".into());
+        };
+        if cohorts.is_empty() || rest_vertices.is_empty() {
+            return Err("cohort_deform requires non-empty cohorts and rest_vertices".into());
+        }
+        if rest_vertices.len() != mesh_vertex_count as usize {
+            return Err(format!(
+                "cohort_deform rest_vertices ({}) must match uploaded mesh vertex_count ({mesh_vertex_count})",
+                rest_vertices.len()
+            ));
+        }
+        for (idx, c) in cohorts.iter().enumerate() {
+            c.validate()
+                .map_err(|e| format!("invalid CohortDescriptor[{idx}]: {e:?}"))?;
+        }
+        let cohort_count = cohorts.len() as u32;
+        for (vi, rv) in rest_vertices.iter().enumerate() {
+            if rv.ids[0] >= cohort_count {
+                return Err(format!(
+                    "rest_vertices[{vi}] cohort_id {} exceeds cohort_count {cohort_count}",
+                    rv.ids[0]
+                ));
+            }
+        }
+
+        self.uniform.counts = [mesh_vertex_count, cohort_count, 0, 0];
+        let uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("portal-cohort-deform-uniform"),
+            contents: bytemuck::bytes_of(&self.uniform),
+            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+        });
+        let cohorts_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("portal-cohort-descriptors"),
+            contents: bytemuck::cast_slice(cohorts),
+            usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+        });
+        let rest_vertices_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("portal-cohort-rest-vertices"),
+            contents: bytemuck::cast_slice(rest_vertices),
+            usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+        });
+        let bind_group = device.create_bind_group(&etalon::BindGroupDescriptor {
+            label: Some("portal-cohort-deform-bind"),
+            layout,
+            entries: &[
+                etalon::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 1,
+                    resource: cohorts_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 2,
+                    resource: rest_vertices_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 3,
+                    resource: mesh_vertex_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 4,
+                    resource: mesh_normal_buf.as_entire_binding(),
+                },
+            ],
+        });
+        self.cpu_vertex_reuploads = 0;
+        self.buffers = Some(CohortDeformBuffers {
+            uniform_buf,
+            _cohorts_buf: cohorts_buf,
+            _rest_vertices_buf: rest_vertices_buf,
+            bind_group,
+            vertex_count: mesh_vertex_count,
+            cohort_count,
+            mesh_generation,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn set_forcing(
+        &mut self,
+        wind_load_n_per_m: [f32; 3],
+        tip_load_n: [f32; 3],
+        beam_length_m: f32,
+        gust_amp: f32,
+        gust_omega: f32,
+    ) {
+        self.uniform.wind_load_and_length = [
+            wind_load_n_per_m[0],
+            wind_load_n_per_m[1],
+            wind_load_n_per_m[2],
+            beam_length_m.max(1.0e-4),
+        ];
+        self.uniform.tip_load_and_time[0] = tip_load_n[0];
+        self.uniform.tip_load_and_time[1] = tip_load_n[1];
+        self.uniform.tip_load_and_time[2] = tip_load_n[2];
+        self.uniform.dynamics = [gust_amp, gust_omega, 1.25, 0.0];
+    }
+
+    pub(crate) fn record_pass(
+        &mut self,
+        queue: &etalon::Queue,
+        encoder: &mut etalon::CommandEncoder,
+        time_s: f32,
+        current_mesh_generation: u64,
+    ) -> Option<CohortDeformPassSummary> {
+        let pipeline = self.pipeline.as_ref()?;
+        let bufs = self.buffers.as_ref()?;
+        if bufs.mesh_generation != current_mesh_generation || bufs.vertex_count == 0 {
+            return None;
+        }
+        self.uniform.tip_load_and_time[3] = time_s;
+        self.uniform.counts = [bufs.vertex_count, bufs.cohort_count, 0, 0];
+        queue.write_buffer(&bufs.uniform_buf, 0, bytemuck::bytes_of(&self.uniform));
+
+        let groups = bufs.vertex_count.div_ceil(WORKGROUP_SIZE_X);
+        {
+            let mut cpass = encoder.begin_compute_pass(&etalon::ComputePassDescriptor {
+                label: Some("portal-cohort-euler-bernoulli-deform"),
+                timestamp_writes: None,
+            });
+            cpass.set_pipeline(pipeline);
+            cpass.set_bind_group(0, &bufs.bind_group, &[]);
+            cpass.dispatch_workgroups(groups, 1, 1);
+        }
+        let summary = CohortDeformPassSummary {
+            dispatches: u64::from(groups),
+            vertex_count: bufs.vertex_count,
+            cohort_count: bufs.cohort_count,
+            cpu_vertex_reuploads: self.cpu_vertex_reuploads,
+        };
+        self.last_summary = Some(summary);
+        Some(summary)
+    }
+
+    pub(crate) fn cpu_vertex_reuploads(&self) -> u64 {
+        self.cpu_vertex_reuploads
+    }
+
+    pub(crate) fn last_summary(&self) -> Option<CohortDeformPassSummary> {
+        self.last_summary
+    }
+}
+
+impl PortalGpu {
+    /// Configures frozen 32-byte `CohortDescriptor` and rest-pose vertex streams on GPU so
+    /// `cohort_deform.wgsl` deforms the resident mesh vertex/normal buffers in-place with zero
+    /// CPU vertex re-uploads.
+    pub fn configure_structural_cohorts(
+        &mut self,
+        cohorts: &[CohortDescriptor],
+        rest_vertices: &[CohortRestVertexGpu],
+    ) -> Result<(), String> {
+        let mesh = self
+            .mesh
+            .as_ref()
+            .ok_or_else(|| "upload a mesh before configuring structural cohorts".to_string())?;
+        self.cohort_deform.configure(
+            &self.device,
+            cohorts,
+            rest_vertices,
+            &mesh.vertex_buf,
+            &mesh.normal_buf,
+            mesh.vertex_count,
+            self.mesh_generation,
+        )
+    }
+
+    /// Updates wind/tip forcing uniform for `cohort_deform.wgsl` (zero CPU vertex re-uploads).
+    pub fn set_cohort_wind_forcing(
+        &mut self,
+        wind_load_n_per_m: [f32; 3],
+        tip_load_n: [f32; 3],
+        beam_length_m: f32,
+        gust_amp: f32,
+        gust_omega: f32,
+    ) {
+        self.cohort_deform.set_forcing(
+            wind_load_n_per_m,
+            tip_load_n,
+            beam_length_m,
+            gust_amp,
+            gust_omega,
+        );
+    }
+
+    /// Clears resident structural cohort deformation state.
+    pub fn clear_structural_cohorts(&mut self) {
+        self.cohort_deform.clear();
+    }
+
+    /// Returns cumulative CPU vertex re-uploads performed since cohort configuration (always 0).
+    pub fn cohort_cpu_vertex_reuploads(&self) -> u64 {
+        self.cohort_deform.cpu_vertex_reuploads()
+    }
+
+    /// Returns the most recent GPU `cohort_deform` pass summary.
+    pub fn last_cohort_deform_summary(&self) -> Option<CohortDeformPassSummary> {
+        self.cohort_deform.last_summary()
+    }
+
+    /// Reads back live GPU-deformed `Float32x3` positions directly from `mesh.vertex_buf`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn readback_deformed_mesh_vertices(&self) -> Result<Vec<[f32; 3]>, String> {
+        let mesh = self
+            .mesh
+            .as_ref()
+            .ok_or_else(|| "no resident mesh for deformed vertex readback".to_string())?;
+        let byte_len = u64::from(mesh.vertex_count) * 12;
+        if byte_len == 0 {
+            return Ok(Vec::new());
+        }
+        let staging = self.device.create_buffer(&etalon::BufferDescriptor {
+            label: Some("portal-cohort-vertex-readback"),
+            size: byte_len,
+            usage: etalon::BufferUsages::COPY_DST | etalon::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&etalon::CommandEncoderDescriptor {
+                label: Some("portal-cohort-vertex-readback-copy"),
+            });
+        encoder.copy_buffer_to_buffer(&mesh.vertex_buf, 0, &staging, 0, byte_len);
+        self.queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(etalon::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = self.device.poll(etalon::PollType::wait_indefinitely());
+        rx.recv()
+            .map_err(|e| format!("cohort vertex readback channel closed: {e}"))?
+            .map_err(|e| format!("cohort vertex readback map error: {e:?}"))?;
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| format!("cohort vertex readback range error: {e:?}"))?;
+        let out: Vec<[f32; 3]> = data
+            .chunks_exact(12)
+            .map(bytemuck::pod_read_unaligned::<[f32; 3]>)
+            .collect();
+        drop(data);
+        staging.unmap();
+        Ok(out)
+    }
+}

@@ -79,6 +79,7 @@ pub mod cluster_dag_section;
 pub mod correspondence_section;
 pub mod entity_ontology_section;
 pub mod impostor_section;
+pub mod meshlet_dag_v2;
 pub mod procedural_synthesis;
 pub mod spatial_index_section;
 pub mod surfel_section;
@@ -92,6 +93,16 @@ pub use cluster_dag_section::{
     MeshletClusterNode, CLUSTER_DAG_HEADER_SIZE, CLUSTER_DAG_SECTION_VERSION,
     FLAG_CDAG_CONE_CULLED, FLAG_CDAG_SEAM_LOCKED, MAGIC_CDAG, MAX_CLUSTER_DAG_NODES,
     MAX_MESHLET_TRIANGLES, MAX_MESHLET_VERTICES, MESHLET_CLUSTER_NODE_SIZE,
+};
+pub use meshlet_dag_v2::{
+    attach_meshlet_dag_v2_section, build_watertight_mshl_v2_dag, decode_meshlet_dag_any,
+    encode_mshl_v2_section, mshl_v2_encoded_len, read_meshlet_dag_v2_section,
+    verify_cut_watertightness, CutWatertightReport, MshlV2Cluster, MshlV2ContainerError,
+    MshlV2Dag, MshlV2Error, MshlV2Group, FLAG_MSHL_HAS_COHORTS, FLAG_MSHL_LOSSLESS_LOD0,
+    FLAG_MSHL_SEAM_LOCKED, MAGIC_MSHL, MSHL_KNOWN_FLAGS, MSHL_NO_PARENT_GROUP,
+    MSHL_ROOT_ERROR_SENTINEL, MSHL_V2_CLUSTER_SIZE, MSHL_V2_GROUP_SIZE, MSHL_V2_HEADER_SIZE,
+    MSHL_V2_MAX_MESHLET_TRIS, MSHL_V2_MAX_MESHLET_VERTS, MSHL_V2_TARGET_MIN_TRIS, MSHL_VERSION_V1,
+    MSHL_VERSION_V2,
 };
 pub use correspondence_section::{
     correspondence_encoded_len, decode_correspondence_section, deform_surface_vertices_zero_heap,
