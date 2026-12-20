@@ -1,0 +1,63 @@
+# ===========================================================================
+# QualiaDB v1.9 ShEx Compact Container Schema (.shex)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Encodes Lexicon v1.9 §6.2 compact container shapes with canonical v1.9
+# anti-dissociative IRIs while preserving exact ADR 0009 shape identifiers.
+# ===========================================================================
+
+PREFIX qdb:     <https://ns.civics.au/qualiadb/core#>
+PREFIX qctx:    <https://ns.civics.au/qualiadb/infosphere-layers#>
+PREFIX qfmt:    <https://ns.civics.au/qualiadb/formats#>
+PREFIX poiesis: <https://ns.civics.au/qualia-poiesis/biosphere-techne#>
+PREFIX vibe:    <https://ns.civics.au/vibescript/runtime#>
+PREFIX qhmc:    <https://ns.civics.au/qualiadb/hmc-index#>
+PREFIX qprod:   <https://ns.civics.au/qualiadb/production#>
+PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
+
+<ChronicleHMCShape> {
+  a [ qdb:ChronicleContainer ] ;
+  qdb:containerFormat [ qfmt:HMC_HypermediaContainer ] ;
+  qdb:verifyGraphDigest xsd:string ;
+  qhmc:hasOntologicalIndex IRI ;
+  qdb:infosphereContextLayers IRI+ ;
+  qdb:primaryArchivalAssets IRI+ ;
+  qdb:encapsulatesPlace @<LivingPlaceSTEPShape>+ ;
+  qdb:encapsulatesWeave @<WeaveCTHShape>+
+}
+
+<LivingPlaceSTEPShape> {
+  a [ qdb:CharacterizedPlace ] ;
+  qdb:temporalHorizon xsd:string+ ;
+  qdb:epistemicFrames IRI+ ;
+  qdb:containsEntity @<LivingFormSTEMEShape>+ ;
+  qdb:hasEnvironmentalField IRI+
+}
+
+<LivingFormSTEMEShape> {
+  a [ qdb:CharacterizedForm poiesis:BiosphereModelForm poiesis:EngineeredTwin ] ;
+  qdb:hasSpatialTensor IRI ;
+  qdb:hasMatterProfile IRI ;
+  qdb:hasWaveProfiles IRI* ;
+  qdb:hasProvenanceNquin IRI+ ;
+  qprod:commonsMaturityTier [
+    qprod:M0_AgentSeededProvisionalSketch
+    qprod:M1_StructurallyAndCohortParameterized
+    qprod:M2_PhysicsAndPhenomenonCoupled
+    qprod:M3_SpecialistAndCommunityAttestedBenchmark
+  ] ;
+  qdb:epistemicAttestationLevel [
+    "primary-attested" "archival-corroborated" "physically-inferred"
+    "ecological-baseline" "counterfactual-hypothesis"
+  ]
+}
+
+<WeaveCTHShape> {
+  a [ qdb:CausalTemporalWeave ] ;
+  qdb:nquinHypergraph IRI+ ;
+  vibe:hasPulseHandler IRI* ;
+  vibe:hasAuraHandler IRI*
+}

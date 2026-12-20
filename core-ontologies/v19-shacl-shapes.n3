@@ -1,0 +1,546 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix webizen: <https://ns.civics.au/webizen/fiduciary#> .
+@prefix qrel:    <https://ns.civics.au/qualiadb/relations#> .
+@prefix qctx:    <https://ns.civics.au/qualiadb/infosphere-layers#> .
+@prefix qqualia: <https://ns.civics.au/qualiadb/relational-qualia#> .
+@prefix qtool:   <https://ns.civics.au/qualiadb/tool-modality#> .
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
+@prefix poiesis: <https://ns.civics.au/qualia-poiesis/biosphere-techne#> .
+@prefix vibe:    <https://ns.civics.au/vibescript/runtime#> .
+@prefix qfmt:    <https://ns.civics.au/qualiadb/formats#> .
+@prefix qinst:   <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qstream: <https://ns.civics.au/qualiadb/adaptive-streaming#> .
+@prefix qhmc:    <https://ns.civics.au/qualiadb/hmc-index#> .
+@prefix qprod:   <https://ns.civics.au/qualiadb/production#> .
+
+# ===========================================================================
+# QualiaDB v1.9 Humanitarian-First SHACL Validation Shapes (1..12 + 2A, 2B, 4A)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# All sh:PropertyShape and sh:NodeShape guards are NAMED resources (zero nested
+# blank nodes) so QualiaDB's turtle_shapes::shapes_from_turtle compiles and
+# validates every shape directly. owl:Thing and owl:sameAs appear strictly
+# inside named sh:not negative guard shapes.
+# ===========================================================================
+
+qdb:V19ShaclShapesOntology
+    dcterms:title "QualiaDB v1.9 Humanitarian-First SHACL Validation Shapes"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# Shared Named Negative Guard Shapes (Used Strictly via sh:not)
+# ===========================================================================
+
+qdb:NotOwlThingShape a sh:NodeShape ;
+    sh:class owl:Thing .
+
+qdb:HasOwlSameAsGuardShape a sh:NodeShape ;
+    sh:property qdb:HasOwlSameAsGuard-prop .
+
+qdb:HasOwlSameAsGuard-prop a sh:PropertyShape ;
+    sh:path owl:sameAs ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 0. NaturalPerson Anti-Capture Guardrail (No owl:Thing, No owl:sameAs)
+# ===========================================================================
+
+qdb:NaturalPersonAntiCaptureShape a sh:NodeShape ;
+    sh:targetClass qdb:NaturalPerson ;
+    sh:not qdb:NotOwlThingShape ;
+    sh:not qdb:HasOwlSameAsGuardShape ;
+    sh:message "A NaturalPerson is governed by RDFS+SHACL human-rights axioms and MUST NOT be typed owl:Thing or linked via owl:sameAs."@en .
+
+# ===========================================================================
+# 1. Human Belonging, Love-and-Nurture & Anti-Essentialism Guardrail
+# ===========================================================================
+
+qctx:HumanBelongingDignityShape a sh:NodeShape ;
+    sh:targetClass qdb:NaturalPerson ;
+    sh:not qctx:HasBloodQuantumGuardShape ;
+    sh:not qctx:HasExclusiveRacialCheckboxGuardShape ;
+    sh:property qctx:HumanBelonging-stewardedByFiduciary ;
+    sh:message "Human lineage, epigenetic heritage, natal belonging, and developmental nurture MUST be modeled additively under Webizen fiduciary protection, prohibiting blood-quantum fractions and single-box racial exclusions."@en .
+
+qctx:HasBloodQuantumGuardShape a sh:NodeShape ;
+    sh:property qctx:HasBloodQuantumGuard-prop .
+
+qctx:HasBloodQuantumGuard-prop a sh:PropertyShape ;
+    sh:path qctx:bloodQuantumFraction ;
+    sh:minCount 1 .
+
+qctx:HasExclusiveRacialCheckboxGuardShape a sh:NodeShape ;
+    sh:property qctx:HasExclusiveRacialCheckboxGuard-prop .
+
+qctx:HasExclusiveRacialCheckboxGuard-prop a sh:PropertyShape ;
+    sh:path qctx:exclusiveRacialCheckbox ;
+    sh:minCount 1 .
+
+qctx:HumanBelonging-stewardedByFiduciary a sh:PropertyShape ;
+    sh:path qdb:stewardedByFiduciary ;
+    sh:class webizen:InformaticsFiduciary ;
+    sh:maxCount 1 .
+
+# ===========================================================================
+# 2. Enumerated Identity State (EIS) Anti-Capture Guardrail
+# ===========================================================================
+
+qdb:EnumeratedIdentityStateShape a sh:NodeShape ;
+    sh:targetClass qdb:EnumeratedIdentityState ;
+    sh:property qdb:EIS-cryptoIdentifiers ;
+    sh:property qdb:EIS-entityCentricDataset ;
+    sh:property qdb:EIS-stewardedByFiduciary ;
+    sh:not qdb:HasCommercialPlatformOwnerGuardShape ;
+    sh:not qdb:HasOwlSameAsGuardShape ;
+    sh:message "An Enumerated Identity State (EIS) requires >= 2 cryptographic IdentifierInstruments, >= 1 entity-centric dataset, Webizen fiduciary stewardship, and zero commercial platform ownership claims."@en .
+
+qdb:EIS-cryptoIdentifiers a sh:PropertyShape ;
+    sh:path qrel:supportedByCryptoIdentifier ;
+    sh:class qdb:IdentifierInstrument ;
+    sh:minCount 2 .
+
+qdb:EIS-entityCentricDataset a sh:PropertyShape ;
+    sh:path qrel:bindsEntityCentricDataset ;
+    sh:minCount 1 .
+
+qdb:EIS-stewardedByFiduciary a sh:PropertyShape ;
+    sh:path qdb:stewardedByFiduciary ;
+    sh:class webizen:InformaticsFiduciary ;
+    sh:minCount 1 .
+
+qdb:HasCommercialPlatformOwnerGuardShape a sh:NodeShape ;
+    sh:property qdb:HasCommercialPlatformOwnerGuard-prop .
+
+qdb:HasCommercialPlatformOwnerGuard-prop a sh:PropertyShape ;
+    sh:path qdb:commercialPlatformOwner ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 2A. Supportive (Non-Authoritarian) Tool Modality & Non-Extractive Qualia
+# ===========================================================================
+
+qtool:SupportiveToolSuitabilityShape a sh:NodeShape ;
+    sh:targetClass qtool:SupportiveInstrument ;
+    sh:property qtool:SupportiveTool-interactionPosture ;
+    sh:property qtool:SupportiveTool-preservesHumanDiscretion ;
+    sh:not qtool:IssuesUnappealableDecreeGuardShape ;
+    sh:not qtool:ExtractsBehavioralScoreGuardShape ;
+    sh:message "Every software agent or tool MUST operate within its suited supportive modality, preserve human appeal/discretion, and refrain from authoritarian command or behavioral qualia scoring."@en .
+
+qtool:SupportiveTool-interactionPosture a sh:PropertyShape ;
+    sh:path qtool:interactionPosture ;
+    sh:in "supportive-proposal" , "transparent-verification" , "artisanal-instrument" , "fiduciary-stewardship" ;
+    sh:minCount 1 .
+
+qtool:SupportiveTool-preservesHumanDiscretion a sh:PropertyShape ;
+    sh:path qtool:preservesHumanDiscretion ;
+    sh:hasValue true ;
+    sh:minCount 1 .
+
+qtool:IssuesUnappealableDecreeGuardShape a sh:NodeShape ;
+    sh:property qtool:IssuesUnappealableDecreeGuard-prop .
+
+qtool:IssuesUnappealableDecreeGuard-prop a sh:PropertyShape ;
+    sh:path qtool:issuesUnappealableHumanDecree ;
+    sh:minCount 1 ;
+    sh:hasValue true .
+
+qtool:ExtractsBehavioralScoreGuardShape a sh:NodeShape ;
+    sh:property qtool:ExtractsBehavioralScoreGuard-prop .
+
+qtool:ExtractsBehavioralScoreGuard-prop a sh:PropertyShape ;
+    sh:path qqualia:extractsBehavioralScoreFromQualia ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 2B. Service Agent Disclosure, Purpose Limitation & Anti-Token-Maxing
+# ===========================================================================
+
+qtool:ServiceCorrespondenceIntegrityShape a sh:NodeShape ;
+    sh:targetClass qtool:PurposeBoundedServiceActivity ;
+    sh:property qtool:ServiceCorr-disclosedInvolvement ;
+    sh:property qtool:ServiceCorr-purposeCharter ;
+    sh:property qtool:ServiceCorr-associatedAgent ;
+    sh:not qtool:AdversarialProvocationGuardShape ;
+    sh:message "Agent-assisted human correspondence MUST disclose AI involvement, bind to an explicit ODRL/qtool PurposeLimitationCharter, and prohibit provocative elicitation."@en .
+
+qtool:ServiceCorr-disclosedInvolvement a sh:PropertyShape ;
+    sh:path qtool:disclosedAgentInvolvement ;
+    sh:hasValue true ;
+    sh:minCount 1 .
+
+qtool:ServiceCorr-purposeCharter a sh:PropertyShape ;
+    sh:path odrl:hasPolicy ;
+    sh:class qtool:PurposeLimitationCharter ;
+    sh:minCount 1 .
+
+qtool:ServiceCorr-associatedAgent a sh:PropertyShape ;
+    sh:path prov:wasAssociatedWith ;
+    sh:minCount 1 .
+
+qtool:AdversarialProvocationGuardShape a sh:NodeShape ;
+    sh:property qtool:AdversarialProvocationGuard-prop .
+
+qtool:AdversarialProvocationGuard-prop a sh:PropertyShape ;
+    sh:path qtool:employsAdversarialProvocationElicitation ;
+    sh:minCount 1 ;
+    sh:hasValue true .
+
+# ===========================================================================
+# 3. Spatial Lens Hospitality & Human Agency Guardrail
+# ===========================================================================
+
+qdb:SpatialLensAccessibilityShape a sh:NodeShape ;
+    sh:targetClass qdb:SpatialLens ;
+    sh:property qdb:SpatialLens-fiduciary ;
+    sh:property qdb:SpatialLens-sensorySafetyMode ;
+    sh:property qdb:SpatialLens-fallbackLens ;
+    sh:message "A SpatialLens MUST be governed by a Webizen InformaticsFiduciary, default to an approved sensory safety mode, and provide PageLens_and_MapLens escape."@en .
+
+qdb:SpatialLens-fiduciary a sh:PropertyShape ;
+    sh:path qdb:governedByFiduciary ;
+    sh:class webizen:InformaticsFiduciary ;
+    sh:minCount 1 .
+
+qdb:SpatialLens-sensorySafetyMode a sh:PropertyShape ;
+    sh:path qdb:sensorySafetyMode ;
+    sh:in "serene-hospitality-default" , "gentle-contemplative" , "intergenerational-high-clarity" , "research-full-telemetry" ;
+    sh:minCount 1 .
+
+qdb:SpatialLens-fallbackLens a sh:PropertyShape ;
+    sh:path qdb:providesFallbackLens ;
+    sh:hasValue "PageLens_and_MapLens" ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 4. Place-Rooted Holistic Praxis Integrity Shape
+# ===========================================================================
+
+poiesis:HolisticPraxisShape a sh:NodeShape ;
+    sh:targetClass poiesis:HolisticPraxisConcept ;
+    sh:property poiesis:HolisticPraxis-organism ;
+    sh:property poiesis:HolisticPraxis-anatomicalPart ;
+    sh:property poiesis:HolisticPraxis-matterInteraction ;
+    sh:property poiesis:HolisticPraxis-actionWeave ;
+    sh:property poiesis:HolisticPraxis-provenance ;
+    sh:message "A HolisticPraxisConcept MUST unite living organism, anatomical part, .m64 biochemical interaction, embodied Weave, and custodial provenance nquin."@en .
+
+poiesis:HolisticPraxis-organism a sh:PropertyShape ;
+    sh:path poiesis:involvesLivingOrganism ;
+    sh:minCount 1 .
+
+poiesis:HolisticPraxis-anatomicalPart a sh:PropertyShape ;
+    sh:path poiesis:utilizesAnatomicalPart ;
+    sh:minCount 1 .
+
+poiesis:HolisticPraxis-matterInteraction a sh:PropertyShape ;
+    sh:path poiesis:biochemicalMatterInteraction ;
+    sh:minCount 1 .
+
+poiesis:HolisticPraxis-actionWeave a sh:PropertyShape ;
+    sh:path poiesis:embodiedActionWeave ;
+    sh:minCount 1 .
+
+poiesis:HolisticPraxis-provenance a sh:PropertyShape ;
+    sh:path qdb:hasProvenanceNquin ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 4A. Creative Work Standards Footing (dcterms + prov + epistemicModality)
+# ===========================================================================
+
+poiesis:CreativeWorkFootingShape a sh:NodeShape ;
+    sh:targetClass poiesis:CreativeWork ;
+    sh:property poiesis:CreativeWork-title ;
+    sh:property poiesis:CreativeWork-attributedTo ;
+    sh:property poiesis:CreativeWork-epistemicModality ;
+    sh:property poiesis:CreativeWork-license ;
+    sh:message "A CreativeWork MUST declare dcterms:title, prov:wasAttributedTo, qdb:epistemicModality, and dcterms:license."@en .
+
+poiesis:CreativeWork-title a sh:PropertyShape ;
+    sh:path dcterms:title ;
+    sh:minCount 1 .
+
+poiesis:CreativeWork-attributedTo a sh:PropertyShape ;
+    sh:path prov:wasAttributedTo ;
+    sh:minCount 1 .
+
+poiesis:CreativeWork-epistemicModality a sh:PropertyShape ;
+    sh:path qdb:epistemicModality ;
+    sh:minCount 1 .
+
+poiesis:CreativeWork-license a sh:PropertyShape ;
+    sh:path dcterms:license ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 5. Characterized Form (STEM-E) Anti-Mesh-Reduction Shape
+# ===========================================================================
+
+qdb:CharacterizedFormShape a sh:NodeShape ;
+    sh:targetClass qdb:CharacterizedForm ;
+    sh:property qdb:CharForm-spatialTensor ;
+    sh:property qdb:CharForm-matterProfile ;
+    sh:property qdb:CharForm-provenanceNquin ;
+    sh:property qdb:CharForm-epistemicAttestation ;
+    sh:property qdb:CharForm-temporalBounds ;
+    sh:not qdb:NotOwlThingShape ;
+    sh:message "Every CharacterizedForm (STEM-E) requires .10d spatial tensor, .m64 matter profile, .q42 provenance nquin, epistemic attestation level, temporal bounds, and MUST NOT be typed owl:Thing."@en .
+
+qdb:CharForm-spatialTensor a sh:PropertyShape ;
+    sh:path qdb:hasSpatialTensor ;
+    sh:class qfmt:TenD_SpatialTensor ;
+    sh:minCount 1 .
+
+qdb:CharForm-matterProfile a sh:PropertyShape ;
+    sh:path qdb:hasMatterProfile ;
+    sh:class qfmt:M64_MatterRecord ;
+    sh:minCount 1 .
+
+qdb:CharForm-provenanceNquin a sh:PropertyShape ;
+    sh:path qdb:hasProvenanceNquin ;
+    sh:class qfmt:Q42_NquinGraph ;
+    sh:minCount 1 .
+
+qdb:CharForm-epistemicAttestation a sh:PropertyShape ;
+    sh:path qdb:epistemicAttestationLevel ;
+    sh:in "primary-attested" , "archival-corroborated" , "physically-inferred" , "ecological-baseline" , "counterfactual-hypothesis" ;
+    sh:minCount 1 .
+
+qdb:CharForm-temporalBounds a sh:PropertyShape ;
+    sh:path qdb:temporalBounds ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 6. Seal-Ready HMC Chronicle Element Five-Strata Completeness Shape
+# ===========================================================================
+
+qprod:SealReadyChronicleElementShape a sh:NodeShape ;
+    sh:targetClass qprod:SealReadyChronicleElement ;
+    sh:property qprod:SealReady-spatialTensor ;
+    sh:property qprod:SealReady-matterProfile ;
+    sh:property qprod:SealReady-temporalBounds ;
+    sh:property qprod:SealReady-provenanceNquin ;
+    sh:property qprod:SealReady-license ;
+    sh:property qprod:SealReady-generatedBy ;
+    sh:message "An HMC-ready Chronicle Element MUST satisfy all 5 production strata and reference a qprod:ProductionStageActivity."@en .
+
+qprod:SealReady-spatialTensor a sh:PropertyShape ;
+    sh:path qdb:hasSpatialTensor ;
+    sh:minCount 1 .
+
+qprod:SealReady-matterProfile a sh:PropertyShape ;
+    sh:path qdb:hasMatterProfile ;
+    sh:minCount 1 .
+
+qprod:SealReady-temporalBounds a sh:PropertyShape ;
+    sh:path qdb:temporalBounds ;
+    sh:minCount 1 .
+
+qprod:SealReady-provenanceNquin a sh:PropertyShape ;
+    sh:path qdb:hasProvenanceNquin ;
+    sh:minCount 1 .
+
+qprod:SealReady-license a sh:PropertyShape ;
+    sh:path dcterms:license ;
+    sh:minCount 1 .
+
+qprod:SealReady-generatedBy a sh:PropertyShape ;
+    sh:path prov:wasGeneratedBy ;
+    sh:class qprod:ProductionStageActivity ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 7. Chronicle Ontological Index Shape
+# ===========================================================================
+
+qhmc:ChronicleOntologicalIndexShape a sh:NodeShape ;
+    sh:targetClass qdb:ChronicleContainer ;
+    sh:property qhmc:Chronicle-ontologicalIndex ;
+    sh:property qhmc:Chronicle-scaleStrata ;
+    sh:property qhmc:Chronicle-tier0Master ;
+    sh:property qhmc:Chronicle-progressiveDerivatives ;
+    sh:property qhmc:Chronicle-chunkOffsetTable ;
+    sh:message "Every .hmc Chronicle MUST carry a header-resident qhmc:OntologicalIndex indexing multi-scale strata, Tier-0 Reference Master, progressive derivatives, and 4 KB chunk offset tables."@en .
+
+qhmc:Chronicle-ontologicalIndex a sh:PropertyShape ;
+    sh:path qhmc:hasOntologicalIndex ;
+    sh:minCount 1 .
+
+qhmc:Chronicle-scaleStrata a sh:PropertyShape ;
+    sh:path qhmc:indexesScaleStrata ;
+    sh:minCount 1 .
+
+qhmc:Chronicle-tier0Master a sh:PropertyShape ;
+    sh:path qstream:includesTier0Master ;
+    sh:minCount 1 .
+
+qhmc:Chronicle-progressiveDerivatives a sh:PropertyShape ;
+    sh:path qstream:includesProgressiveDerivatives ;
+    sh:minCount 1 .
+
+qhmc:Chronicle-chunkOffsetTable a sh:PropertyShape ;
+    sh:path qhmc:chunkStreamOffsetTable ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 8. Commons Maturity Anti-Self-Certification & Spectral Physics Guardrail
+# ===========================================================================
+
+qprod:HumanAttestationAndMaturityShape a sh:NodeShape ;
+    sh:targetClass qdb:CharacterizedForm ;
+    sh:property qprod:HumanAttestation-maturityTier ;
+    sh:not qprod:AiSelfAttestedHighMaturityShape ;
+    sh:not qprod:LegacyHexHighMaturityShape ;
+    sh:message "Every CharacterizedForm MUST declare qprod:commonsMaturityTier (M0..M3). Probabilistic AI agents are prohibited from self-assigning M2/M3 attestation, and M2/M3 tiers MUST NOT rely on legacy HEX color fallbacks."@en .
+
+qprod:HumanAttestation-maturityTier a sh:PropertyShape ;
+    sh:path qprod:commonsMaturityTier ;
+    sh:class qprod:CommonsMaturityTier ;
+    sh:minCount 1 .
+
+qprod:IsM2OrM3TierShape a sh:NodeShape ;
+    sh:property qprod:IsM2OrM3Tier-prop .
+
+qprod:IsM2OrM3Tier-prop a sh:PropertyShape ;
+    sh:path qprod:commonsMaturityTier ;
+    sh:minCount 1 ;
+    sh:in qprod:M2_PhysicsAndPhenomenonCoupled , qprod:M3_SpecialistAndCommunityAttestedBenchmark .
+
+qprod:IsSolelyProbabilisticAttestedShape a sh:NodeShape ;
+    sh:property qprod:IsSolelyProbabilisticAttested-prop .
+
+qprod:IsSolelyProbabilisticAttested-prop a sh:PropertyShape ;
+    sh:path qprod:attestedSolelyByProbabilisticAgent ;
+    sh:minCount 1 ;
+    sh:hasValue true .
+
+qprod:UsesLegacyHexFallbackShape a sh:NodeShape ;
+    sh:property qprod:UsesLegacyHexFallback-prop .
+
+qprod:UsesLegacyHexFallback-prop a sh:PropertyShape ;
+    sh:path qdb:usesLegacyHexColorFallback ;
+    sh:minCount 1 ;
+    sh:hasValue true .
+
+qprod:AiSelfAttestedHighMaturityShape a sh:NodeShape ;
+    sh:and qprod:IsM2OrM3TierShape , qprod:IsSolelyProbabilisticAttestedShape .
+
+qprod:LegacyHexHighMaturityShape a sh:NodeShape ;
+    sh:and qprod:IsM2OrM3TierShape , qprod:UsesLegacyHexFallbackShape .
+
+# ===========================================================================
+# 9. Specialist Semantic Instrument Fair-Terms Attribution Shape
+# ===========================================================================
+
+qinst:SemanticInstrumentShape a sh:NodeShape ;
+    sh:targetClass qinst:SemanticInstrument ;
+    sh:property qinst:SemInst-attributedTo ;
+    sh:property qinst:SemInst-governsTrait ;
+    sh:property qinst:SemInst-odrlPolicy ;
+    sh:message "A Specialist Semantic Instrument MUST declare prov:wasAttributedTo, qinst:governsTraitOrPhenomenon, and odrl:hasPolicy."@en .
+
+qinst:SemInst-attributedTo a sh:PropertyShape ;
+    sh:path prov:wasAttributedTo ;
+    sh:minCount 1 .
+
+qinst:SemInst-governsTrait a sh:PropertyShape ;
+    sh:path qinst:governsTraitOrPhenomenon ;
+    sh:minCount 1 .
+
+qinst:SemInst-odrlPolicy a sh:PropertyShape ;
+    sh:path odrl:hasPolicy ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 10. Full-Spectrum EMF & Mechanical QAC Separation Guardrail
+# ===========================================================================
+
+qfmt:WavePhysicsDomainIntegrityShape a sh:NodeShape ;
+    sh:targetClass qhmc:WavebandCoverageDescriptor ;
+    sh:property qfmt:WaveDomain-kind ;
+    sh:property qfmt:WaveDomain-minFreq ;
+    sh:property qfmt:WaveDomain-maxFreq ;
+    sh:property qfmt:WaveDomain-generatedBy ;
+    sh:message "Waveband descriptors MUST declare waveDomain (electromagnetic-emf or mechanical-acoustic-qac), explicit Hz bounds, and sensor calibration provenance."@en .
+
+qfmt:WaveDomain-kind a sh:PropertyShape ;
+    sh:path qhmc:waveDomain ;
+    sh:in "electromagnetic-emf" , "mechanical-acoustic-qac" ;
+    sh:minCount 1 .
+
+qfmt:WaveDomain-minFreq a sh:PropertyShape ;
+    sh:path qhmc:minFrequencyHz ;
+    sh:minCount 1 .
+
+qfmt:WaveDomain-maxFreq a sh:PropertyShape ;
+    sh:path qhmc:maxFrequencyHz ;
+    sh:minCount 1 .
+
+qfmt:WaveDomain-generatedBy a sh:PropertyShape ;
+    sh:path prov:wasGeneratedBy ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 11. Closed-Loop .emf <-> .m64 Energy Conservation & Emergent Colour
+# ===========================================================================
+
+qdb:WaveMatterEnergyBalanceShape a sh:NodeShape ;
+    sh:targetClass qdb:WaveMatterInteractionProfile ;
+    sh:property qdb:WaveMatter-refractiveIndex ;
+    sh:property qdb:WaveMatter-solarAbsorptance ;
+    sh:property qdb:WaveMatter-thermalEmissivity ;
+    sh:property qdb:WaveMatter-couplesAbsorbed ;
+    sh:message "A calibrated WaveMatterInteractionProfile MUST derive emergent colour from spectral refraction/reflection/absorption and couple absorbed .emf flux into .m64 thermal/photochemical state."@en .
+
+qdb:WaveMatter-refractiveIndex a sh:PropertyShape ;
+    sh:path qdb:complexRefractiveIndexProfile ;
+    sh:minCount 1 .
+
+qdb:WaveMatter-solarAbsorptance a sh:PropertyShape ;
+    sh:path qdb:solarBandAbsorptance ;
+    sh:minCount 1 .
+
+qdb:WaveMatter-thermalEmissivity a sh:PropertyShape ;
+    sh:path qdb:thermalLwIrEmissivity ;
+    sh:minCount 1 .
+
+qdb:WaveMatter-couplesAbsorbed a sh:PropertyShape ;
+    sh:path qrel:couplesAbsorbedEmfToMatterState ;
+    sh:minCount 1 .
+
+# ===========================================================================
+# 12. Correlated Wind Multi-Physics & Instructive Direction Integrity
+# ===========================================================================
+
+qdb:CorrelatedWindFieldShape a sh:NodeShape ;
+    sh:targetClass qdb:CorrelatedWindField ;
+    sh:property qdb:WindField-directionEnvelope ;
+    sh:property qdb:WindField-convectionLatentFlux ;
+    sh:property qdb:WindField-aeroAcousticQac ;
+    sh:message "A calibrated CorrelatedWindField MUST couple aero-structural cohort response, convective/evaporative .m64 surface energy balance, and .qac aero-acoustics steerable via vibe:InstructiveDirectionEnvelope."@en .
+
+qdb:WindField-directionEnvelope a sh:PropertyShape ;
+    sh:path qdb:steerableByDirectionEnvelope ;
+    sh:class vibe:InstructiveDirectionEnvelope ;
+    sh:minCount 1 .
+
+qdb:WindField-convectionLatentFlux a sh:PropertyShape ;
+    sh:path qrel:couplesWindConvectionAndLatentFluxTo ;
+    sh:minCount 1 .
+
+qdb:WindField-aeroAcousticQac a sh:PropertyShape ;
+    sh:path qdb:drivesAeroAcousticQacState ;
+    sh:hasValue true ;
+    sh:minCount 1 .

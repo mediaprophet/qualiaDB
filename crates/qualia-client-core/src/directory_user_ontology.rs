@@ -263,16 +263,123 @@ pub enum ConnectionCeremonyKind {
     },
 }
 
-/// Contextual pairwise `did:qi` enumerated identity with KD-20 noisy-OR `< 1.0` guard.
+/// Four-way identity polysemy firewall layer classification (Lexicon v1.9 §3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IdentityLayerKind {
+    InalienableHumanNature,
+    CohortSamenessAttribute,
+    #[default]
+    EnumeratedIdentityState,
+    IdentifierInstrument,
+}
+
+impl IdentityLayerKind {
+    /// Canonical v1.9 RDFS class IRI.
+    pub const fn rdf_class_iri(self) -> &'static str {
+        match self {
+            Self::InalienableHumanNature => {
+                "https://ns.civics.au/qualiadb/core#InalienableHumanNature"
+            }
+            Self::CohortSamenessAttribute => {
+                "https://ns.civics.au/qualiadb/core#CohortSamenessAttribute"
+            }
+            Self::EnumeratedIdentityState => {
+                "https://ns.civics.au/qualiadb/core#EnumeratedIdentityState"
+            }
+            Self::IdentifierInstrument => {
+                "https://ns.civics.au/qualiadb/core#IdentifierInstrument"
+            }
+        }
+    }
+}
+
+fn default_identifies_via_instrument() -> String {
+    "qrel:identifiesViaInstrument".into()
+}
+
+fn is_valid_instrument_relation(pred: &str) -> bool {
+    let p = pred.trim();
+    p == "qrel:identifiesViaInstrument"
+        || p == "https://ns.civics.au/qualiadb/relations#identifiesViaInstrument"
+}
+
+fn is_valid_crypto_scheme(scheme: &str) -> bool {
+    matches!(
+        scheme.trim().to_ascii_lowercase().as_str(),
+        "ed25519"
+            | "mldsa65"
+            | "ml-dsa-65"
+            | "mldsa87"
+            | "ml-dsa-87"
+            | "mldsa44"
+            | "ml-dsa-44"
+            | "qecp"
+            | "x25519"
+            | "blake3"
+            | "blake3commitment"
+            | "slh-dsa"
+    )
+}
+
+/// Revocable cryptographic `qdb:IdentifierInstrument` bound via `qrel:identifiesViaInstrument`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdentifierInstrumentRef {
+    pub instrument_id: String,
+    pub crypto_scheme: String,
+    pub attested: bool,
+    #[serde(default = "default_identifies_via_instrument")]
+    pub relation_predicate: String,
+}
+
+/// Contextual pairwise `did:qi` Enumerated Identity State (`EIS`) with KD-20 noisy-OR `< 1.0`
+/// guard and v1.9 4-way Identity Firewall invariants.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnumeratedIdentity {
     pub pairwise_did: String,
     pub context_label: String,
     /// Independent corroboration signal weights in basis points (`0..10_000`).
     pub signal_weights_bps: Vec<u32>,
+    /// Four-way Identity Firewall layer (defaults to `EnumeratedIdentityState`).
+    #[serde(default)]
+    pub identity_layer: IdentityLayerKind,
+    /// Supporting cryptographic `qdb:IdentifierInstrument` references (`>= 2` for full EIS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub identifier_instruments: Vec<IdentifierInstrumentRef>,
+    /// Bound agent- and entity-centric dataset URIs/IDs (`>= 1` for full EIS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entity_centric_datasets: Vec<String>,
+    /// Stewarding `webizen:InformaticsFiduciary` URI or DID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stewarded_by_fiduciary: Option<String>,
+    /// Prohibited `qdb:commercialPlatformOwner` claim (must be `None` for valid EIS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commercial_platform_owner: Option<String>,
+    /// Prohibited `owl:sameAs` person-capture flag (must be `false`).
+    #[serde(default)]
+    pub asserts_owl_same_as_person: bool,
 }
 
 impl EnumeratedIdentity {
+    /// Construct a minimal pairwise `EnumeratedIdentity` preserving legacy call-site ergonomics.
+    pub fn pairwise(
+        pairwise_did: impl Into<String>,
+        context_label: impl Into<String>,
+        signal_weights_bps: Vec<u32>,
+    ) -> Self {
+        Self {
+            pairwise_did: pairwise_did.into(),
+            context_label: context_label.into(),
+            signal_weights_bps,
+            identity_layer: IdentityLayerKind::EnumeratedIdentityState,
+            identifier_instruments: Vec::new(),
+            entity_centric_datasets: Vec::new(),
+            stewarded_by_fiduciary: None,
+            commercial_platform_owner: None,
+            asserts_owl_same_as_person: false,
+        }
+    }
+
     /// Computes KD-20 noisy-OR confidence in integer basis points (`0..=9_999`, strictly `< 1.0`).
     pub fn noisy_or_bps(&self) -> Result<u32, String> {
         if !self.pairwise_did.starts_with("did:qi:") && !self.pairwise_did.starts_with("did:") {
@@ -292,6 +399,85 @@ impl EnumeratedIdentity {
             complement = 1;
         }
         Ok((10_000u128 - complement) as u32)
+    }
+
+    /// Enforces all v1.9 4-way Identity Firewall (`EIS`) invariants and KD-20 noisy-OR `< 1.0`.
+    pub fn validate_eis_firewall(&self) -> Result<u32, String> {
+        if self.asserts_owl_same_as_person {
+            return Err(
+                "EIS firewall violated: owl:sameAs capture assertion on living person is prohibited"
+                    .into(),
+            );
+        }
+        if self
+            .commercial_platform_owner
+            .as_deref()
+            .is_some_and(|owner| !owner.trim().is_empty())
+        {
+            return Err(
+                "EIS firewall violated: qdb:commercialPlatformOwner claim is prohibited on EIS"
+                    .into(),
+            );
+        }
+        if self.identity_layer != IdentityLayerKind::EnumeratedIdentityState {
+            return Err(format!(
+                "EIS firewall violated: expected EnumeratedIdentityState layer, got {:?}",
+                self.identity_layer
+            ));
+        }
+        if !self
+            .stewarded_by_fiduciary
+            .as_deref()
+            .is_some_and(|fid| !fid.trim().is_empty())
+        {
+            return Err(
+                "EIS firewall violated: webizen:InformaticsFiduciary stewardship is required"
+                    .into(),
+            );
+        }
+        let dataset_count = self
+            .entity_centric_datasets
+            .iter()
+            .filter(|ds| !ds.trim().is_empty())
+            .count();
+        if dataset_count == 0 {
+            return Err(
+                "EIS firewall violated: >= 1 entity-centric dataset (qrel:bindsEntityCentricDataset) is required"
+                    .into(),
+            );
+        }
+
+        let mut distinct_attested: Vec<&str> = Vec::new();
+        for inst in &self.identifier_instruments {
+            let pred = inst.relation_predicate.trim();
+            if pred.contains("owl:sameAs") || pred.contains("owl#sameAs") {
+                return Err(
+                    "EIS firewall violated: instrument relation uses prohibited owl:sameAs".into(),
+                );
+            }
+            if !is_valid_instrument_relation(pred) {
+                return Err(format!(
+                    "EIS firewall violated: instrument '{}' must bind via qrel:identifiesViaInstrument",
+                    inst.instrument_id
+                ));
+            }
+            let id = inst.instrument_id.trim();
+            if !id.is_empty()
+                && inst.attested
+                && is_valid_crypto_scheme(&inst.crypto_scheme)
+                && !distinct_attested.contains(&id)
+            {
+                distinct_attested.push(id);
+            }
+        }
+        if distinct_attested.len() < 2 {
+            return Err(format!(
+                "EIS firewall violated: requires >= 2 distinct cryptographically attested IdentifierInstruments, found {}",
+                distinct_attested.len()
+            ));
+        }
+
+        self.noisy_or_bps()
     }
 }
 

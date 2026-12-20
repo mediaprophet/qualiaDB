@@ -1,0 +1,201 @@
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
+@prefix qrel:    <https://ns.civics.au/qualiadb/relations#> .
+@prefix qctx:    <https://ns.civics.au/qualiadb/infosphere-layers#> .
+@prefix qlex:    <https://ns.civics.au/qualiadb/lexicon#> .
+@prefix qtool:   <https://ns.civics.au/qualiadb/tool-modality#> .
+@prefix log:     <http://www.w3.org/2000/10/swap/log#> .
+@prefix synth:   <https://ns.civics.au/synth/agent#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix qfmt:    <https://ns.civics.au/qualiadb/formats#> .
+@prefix qinst:   <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qhmc:    <https://ns.civics.au/qualiadb/hmc-index#> .
+@prefix qstream: <https://ns.civics.au/qualiadb/adaptive-streaming#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vibe:    <https://ns.civics.au/vibescript/runtime#> .
+
+# ===========================================================================
+# QualiaDB v1.9 Deterministic N3Logic Humanitarian Guardrails & Uplift Rules
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Encodes all 11 deterministic N3Logic rules (1, 2, 2A, 2B, 3, 4, 5, 6, 7, 8, 9)
+# from Machine-Native Lexicon v1.9 §7 using flat blank-node handles (_:harm,
+# _:policy, _:dispatch, _:balance, _:kernels) for native QualiaDB N3Parser
+# compatibility.
+# ===========================================================================
+
+qdb:V19N3LogicRulesOntology
+    dcterms:title "QualiaDB v1.9 Deterministic N3Logic Guardrails & Uplift Rules"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en .
+
+# Rule 1 (Layer 0): Flag Coercive Platform Capture of Human Agency via Login Equivalence
+[v19_rule_1] {
+    ?platform a qdb:CommercialPlatform ;
+              qdb:issuesInstrument ?loginTag ;
+              qdb:assertsOwnershipOrEquivalenceOver ?person .
+    ?person a qdb:NaturalPerson .
+} => {
+    _:harm a qdb:ForensicHarmRecord ;
+        qdb:harmClassification "coercive-identity-capture" , "capability-suppression" ;
+        qdb:humanRightsReference "UDHR-Art6" , "ICCPR-Art16" , "ICCPR-Art17" ;
+        qdb:requiredGraphCorrection "Sever symmetric equivalence; rebind login handle strictly via qrel:identifiesViaInstrument." .
+} .
+
+# Rule 2 (Layer 0): Honor Undivided Poly-Ancestral Heritage & Nurture of Children
+[v19_rule_2] {
+    ?family a qctx:KinshipOfLoveAndNurture ;
+            qctx:unitesParent ?parentA , ?parentB ;
+            qctx:nurturesChild ?child .
+    ?parentA qctx:carriesBioregionalLineage ?lineageA ;
+             qctx:sharesCulturalHeritage ?cultureA .
+    ?parentB qctx:carriesBioregionalLineage ?lineageB ;
+             qctx:sharesCulturalHeritage ?cultureB .
+} => {
+    ?child qctx:carriesBioregionalLineage ?lineageA , ?lineageB ;
+           qctx:inheritsUndividedCulturalHeritage ?cultureA , ?cultureB ;
+           qctx:nurturedWithin ?family ;
+           qrel:attestsInalienableNature qdb:SharedHumanDignity .
+} .
+
+# Rule 2A (Layer 0): Prevent Authoritarian Misapplication of Probabilistic Agents
+[v19_rule_2a] {
+    ?agent a qtool:ProbabilisticSynthesisAssistant ;
+           qtool:attemptedRole ?role .
+    ?role log:equalTo "autonomous-truth-arbiter" .
+} => {
+    _:harm a qdb:ForensicHarmRecord ;
+        qdb:harmClassification "authoritarian-tool-misapplication" , "capability-suppression" ;
+        qdb:requiredGraphCorrection "Downgrade agent posture to supportive-proposal with explicit source citations, uncertainty bounds, and preserved dissenting human perspectives." .
+} .
+
+# Rule 2B (Layer 0/1): Detect Undeclared AI Coaching & Mandate Purpose Creep
+[v19_rule_2b] {
+    ?correspondence a prov:Activity ;
+                    prov:wasAssociatedWith ?humanWorker ;
+                    qtool:hiddenCoachingAgent ?aiSystem ;
+                    qtool:declaredMandate ?authorizedPurpose ;
+                    qtool:actualExtractionBehavior "provocative-or-derogatory-elicitation" .
+} => {
+    _:harm a qdb:ForensicHarmRecord ;
+        qdb:harmClassification
+            "undeclared-agent-proxy-elicitation" ,
+            "provocation-based-token-maxing" ,
+            "mandate-purpose-creep" ,
+            "staff-churn-liability-obfuscation" ,
+            "correspondence-ip-and-copyright-infringement" ;
+        prov:hadPrimarySource ?correspondence ;
+        qdb:accountableSystemOperator ?aiSystem ;
+        qdb:requiredGraphCorrection "Attribute systemic orchestration to system operator via prov:actedOnBehalfOf rather than scapegoating frontline worker; enforce odrl:Prohibition beyond authorized mandate." .
+} .
+
+# Rule 3 (Layer 1): Resolve Utterance Tokens via Active Infosphere Layer
+[v19_rule_3] {
+    ?utterance qctx:containsToken ?token ;
+               qctx:hasContextFrame ?frame .
+    ?frame qctx:languageTag ?lang ;
+           qctx:temporalEpoch ?epoch .
+    ?sense a qctx:ContextualLexicalSense ;
+           qctx:orthographicToken ?token ;
+           qctx:languageTag ?lang ;
+           qctx:matchesTemporalEpoch ?epoch .
+} => {
+    ?utterance qrel:contextualSenseInLayer ?sense .
+} .
+
+# Rule 4 (Layer 1): Enforce Serene Hospitality & Observer Agency on Spatial Lens
+[v19_rule_4] {
+    ?view a qdb:SpatialLens .
+} => {
+    ?view qdb:defaultSensoryProfile "serene-hospitality-default" ;
+          qdb:requireUserControlledTimeScrubbing true ;
+          qdb:requireEpistemicProvenanceOverlayToggle true ;
+          qdb:preserveOneClickEscapeTo "PageLens" , "MapLens" .
+} .
+
+# Rule 5 (Layer 2): Uplift Legacy Requests into Humanitarian-Premised Synthesis
+[v19_rule_5] {
+    ?task a synth:SynthesisRequest ;
+          synth:rawRequestedType ?legacyTerm .
+    ?targetClass a qlex:NomenclatureConstruct ;
+                 qlex:deprecatedLegacyTerm ?legacyTerm ;
+                 qlex:agentAcronym ?acronym ;
+                 qlex:humanCentricName ?popularName .
+} => {
+    ?task synth:resolvedTargetClass ?targetClass ;
+          synth:resolvedAcronym ?acronym ;
+          synth:humanFacingTerm ?popularName ;
+          synth:prohibitOutputFormat "model/gltf-binary" , "model/obj" .
+} .
+
+# Rule 6 (Layer 2): Context & Capability-Aware Progressive Streaming Uplift
+[v19_rule_6] {
+    ?lens a qdb:SpatialLens ;
+          qdb:viewsPlace ?step ;
+          qdb:currentScaleBand ?scale .
+    ?step qdb:containsEntity ?stemE .
+    ?hmc qhmc:hasOntologicalIndex ?index ;
+         qdb:encapsulatesPlace ?step .
+    ?index qhmc:chunkStreamOffsetTable ?chunkTable .
+} => {
+    ?stemE qstream:adaptiveStreamingPolicy _:policy .
+    _:policy qstream:evaluatedScale ?scale ;
+             qstream:retrievalChunkTable ?chunkTable ;
+             qstream:inspectionLens qdb:supportsAssistiveLensScale .
+} .
+
+# Rule 7 (Layer 2): Cohort-Addressed Phenomenon & Instructive Direction Dispatch
+[v19_rule_7] {
+    ?step a qdb:CharacterizedPlace ;
+          qdb:hasEnvironmentalField ?phenomenon .
+    ?phenomenon a qdb:AtmosphericPressureTroughField .
+    ?hmc qdb:encapsulatesPlace ?step ;
+         qhmc:hasOntologicalIndex ?index .
+    ?index qhmc:indexesStructuralCohort ?cohortSelector .
+    ?cohortSelector a qhmc:StructuralCohortSelector ;
+                    qhmc:targetDiameterBand "branchDiameterBand" .
+    ?instrument a qinst:SemanticInstrument ;
+                qinst:governsTraitOrPhenomenon ?phenomenon .
+} => {
+    ?cohortSelector qinst:dispatchesComputeEvaluation _:dispatch .
+    _:dispatch qinst:appliedSemanticInstrument ?instrument ;
+               qinst:parameterSourceContainer qfmt:M64_MatterRecord , qfmt:TenD_SpatialTensor ;
+               qinst:executionTarget "GPU_ComputeShader_SIMD_WGSL" ;
+               qinst:prohibitBakedBuffer "VertexAnimationTextures_Keyframes" .
+} .
+
+# Rule 8 (Layer 2): Conserve Absorbed .emf Flux into .m64 Thermal State & LWIR
+[v19_rule_8] {
+    ?entity a qdb:CharacterizedForm ;
+            qdb:hasMatterProfile ?m64 ;
+            qdb:hasWaveMatterProfile ?wmp .
+    ?wmp qdb:solarBandAbsorptance ?alphaSolar ;
+         qdb:thermalLwIrEmissivity ?epsLwIr .
+    ?place qdb:containsEntity ?entity ;
+           qdb:hasSolarIrradianceField ?solarEmf .
+} => {
+    ?solarEmf qrel:couplesAbsorbedEmfToMatterState ?m64 .
+    ?m64 qdb:requiresRadiativeThermalBalanceEvaluation _:balance .
+    _:balance qdb:enforcesEnergyConservation "rho(lambda) + tau(lambda) + alpha(lambda) = 1" ;
+              qdb:absorptanceDrivenHeatingRate ?alphaSolar ;
+              qdb:kirchhoffThermalReEmission ?epsLwIr ;
+              qdb:conductsHeatToContainedFluidOrInterior true .
+} .
+
+# Rule 9 (Layer 2): Propagate VibeScript Instructive Direction Across Wind Domains
+[v19_rule_9] {
+    ?envelope a vibe:InstructiveDirectionEnvelope ;
+              vibe:targetsPlaceOrCohort ?target ;
+              vibe:commandsWindRegime ?windField .
+    ?windField a qdb:CorrelatedWindField .
+} => {
+    ?windField qdb:evaluatesReducedOrderGpuKernels _:kernels .
+    _:kernels qdb:couplesAeroElasticCohorts true ;
+              qdb:couplesForcedConvectionAndBuoyancyPlumes true ;
+              qdb:couplesEvaporativeLatentHeatFlux true ;
+              qdb:couplesParticulateAndAerosolAdvection true ;
+              qdb:couplesQacAeroAcousticsAndRefraction true ;
+              qdb:couplesWaterCapillaryEmfFresnelGlint true .
+} .

@@ -278,7 +278,11 @@ fn guardianship_regimes_exit_persistence_ceremonies_gate_and_q42_roundtrip() {
         display_name: "Alice".into(),
         subject_kind: DirectorySubjectKind::NaturalPerson,
         categories: vec!["people".into()],
-        enumerated_identity: Some(EnumeratedIdentity { pairwise_did: "did:qi:alice".into(), context_label: "home".into(), signal_weights_bps: vec![6_000, 5_000] }),
+        enumerated_identity: Some(EnumeratedIdentity::pairwise(
+            "did:qi:alice",
+            "home",
+            vec![6_000, 5_000],
+        )),
         relay: StoreAndForwardRelay::HomeHostAppliance,
         verification_status: "VERIFIED".into(),
         active: true,
@@ -372,11 +376,11 @@ fn guardianship_regimes_exit_persistence_ceremonies_gate_and_q42_roundtrip() {
     }
 
     // Noisy-OR < 1.0 guard & pairwise ceremony + relay outbox
-    assert!(EnumeratedIdentity { pairwise_did: "did:qi:x".into(), context_label: "ctx".into(), signal_weights_bps: vec![10_000] }.noisy_or_bps().is_err());
+    assert!(EnumeratedIdentity::pairwise("did:qi:x", "ctx", vec![10_000]).noisy_or_bps().is_err());
     let bps = store.record_pairwise_connection(PairwiseConnectionRecord {
         connection_id: "conn-1".into(),
         target_did: "did:qi:leo".into(),
-        enumerated_identity: EnumeratedIdentity { pairwise_did: "did:qi:pair-alice-leo".into(), context_label: "family".into(), signal_weights_bps: vec![8_000, 8_000] },
+        enumerated_identity: EnumeratedIdentity::pairwise("did:qi:pair-alice-leo", "family", vec![8_000, 8_000]),
         ceremony: ConnectionCeremonyKind::ClaimedPriorConnection {
             claimed_context: "household".into(),
             corroborating_digest_hex: "deadbeef".into(),
@@ -423,4 +427,80 @@ fn guardianship_regimes_exit_persistence_ceremonies_gate_and_q42_roundtrip() {
 
     let restored = UserOrganisedDirectoryStore::from_q42_bytes(&b1).unwrap();
     assert_eq!(restored, store);
+}
+
+#[test]
+fn v19_four_way_eis_identity_firewall_enforces_all_invariants() {
+    let valid_eis = EnumeratedIdentity {
+        pairwise_did: "did:qi:z6MkValidEisPairwise".into(),
+        context_label: "household-sanctuary".into(),
+        signal_weights_bps: vec![7_000, 6_500],
+        identity_layer: IdentityLayerKind::EnumeratedIdentityState,
+        identifier_instruments: vec![
+            IdentifierInstrumentRef {
+                instrument_id: "did:qi:z6MkKeyEd25519".into(),
+                crypto_scheme: "Ed25519".into(),
+                attested: true,
+                relation_predicate: "qrel:identifiesViaInstrument".into(),
+            },
+            IdentifierInstrumentRef {
+                instrument_id: "did:qi:z6MkKeyMlDsa87".into(),
+                crypto_scheme: "ML-DSA-87".into(),
+                attested: true,
+                relation_predicate: "https://ns.civics.au/qualiadb/relations#identifiesViaInstrument".into(),
+            },
+        ],
+        entity_centric_datasets: vec!["sanctuary://vault/family-records.q42".into()],
+        stewarded_by_fiduciary: Some("did:qi:z6MkWebizenFiduciary".into()),
+        commercial_platform_owner: None,
+        asserts_owl_same_as_person: false,
+    };
+
+    let bps = valid_eis.validate_eis_firewall().expect("valid 4-way EIS must pass");
+    assert!(bps > 8_500 && bps < 10_000);
+    assert_eq!(
+        IdentityLayerKind::EnumeratedIdentityState.rdf_class_iri(),
+        "https://ns.civics.au/qualiadb/core#EnumeratedIdentityState"
+    );
+
+    // Backward-compatible serde deserialization of legacy JSON without new EIS fields.
+    let legacy_json = r#"{"pairwise_did":"did:qi:legacy","context_label":"home","signal_weights_bps":[5000]}"#;
+    let legacy: EnumeratedIdentity = serde_json::from_str(legacy_json).expect("legacy JSON deserializes");
+    assert_eq!(legacy.identity_layer, IdentityLayerKind::EnumeratedIdentityState);
+    assert_eq!(legacy.noisy_or_bps().unwrap(), 5_000);
+    assert!(legacy.validate_eis_firewall().is_err(), "legacy stub lacks fiduciary/datasets/2 instruments");
+
+    // Negative: < 2 distinct crypto instruments
+    let mut one_id = valid_eis.clone();
+    one_id.identifier_instruments.truncate(1);
+    assert!(one_id.validate_eis_firewall().is_err());
+
+    // Negative: missing entity-centric dataset
+    let mut no_ds = valid_eis.clone();
+    no_ds.entity_centric_datasets.clear();
+    assert!(no_ds.validate_eis_firewall().is_err());
+
+    // Negative: missing Webizen InformaticsFiduciary
+    let mut no_fid = valid_eis.clone();
+    no_fid.stewarded_by_fiduciary = None;
+    assert!(no_fid.validate_eis_firewall().is_err());
+
+    // Negative: commercialPlatformOwner asserted
+    let mut commercial = valid_eis.clone();
+    commercial.commercial_platform_owner = Some("https://platform.example/owner".into());
+    assert!(commercial.validate_eis_firewall().is_err());
+
+    // Negative: owl:sameAs person capture flag or instrument relation
+    let mut same_as_flag = valid_eis.clone();
+    same_as_flag.asserts_owl_same_as_person = true;
+    assert!(same_as_flag.validate_eis_firewall().is_err());
+
+    let mut same_as_rel = valid_eis.clone();
+    same_as_rel.identifier_instruments[0].relation_predicate = "owl:sameAs".into();
+    assert!(same_as_rel.validate_eis_firewall().is_err());
+
+    // Negative: KD-20 certainty collapse (>= 10_000 bps)
+    let mut collapse = valid_eis.clone();
+    collapse.signal_weights_bps.push(10_000);
+    assert!(collapse.validate_eis_firewall().is_err());
 }

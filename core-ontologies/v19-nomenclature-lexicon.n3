@@ -1,0 +1,676 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix log:     <http://www.w3.org/2000/10/swap/log#> .
+
+# Interoperable Open Standards Footing (RDFS-Profiled)
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix oa:      <http://www.w3.org/ns/oa#> .
+@prefix time:    <http://www.w3.org/2006/time#> .
+@prefix geo:     <http://www.opengis.net/ont/geosparql#> .
+@prefix crm:     <http://www.cidoc-crm.org/cidoc-crm/> .
+@prefix lrm:     <http://iflastandards.info/ns/lrm/lrmer/> .
+
+# Layer 0 & Layer 1: Humanitarian Fiduciary, Relational Algebra & Infosphere
+@prefix webizen: <https://ns.civics.au/webizen/fiduciary#> .
+@prefix qrel:    <https://ns.civics.au/qualiadb/relations#> .
+@prefix qctx:    <https://ns.civics.au/qualiadb/infosphere-layers#> .
+@prefix qjur:    <https://ns.civics.au/qualiadb/jurisprudence#> .
+@prefix qlex:    <https://ns.civics.au/qualiadb/lexicon#> .
+@prefix qqualia: <https://ns.civics.au/qualiadb/relational-qualia#> .
+@prefix qtool:   <https://ns.civics.au/qualiadb/tool-modality#> .
+
+# Layer 2: Biosphere/Techne Synthesis, Logic & Hardware Execution
+@prefix qdb:     <https://ns.civics.au/qualiadb/core#> .
+@prefix poiesis: <https://ns.civics.au/qualia-poiesis/biosphere-techne#> .
+@prefix vibe:    <https://ns.civics.au/vibescript/runtime#> .
+@prefix etalon:  <https://ns.civics.au/etalon/compute#> .
+@prefix anvil:   <https://ns.civics.au/anvil/hardware#> .
+@prefix qfmt:    <https://ns.civics.au/qualiadb/formats#> .
+@prefix qinst:   <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qstream: <https://ns.civics.au/qualiadb/adaptive-streaming#> .
+@prefix qhmc:    <https://ns.civics.au/qualiadb/hmc-index#> .
+@prefix qprod:   <https://ns.civics.au/qualiadb/production#> .
+
+# ===========================================================================
+# QualiaDB Machine-Native Lexicon & Semantic Graph Dictionary (v1.9)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Humanitarian-premised RDFS axioms ordered Layer 0 -> Layer 1 -> Layer 2.
+# Living beings and natural persons inherit from rdfs:Resource governed by
+# RDFS, SHACL, ShEx, and N3Logic, using directional qrel:* boundary relations.
+# Named resources are used throughout for clean streaming ingestion into .q42.
+# ===========================================================================
+
+qlex:V19NomenclatureLexiconOntology
+    dcterms:title "QualiaDB Machine-Native Lexicon & Semantic Graph Dictionary (v1.9)"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# LAYER 0: Human Dignity, Universal Belonging, Love & Nurture, Relational Agency
+# ===========================================================================
+
+webizen:InformaticsFiduciary a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:label "Webizen Informatics Fiduciary"@en ;
+    rdfs:comment "User-aligned software agent and fiduciary boundary protecting a natural person's human agency, sensory comfort, family records, and local vaults under international human rights modalities."@en .
+
+qdb:NaturalPerson a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:label "Natural Person"@en ;
+    rdfs:comment "A living human being in the biosphere endowed with human dignity and rights recognized under UDHR, ICCPR, ICESCR, and CRC."@en .
+
+qdb:InalienableHumanNature a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:label "Inalienable Human Nature"@en ;
+    rdfs:comment "Living personhood, conscience, bodily integrity, interiority, and human dignity protected under international human rights instruments (UDHR Arts. 1, 6, 12, 18; ICCPR Arts. 16, 17, 18). Non-capturable and incapable of commercial title."@en .
+
+# --- Universal Human Belonging Continuum (Additive, Anti-Essentialist) -----
+
+qlex:PolysemyFirewall_IndigenousAndHeritage a rdfs:Resource ;
+    qlex:ambiguousSurfaceToken "indigenous"@en , "native"@en , "heritage"@en , "developmental identity"@en ;
+    qlex:prohibitEssentialistReduction "blood-quantum-fraction" , "mutually-exclusive-racial-checkbox" , "tribal-caste-exclusion" ;
+    qlex:mandatesAdditiveResolutionInto
+        qctx:AncestralBioregionalLineage ,
+        qctx:CustodialKnowledgeStewardship ,
+        qctx:NatalAndLivedBelonging ,
+        qctx:KinshipOfLoveAndNurture ,
+        qctx:DevelopmentalNurtureWeave ;
+    rdfs:comment "Models universal shared humanity additively across ancestral bioregions, custodial stewardship, natal belonging, kinship of love and nurture, and developmental selfhood."@en .
+
+qctx:HumanBelongingContinuum a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Additive, non-exclusive facets of human belonging replacing racialized or exclusionary single-box classifications."@en .
+
+qctx:AncestralBioregionalLineage a rdfs:Class ;
+    rdfs:subClassOf qctx:HumanBelongingContinuum ;
+    rdfs:comment "Millennial genetic and epigenetic adaptations rooted in ancestral bioregions of Earth, recognized independent of modern border entitlements or historical displacement."@en .
+
+qctx:CustodialKnowledgeStewardship a rdfs:Class ;
+    rdfs:subClassOf qctx:HumanBelongingContinuum ;
+    rdfs:comment "Intergenerational stewardship of place-rooted language, ecological praxis, and customary care honoring UNDRIP alongside UDHR human dignity without racial essentialism."@en .
+
+qctx:NatalAndLivedBelonging a rdfs:Class ;
+    rdfs:subClassOf qctx:HumanBelongingContinuum ;
+    rdfs:comment "Authentic home-ground dignity, belonging, ecological care, and civics standing of a person born, raised, or making their enduring life in a Characterized Place (UDHR Arts. 1, 2, 15)."@en .
+
+qctx:KinshipOfLoveAndNurture a rdfs:Class ;
+    rdfs:subClassOf qctx:HumanBelongingContinuum ;
+    rdfs:comment "Family bond formed in love and mutual devotion between parents or caregivers irrespective of geographic or ancestral origin (UDHR Art. 16), transmitting undivided poly-ancestral heritage to their children."@en .
+
+qctx:DevelopmentalNurtureWeave a rdfs:Class ;
+    rdfs:subClassOf qctx:HumanBelongingContinuum ;
+    qrel:conflationHazardWith qdb:IdentifierInstrument ;
+    rdfs:comment "Machine-native resolution of developmental selfhood: the dynamic lifelong Weave (CTH) of parental love, household nurture, language, epigenetic expression, and lived learning anchored in qdb:InalienableHumanNature and protected by Webizen."@en .
+
+# --- Computational Relation Algebra (qrel:*) & 4-Way Identity Firewall -----
+
+qrel:DirectionalBoundaryRelation a rdfs:Class ;
+    rdfs:subClassOf rdf:Property ;
+    rdfs:comment "Asymmetric, non-transitive relation preserving human agency and ontological boundaries across M10 x E10."@en .
+
+qrel:attestsInalienableNature a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:NaturalPerson ;
+    rdfs:range qdb:InalienableHumanNature ;
+    rdfs:comment "Non-alienable human-rights boundary prohibiting commercial ownership, assignment, or platform capture."@en .
+
+qrel:enumeratesFacetOf a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:EnumeratedIdentityState ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Strict proper-subset projection binding an Enumerated Identity State (EIS) under Webizen fiduciary stewardship."@en .
+
+qrel:identifiesViaInstrument a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:IdentifierInstrument ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Scoped, revocable pointer linking a cryptographic identifier, login handle, or did:qi/did:q42 instrument to a contextual interaction without conferring title over the person."@en .
+
+qrel:supportedByCryptoIdentifier a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:EnumeratedIdentityState ;
+    rdfs:range qdb:IdentifierInstrument ;
+    rdfs:comment "Binds an Enumerated Identity State (EIS) to a cryptographically attested IdentifierInstrument."@en .
+
+qrel:bindsEntityCentricDataset a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:EnumeratedIdentityState ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Associates an Enumerated Identity State (EIS) with an agent- or entity-centric dataset stewarded locally."@en .
+
+qrel:sharesCohortAttribute a rdf:Property ;
+    rdfs:domain rdfs:Resource ;
+    rdfs:range qdb:CohortSamenessAttribute ;
+    rdfs:comment "Time-bounded qualitative sameness or group affiliation during interval delta-t."@en .
+
+qrel:contextualSenseInLayer a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:comment "Binds an utterance token or concept to its specific spatiotemporal, genealogical, legal, or praxis Infosphere layer."@en .
+
+qrel:conflationHazardWith a rdf:Property ;
+    rdfs:domain rdfs:Class ;
+    rdfs:range rdfs:Class ;
+    rdfs:comment "Negative semantic firewall warning agents and reasoners never to unify two concepts sharing an overloaded surface word."@en .
+
+qlex:PolysemyFirewall_Identity a rdfs:Resource ;
+    qlex:ambiguousSurfaceToken "identity"@en ;
+    qlex:mandatesResolutionInto
+        qdb:InalienableHumanNature ,
+        qdb:CohortSamenessAttribute ,
+        qdb:EnumeratedIdentityState ,
+        qdb:IdentifierInstrument .
+
+qdb:CohortSamenessAttribute a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Shared countable trait, role, or workplace affiliation bounded by temporal interval delta-t."@en .
+
+qdb:EnumeratedIdentityState a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:agentAcronym "EIS" ;
+    rdfs:comment "Sole valid technical state definition of identity in QualiaDB: an enumerated state involving >= 2 cryptographically supported IdentifierInstruments and related agent- and entity-centric datasets under Webizen fiduciary stewardship."@en .
+
+qdb:IdentifierInstrument a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    qrel:conflationHazardWith qdb:InalienableHumanNature , qdb:EnumeratedIdentityState ;
+    rdfs:comment "Revocable technical handle, cryptographic keypair, verifiable credential, did:qi controller, or did:q42 anchor."@en .
+
+qdb:stewardedByFiduciary a rdf:Property ;
+    rdfs:domain rdfs:Resource ;
+    rdfs:range webizen:InformaticsFiduciary .
+
+qdb:governedByFiduciary a rdf:Property ;
+    rdfs:domain qdb:SpatialLens ;
+    rdfs:range webizen:InformaticsFiduciary .
+
+qdb:commercialPlatformOwner a rdf:Property ;
+    rdfs:domain rdfs:Resource ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Prohibited commercial platform title assertion over a NaturalPerson or EnumeratedIdentityState."@en .
+
+# --- Relational Human Qualia & Supportive Tool Modality --------------------
+
+qqualia:RelationalQualiaContext a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Contextual boundary and experiential quality indicator supporting human works; strictly prohibited from behavioral scoring or commercial extraction."@en .
+
+qqualia:IndividualExperientialQualia a rdfs:Class ;
+    rdfs:subClassOf qqualia:RelationalQualiaContext ;
+    rdfs:comment "Individual creative and epistemic context: contemplative focus, artisanal craft care, curiosity, cognitive ease, conscientious conviction, or reflective pause."@en .
+
+qqualia:SocialGroupRelationalQualia a rdfs:Class ;
+    rdfs:subClassOf qqualia:RelationalQualiaContext ;
+    rdfs:comment "Shared interpersonal context in families, crews, guilds, and civics communities: camaraderie, hospitality, commemorative care, dignity in disagreement, and uncoerced collective rhythm."@en .
+
+qtool:SupportiveInstrument a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Computational tool or software agent operating strictly as a supportive instrument under human authorship, moral discretion, and social deliberation."@en .
+
+qtool:DeterministicLogicVerifier a rdfs:Class ;
+    rdfs:subClassOf qtool:SupportiveInstrument ;
+    qtool:suitedRole "Evidentiary provenance verification (.q42 nquins), SHACL/ShEx boundary checks, verify-graph equivalence, and transparent contradiction surfacing."@en ;
+    qtool:unsuitedAuthoritarianMisuse "Dictating human moral values or enforcing unappealable bureaucratic lockouts without human discretion."@en .
+
+qtool:ArtisanalAuthoringSurface a rdfs:Class ;
+    rdfs:subClassOf qtool:SupportiveInstrument ;
+    qtool:suitedRole "Human-first imagination, craft, storytelling, and group deliberation across Page, Map, and Spatial Lenses."@en ;
+    qtool:unsuitedAuthoritarianMisuse "Dark-pattern nudges, attention extraction, or silent auto-overwriting of human voice."@en .
+
+qtool:ProbabilisticSynthesisAssistant a rdfs:Class ;
+    rdfs:subClassOf qtool:SupportiveInstrument ;
+    qtool:suitedRole "Gathering primary archives, proposing candidate STEP/STEM-E/CTH drafts, and surfacing multi-source options with explicit uncertainty."@en ;
+    qtool:unsuitedAuthoritarianMisuse "Acting as an autonomous arbiter of truth, legal or moral judge, or coercive decision-maker over human lives."@en .
+
+qtool:PurposeLimitationCharter a rdfs:Class ;
+    rdfs:subClassOf odrl:Policy ;
+    rdfs:comment "Binds a service workflow or software agent strictly to its declared civic or administrative mandate, prohibiting secondary intelligence collection, AI model training, or IP harvesting over correspondence."@en .
+
+qtool:PurposeBoundedServiceActivity a rdfs:Class ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:comment "Agent-assisted service correspondence activity constrained by explicit disclosure, ODRL PurposeLimitationCharter, and anti-provocation guardrails."@en .
+
+qtool:disclosedAgentInvolvement a rdf:Property ;
+    rdfs:domain prov:Activity ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Mandatory declaration flag when a background software agent coaches, drafts, or scores human-mediated correspondence."@en .
+
+qtool:mandatedPurposeScope a rdf:Property ;
+    rdfs:domain qtool:SupportiveInstrument ;
+    rdfs:range skos:Concept ;
+    rdfs:comment "Enumerates the sole authorized operational purpose of an agent."@en .
+
+qtool:interactionPosture a rdf:Property ;
+    rdfs:domain qtool:SupportiveInstrument ;
+    rdfs:range xsd:string .
+
+qtool:preservesHumanDiscretion a rdf:Property ;
+    rdfs:domain qtool:SupportiveInstrument ;
+    rdfs:range xsd:boolean .
+
+# ===========================================================================
+# LAYER 1: Life-Affirming Linguistics, Infosphere Layers & Harm Accountability
+# ===========================================================================
+
+qlex:AntiDissociativeBoundaryAxiom a rdfs:Resource ;
+    qlex:prohibitedDissociativeTerm "sentient agent" , "human compute resource" ;
+    rdfs:comment "Only actual people, flora, fauna, cells, and ecosystems in the physical biosphere are living. QualiaDB produces evidentiary syntheses, characterized models, and expressive communications media (.hmc Chronicles)."@en .
+
+qlex:NomenclatureConstruct a rdfs:Class ;
+    rdfs:label "QualiaDB Humanitarian-Premised Nomenclature Construct"@en ;
+    rdfs:comment "Pairs a warm, life-affirming, cross-culturally translatable popular name with a strict STEM-accurate agent acronym."@en .
+
+qlex:humanCentricName a rdf:Property ;
+    rdfs:domain qlex:NomenclatureConstruct ;
+    rdfs:range rdf:langString .
+
+qlex:agentAcronym a rdf:Property ;
+    rdfs:domain qlex:NomenclatureConstruct ;
+    rdfs:range xsd:string .
+
+qlex:stemExpansion a rdf:Property ;
+    rdfs:domain qlex:NomenclatureConstruct ;
+    rdfs:range xsd:string .
+
+qlex:deprecatedLegacyTerm a rdf:Property ;
+    rdfs:domain qlex:NomenclatureConstruct ;
+    rdfs:range xsd:string .
+
+qlex:prohibitedDystopianAndWeaponizedTerm a rdf:Property ;
+    rdfs:range xsd:string .
+
+qlex:stemFormalDefinition a rdf:Property ;
+    rdfs:domain qlex:NomenclatureConstruct ;
+    rdfs:range rdf:langString .
+
+qdb:ForensicHarmRecord a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:seeAlso <urn:webcivics:spec:SafetyProtocolsTrack> ;
+    qlex:humanCentricName "Forensic Harm & Accountability Record"@en ;
+    qlex:agentAcronym "FHAR" ;
+    skos:definition "Documents real-world coercion, capability suppression, biosphere degradation, unconsented surveillance, or evidentiary obfuscation via sober civics, ecological, and human-rights nquins (.q42)."@en .
+
+# --- Composable Infosphere Context Layers ----------------------------------
+
+qctx:InfosphereLayer a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Composable epistemic context layer in E10 conditioning lexical meaning, pragmatic implication, and ontological binding."@en .
+
+qctx:UtteranceContextFrame a rdfs:Class ;
+    rdfs:subClassOf qctx:InfosphereLayer ;
+    rdfs:comment "Binds an utterance or archival text to geographic locus, temporal epoch, medium, language register, and speaker genealogical vernacular."@en .
+
+qctx:ContextualLexicalSense a rdfs:Class ;
+    rdfs:subClassOf qctx:InfosphereLayer .
+
+qctx:LexicalFossilization a rdfs:Class ;
+    rdfs:subClassOf qctx:InfosphereLayer ;
+    rdfs:comment "Preservation of an earlier historical word sense inside an enduring proper noun or crafted artifact."@en .
+
+qctx:Sense_Air_IndonesianWater a qctx:ContextualLexicalSense ;
+    qctx:orthographicToken "air" ;
+    qctx:languageTag "id" , "ms" ;
+    qctx:resolvesMatterProfile <urn:qualiadb:m64:H2O_LiquidWater> .
+
+qctx:Sense_Air_EnglishAtmosphere a qctx:ContextualLexicalSense ;
+    qctx:orthographicToken "air" ;
+    qctx:languageTag "en" ;
+    qctx:resolvesMatterProfile <urn:qualiadb:m64:TerrestrialAtmosphereGas> ;
+    qrel:conflationHazardWith qctx:Sense_Air_IndonesianWater .
+
+qctx:Sense_Gay_Early20thCenturyPrint a qctx:ContextualLexicalSense ;
+    qctx:orthographicToken "gay" ;
+    qctx:mediumClass "ArchivalNewspaperArticle" , "PersonalCorrespondence" ;
+    qctx:temporalValidityInterval "1800/1965" ;
+    skos:definition "Joyful, festive, light-hearted, carefree in early-20th-century print."@en .
+
+poiesis:StreetsGaytimeFossilization a qctx:LexicalFossilization ;
+    qctx:crystallizedEpoch "1959" ;
+    qctx:geographicLocus "Australia" ;
+    qctx:preservedHistoricalSense qctx:Sense_Gay_Early20thCenturyPrint .
+
+poiesis:Artifact_StreetsGaytime_1959 a poiesis:EngineeredTwin ;
+    qlex:humanCentricName "Gaytime (1959) / Golden Gaytime (1970)"@en ;
+    qctx:exhibitsLexicalFossilization poiesis:StreetsGaytimeFossilization .
+
+# --- Jurisdictional & Judicial Stratification (qjur:*) ---------------------
+
+qjur:JurisdictionalLayer a rdfs:Class ;
+    rdfs:subClassOf qctx:InfosphereLayer .
+
+qjur:LegislativeEnactment a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalLayer .
+
+qjur:JudicialInterpretation a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalLayer .
+
+qjur:construesStatute a rdf:Property ;
+    rdfs:domain qjur:JudicialInterpretation ;
+    rdfs:range qjur:LegislativeEnactment .
+
+qjur:governedByPlaceHistory a rdf:Property ;
+    rdfs:domain qjur:JurisdictionalLayer ;
+    rdfs:range qdb:CharacterizedPlace .
+
+# --- Place-Rooted Custodial & Ethnobotanical Praxis (poiesis:*) ------------
+
+poiesis:HolisticPraxisConcept a rdfs:Class ;
+    rdfs:subClassOf qctx:InfosphereLayer ;
+    rdfs:comment "Unites a living organism, anatomical part, embodied human action, .m64 biochemical interaction, and custodial Country provenance."@en .
+
+poiesis:SoapTreeMatterInteraction a qfmt:M64_MatterRecord ;
+    qdb:activeCompounds "Triterpenoid saponins, antiseptic and anti-inflammatory phytochemicals" ;
+    qdb:reagentMedium "Creek or rain water, or human saliva when travelling dry Country" ;
+    qdb:emergentPhysicalState "Foaming surfactant micelle soap lather and soothing medicinal wash" .
+
+poiesis:SoapTreeEmbodiedWeave a qdb:CausalTemporalWeave ;
+    skos:definition "Crushing and scrunching mature leaves between palms with water or saliva to raise antiseptic saponin lather for cleansing skin, wounds, headache, or sore eyes."@en .
+
+poiesis:Praxis_AustralianSoapTreeCleanser a poiesis:HolisticPraxisConcept ;
+    qlex:humanCentricName "Soap Tree / Red Ash Bush Cleanser Praxis"@en ;
+    poiesis:recordedCustodialLexemes "jikiringi (Tiwi Country)" , "jikiringini (Tiwi Country)" , "murrung (recorded mainland usage)" , "culgera-culgera (recorded mainland usage)" ;
+    poiesis:involvesLivingOrganism <urn:qualiadb:steme:Alphitonia_excelsa> , <urn:qualiadb:steme:Acacia_holosericea> ;
+    poiesis:utilizesAnatomicalPart "Mature saponin-rich leaves / foliage" ;
+    poiesis:biochemicalMatterInteraction poiesis:SoapTreeMatterInteraction ;
+    poiesis:embodiedActionWeave poiesis:SoapTreeEmbodiedWeave ;
+    qdb:hasProvenanceNquin <urn:qualiadb:q42:CustodialEthnobotanyProvenance> .
+
+# --- Creative Works & Interoperable Standards Footing ----------------------
+
+poiesis:CreativeWork a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource , prov:Entity , lrm:F1_Work ;
+    rdfs:comment "Human-authored literary, artistic, musical, oral, documentary, architectural, or correspondence work protected by copyright, moral rights of attribution and integrity, and ODRL policies."@en .
+
+qdb:epistemicModality a rdf:Property ;
+    rdfs:domain rdfs:Resource ;
+    rdfs:range skos:Concept ;
+    rdfs:comment "Separates evidentiary truth claim from artistic medium and narrative genre."@en .
+
+poiesis:ArtisticCraftForm a rdfs:Class ;
+    rdfs:subClassOf skos:Concept ;
+    rdfs:comment "Artistic medium and craft discipline across literature, acoustic music .qac, volumetric .10d/.m64, choreography CTH, cartography, and ecological architecture."@en .
+
+poiesis:NarrativeGenreScheme a skos:ConceptScheme ;
+    dcterms:title "QualiaDB Cross-Cultural Narrative & Dramatic Genre Scheme"@en .
+
+poiesis:NarrativeGenre a rdfs:Class ;
+    rdfs:subClassOf skos:Concept .
+
+poiesis:CorrespondenceProhibitionRule a odrl:Prohibition ;
+    odrl:action odrl:extract , odrl:index , odrl:reproduce ;
+    odrl:purpose qtool:Purpose_UndisclosedIntelligenceOrModelTraining .
+
+poiesis:CorrespondenceAuthorialProtectionPolicy a odrl:Policy ;
+    dcterms:description "Protects letters, administrative correspondence, and authored submissions as copyright works of the natural-person author; prohibits unauthorized training or secondary intelligence repurposing."@en ;
+    odrl:prohibition poiesis:CorrespondenceProhibitionRule .
+
+# ===========================================================================
+# LAYER 2: Spatiotemporal & Epistemic Synthesis, Formats, Pipeline & Physics
+# ===========================================================================
+
+# --- Native Container Format Classes (qfmt:*) ------------------------------
+
+qfmt:Q42_NquinGraph a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "48-byte nquin deterministic graph, logic, and provenance container (.q42)."@en .
+
+qfmt:TenD_SpatialTensor a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "10-dimensional spatial, anatomical, and structural tensor container (.10d)."@en .
+
+qfmt:M64_MatterRecord a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "64-byte aligned Matter-64 physical, biochemical, and thermodynamic record (.m64)."@en .
+
+qfmt:P64_NeuralWeights a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "64-byte aligned neural and behavioral weight record (.p64)."@en .
+
+qfmt:EMF_WaveState a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Full-spectrum Maxwellian electromagnetic wave-state container (.emf) spanning 0 Hz geomagnetic/bio-electric through RF, IR, visible, UV, and X-ray."@en .
+
+qfmt:QAC_AcousticContainer a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Mechanical pressure, longitudinal, shear, and substrate-vibration acoustic container (.qac)."@en .
+
+qfmt:HMC_HypermediaContainer a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "4 KB page-aligned QBDL v1 Hypermedia Chronicle container (.hmc) bundling synthesis datasets with immutable archival sources."@en .
+
+qfmt:VibeScriptModule a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "VibeScript module (.vibe) defining pulse communications events and aura ontological transitions."@en .
+
+# --- Spatiotemporal & Epistemic Nomenclature Classes -----------------------
+
+qdb:CharacterizedForm a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Characterized Form"@en , "Forme caractérisée"@fr , "Charakterisierte Form"@de , "Forma caracterizada"@es ;
+    qlex:agentAcronym "STEM-E" ;
+    qlex:stemExpansion "Spatiotemporal Epistemic Matter-Entity" ;
+    skos:definition "An evidence-backed representation of an organism, natural feature, or crafted artifact preserving physical structure, material nature, lifecycle across time, and documented provenance."@en ;
+    qlex:stemFormalDefinition "Bounded entity state uniting .10d volumetric/structural tensors, .m64 physical matter properties, .emf/.qac wave profiles, and .q42 nquin provenance across delta-t."@en .
+
+poiesis:BiosphereModelForm a rdfs:Class ;
+    rdfs:subClassOf qdb:CharacterizedForm ;
+    rdfs:comment "Characterized Form representing a biosphere organism or taxon."@en .
+
+poiesis:EngineeredTwin a rdfs:Class ;
+    rdfs:subClassOf qdb:CharacterizedForm ;
+    rdfs:comment "Human-crafted dwelling, bridge, vessel, tool, or infrastructure module; twin terminology is restricted strictly to human-made techne artifacts, never living nature."@en .
+
+qdb:CharacterizedPlace a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Characterized Place"@en , "Place-Synthesis"@en , "Grounds Model"@en , "Synthèse de lieu"@fr , "Charakterisierter Ort"@de , "Lugar caracterizado"@es ;
+    qlex:agentAcronym "STEP" ;
+    qlex:stemExpansion "Spatiotemporal Epistemic Place" ;
+    skos:definition "An explorable real-world, historical, ecological, or proposed environment uniting land, waters, flora, fauna, built structures, and community presence across seasons and eras."@en ;
+    qlex:stemFormalDefinition "Bounded domain coupling environmental boundary fields with situated STEM-E ensembles across multi-temporal trajectories and Infosphere provenance frames."@en .
+
+qdb:CausalTemporalWeave a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Weave"@en , "Lived Account"@en , "Trame vécue"@fr , "Zeitgewebe"@de , "Tejido vivo"@es ;
+    qlex:agentAcronym "CTH" ;
+    qlex:stemExpansion "Causal-Temporal Hypergraph" ;
+    skos:definition "The connected unfolding of natural processes, embodied praxis, and human stories across time, preserving cause-and-effect and multiple documented perspectives."@en ;
+    qlex:stemFormalDefinition "Directed multi-temporal causal hypergraph over .q42 nquins and VibeScript (.vibe) pulse and aura transitions with verify-graph equivalence."@en .
+
+qdb:SpatialLens a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Spatial Lens"@en , "Lentille spatiale"@fr , "Raumlinse"@de , "Lente espacial"@es ;
+    qlex:agentAcronym "SPP" ;
+    qlex:stemExpansion "Sensory-Physical Projection" ;
+    skos:definition "A serene, observer-governed optical window for exploring a Characterized Place alongside Page Lens and Map Lens views."@en ;
+    qdb:supportsAssistiveLensScale "macro/conversational (10^0 m-10^3 m)" , "mesoscopic close-inspection (10^-3 m)" , "microscopic/histological assistive-lens strata (10^-6 m-10^-9 m)" ;
+    qlex:stemFormalDefinition "Observer-parameterized projection operator executed via Anvil and Etalon under Webizen fiduciary stewardship."@en .
+
+qdb:ChronicleContainer a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Chronicle"@en , "Heritage Vessel"@en , "Chronique"@fr , "Chronik"@de , "Crónica"@es ;
+    qlex:agentAcronym "HMC" ;
+    qlex:stemExpansion "Hypermedia Container" ;
+    skos:definition "A verifiable vessel bundling primary archival sources directly with the Characterized Place, Characterized Forms, and Weave derived from them."@en ;
+    qlex:stemFormalDefinition "Cryptographically verifiable QBDL v1 .hmc package uniting .q42, .10d, .m64, .emf, .qac, .vibe, and immutable primary archival byte-streams."@en .
+
+qdb:QualiaContinuumFramework a rdfs:Class , qlex:NomenclatureConstruct ;
+    rdfs:subClassOf rdfs:Resource ;
+    qlex:humanCentricName "Continuum Substrate"@en , "Civics Media Commons"@en ;
+    qlex:agentAcronym "QCF" ;
+    qlex:stemExpansion "Qualia Continuum Framework" ;
+    qlex:stemFormalDefinition "Coupled 20-dimensional metric and logical continuum M10 x E10 governed by human-rights boundaries, natural conservation laws, and nquin provenance."@en .
+
+# --- Nine-Stage Discovery-to-Streaming Production Pipeline (qprod:*) -------
+
+qprod:ProductionStageActivity a rdfs:Class ;
+    rdfs:subClassOf prov:Activity , qlex:NomenclatureConstruct ;
+    rdfs:comment "Craft-disciplined production stage for authoring, accepting, deriving, and streaming .hmc Chronicles."@en .
+
+qprod:Stage1_Discover a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Discovery & Investigation"@en ;
+    qlex:agentAcronym "STAGE-1:DISCOVER" ;
+    skos:definition "Site and source investigation, archival retrieval, multi-sensor field captures, scans, and provenance verification."@en .
+
+qprod:Stage2_Specify a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Material Processing & Requirements Definition"@en ;
+    qlex:agentAcronym "STAGE-2:SPECIFY" ;
+    skos:definition "Processing raw source materials into normalized .q42 nquins, qctx/qjur layers, multi-scale meronymic bounds, and SHACL requirements."@en .
+
+qprod:Stage3_Plan a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Production Planning & Synthesis Blueprint"@en ;
+    qlex:agentAcronym "STAGE-3:PLAN" ;
+    skos:definition "Authoring production bill-of-elements, part-whole ecological hierarchies, clean-room attribution bounds, and Anvil streaming budgets."@en .
+
+qprod:Stage4_Craft a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Form-Crafting (Morphological Shaping)"@en ;
+    qlex:agentAcronym "STAGE-4:CRAFT" ;
+    skos:definition "Fabricating Tier-0 Reference Master .10d spatial, anatomical, botanical, micro-faunal, and cellular tensors."@en .
+
+qprod:Stage5_Substantiate a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Substantiating (Matter & Wave Calibration)"@en ;
+    qlex:agentAcronym "STAGE-5:SUBSTANTIATE" ;
+    skos:definition "Calibrating Tier-0 Master .m64 physical/biochemical properties, .emf electromagnetic profiles, and .qac acoustic resonance."@en .
+
+qprod:Stage6_Actuate a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Actuating, Rigging & Narrative Weaving"@en ;
+    qlex:agentAcronym "STAGE-6:ACTUATE" ;
+    skos:definition "Commissioning kinematic/biomechanical rigging regimes, .p64 weights, VibeScript pulse/aura transitions, and CTH Weave accounts."@en .
+
+qprod:Stage7_Accept a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Characterization & Quality Acceptance Audit"@en ;
+    qlex:agentAcronym "STAGE-7:ACCEPT" ;
+    skos:definition "Formal pass/fail audit against Stage-2 characterization requirements, SHACL/ShEx shapes, and verify-graph equivalence."@en .
+
+qprod:Stage8_Derive a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Multi-Tier Derivative & LOD Compilation"@en ;
+    qlex:agentAcronym "STAGE-8:DERIVE" ;
+    skos:definition "Compiling deterministic derivative tiers Tier-1 through Tier-4 traced via prov:wasDerivedFrom to the Tier-0 Reference Master."@en .
+
+qprod:Stage9_SealAndStream a rdfs:Class , qprod:ProductionStageActivity ;
+    qlex:humanCentricName "Chronicle Sealing & Adaptive Streaming Packaging"@en ;
+    qlex:agentAcronym "STAGE-9:SEAL-STREAM" ;
+    skos:definition "Packaging immutable archives, Tier-0 Masters, Tier-1..4 derivatives, and the embedded qhmc:OntologicalIndex into a 4 KB-chunk-aligned .hmc Chronicle."@en .
+
+qprod:SealReadyChronicleElement a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource .
+
+# --- Multi-Scale Meronymy, Adaptive Streaming Tiers & HMC Index ------------
+
+qrel:hasStructuralPart a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:comment "Part-whole meronymic relation across scale bands."@en .
+
+qrel:hostsMicroOrganism a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:comment "Ecological co-habitation relation for close-inspection strata perceptible at <= 10^-2 m."@en .
+
+qrel:hasCellularSample a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:comment "Sub-perceptual histological or cellular stratum inspectable via an Assistive Micro Spatial Lens (10^-6 m to 10^-9 m)."@en .
+
+qstream:DerivativeQualityTier a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Hardware- and focal-context-matched derivative representation selected dynamically by Anvil capability and SPP observer focus."@en .
+
+qstream:Tier0_ReferenceMaster a qstream:DerivativeQualityTier .
+qstream:Tier1_HighFocal a qstream:DerivativeQualityTier .
+qstream:Tier2_StandardInteractive a qstream:DerivativeQualityTier .
+qstream:Tier3_AmbientMidground a qstream:DerivativeQualityTier .
+qstream:Tier4_DistantHorizonProxy a qstream:DerivativeQualityTier .
+
+qhmc:OntologicalIndex a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Mandatory header-resident semantic index inside every QBDL v1 .hmc Chronicle mapping entity/part URIs, meronymy, scale bands, structural cohorts, waveband coverage, and 4 KB derivative chunk offsets."@en .
+
+# --- Commons Maturity Tiers, Structural Cohorts & Semantic Instruments -----
+
+qprod:CommonsMaturityTier a rdfs:Class ;
+    rdfs:subClassOf skos:Concept ;
+    rdfs:comment "Honest commons maturity classification M0..M3 preventing unverified agent sketches from claiming specialist-attested calibration."@en .
+
+qprod:M0_AgentSeededProvisionalSketch a qprod:CommonsMaturityTier .
+qprod:M1_StructurallyAndCohortParameterized a qprod:CommonsMaturityTier .
+qprod:M2_PhysicsAndPhenomenonCoupled a qprod:CommonsMaturityTier .
+qprod:M3_SpecialistAndCommunityAttestedBenchmark a qprod:CommonsMaturityTier .
+
+qprod:commonsMaturityTier a rdf:Property ;
+    rdfs:domain qdb:CharacterizedForm ;
+    rdfs:range qprod:CommonsMaturityTier .
+
+qprod:attestedSolelyByProbabilisticAgent a rdf:Property ;
+    rdfs:domain qdb:CharacterizedForm ;
+    rdfs:range xsd:boolean .
+
+qdb:usesLegacyHexColorFallback a rdf:Property ;
+    rdfs:domain qdb:CharacterizedForm ;
+    rdfs:range xsd:boolean .
+
+qinst:SemanticInstrument a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource , prov:Entity ;
+    rdfs:comment "Modular, fair-terms-licensed algorithmic capsule authored by a domain specialist encoding trait equations, allometric laws, biomechanical rules, or physical phenomenon responses for STEM-E / .hmc containers."@en .
+
+qinst:governsTraitOrPhenomenon a rdf:Property ;
+    rdfs:domain qinst:SemanticInstrument ;
+    rdfs:range rdfs:Resource .
+
+qhmc:StructuralCohortSelector a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Addressable physical/semantic sub-part cohort indexed inside qhmc:OntologicalIndex enabling GPU compute-shader phenomenon evaluation and VibeScript instructive direction."@en .
+
+# --- Full-Spectrum EMF, Mechanical QAC, Sensor Rigs & Fauna Sensorium ------
+
+qrel:transducesWaveBetween a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:comment "Couples an electromagnetic field/signal state (.emf) and a mechanical acoustic/vibrational wave state (.qac) across a physical transducer without conflating Maxwellian EM waves with mechanical pressure waves."@en .
+
+qhmc:WavebandCoverageDescriptor a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Header-indexed descriptor in qhmc:OntologicalIndex declaring exact electromagnetic (.emf) or mechanical acoustic (.qac) frequency intervals empirically captured or modeled."@en .
+
+qdb:SensorCaptureRigProfile a rdfs:Class ;
+    rdfs:subClassOf prov:Agent , rdfs:Resource ;
+    rdfs:comment "Configures and attests multi-sensor field capture hardware writing 4 KB-aligned .hmc / .emf / .qac streams broader than human perception."@en .
+
+qdb:WaveMatterInteractionProfile a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Defines how incident .emf waves refract, reflect, transmit, and absorb across a .m64 material boundary subject to rho(lambda) + tau(lambda) + alpha(lambda) = 1, coupling absorbed flux into .m64 thermal heating and Kirchhoff LWIR re-emission."@en .
+
+qdb:complexRefractiveIndexProfile a rdf:Property ;
+    rdfs:domain qdb:WaveMatterInteractionProfile .
+
+qdb:solarBandAbsorptance a rdf:Property ;
+    rdfs:domain qdb:WaveMatterInteractionProfile ;
+    rdfs:range xsd:decimal .
+
+qdb:thermalLwIrEmissivity a rdf:Property ;
+    rdfs:domain qdb:WaveMatterInteractionProfile ;
+    rdfs:range xsd:decimal .
+
+qrel:couplesAbsorbedEmfToMatterState a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qfmt:EMF_WaveState ;
+    rdfs:range qfmt:M64_MatterRecord ;
+    rdfs:comment "Closed-loop conservation edge routing absorbed electromagnetic radiant power into .m64 internal thermal energy, photosynthesis, solar PV output, or UV weathering."@en .
+
+qdb:FaunaSensoriumProfile a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Parameterizes Spatial Lens (SPP) or ecological agent evaluation for non-human fauna perceptual horizons across .emf and .qac."@en .
+
+# --- Correlated Atmospheric-Thermodynamic Wind Field & VibeScript Control --
+
+qdb:CorrelatedWindField a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Unified atmospheric boundary-layer airflow and pressure-trough field simultaneously driving cohort aero-mechanics, forced convection, evaporative latent flux, particulate advection, .qac aero-acoustics, and capillary water-surface .emf glint."@en .
+
+vibe:InstructiveDirectionEnvelope a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Physics-grounded VibeScript (aura/pulse) control directive specifying macro or cohort control intent delegated to Etalon reduced-order GPU compute kernels."@en .
+
+qrel:couplesWindConvectionAndLatentFluxTo a rdf:Property , qrel:DirectionalBoundaryRelation ;
+    rdfs:domain qdb:CorrelatedWindField ;
+    rdfs:range qfmt:M64_MatterRecord ;
+    rdfs:comment "Couples local wind speed and humidity into .m64 surface energy balance (R_abs - R_em = H + LE + G)."@en .
+
+etalon:ComputeKernelDescriptor a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Prism-validated WESL/WGSL compute kernel descriptor executed by Etalon."@en .
+
+anvil:HardwareCapabilityProfile a rdfs:Class ;
+    rdfs:subClassOf rdfs:Resource ;
+    rdfs:comment "Anvil target hardware capability budget governing adaptive Tier-0..4 derivative selection."@en .

@@ -1,0 +1,213 @@
+@prefix rdf:            <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:           <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos:           <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms:        <http://purl.org/dc/terms/> .
+@prefix odrl:           <http://www.w3.org/ns/odrl/2/> .
+
+# Canonical v1.9 Namespaces (https://ns.civics.au/*)
+@prefix webizen:        <https://ns.civics.au/webizen/fiduciary#> .
+@prefix qrel:           <https://ns.civics.au/qualiadb/relations#> .
+@prefix qctx:           <https://ns.civics.au/qualiadb/infosphere-layers#> .
+@prefix qjur:           <https://ns.civics.au/qualiadb/jurisprudence#> .
+@prefix qlex:           <https://ns.civics.au/qualiadb/lexicon#> .
+@prefix qqualia:        <https://ns.civics.au/qualiadb/relational-qualia#> .
+@prefix qtool:          <https://ns.civics.au/qualiadb/tool-modality#> .
+@prefix qdb:            <https://ns.civics.au/qualiadb/core#> .
+@prefix poiesis:        <https://ns.civics.au/qualia-poiesis/biosphere-techne#> .
+@prefix vibe:           <https://ns.civics.au/vibescript/runtime#> .
+@prefix etalon:         <https://ns.civics.au/etalon/compute#> .
+@prefix anvil:          <https://ns.civics.au/anvil/hardware#> .
+@prefix qfmt:           <https://ns.civics.au/qualiadb/formats#> .
+@prefix qinst:          <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qstream:        <https://ns.civics.au/qualiadb/adaptive-streaming#> .
+@prefix qhmc:           <https://ns.civics.au/qualiadb/hmc-index#> .
+@prefix qprod:          <https://ns.civics.au/qualiadb/production#> .
+
+# Live 0.0.41.6 Compatibility Namespaces
+@prefix q42:            <https://ns.webcivics.net/q42/> .
+@prefix q42legacy:      <https://qualiadb.org/schema/q42#> .
+@prefix qtop:           <https://ns.webcivics.net/top/> .
+@prefix values:         <https://ns.webcivics.net/values/> .
+@prefix self:           <https://ns.webcivics.net/self/> .
+@prefix sanctuary:      <https://ns.webcivics.net/sanctuary#> .
+@prefix jur:            <https://ns.webcivics.net/jurisdiction/> .
+@prefix cml:            <https://ns.webcivics.net/cml/> .
+@prefix policy:         <https://ns.webcivics.net/policy/> .
+@prefix poiesis-legacy: <https://ns.webcivics.net/poiesis#> .
+@prefix si:             <https://ns.webizen.org/semantic-instrument/> .
+@prefix cap:            <https://ns.webcivics.net/capability/> .
+@prefix sense:          <https://ns.webcivics.net/sense/> .
+@prefix obs:            <https://ns.webcivics.net/observer/> .
+@prefix pc:             <https://ns.webcivics.net/permissive-commons/> .
+@prefix custody:        <https://ns.webcivics.net/custody#> .
+@prefix hro:            <https://ns.webcivics.net/license-rights/> .
+
+# ===========================================================================
+# QualiaDB v1.9 <-> 0.0.41.6 Namespace Reconciliation Bridge
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Reconciles live 0.0.41.6 core-ontologies prefixes with canonical v1.9
+# https://ns.civics.au/* namespaces per V1.9-V1.3-RECONCILIATION-BRIDGE §1.
+# Strictly uses rdfs:subClassOf, rdfs:subPropertyOf, skos:closeMatch, and
+# directional qrel:* boundary predicates (zero symmetric equivalence axioms).
+# ===========================================================================
+
+qlex:V19NamespaceBridgeOntology
+    dcterms:title "QualiaDB v1.9 to 0.0.41.6 Namespace Reconciliation Bridge"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# 1. Core Graph, Entity & Format Bridges (q42:, q42legacy:, qtop: -> qdb:, qfmt:)
+# ===========================================================================
+
+qdb:CharacterizedForm
+    rdfs:subClassOf qtop:Entity ;
+    skos:closeMatch q42:Entity , q42legacy:Entity .
+
+qdb:CharacterizedPlace
+    rdfs:subClassOf qtop:PlaceOrEcosystemEntity ;
+    skos:closeMatch q42:Place .
+
+qdb:CausalTemporalWeave
+    rdfs:subClassOf qtop:ExpressiveOrKnowledgeWork ;
+    skos:closeMatch q42:CausalHypergraph .
+
+qdb:ChronicleContainer
+    rdfs:subClassOf qtop:ExpressiveOrKnowledgeWork ;
+    skos:closeMatch q42:HypermediaContainer .
+
+qfmt:Q42_NquinGraph
+    skos:closeMatch q42:NquinVolume , q42legacy:NquinGraph .
+
+qfmt:HMC_HypermediaContainer
+    skos:closeMatch q42:HmcBundle .
+
+qdb:hasProvenanceNquin
+    rdfs:subPropertyOf q42:hasProvenance .
+
+# ===========================================================================
+# 2. Humanitarian Personhood, Sanctuary & Fiduciary Bridges
+#    (values:, self:, sanctuary: -> qdb:, webizen:, qrel:, qctx:, qqualia:)
+# ===========================================================================
+
+qdb:NaturalPerson
+    skos:closeMatch values:NaturalPerson ;
+    rdfs:subClassOf values:Agent .
+
+qdb:InalienableHumanNature
+    rdfs:subClassOf self:HumanBeing ;
+    skos:closeMatch values:HumanDignity .
+
+webizen:InformaticsFiduciary
+    rdfs:subClassOf sanctuary:FiduciaryBoundary ;
+    skos:closeMatch sanctuary:LocalSanctuarySteward .
+
+qdb:EnumeratedIdentityState
+    skos:closeMatch q42:EnumeratedIdentity , self:EnumeratedIdentity .
+
+qdb:IdentifierInstrument
+    skos:closeMatch self:IdentifierHandle , q42:Identifier .
+
+qrel:identifiesViaInstrument
+    rdfs:subPropertyOf self:boundIdentifier .
+
+qctx:HumanBelongingContinuum
+    skos:closeMatch self:RelationalBelonging .
+
+qqualia:RelationalQualiaContext
+    skos:closeMatch sanctuary:ExperientialContext .
+
+# ===========================================================================
+# 3. Jurisprudence, Policy & Tool Modality Bridges
+#    (jur:, cml:, policy: -> qjur:, qtool:)
+# ===========================================================================
+
+qjur:JurisdictionalLayer
+    rdfs:subClassOf qctx:InfosphereLayer ;
+    skos:closeMatch jur:Jurisdiction , cml:NormativeContext .
+
+qjur:LegislativeEnactment
+    skos:closeMatch jur:Statute , cml:StatutoryProvision .
+
+qjur:JudicialInterpretation
+    skos:closeMatch jur:JudicialDecision , cml:CaseInterpretation .
+
+qtool:PurposeLimitationCharter
+    rdfs:subClassOf odrl:Policy , policy:Policy ;
+    skos:closeMatch cml:PurposeConstraint .
+
+qtool:SupportiveInstrument
+    skos:closeMatch values:ArtificialAgent .
+
+# ===========================================================================
+# 4. Biosphere / Techne Prefix Bridge (poiesis-legacy: -> poiesis:)
+# ===========================================================================
+
+poiesis:BiosphereModelForm
+    skos:closeMatch poiesis-legacy:DarwinianTaxon , poiesis-legacy:BiosphereModelForm .
+
+poiesis:EngineeredTwin
+    skos:closeMatch poiesis-legacy:ManufacturedProperty , poiesis-legacy:EngineeredTwin .
+
+poiesis:HolisticPraxisConcept
+    skos:closeMatch poiesis-legacy:HolisticPraxisConcept .
+
+poiesis:CreativeWork
+    skos:closeMatch poiesis-legacy:CreativeWork , qtop:ExpressiveOrKnowledgeWork .
+
+# ===========================================================================
+# 5. Unified Semantic Instrument Bridge (si:, cap: -> qinst:)
+#    Normative Reconciliation Bridge §1.2 — strict specialization, zero fork
+# ===========================================================================
+
+qinst:SemanticInstrument
+    rdfs:subClassOf si:SemanticInstrument ;
+    skos:closeMatch cap:CapabilityInstrument .
+
+qinst:governsTraitOrPhenomenon
+    rdfs:subPropertyOf si:appliesToDomain .
+
+# ===========================================================================
+# 6. Sensory, Observer, Waveband & Hardware Execution Bridges
+#    (sense:, obs: -> qdb:, qhmc:, etalon:, anvil:, qstream:, qprod:, qlex:, vibe:)
+# ===========================================================================
+
+qdb:FaunaSensoriumProfile
+    rdfs:subClassOf obs:ObserverStandpoint ;
+    skos:closeMatch sense:SensoryModality .
+
+qhmc:WavebandCoverageDescriptor
+    skos:closeMatch sense:SpectralBand , sense:AcousticBand .
+
+qdb:SpatialLens
+    rdfs:subClassOf obs:ProjectionLens ;
+    skos:closeMatch sense:ViewportProjection .
+
+qdb:SensorCaptureRigProfile
+    skos:closeMatch obs:CaptureInstrument .
+
+# ===========================================================================
+# 7. Permissive Commons, Custody & License Rights Bridges
+#    (pc:, custody:, hro: -> odrl:, qinst:, qprod:)
+# ===========================================================================
+
+pc:PermissiveCommonsDischarged
+    rdfs:subClassOf odrl:Policy ;
+    skos:closeMatch hro:PublicInspectionLicence .
+
+pc:PermittedFreeCommons
+    rdfs:subClassOf odrl:Policy ;
+    skos:closeMatch hro:PublicInspectionLicence .
+
+custody:PathwayAAcceptedContract
+    rdfs:subClassOf hro:ContractAndIPLicence , odrl:Policy .
+
+custody:PathwayBNonLicenseeNotice
+    skos:closeMatch hro:RightsStatement .
+
+qprod:CommonsMaturityTier
+    skos:closeMatch hro:VerificationStatus .

@@ -15,7 +15,9 @@
 //! `crate::modalities::logic::shacl_extensions::*` is preserved.
 
 pub mod config;
+pub mod eis_firewall;
 pub mod identity;
 
 pub use config::*;
+pub use eis_firewall::*;
 pub use identity::*;
