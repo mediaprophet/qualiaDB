@@ -10,8 +10,12 @@ pub use crate::semantic_instruments::evaluators::{
     EvaluationOutcome,
 };
 use crate::semantic_instruments::resolve::{InstalledRelease, LocalRegistry};
+use crate::semantic_instruments::wgsl_bridge::{
+    execute_qinst_entry_bytes, is_qinst_wgsl_entry_point,
+};
 
-/// Entry points only. Anything else is [`InstrumentError::UnknownEntryPoint`].
+/// Base SI entry points. `qinst:` WESL/WGSL entry points are also accepted via `wgsl_bridge`.
+/// Anything else is [`InstrumentError::UnknownEntryPoint`].
 const DEMO_ENTRY_POINTS: &[&str] = &["assess", "recognise"];
 
 pub struct RunRequest<'a> {
@@ -53,7 +57,8 @@ pub fn run_entry(
             error: InstrumentError::Cancelled,
         };
     }
-    if !DEMO_ENTRY_POINTS.contains(&req.entry_point) {
+    let is_qinst_entry = is_qinst_wgsl_entry_point(req.entry_point);
+    if !DEMO_ENTRY_POINTS.contains(&req.entry_point) && !is_qinst_entry {
         return RunOutcome::Refused {
             error: InstrumentError::UnknownEntryPoint,
         };
@@ -66,6 +71,17 @@ pub fn run_entry(
     if req.input.is_empty() {
         return RunOutcome::Held {
             receipt: bind_receipt(installed, req, &[], "held"),
+        };
+    }
+    if is_qinst_entry {
+        return match execute_qinst_entry_bytes(req.entry_point, req.input) {
+            Ok(report) => {
+                let out_bytes = serde_json::to_vec(&report).unwrap_or_default();
+                RunOutcome::Completed {
+                    receipt: bind_receipt(installed, req, &out_bytes, "completed"),
+                }
+            }
+            Err(error) => RunOutcome::Refused { error },
         };
     }
     if let Some(kind) = CoreInstrumentKind::from_slug_or_id(installed.release_id.as_str())

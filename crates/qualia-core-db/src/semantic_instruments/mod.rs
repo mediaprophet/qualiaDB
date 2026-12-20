@@ -21,6 +21,11 @@ pub mod resolve;
 pub mod rpl;
 pub mod statistical_sphere;
 pub mod visual;
+pub mod wgsl_bridge;
+mod wgsl_bridge_capsules;
+mod wgsl_bridge_shaders;
+#[cfg(test)]
+mod wgsl_bridge_tests;
 
 pub use attestation::{
     badge_export, issue_capability_award, issue_native, issue_w3c, verify_native, verify_w3c,
@@ -42,7 +47,11 @@ pub use evaluators::{
     SourceTerminologyReconciliation, WellfairFairnessRightsReview,
 };
 pub use execution::{preflight, run_entry, ExecutionReceipt, RunOutcome, RunRequest};
-pub use manifest::{InstrumentManifest, COLLECTABLE_FORMAT_VERSION};
+pub use manifest::{
+    is_supported_format_version, InstrumentManifest, QinstSpecializationMetadata,
+    COLLECTABLE_FORMAT_VERSION, LEGACY_COLLECTABLE_FORMAT_VERSION, PC_PAYDOWN_POLICY_URI,
+    QINST_SEMANTIC_INSTRUMENT_CLASS, SI_SEMANTIC_INSTRUMENT_CLASS,
+};
 pub use manufacture::{
     assert_can_publish, inspect_for_publish, AuthoringLayer, PublishInspection, WASM_Q42_HELD,
 };
@@ -63,3 +72,12 @@ pub use statistical_sphere::{
     StatisticalInstrumentSpec, StatisticalMethodKind, StatisticalResultClaim,
 };
 pub use visual::{demo_badge_10d, VISUAL_MEDIA_TYPE};
+pub use wgsl_bridge::{
+    enforce_honesty_inputs, evaluate_qinst_oracle, execute_qinst_capsule,
+    execute_qinst_entry_bytes, is_qinst_wgsl_entry_point, qinst_capsule_by_entry_point,
+    qinst_capsule_by_release_or_uri, reference_qinst_capsules, validate_qinst_capsule_wgsl,
+    verify_qinst_test_manifest, DeterministicVector, HonestyInputDomain, HonestyInputRequirement,
+    QinstCapsuleKind, QinstCapsuleSpec, QinstExecutionReport, WeglInstrumentEntrypoint,
+    WgslInstrumentEntrypoint, WgslValidationSummary, QINST_EULER_BERNOULLI_ENTRY,
+    QINST_KIRCHHOFF_THERMAL_ENTRY, QINST_MONIN_OBUKHOV_ENTRY,
+};
