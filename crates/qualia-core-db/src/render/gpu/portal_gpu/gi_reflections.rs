@@ -170,6 +170,10 @@ impl GiReflectionsGpu {
         self.multi_display_seam_safe = enabled;
     }
 
+    pub(in crate::render::gpu) fn is_multi_display_seam_safe(&self) -> bool {
+        self.multi_display_seam_safe
+    }
+
     pub(in crate::render::gpu) fn hardware_ray_query_supported(&self) -> bool {
         self.hw_ray_query_supported
     }
@@ -359,8 +363,7 @@ impl PortalGpu {
         );
 
         let cam = self.camera.clamped();
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let cam_u = cam.to_uniform(aspect, false);
+        let cam_u = self.active_camera_uniform(false);
         let eye = crate::render::camera::orbit_eye_position_target(
             cam.yaw, cam.pitch, cam.zoom, cam.target,
         );
@@ -460,6 +463,7 @@ impl PortalGpu {
                         inv_vp,
                         eye,
                         self.gi_reflections.frame_index,
+                        self.gi_reflections.multi_display_seam_safe,
                         self.camera.sun_dir,
                         self.camera.sun_intensity,
                         self.camera.ambient_intensity,

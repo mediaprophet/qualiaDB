@@ -39,10 +39,20 @@ pub use etalon_render::anvil_runtime::{
     AnvilTraceSummary, EtalonTierKnobSet, OUTPUT_MODE_OUT01_REC2020_HDR,
     OUTPUT_MODE_OUT06_WEBGL2_ATLAS, OUTPUT_MODE_OUT07_MULTI_FRUSTUM_DISPLAY,
 };
+pub use etalon_render::output_adaptation::OutputAdaptationMode;
+pub use etalon_render::output_adaptation_out07::{
+    evaluate_out07_pixel_reference, validate_out07_shader_prism, MultiFrustumUniforms,
+    OffAxisFrustum, Out07DisplayOetf, Out07Error, OA_MODE_OUT07_MULTI_FRUSTUM,
+    OUT07_FLAG_APPLY_OVERSCAN_CROP, OUT07_FLAG_BYPASS_WARP_AND_BLEND,
+    OUT07_FLAG_ENABLE_HARDING_POST, OUT07_FLAG_HAS_BEZEL_MASK, OUT07_FLAG_USE_LUT_3D,
+    OUT07_FLAG_USE_WARP_MAP,
+};
 pub use etalon_render::verification_telemetry::{
     strict_no_fallback_enabled, AovOutputMode, PassTraceEntry, RenderFallbackCounters,
     RenderPassTrace,
 };
+pub mod cluster_sync;
+pub mod multi_gpu;
 pub use five_band_substrate::*;
 pub use portal_gpu::cohort_deform::CohortDeformPassSummary;
 pub use portal_gpu::indirect_slab::{SlabAssetInput, SlabInstanceInput, SLAB_REP_BREP};

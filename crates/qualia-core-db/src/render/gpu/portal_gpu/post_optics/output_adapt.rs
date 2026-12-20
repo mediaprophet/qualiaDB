@@ -316,10 +316,16 @@ impl OutputAdaptGpu {
             );
         }
 
-        let mode = if self.harding_enabled && targets.has_prev {
-            OutputAdaptationMode::Out05HardingTemporal
-        } else {
-            OutputAdaptationMode::Out01Rec2020Hdr
+        let requested_mode = OutputAdaptationMode::from_u32(self.params.mode_flags[0]);
+        let mode = match requested_mode {
+            Some(OutputAdaptationMode::Out06WebGl2Atlas) => OutputAdaptationMode::Out06WebGl2Atlas,
+            Some(OutputAdaptationMode::Out07MultiFrustumDisplay) => {
+                OutputAdaptationMode::Out07MultiFrustumDisplay
+            }
+            _ if self.harding_enabled && targets.has_prev => {
+                OutputAdaptationMode::Out05HardingTemporal
+            }
+            _ => OutputAdaptationMode::Out01Rec2020Hdr,
         };
         self.frame_counter = self.frame_counter.wrapping_add(1);
         self.params = self.params.with_tonemap(tonemap_curve);

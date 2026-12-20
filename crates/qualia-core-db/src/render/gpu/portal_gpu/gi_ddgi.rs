@@ -62,6 +62,7 @@ pub(in crate::render::gpu) struct DdgiRuntimeGpu {
     blend_irr_pipeline: Option<etalon::ComputePipeline>,
     blend_vis_pipeline: Option<etalon::ComputePipeline>,
     frame_index: u32,
+    probes_frozen: bool,
 }
 
 impl DdgiRuntimeGpu {
@@ -152,6 +153,7 @@ impl DdgiRuntimeGpu {
             blend_irr_pipeline,
             blend_vis_pipeline,
             frame_index: 0,
+            probes_frozen: false,
         }
     }
 
@@ -284,6 +286,15 @@ impl DdgiRuntimeGpu {
     ) -> Option<DdgiPassSummary> {
         if !self.is_ddgi_active() {
             return None;
+        }
+        if self.probes_frozen && self.frame_index > 0 {
+            return Some(DdgiPassSummary {
+                trace_dispatches: 0,
+                blend_dispatches: 0,
+                probe_count: self.cfg.total_probes(),
+                bvh_triangles: self.bvh_tri_count,
+                bvh_nodes: self.bvh_node_count,
+            });
         }
         let (Some(tl), Some(tp), Some(bl), Some(bip), Some(bvp)) = (
             self.trace_layout.as_ref(),
@@ -426,6 +437,12 @@ impl PortalGpu {
     /// so multi-frustum tiled walls remain `< 1 LSB` seam-free).
     pub fn set_multi_display_seam_safe(&mut self, enabled: bool) {
         self.gi_reflections.set_multi_display_seam_safe(enabled);
+    }
+
+    /// Freezes converged DDGI probes across multi-display tile passes of the same frame so every
+    /// frustum samples the exact same world-space irradiance snapshot (`WP-SOTA-21/22`).
+    pub fn set_ddgi_probes_frozen(&mut self, frozen: bool) {
+        self.gi_ddgi.probes_frozen = frozen;
     }
 
     /// Returns `true` when the active GPU device exposes hardware `EXPERIMENTAL_RAY_QUERY`.

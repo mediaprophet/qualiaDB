@@ -113,6 +113,7 @@ pub(super) fn dispatch_rt_bvh_gi(
     inv_view_proj: [[f32; 4]; 4],
     eye: [f32; 3],
     frame_index: u32,
+    seam_safe: bool,
     sun_dir: [f32; 3],
     sun_intensity: f32,
     ambient_intensity: f32,
@@ -124,7 +125,12 @@ pub(super) fn dispatch_rt_bvh_gi(
     let u = RtGiUniformGpu {
         view_proj,
         inv_view_proj,
-        eye_and_frame: [eye[0], eye[1], eye[2], frame_index as f32],
+        eye_and_frame: [
+            eye[0],
+            eye[1],
+            eye[2],
+            if seam_safe { -1.0 } else { frame_index as f32 },
+        ],
         sun_dir_intensity: [sun_dir[0], sun_dir[1], sun_dir[2], sun_intensity],
         viewport_and_surfel: [width as f32, height as f32, 0.55, 0.25],
         counts: [nodes, tris, RT_SURFEL_BUCKET_COUNT, scene_light_count],

@@ -184,6 +184,8 @@ pub(crate) struct Sota16PassesGpu {
     pub(crate) frame_index: u64,
     pub(crate) anvil_knobs: Option<etalon_render::EtalonTierKnobSet>,
     pub(crate) anvil_summary: Option<etalon_render::AnvilTraceSummary>,
+    pub(crate) off_axis_frustum: Option<etalon_render::OffAxisFrustum>,
+    pub(crate) cluster_sync_telemetry: Option<serde_json::Value>,
 }
 
 impl Sota16PassesGpu {
@@ -216,6 +218,8 @@ impl Sota16PassesGpu {
             frame_index: 0,
             anvil_knobs: None,
             anvil_summary: None,
+            off_axis_frustum: None,
+            cluster_sync_telemetry: None,
         }
     }
 

@@ -7,10 +7,7 @@ use crate::render::physics::Admission;
 impl PortalGpu {
     /// Writes `camera-uniform` (applying Halton (2, 3) sub-pixel TAA jitter when active).
     pub(super) fn write_camera_uniform(&mut self, encoder: &mut etalon::CommandEncoder, time: f32) {
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let mut uniform = self
-            .camera
-            .to_uniform(aspect, self.tensor_raw_buf.is_some());
+        let mut uniform = self.active_camera_uniform(self.tensor_raw_buf.is_some());
         let jitter_px = self.sota16.post_optics.current_jitter_px();
         if jitter_px[0].abs() > 1.0e-7 || jitter_px[1].abs() > 1.0e-7 {
             // Left-multiply clip-space translation J * (P * V): clip.xy' = clip.xy + d_ndc * clip.w.
@@ -251,7 +248,15 @@ impl PortalGpu {
                 }
             }
         }
-        let pcss_enabled = if resolution >= 1024 { 1.0 } else { 0.0 };
+        let pcss_enabled = if resolution >= 1024 {
+            if self.gi_reflections.is_multi_display_seam_safe() {
+                2.0
+            } else {
+                1.0
+            }
+        } else {
+            0.0
+        };
         let local_uniform = shadows::LocalShadowAtlasUniform {
             atlas_params: [
                 allocator.allocated_count as f32,

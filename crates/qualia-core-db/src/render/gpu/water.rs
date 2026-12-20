@@ -55,6 +55,7 @@ pub(super) struct WaterGpu {
     shoreline_edges: u32,
     shoreline_evaluations: u64,
     shoreline_working_bytes: u64,
+    seam_safe_refraction_disabled: bool,
     _geometry_reservation: Option<VramReservation<'static>>,
 }
 
@@ -363,8 +364,14 @@ impl WaterGpu {
             shoreline_edges: 0,
             shoreline_evaluations: 0,
             shoreline_working_bytes: 0,
+            seam_safe_refraction_disabled: false,
             _geometry_reservation: None,
         }
+    }
+
+    /// Disables viewport-UV-scaled screen-space underwater refraction under `H6MultiDisplay`.
+    pub(super) fn set_seam_safe_refraction_disabled(&mut self, disabled: bool) {
+        self.seam_safe_refraction_disabled = disabled;
     }
 
     /// Sets `viewport`.
@@ -400,7 +407,11 @@ impl WaterGpu {
         belt: &mut UniformBelt,
         encoder: &mut etalon::CommandEncoder,
     ) {
-        belt.write_and_unmap(bytemuck::bytes_of(&self.uniform));
+        let mut uniform = self.uniform;
+        if self.seam_safe_refraction_disabled {
+            uniform.viewport[3] = 0.0;
+        }
+        belt.write_and_unmap(bytemuck::bytes_of(&uniform));
         belt.record_copy(encoder, &self.uniform_buf, 0);
         // The caller advances the shared belt after this copy, keeping all
         // frame-owned writes in one preallocated ring.

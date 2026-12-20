@@ -391,8 +391,7 @@ impl PortalGpu {
     pub fn current_camera_view_projection(
         &self,
     ) -> crate::render::temporal_producers::Mat4ColumnMajor {
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let raw = self.camera.view_projection(aspect);
+        let raw = self.active_camera_uniform(false).view_projection;
         crate::render::temporal_producers::Mat4ColumnMajor::from_cols(raw)
     }
 

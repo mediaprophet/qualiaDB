@@ -129,7 +129,7 @@ impl PortalGpu {
             .volumetric_fog
             .apply_tier(&self.device, map_froxel_tier(actual.profile));
 
-        // 7. TAA Halton phase count + single-pass AMD CAS (0.0 on H6 seam-safe).
+        // 7. TAA Halton phase count + single-pass AMD CAS (0.0 on H6 seam-safe; disable unsynced jitter).
         let tier_u8 = actual.profile.as_u8();
         let phase_count = if tier_u8 >= 3 { 16 } else { 8 };
         let cas = if actual.multi_display_seam_safe {
@@ -137,17 +137,93 @@ impl PortalGpu {
         } else {
             cas_sharpness_for_tier(0.35, tier_u8)
         };
-        self.configure_taa_post(actual.taa_enabled, phase_count, 1.4, cas, tier_u8);
+        self.configure_taa_post(
+            actual.taa_enabled && !actual.multi_display_seam_safe,
+            phase_count,
+            1.4,
+            cas,
+            tier_u8,
+        );
 
-        // 8. Output adaptation mode + rig-locked exposure on H6MultiDisplay.
+        // 8. Output adaptation mode + rig-locked exposure + seam-safe bloom/dither/water on H6MultiDisplay.
         self.sota16
             .post_optics
             .apply_anvil_output_mode(actual.output_adaptation_mode, actual.rig_locked_exposure);
+        if let Some(bloom) = self.bloom.as_mut() {
+            bloom.bloom_strength = if actual.multi_display_seam_safe {
+                0.0
+            } else {
+                etalon_render::bloom::BLOOM_STRENGTH
+            };
+            bloom.dither_strength = if actual.multi_display_seam_safe {
+                0.0
+            } else {
+                etalon_render::bloom::DEFAULT_BLOOM_DITHER_STRENGTH
+            };
+        }
+        self.water
+            .set_seam_safe_refraction_disabled(actual.multi_display_seam_safe);
 
         // Record active Anvil state for `render_pass_trace.json`.
         self.sota16.anvil_knobs = Some(actual);
         self.sota16.anvil_summary = Some(summary.clone());
         Ok(summary)
+    }
+
+    /// Configures an asymmetric off-axis display frustum sharing the camera's nodal eye & orientation
+    /// (`WP-SOTA-21`). Pass `None` to return to symmetric `PORTAL_FOV_Y_RAD` projection.
+    pub fn set_off_axis_frustum(
+        &mut self,
+        frustum: Option<etalon_render::OffAxisFrustum>,
+    ) -> Result<(), String> {
+        if let Some(f) = frustum {
+            f.validate()
+                .map_err(|e| format!("invalid OffAxisFrustum: {e}"))?;
+        }
+        self.sota16.off_axis_frustum = frustum;
+        self.previous_camera_view_projection = None;
+        if let Some(temporal) = self.temporal_resolve.as_mut() {
+            temporal.invalidate_history();
+        }
+        Ok(())
+    }
+
+    /// Returns the currently configured off-axis display frustum, if any.
+    pub fn off_axis_frustum(&self) -> Option<etalon_render::OffAxisFrustum> {
+        self.sota16.off_axis_frustum
+    }
+
+    /// Builds the active `CameraUniform` (replacing the projection with `OffAxisFrustum` while
+    /// keeping the exact shared nodal eye & `look_at_rh` view basis when off-axis mode is active).
+    pub(super) fn active_camera_uniform(
+        &self,
+        tensor_mode: bool,
+    ) -> etalon_render::spatial_math::telemetry::CameraUniform {
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let mut uniform = self.camera.to_uniform(aspect, tensor_mode);
+        if let Some(frustum) = self.sota16.off_axis_frustum {
+            if let Ok(proj) = frustum.build_off_axis_projection_matrix() {
+                let state = self.camera.clamped();
+                let eye = crate::render::camera::orbit_eye_position_target(
+                    state.yaw,
+                    state.pitch,
+                    state.zoom,
+                    state.target,
+                );
+                let view = crate::render::camera::look_at_rh(eye, state.target, [0.0, 1.0, 0.0]);
+                uniform.view_projection = crate::render::camera::mat4_mul_col(proj, view);
+            }
+        }
+        uniform
+    }
+
+    /// Attaches live `ClusterSyncTelemetry` (`WP-SOTA-22`) mirrored under `"cluster_sync"` in
+    /// `render_pass_trace.json`.
+    pub fn set_cluster_sync_telemetry(
+        &mut self,
+        telemetry: Option<&super::super::cluster_sync::ClusterSyncTelemetry>,
+    ) {
+        self.sota16.cluster_sync_telemetry = telemetry.and_then(|t| serde_json::to_value(t).ok());
     }
 
     /// Returns the active Anvil profile trace summary, if an Anvil profile has been applied.

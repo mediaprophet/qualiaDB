@@ -364,6 +364,18 @@ impl PortalGpu {
         );
         let view_matrix =
             etalon_render::spatial_math::camera::look_at_rh(eye, cam.target, [0.0, 1.0, 0.0]);
+        let tan_half_fov = self
+            .sota16
+            .off_axis_frustum
+            .and_then(|f| f.effective_tangents().ok())
+            .map(|[lt, rt, bt, tt]| {
+                lt.abs()
+                    .max(rt.abs())
+                    .max(bt.abs())
+                    .max(tt.abs())
+                    .max(etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV)
+            })
+            .unwrap_or(etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV);
         let dispatches = self.cluster_lights.dispatch_cull(
             &self.queue,
             encoder,
@@ -371,7 +383,7 @@ impl PortalGpu {
             self.height,
             cam.near_plane,
             etalon_render::spatial_math::camera::CAMERA_FAR_PLANE,
-            etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV,
+            tan_half_fov,
             view_matrix,
             &self.scene_lights,
         );
