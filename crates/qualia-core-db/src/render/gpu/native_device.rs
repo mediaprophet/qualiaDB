@@ -111,23 +111,22 @@ fn select_preferred_adapter(
     } else {
         PowerPreference::HighPerformance
     };
-    let adapter = match pollster::block_on(instance.request_adapter(
-        &etalon::RequestAdapterOptions {
+    let adapter =
+        match pollster::block_on(instance.request_adapter(&etalon::RequestAdapterOptions {
             power_preference,
             ..Default::default()
-        },
-    )) {
-        Ok(a) => a,
-        Err(primary_err) => pollster::block_on(instance.request_adapter(
-            &etalon::RequestAdapterOptions {
-                power_preference: PowerPreference::None,
-                ..Default::default()
-            },
-        ))
-        .map_err(|fallback_err| {
-            format!("{backend:?}: primary: {primary_err}; fallback: {fallback_err}")
-        })?,
-    };
+        })) {
+            Ok(a) => a,
+            Err(primary_err) => {
+                pollster::block_on(instance.request_adapter(&etalon::RequestAdapterOptions {
+                    power_preference: PowerPreference::None,
+                    ..Default::default()
+                }))
+                .map_err(|fallback_err| {
+                    format!("{backend:?}: primary: {primary_err}; fallback: {fallback_err}")
+                })?
+            }
+        };
     if reject_igpu && adapter.get_info().device_type == etalon::DeviceType::IntegratedGpu {
         return Err(format!(
             "rejected IntegratedGpu '{}' on {backend:?} (discrete-only policy active)",
@@ -168,7 +167,9 @@ pub(super) fn request_offscreen_device() -> Result<(Arc<Device>, Arc<Queue>), St
         match pollster::block_on(adapter.request_device(&etalon::DeviceDescriptor {
             label: Some("Qualia native render device"),
             required_features: adapter.features()
-                & (etalon::Features::TIMESTAMP_QUERY | etalon::Features::INDIRECT_FIRST_INSTANCE),
+                & (etalon::Features::TIMESTAMP_QUERY
+                    | etalon::Features::INDIRECT_FIRST_INSTANCE
+                    | etalon::Features::EXPERIMENTAL_RAY_QUERY),
             required_limits: adapter.limits(),
             ..Default::default()
         })) {

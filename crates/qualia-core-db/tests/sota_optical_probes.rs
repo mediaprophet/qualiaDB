@@ -309,27 +309,41 @@ fn optical_probe_suite_and_aov_bundle() {
         sota_optical_probes_support::mat5_probe::run_mat5_optical_layers_probe(&out_dir, 680, 400);
     let (svt_metrics, svt_trace) =
         sota_optical_probes_support::svt_probe::run_svt_mip_feedback_probe(&out_dir, 512, 320);
+    let (gi_ladder_metrics, gi_h3_trace, gi_h5_trace) =
+        sota_optical_probes_support::gi_probe::run_gi_reflections_ladder_probe(&out_dir, 384, 256);
 
-    // Emit the live WP-SOTA-13 SVT mip-feedback pass trace as render_pass_trace.json.
+    // Emit the live WP-SOTA-15 H3 DDGI + Hi-Z SSR pass trace as render_pass_trace.json.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&svt_trace).expect("serialize svt render_pass_trace"),
+        serde_json::to_string_pretty(&gi_h3_trace).expect("serialize gi_h3 render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-13",
+        "work_packet": "WP-SOTA-15",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": svt_trace.fallback_counters,
+        "fallback_counters": gi_h3_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": gi_h3_trace.passes.len(),
+            "total_draws": gi_h3_trace.total_draws(),
+            "total_dispatches": gi_h3_trace.total_dispatches(),
+            "active_tonemap": gi_h3_trace.active_tonemap,
+            "hdr_active": gi_h3_trace.hdr_active,
+            "ibl_cubemap_bound": gi_h3_trace.ibl_cubemap_bound,
+            "passes": gi_h3_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "gi_h5_pass_trace_summary": {
+            "pass_count": gi_h5_trace.passes.len(),
+            "total_draws": gi_h5_trace.total_draws(),
+            "total_dispatches": gi_h5_trace.total_dispatches(),
+            "passes": gi_h5_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "svt_pass_trace_summary": {
             "pass_count": svt_trace.passes.len(),
             "total_draws": svt_trace.total_draws(),
             "total_dispatches": svt_trace.total_dispatches(),
-            "active_tonemap": svt_trace.active_tonemap,
-            "hdr_active": svt_trace.hdr_active,
-            "ibl_cubemap_bound": svt_trace.ibl_cubemap_bound,
             "passes": svt_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "mat5_pass_trace_summary": {
@@ -374,6 +388,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "water_reflection_ibl": water_metrics,
             "shadow_grounding": shadow_metrics,
             "cornell_gi": cornell_metrics,
+            "gi_reflections_ladder": gi_ladder_metrics,
             "seam_2x2": seam_metrics,
             "gtao_crevice": gtao_metrics,
             "multi_light_cluster": cluster_metrics,
@@ -403,6 +418,9 @@ fn optical_probe_suite_and_aov_bundle() {
         "water_reflection_ibl.png",
         "shadow_grounding.png",
         "cornell_gi.png",
+        "cornell_gi_indirect.png",
+        "gi_h3_ddgi_ssr_beauty.png",
+        "gi_h5_rt_surfel_beauty.png",
         "seam_2x2.png",
         "gtao_crevice.png",
         "gtao_crevice_ao.png",

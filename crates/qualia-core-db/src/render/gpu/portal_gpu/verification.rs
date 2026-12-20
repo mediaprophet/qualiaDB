@@ -215,6 +215,37 @@ impl PortalGpu {
                 ],
             );
         }
+        if let Some(ddgi) = counts.ddgi_gi_pass {
+            push(
+                &mut self.last_pass_trace,
+                "ddgi_trace",
+                "portal-ddgi-trace-pipeline",
+                0,
+                ddgi.trace_dispatches,
+                vec![
+                    "ddgi_volume_uniform".into(),
+                    "scene_bvh_nodes".into(),
+                    "scene_bvh_tris".into(),
+                    "ddgi_ray_results".into(),
+                    format!("probes:{}", ddgi.probe_count),
+                    format!("bvh_tris:{}", ddgi.bvh_triangles),
+                    format!("bvh_nodes:{}", ddgi.bvh_nodes),
+                ],
+            );
+            push(
+                &mut self.last_pass_trace,
+                "ddgi_blend",
+                "portal-ddgi-blend-pipeline",
+                0,
+                ddgi.blend_dispatches,
+                vec![
+                    "ddgi_ray_results".into(),
+                    "ddgi_atlas_rgba16f".into(),
+                    "ddgi_chebyshev_visibility".into(),
+                    format!("probes:{}", ddgi.probe_count),
+                ],
+            );
+        }
         if let Some(cull) = counts.hzb_cull_stats {
             let mut res = vec![
                 "hzb_depth_pyramid".into(),
@@ -563,6 +594,78 @@ impl PortalGpu {
                 vec!["ambient_bind_group".into()],
             );
         }
+        if let Some(refl) = counts.gi_reflections_pass {
+            if refl.gbuf_draws > 0 {
+                push(
+                    &mut self.last_pass_trace,
+                    "gi_gbuf",
+                    "portal-gi-gbuf-pipeline",
+                    refl.gbuf_draws,
+                    0,
+                    vec!["gi_gbuf_rgba16f".into(), "scene_depth".into()],
+                );
+            }
+            if refl.hzb_dispatches > 0 {
+                push(
+                    &mut self.last_pass_trace,
+                    "hzb_depth_pyramid",
+                    "portal-hzb-depth-pipeline",
+                    0,
+                    refl.hzb_dispatches,
+                    vec![
+                        "scene_depth".into(),
+                        "hzb_pyramid_r32f".into(),
+                        format!("mips:{}", refl.hzb_mips),
+                    ],
+                );
+            }
+            if refl.ssr_dispatches > 0 {
+                push(
+                    &mut self.last_pass_trace,
+                    "ssr_hiz",
+                    "portal-ssr-hiz-pipeline",
+                    0,
+                    refl.ssr_dispatches,
+                    vec![
+                        "hdr_scene_color".into(),
+                        "gi_gbuf_rgba16f".into(),
+                        "hzb_pyramid_r32f".into(),
+                        "ibl_specular_cubemap".into(),
+                    ],
+                );
+            } else if refl.seam_safe_ssr_suppressed {
+                push(
+                    &mut self.last_pass_trace,
+                    "ssr_hiz_suppressed_seam_safe",
+                    "portal-ssr-hiz-seam-safe-override",
+                    0,
+                    0,
+                    vec!["multi_display_seam_safe:true".into()],
+                );
+            }
+            if refl.rt_dispatches > 0 {
+                let (pass_name, pipe, mode) = if refl.used_hardware_ray_query {
+                    ("rt_ray_query_gi", "portal-rt-ray-query-gi-pipeline", "hw_ray_query:true")
+                } else {
+                    ("rt_bvh_gi", "portal-rt-bvh-gi-pipeline", "hw_ray_query_fallback:rt_bvh_gi")
+                };
+                push(
+                    &mut self.last_pass_trace,
+                    pass_name,
+                    pipe,
+                    0,
+                    refl.rt_dispatches,
+                    vec![
+                        "hdr_scene_color".into(),
+                        "gi_gbuf_rgba16f".into(),
+                        "scene_bvh_nodes".into(),
+                        "scene_bvh_tris".into(),
+                        "rt_surfel_hash_cache".into(),
+                        mode.into(),
+                    ],
+                );
+            }
+        }
         if counts.temporal_recorded {
             push(
                 &mut self.last_pass_trace,
@@ -618,6 +721,7 @@ pub(super) struct FramePassCounts {
     pub svt_feedback_pass: Option<crate::render::svt_runtime::SvtFramePassSummary>,
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
+    pub ddgi_gi_pass: Option<super::gi_ddgi::DdgiPassSummary>,
     pub hzb_cull_stats: Option<super::super::SlabCullStats>,
     pub biome_grass_stats: Option<super::super::BiomeGrassStats>,
     pub ao_prepass_draws: Option<u64>,
@@ -635,6 +739,7 @@ pub(super) struct FramePassCounts {
     pub holographic_drew: bool,
     pub tensor_projector_draws: u64,
     pub ambient_particle_draws: u64,
+    pub gi_reflections_pass: Option<super::gi_reflections::GiReflectionsSummary>,
     pub temporal_recorded: bool,
     pub bloom_executed: bool,
     pub output_chain_executed: bool,

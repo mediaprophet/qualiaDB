@@ -68,6 +68,7 @@ pub use mesh_slab::{
     ProceduralSynthesisGpu, ResidentAssetEntry, SkinAttrVertex, SlabRange, SlabRangeAllocator,
     SubmeshSlice,
 };
+pub use etalon_render::lighting::GiQualityTier;
 pub use portal_gpu::lighting_passes::{
     ClusterGridParamsGpu, ClusterLightMasksUniformGpu, ClusterLightPipelineGpu,
     DeferredSpectralResolvePipelineGpu, DielectricVolumeIopGpu, FoliageLodPipelineGpu,
@@ -318,6 +319,11 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
             etalon::ShaderStages::FRAGMENT,
             std::mem::size_of::<shadows::LocalShadowAtlasUniform>() as u64,
         ),
+        uniform_entry(
+            17,
+            etalon::ShaderStages::FRAGMENT,
+            std::mem::size_of::<etalon_render::lighting::DdgiVolumeUniform>() as u64,
+        ),
     ];
     device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-frame-lighting-layout"),
@@ -342,7 +348,9 @@ pub(super) fn create_mesh_frame_bind(
     ao_uniform: &etalon::Buffer,
     atmosphere_uniform: &etalon::Buffer,
     ibl: &IblCubemapGenerator,
+    brdf_or_ddgi_view: &etalon::TextureView,
     cluster_lights: &ClusterLightPipelineGpu,
+    ddgi_volume: &etalon::Buffer,
 ) -> etalon::BindGroup {
     device.create_bind_group(&etalon::BindGroupDescriptor {
         label: Some("portal-mesh-frame-lighting-bind"),
@@ -398,7 +406,7 @@ pub(super) fn create_mesh_frame_bind(
             },
             etalon::BindGroupEntry {
                 binding: 12,
-                resource: etalon::BindingResource::TextureView(&ibl.brdf_lut_view),
+                resource: etalon::BindingResource::TextureView(brdf_or_ddgi_view),
             },
             etalon::BindGroupEntry {
                 binding: 13,
@@ -415,6 +423,10 @@ pub(super) fn create_mesh_frame_bind(
             etalon::BindGroupEntry {
                 binding: 16,
                 resource: local_shadow_uniform.as_entire_binding(),
+            },
+            etalon::BindGroupEntry {
+                binding: 17,
+                resource: ddgi_volume.as_entire_binding(),
             },
         ],
     })
@@ -650,6 +662,8 @@ pub struct PortalGpu {
     cluster_lights: ClusterLightPipelineGpu,
     scene_lights: Vec<SceneLightGpu>,
     cluster_lights_dirty: bool,
+    gi_ddgi: portal_gpu::gi_ddgi::DdgiRuntimeGpu,
+    gi_reflections: portal_gpu::gi_reflections::GiReflectionsGpu,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,
@@ -755,6 +769,7 @@ impl PortalGpu {
         self.temporal_reset_pending = true;
         self.previous_camera_view_projection = None;
         self.rebuild_ao_resources();
+        self.gi_reflections.resize(&self.device, width, height);
         self.sync_bloom_targets();
         Ok((width, height))
     }

@@ -302,6 +302,9 @@ impl PortalGpu {
             .as_ref()
             .map(|target| &target.view)
             .unwrap_or(&self.shadow_fallback_d2_view);
+        let brdf_or_ddgi_view = self
+            .gi_ddgi
+            .active_brdf_or_ddgi_view(&self.ibl_cubemap.brdf_lut_view);
         self.mesh_frame_bind = create_mesh_frame_bind(
             &self.device,
             &self.mesh_frame_layout,
@@ -317,7 +320,9 @@ impl PortalGpu {
             &self.ao_uniform_buf,
             &self.atmosphere_uniform_buf,
             &self.ibl_cubemap,
+            brdf_or_ddgi_view,
             &self.cluster_lights,
+            self.gi_ddgi.volume_buffer(),
         );
         self.ao_targets = targets;
         self.ao_history_valid = false;

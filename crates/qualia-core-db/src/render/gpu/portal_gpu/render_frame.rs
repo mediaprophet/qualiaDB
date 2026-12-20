@@ -197,6 +197,7 @@ impl PortalGpu {
                 self._frame_target_reservation = frame_target_reservation;
                 self.temporal_reset_pending = true;
                 self.rebuild_ao_resources();
+                self.gi_reflections.resize(&self.device, fw, fh);
                 self.sync_bloom_targets();
                 self.write_camera_uniform(&mut encoder, time);
             }
@@ -241,6 +242,7 @@ impl PortalGpu {
         };
         let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
         let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
+        let ddgi_gi_pass = self.record_ddgi_gi_pass(&mut encoder);
         let hzb_cull_stats = self.record_hzb_indirect_cull_pass(&mut encoder, time);
         let biome_grass_stats = self.record_biome_grass_compute_pass(&mut encoder, time);
         self.write_ao_uniform(&mut encoder);
@@ -282,6 +284,7 @@ impl PortalGpu {
             svt_feedback_pass,
             ibl_convolve_dispatches,
             cluster_light_pass,
+            ddgi_gi_pass,
             hzb_cull_stats,
             biome_grass_stats,
             ao_prepass_draws,
@@ -482,6 +485,7 @@ impl PortalGpu {
                         trace_counts.ambient_particle_draws.saturating_add(1);
                 }
             }
+            trace_counts.gi_reflections_pass = self.record_gi_reflections_pass(&mut encoder);
         } else {
             let scene_target = if aov_bypass {
                 &view

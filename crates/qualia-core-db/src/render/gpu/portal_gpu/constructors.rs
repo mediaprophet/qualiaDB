@@ -3,9 +3,9 @@ use super::super::native_device;
 use super::super::PortalGpu;
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
 use super::super::{mark_portal_gpu_canvas_claimed, portal_gpu_init_aborted};
+use std::sync::Arc;
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
 use wasm_bindgen::JsCast;
-use std::sync::Arc;
 
 impl PortalGpu {
     /// Create a linear RGBA8 offscreen target on the verified shared physical GPU.
@@ -207,13 +207,19 @@ impl PortalGpu {
             .find(|f| f.has_srgb_suffix())
             .unwrap_or(caps.formats[0]);
 
+        let required_features = adapter.features()
+            & (etalon::Features::TIMESTAMP_QUERY
+                | etalon::Features::INDIRECT_FIRST_INSTANCE
+                | etalon::Features::EXPERIMENTAL_RAY_QUERY);
+        let mut required_limits = etalon::Limits::downlevel_defaults();
+        if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
+            required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
+        }
         let (device, queue) =
             pollster::block_on(adapter.request_device(&etalon::DeviceDescriptor {
                 label: Some("Webizen GPU Surface"),
-                required_features: adapter.features()
-                    & (etalon::Features::TIMESTAMP_QUERY
-                        | etalon::Features::INDIRECT_FIRST_INSTANCE),
-                required_limits: etalon::Limits::downlevel_defaults(),
+                required_features,
+                required_limits,
                 memory_hints: etalon::MemoryHints::default(),
                 ..Default::default()
             }))
@@ -278,8 +284,7 @@ impl PortalGpu {
         let Some(canvas) = detached_adapter_probe_canvas() else {
             return false;
         };
-        let responded =
-            Self::adapter_responds_on(etalon::Backends::GL, Some(canvas.clone())).await;
+        let responded = Self::adapter_responds_on(etalon::Backends::GL, Some(canvas.clone())).await;
         release_detached_webgl2(&canvas);
         responded
     }
@@ -386,16 +391,8 @@ impl PortalGpu {
             .create_surface(etalon::SurfaceTarget::Canvas(canvas.clone()))
             .map_err(|e| format!("surface: {e}"))?;
 
-        Self::assemble_portal_gpu(
-            adapter,
-            device,
-            queue,
-            surface,
-            width,
-            height,
-            particle_cap,
-        )
-        .await
+        Self::assemble_portal_gpu(adapter, device, queue, surface, width, height, particle_cap)
+            .await
     }
 
     /// GL-only instance. WebGL2 adapters require a canvas surface before
@@ -425,16 +422,8 @@ impl PortalGpu {
 
         let adapter = Self::request_portal_adapter(&instance, Some(&surface)).await?;
         let (device, queue) = Self::request_portal_device(&adapter).await?;
-        Self::assemble_portal_gpu(
-            adapter,
-            device,
-            queue,
-            surface,
-            width,
-            height,
-            particle_cap,
-        )
-        .await
+        Self::assemble_portal_gpu(adapter, device, queue, surface, width, height, particle_cap)
+            .await
     }
 
     #[cfg(all(target_arch = "wasm32", feature = "portal"))]
@@ -475,17 +464,22 @@ impl PortalGpu {
         if portal_gpu_init_aborted() {
             return Err("aborted".into());
         }
-        let required_limits = if adapter.get_info().backend == etalon::Backend::Gl {
+        let required_features = adapter.features()
+            & (etalon::Features::TIMESTAMP_QUERY
+                | etalon::Features::INDIRECT_FIRST_INSTANCE
+                | etalon::Features::EXPERIMENTAL_RAY_QUERY);
+        let mut required_limits = if adapter.get_info().backend == etalon::Backend::Gl {
             adapter.limits()
         } else {
             crate::gpu_context::webgpu_minimum_limits()
         };
+        if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
+            required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
+        }
         adapter
             .request_device(&etalon::DeviceDescriptor {
                 label: Some("qualia-portal-gpu"),
-                required_features: adapter.features()
-                    & (etalon::Features::TIMESTAMP_QUERY
-                        | etalon::Features::INDIRECT_FIRST_INSTANCE),
+                required_features,
                 // Request minimum WebGPU limits on WebGPU, or the adapter's advertised
                 // limits on WebGL2 (which pairs with DownlevelFlags::READ_ONLY_STORAGE_EMULATION).
                 required_limits,

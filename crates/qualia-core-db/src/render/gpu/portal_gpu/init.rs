@@ -459,6 +459,16 @@ impl PortalGpu {
             &device,
             super::super::MAX_SCENE_LIGHTS as u32,
         );
+        let gi_ddgi = super::gi_ddgi::DdgiRuntimeGpu::new(&device, &queue);
+        let gi_reflections = super::gi_reflections::GiReflectionsGpu::new(
+            &device,
+            width,
+            height,
+            &mesh_frame_layout,
+            &mesh_model_layout,
+            &mesh_material_layout,
+            &mesh_instance_layout,
+        );
         let csm_array_view = shadow_target
             .as_ref()
             .map(|target| &target.array_view)
@@ -482,7 +492,9 @@ impl PortalGpu {
             &ao_uniform_buf,
             &atmosphere_uniform_buf,
             &ibl_cubemap,
+            &ibl_cubemap.brdf_lut_view,
             &cluster_lights,
+            gi_ddgi.volume_buffer(),
         );
 
         // The mesh frame consolidates camera, shadow, AO and atmosphere resources into group 0;
@@ -1125,6 +1137,8 @@ impl PortalGpu {
             cluster_lights,
             scene_lights: Vec::new(),
             cluster_lights_dirty: false,
+            gi_ddgi,
+            gi_reflections,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),
             aov_output_mode: super::super::AovOutputMode::Beauty,

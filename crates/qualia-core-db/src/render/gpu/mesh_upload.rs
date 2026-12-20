@@ -102,6 +102,8 @@ impl PortalGpu {
         }
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
+        self.gi_ddgi.mark_bvh_dirty();
+        self.gi_reflections.clear_surfel_cache(&self.queue);
         self.pick_readback.invalidate(true);
         self.pick_semantic_result = None;
         self.source_motion.retire();
@@ -247,6 +249,8 @@ impl PortalGpu {
             self.pick_semantic_result = None;
             self.mesh = None;
             self.shadow_map_dirty = true;
+            self.gi_ddgi.mark_bvh_dirty();
+            self.gi_reflections.clear_surfel_cache(&self.queue);
             self.mesh_generation = generation;
             self.source_motion = Default::default();
             return Ok(0);
@@ -499,6 +503,8 @@ impl PortalGpu {
         self.mesh_base_aabb = Aabb::from_points(positions); // for Phase 2 admission
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
+        self.gi_ddgi.mark_bvh_dirty();
+        self.gi_reflections.clear_surfel_cache(&self.queue);
         self.last_admitted = Motor::identity();
         self.last_refused = false;
         self.mesh_generation = generation;
@@ -543,6 +549,8 @@ impl PortalGpu {
         self.mesh_base_aabb = Aabb::from_points(&mesh.cpu_positions);
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
+        self.gi_ddgi.mark_bvh_dirty();
+        self.gi_reflections.clear_surfel_cache(&self.queue);
         mesh.normal_workspace
             .update_positions_prevalidated(&mesh.cpu_positions, start_us, end);
         self.pick_readback.invalidate(true);

@@ -2,6 +2,13 @@
 
 pub(super) mod biome_scatter;
 pub(super) mod constructors;
+pub(super) mod gi_ddgi;
+mod gi_ddgi_atlas;
+mod gi_ddgi_pipelines;
+mod gi_ray_query;
+pub(super) mod gi_reflections;
+mod gi_reflections_dispatch;
+mod gi_reflections_pipelines;
 pub(super) mod holograph;
 pub(super) mod indirect_slab;
 mod indirect_slab_cull;

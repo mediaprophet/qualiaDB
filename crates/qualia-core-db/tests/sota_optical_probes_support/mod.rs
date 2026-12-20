@@ -4,6 +4,8 @@ pub mod biome_probe;
 mod biome_probe_assets;
 mod biome_probe_textures;
 pub mod cluster_light_probe;
+pub mod gi_probe;
+mod gi_probe_scene;
 pub mod gtao_probe;
 pub mod mat5_probe;
 mod mat5_probe_scene;
