@@ -215,6 +215,22 @@ impl PortalGpu {
                 ],
             );
         }
+        if let Some(thermal) = counts.thermal_emf_pass {
+            push(
+                &mut self.last_pass_trace,
+                "thermal_emf_solve",
+                "portal-thermal-emf-pipeline",
+                0,
+                thermal.dispatches,
+                vec![
+                    "matter64_storage".into(),
+                    "emf_wave_state_storage".into(),
+                    "spectral_optical_bands_storage".into(),
+                    format!("nodes:{}", thermal.node_count),
+                    format!("steps:{}", thermal.steps),
+                ],
+            );
+        }
         if let Some(ddgi) = counts.ddgi_gi_pass {
             push(
                 &mut self.last_pass_trace,
@@ -645,9 +661,17 @@ impl PortalGpu {
             }
             if refl.rt_dispatches > 0 {
                 let (pass_name, pipe, mode) = if refl.used_hardware_ray_query {
-                    ("rt_ray_query_gi", "portal-rt-ray-query-gi-pipeline", "hw_ray_query:true")
+                    (
+                        "rt_ray_query_gi",
+                        "portal-rt-ray-query-gi-pipeline",
+                        "hw_ray_query:true",
+                    )
                 } else {
-                    ("rt_bvh_gi", "portal-rt-bvh-gi-pipeline", "hw_ray_query_fallback:rt_bvh_gi")
+                    (
+                        "rt_bvh_gi",
+                        "portal-rt-bvh-gi-pipeline",
+                        "hw_ray_query_fallback:rt_bvh_gi",
+                    )
                 };
                 push(
                     &mut self.last_pass_trace,
@@ -722,6 +746,7 @@ pub(super) struct FramePassCounts {
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
     pub ddgi_gi_pass: Option<super::gi_ddgi::DdgiPassSummary>,
+    pub thermal_emf_pass: Option<super::thermal_emf::ThermalEmfPassSummary>,
     pub hzb_cull_stats: Option<super::super::SlabCullStats>,
     pub biome_grass_stats: Option<super::super::BiomeGrassStats>,
     pub ao_prepass_draws: Option<u64>,

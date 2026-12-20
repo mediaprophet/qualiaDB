@@ -989,6 +989,7 @@ impl PortalGpu {
             width,
             height,
         );
+        let thermal_emf = super::thermal_emf::ThermalEmfGpu::new(&device);
         Ok(Self {
             pass_timings,
             device,
@@ -1139,6 +1140,7 @@ impl PortalGpu {
             cluster_lights_dirty: false,
             gi_ddgi,
             gi_reflections,
+            thermal_emf,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),
             aov_output_mode: super::super::AovOutputMode::Beauty,

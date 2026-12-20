@@ -11,6 +11,14 @@ pub use etalon_render::biome_scatter::{
     GrassBladeInstance, GrassScatterConfig, SlabCullCountersGpu, SlabCullInputGpu, SlabCullStats,
     SlabInstanceVertex, SlabShadingMode,
 };
+pub use etalon_render::spectral::matter64_emf::{
+    ironbow_lwir_linear_rgb, planck_band_radiance_w_m2_sr_um, solve_thermal_emf_reference,
+    solve_thermal_emf_rk4_continuous, validate_reciprocal_topology, validate_thermal_emf_inputs,
+    EmfWaveState, Matter64Record, SpectralConservationError, SpectralOpticalBands,
+    ThermalEnvUniform, ThermalNodeTopology, WaveMatterPreset, WavebandProfile,
+    DEFAULT_AMBIENT_TEMP_K, STEFAN_BOLTZMANN_W_M2_K4, THERMAL_NODE_FLAG_COUPLED_NEIGHBOR,
+    THERMAL_NODE_FLAG_EXPOSED_SURFACE, THERMAL_NODE_UNCOUPLED,
+};
 pub use etalon_render::terrain::{
     TerrainDecalGpu, TerrainLayerParamsGpu, TerrainLayerTextures, TerrainMaterialConfig,
     TerrainMeshInput, TerrainUniformGpu, TerrainVertex, MAX_TERRAIN_DECALS, MAX_TERRAIN_LAYERS,
@@ -21,6 +29,7 @@ pub use etalon_render::verification_telemetry::{
 };
 pub use five_band_substrate::*;
 pub use portal_gpu::indirect_slab::{SlabAssetInput, SlabInstanceInput, SLAB_REP_BREP};
+pub use portal_gpu::thermal_emf::ThermalEmfPassSummary;
 
 mod ao;
 mod atmosphere;
@@ -63,12 +72,12 @@ pub use indirect_cull::{
     RepresentationPolicy,
 };
 pub mod mesh_slab;
+pub use etalon_render::lighting::GiQualityTier;
 pub use mesh_slab::{
     AssetRepresentationKind, MeshSlabArenaDescriptor, MeshSlabArenaGpu, MeshSlabVertex,
     ProceduralSynthesisGpu, ResidentAssetEntry, SkinAttrVertex, SlabRange, SlabRangeAllocator,
     SubmeshSlice,
 };
-pub use etalon_render::lighting::GiQualityTier;
 pub use portal_gpu::lighting_passes::{
     ClusterGridParamsGpu, ClusterLightMasksUniformGpu, ClusterLightPipelineGpu,
     DeferredSpectralResolvePipelineGpu, DielectricVolumeIopGpu, FoliageLodPipelineGpu,
@@ -664,6 +673,7 @@ pub struct PortalGpu {
     cluster_lights_dirty: bool,
     gi_ddgi: portal_gpu::gi_ddgi::DdgiRuntimeGpu,
     gi_reflections: portal_gpu::gi_reflections::GiReflectionsGpu,
+    thermal_emf: portal_gpu::thermal_emf::ThermalEmfGpu,
     fallback_counters: RenderFallbackCounters,
     last_pass_trace: RenderPassTrace,
     aov_output_mode: AovOutputMode,

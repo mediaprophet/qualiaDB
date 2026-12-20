@@ -278,6 +278,7 @@ impl PortalGpu {
                 .and_then(|_| self.temporal_scene_color_view().cloned())
         };
         let mut temporal_recorded = false;
+        let thermal_emf_pass = self.thermal_emf.take_pending_trace();
         let mut trace_counts = super::verification::FramePassCounts {
             aov_mode,
             hdr_active: use_hdr_scene,
@@ -285,6 +286,7 @@ impl PortalGpu {
             ibl_convolve_dispatches,
             cluster_light_pass,
             ddgi_gi_pass,
+            thermal_emf_pass,
             hzb_cull_stats,
             biome_grass_stats,
             ao_prepass_draws,

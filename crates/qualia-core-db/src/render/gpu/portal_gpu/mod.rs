@@ -28,6 +28,7 @@ mod svt_feedback;
 pub(super) mod tensor_data;
 pub(super) mod terrain;
 mod terrain_textures;
+pub(super) mod thermal_emf;
 pub(super) mod uniforms;
 pub(super) mod verification;
 

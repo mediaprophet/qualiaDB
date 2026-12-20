@@ -311,27 +311,38 @@ fn optical_probe_suite_and_aov_bundle() {
         sota_optical_probes_support::svt_probe::run_svt_mip_feedback_probe(&out_dir, 512, 320);
     let (gi_ladder_metrics, gi_h3_trace, gi_h5_trace) =
         sota_optical_probes_support::gi_probe::run_gi_reflections_ladder_probe(&out_dir, 384, 256);
+    let (thermal_emf_metrics, thermal_emf_trace) =
+        sota_optical_probes_support::thermal_probe::run_differential_solar_heating_probe(
+            &out_dir, 384, 256,
+        );
 
-    // Emit the live WP-SOTA-15 H3 DDGI + Hi-Z SSR pass trace as render_pass_trace.json.
+    // Emit the live WP-SOTA-12B thermal_emf_solve pass trace as render_pass_trace.json.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&gi_h3_trace).expect("serialize gi_h3 render_pass_trace"),
+        serde_json::to_string_pretty(&thermal_emf_trace)
+            .expect("serialize thermal_emf render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-15",
+        "work_packet": "WP-SOTA-12B",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": gi_h3_trace.fallback_counters,
+        "fallback_counters": thermal_emf_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": thermal_emf_trace.passes.len(),
+            "total_draws": thermal_emf_trace.total_draws(),
+            "total_dispatches": thermal_emf_trace.total_dispatches(),
+            "active_tonemap": thermal_emf_trace.active_tonemap,
+            "hdr_active": thermal_emf_trace.hdr_active,
+            "ibl_cubemap_bound": thermal_emf_trace.ibl_cubemap_bound,
+            "passes": thermal_emf_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "gi_h3_pass_trace_summary": {
             "pass_count": gi_h3_trace.passes.len(),
             "total_draws": gi_h3_trace.total_draws(),
             "total_dispatches": gi_h3_trace.total_dispatches(),
-            "active_tonemap": gi_h3_trace.active_tonemap,
-            "hdr_active": gi_h3_trace.hdr_active,
-            "ibl_cubemap_bound": gi_h3_trace.ibl_cubemap_bound,
             "passes": gi_h3_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "gi_h5_pass_trace_summary": {
@@ -389,6 +400,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "shadow_grounding": shadow_metrics,
             "cornell_gi": cornell_metrics,
             "gi_reflections_ladder": gi_ladder_metrics,
+            "differential_solar_heating_black_vs_white": thermal_emf_metrics,
             "seam_2x2": seam_metrics,
             "gtao_crevice": gtao_metrics,
             "multi_light_cluster": cluster_metrics,
@@ -421,6 +433,8 @@ fn optical_probe_suite_and_aov_bundle() {
         "cornell_gi_indirect.png",
         "gi_h3_ddgi_ssr_beauty.png",
         "gi_h5_rt_surfel_beauty.png",
+        "solar_heating_black_vs_white_beauty.png",
+        "solar_heating_black_vs_white_lwir.png",
         "seam_2x2.png",
         "gtao_crevice.png",
         "gtao_crevice_ao.png",

@@ -36,6 +36,7 @@ pub mod integrity;
 /// Bounded integration of the v2 identity manifest with the versioned section envelope.
 pub mod manifold_identity_container;
 pub mod material_container;
+pub mod material_m64_emf;
 pub mod material_mat5;
 pub mod material_section;
 mod material_section_codec;
@@ -43,18 +44,18 @@ pub use manifold_identity_container::{
     decode_container_manifold_identity, encode_container_with_manifold_identity,
     encode_container_with_manifold_identity_extensions, ManifoldContainerError,
 };
+pub mod corpus_envelope;
 /// Version-2 manifold identity and typed scientific/presentation field manifest.
 pub mod manifold_identity_v2;
-pub mod sdf_brick_section;
 pub mod mesh_section;
 pub mod metric_check;
-pub mod corpus_envelope;
 pub mod metric_trait_gate;
 pub mod morph_section;
 pub mod multiscale_strata_section;
 pub mod node_section;
 pub mod normal_section;
 pub mod provenance_section;
+pub mod sdf_brick_section;
 pub mod section;
 pub mod skeletal_container;
 /// Versioned rig, skin influence and motor clip records.
@@ -121,6 +122,11 @@ pub use archetype_ref_section::{
 pub use axis_role::{
     AxisRole, AXIS_ORDER, COORDINATE_AXES, MU_AXIS, PROPOSED_AXIS_ROLES, SELECTOR_AXES,
 };
+pub use corpus_envelope::{
+    cited_envelope_from_corpus, reference_envelope_for_species, BoundBasis, BoundCitation,
+    CitedMetricEnvelope, P_BODY_HEIGHT, P_BODY_LENGTH, P_BODY_MASS, P_BODY_WIDTH, UNIT_KILOGRAM,
+    UNIT_METRE,
+};
 pub use crc32c::{crc32c, crc32c_update};
 pub use entity_ontology_section::{
     decode_developmental_keyframes_into, decode_entity_ontology_section_into,
@@ -174,29 +180,24 @@ pub use manifold_identity_v2::{
     IntegrityIndexDigest, ManifestV2Error, ManifoldIdentityV2, StableEntityId, TypedFieldRecord,
     BUILTIN_FIELD_KINDS, BUILTIN_FIELD_KIND_NAMES, FIELD_KIND_ARCHETYPE_REF,
     FIELD_KIND_ELECTROMAGNETIC, FIELD_KIND_GEOMETRY_TOPOLOGY_COMPLEX,
-    FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE, FIELD_KIND_INSTANCE_BATCH,
-    FIELD_KIND_INSTANCE_OVERRIDES, FIELD_KIND_MORPH_TARGETS, FIELD_KIND_MULTISCALE_STRATA,
-    FIELD_KIND_SCALAR, FIELD_KIND_SPECTRAL, FIELD_KIND_SURFACE_FRAMES,
-    FIELD_KIND_SYMBOLIC_RDF_CBOR_LD, FIELD_KIND_TENSOR, FIELD_KIND_VECTOR,
-    MANIFOLD_IDENTITY_V2_AXIS_ORDER,
-    MANIFOLD_IDENTITY_V2_FIELD_RECORD_SIZE, MANIFOLD_IDENTITY_V2_HEADER_SIZE,
-    MANIFOLD_IDENTITY_V2_MAGIC, MANIFOLD_IDENTITY_V2_MAX_BYTES, MANIFOLD_IDENTITY_V2_MAX_FIELDS,
-    MANIFOLD_IDENTITY_V2_VERSION,
-};
-pub use multiscale_strata_section::{
-    decode_multiscale_strata_section_into, decode_symbolic_rdf_cbor_ld,
-    encode_multiscale_strata_section, encode_symbolic_rdf_cbor_ld, multiscale_strata_encoded_len,
-    ComputationalStratumLevel, EmbodimentResolutionState, MultilingualLexicalTerm,
-    MultiscaleStrataError, MultiscaleStrataHeader, NestedStratumNodeRecord,
-    StratumConstituentKind, StratumInteractionRegime, SymbolicRdfCborLdPayload,
-    MAX_NESTED_STRATUM_NODES, MAX_SYMBOLIC_CBOR_LD_BYTES, MULTISCALE_STRATA_HEADER_SIZE,
-    MULTISCALE_STRATA_TAG, MULTISCALE_STRATA_VERSION, NESTED_STRATUM_NODE_SIZE,
-    STRATUM_NO_PARENT, SYMBOLIC_CBOR_LD_HEADER_SIZE, SYMBOLIC_CBOR_LD_TAG,
-    SYMBOLIC_CBOR_LD_VERSION,
+    FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE, FIELD_KIND_INSTANCE_BATCH, FIELD_KIND_INSTANCE_OVERRIDES,
+    FIELD_KIND_MORPH_TARGETS, FIELD_KIND_MULTISCALE_STRATA, FIELD_KIND_SCALAR, FIELD_KIND_SPECTRAL,
+    FIELD_KIND_SURFACE_FRAMES, FIELD_KIND_SYMBOLIC_RDF_CBOR_LD, FIELD_KIND_TENSOR,
+    FIELD_KIND_VECTOR, MANIFOLD_IDENTITY_V2_AXIS_ORDER, MANIFOLD_IDENTITY_V2_FIELD_RECORD_SIZE,
+    MANIFOLD_IDENTITY_V2_HEADER_SIZE, MANIFOLD_IDENTITY_V2_MAGIC, MANIFOLD_IDENTITY_V2_MAX_BYTES,
+    MANIFOLD_IDENTITY_V2_MAX_FIELDS, MANIFOLD_IDENTITY_V2_VERSION,
 };
 pub use material_container::{
     attach_material_section, material_container_counts, read_material_section_into,
     MaterialContainerError,
+};
+pub use material_m64_emf::{
+    decode_mat5_matter_emf_sidecar_into, encode_mat5_matter_emf_sidecar,
+    mat5_matter_emf_encoded_len, material_record_from_wave_matter_preset, EmfWaveState,
+    Mat5MatterEmfBinding, Mat5MatterEmfError, Matter64Record, SpectralConservationError,
+    SpectralOpticalBands, WaveMatterPreset, WavebandProfile, MAGIC_MM64,
+    MAT5_MATTER_EMF_BINDING_SIZE, MAT5_MATTER_EMF_HEADER_SIZE, MAT5_MATTER_EMF_VERSION,
+    MAX_MAT5_MATTER_EMF_BINDINGS, MM64_FLAG_SOLAR_THERMAL_COUPLED, MM64_KNOWN_FLAGS,
 };
 pub use material_mat5::{
     encode_mat5_section, encoded_len_for_materials, encoded_len_mat5, MAGIC_MAT5,
@@ -213,14 +214,25 @@ pub use material_section::{
     TextureFilterMode, TextureMinFilter, TextureSampler, TextureTransform,
     EPISTEMIC_CLASS_COUNTERFACTUAL, EPISTEMIC_CLASS_EMPIRICAL, EPISTEMIC_CLASS_FICTIONAL,
     EPISTEMIC_CLASS_HYPOTHESIS, EPISTEMIC_CLASS_MODEL_ESTIMATE, FLAG_MAT4_EMF_COMPANION_BOUND,
-    FLAG_MAT4_SPECTRAL_BAND_GATED, MAGIC_MEMF, MATERIAL_RECORD_SIZE, MATERIAL_SECTION_HEADER_SIZE,
-    MATERIAL_SECTION_VERSION, MATERIAL_V1_RECORD_SIZE, MAT4_EMF_COMPANION_BINDING_SIZE,
-    MAT4_EMF_COMPANION_HEADER_SIZE, MAT4_EMF_COMPANION_VERSION, MAX_MATERIALS, MAX_SUBMESH_RANGES,
-    SUBMESH_RANGE_SIZE, TEXTURE_SAMPLER_RECORD_SIZE,
+    FLAG_MAT4_SPECTRAL_BAND_GATED, MAGIC_MEMF, MAT4_EMF_COMPANION_BINDING_SIZE,
+    MAT4_EMF_COMPANION_HEADER_SIZE, MAT4_EMF_COMPANION_VERSION, MATERIAL_RECORD_SIZE,
+    MATERIAL_SECTION_HEADER_SIZE, MATERIAL_SECTION_VERSION, MATERIAL_V1_RECORD_SIZE, MAX_MATERIALS,
+    MAX_SUBMESH_RANGES, SUBMESH_RANGE_SIZE, TEXTURE_SAMPLER_RECORD_SIZE,
 };
 pub use mesh_section::{
     decode_mesh_section, encode_mesh_section, parse_mesh_header, MeshMiniHeader, MeshSectionError,
     FLAG_U16_INDICES, MAX_TRIANGLE_COUNT, MAX_VERTEX_COUNT, MESH_MINI_HEADER_SIZE,
+};
+pub use metric_check::{
+    proposed_metric_descriptor, verify_descriptor_against_reality, MetricBranchDescriptor,
+    MetricCompletenessDescriptor, MetricDivergence, MetricKind, BOUNDARY_CLIQUE_BRANCH_INDEX,
+    METRIC_BRANCH_COUNT,
+};
+pub use metric_trait_gate::{
+    measure_aabb_extents_zero_heap, verify_fauna_vs_vehicle_scale_invariant_zero_heap,
+    verify_metric_trait_bounds_zero_heap, MetricTraitEnvelope, MetricTraitGateViolation,
+    ENVELOPE_AQUILA_AUDAX, ENVELOPE_CORYMBIA_APARRERINJA, ENVELOPE_FIELD_UTILITY_4WD,
+    ENVELOPE_MACROPUS_GIGANTEUS, ENVELOPE_ORNITHORHYNCHUS_ANATINUS, ENVELOPE_VOMBATUS_URSINUS,
 };
 pub use morph_section::{
     apply_morph_targets_zero_heap, decode_morph_section_into, dequantize_morph_delta,
@@ -230,21 +242,15 @@ pub use morph_section::{
     MAX_MORPH_DELTAS, MAX_MORPH_TARGETS, MORPH_SECTION_HEADER_SIZE, MORPH_SECTION_VERSION,
     QUANTIZED_MORPH_DELTA_SIZE,
 };
-pub use metric_check::{
-    proposed_metric_descriptor, verify_descriptor_against_reality, MetricBranchDescriptor,
-    MetricCompletenessDescriptor, MetricDivergence, MetricKind, BOUNDARY_CLIQUE_BRANCH_INDEX,
-    METRIC_BRANCH_COUNT,
-};
-pub use corpus_envelope::{
-    cited_envelope_from_corpus, reference_envelope_for_species, BoundBasis, BoundCitation,
-    CitedMetricEnvelope, P_BODY_HEIGHT, P_BODY_LENGTH, P_BODY_MASS, P_BODY_WIDTH, UNIT_KILOGRAM,
-    UNIT_METRE,
-};
-pub use metric_trait_gate::{
-    measure_aabb_extents_zero_heap, verify_fauna_vs_vehicle_scale_invariant_zero_heap,
-    verify_metric_trait_bounds_zero_heap, MetricTraitEnvelope, MetricTraitGateViolation,
-    ENVELOPE_AQUILA_AUDAX, ENVELOPE_CORYMBIA_APARRERINJA, ENVELOPE_FIELD_UTILITY_4WD,
-    ENVELOPE_MACROPUS_GIGANTEUS, ENVELOPE_ORNITHORHYNCHUS_ANATINUS, ENVELOPE_VOMBATUS_URSINUS,
+pub use multiscale_strata_section::{
+    decode_multiscale_strata_section_into, decode_symbolic_rdf_cbor_ld,
+    encode_multiscale_strata_section, encode_symbolic_rdf_cbor_ld, multiscale_strata_encoded_len,
+    ComputationalStratumLevel, EmbodimentResolutionState, MultilingualLexicalTerm,
+    MultiscaleStrataError, MultiscaleStrataHeader, NestedStratumNodeRecord, StratumConstituentKind,
+    StratumInteractionRegime, SymbolicRdfCborLdPayload, MAX_NESTED_STRATUM_NODES,
+    MAX_SYMBOLIC_CBOR_LD_BYTES, MULTISCALE_STRATA_HEADER_SIZE, MULTISCALE_STRATA_TAG,
+    MULTISCALE_STRATA_VERSION, NESTED_STRATUM_NODE_SIZE, STRATUM_NO_PARENT,
+    SYMBOLIC_CBOR_LD_HEADER_SIZE, SYMBOLIC_CBOR_LD_TAG, SYMBOLIC_CBOR_LD_VERSION,
 };
 pub use node_section::{
     parse_node_header, read_node, read_node_aos, read_node_soa, read_node_soa_lane,
@@ -253,11 +259,10 @@ pub use node_section::{
     MAX_NODE_COUNT, NODE_MINI_HEADER_SIZE, TENSOR10D_SIZE,
 };
 pub use normal_section::{
-    decode_mesh_frames, decode_mesh_frames_into, decode_mesh_frames_with_limits,
-    inspect_mesh_frames, MeshFrameDecodeLimits, MeshFrameLayout,
-    decode_normals, decode_tangents, encode_mesh_frames, encode_normals,
-    frame_encoded_len, is_normal_section, MeshFrameStreams, NormalSectionError, MAX_NORMAL_COUNT,
-    NORMAL_SECTION_HEADER_SIZE, NORMAL_SECTION_VERSION,
+    decode_mesh_frames, decode_mesh_frames_into, decode_mesh_frames_with_limits, decode_normals,
+    decode_tangents, encode_mesh_frames, encode_normals, frame_encoded_len, inspect_mesh_frames,
+    is_normal_section, MeshFrameDecodeLimits, MeshFrameLayout, MeshFrameStreams,
+    NormalSectionError, MAX_NORMAL_COUNT, NORMAL_SECTION_HEADER_SIZE, NORMAL_SECTION_VERSION,
 };
 pub use procedural_synthesis::{
     decode_procedural_synthesis_section, encode_procedural_synthesis_section,
@@ -273,13 +278,6 @@ pub use provenance_section::{
     validate_provenance, ProvenanceMiniHeader, ProvenanceSectionError, ProvenanceSidecar,
     ProvenanceSidecarView, FLAG_HAS_VC, PROVENANCE_MAGIC, PROVENANCE_MINI_HEADER_SIZE,
     PROVENANCE_SECTION_VERSION,
-};
-pub use typed_payloads::{
-    BoundInstanceOverride, InstanceOverrideIdentity,
-    inspect_container_mesh_frames, read_container_mesh_frames,
-    read_container_mesh_frames_into, read_container_mesh_frames_with_limits,
-    read_container_morph_targets_into, TypedPayload,
-    TypedPayloadError, TypedPayloadResolver,
 };
 pub use section::{
     encode_container, parse_section_table, AlignmentTier, SectionDescriptor, SectionInput,
@@ -320,6 +318,12 @@ pub use topology_section::{
     decode_topology_section, encode_topology_section, TopologyMiniHeader, TopologySectionData,
     TopologySectionError, TOPOLOGY_MINI_HEADER_SIZE,
 };
+pub use typed_payloads::{
+    inspect_container_mesh_frames, read_container_mesh_frames, read_container_mesh_frames_into,
+    read_container_mesh_frames_with_limits, read_container_morph_targets_into,
+    BoundInstanceOverride, InstanceOverrideIdentity, TypedPayload, TypedPayloadError,
+    TypedPayloadResolver,
+};
 
 /// Versioned `.10d` container ABI. Increment only when public POD layouts or
 /// caller-buffer contracts change. P0.1 sets this to 1; P0.2/P0.3 may raise it
@@ -329,6 +333,6 @@ pub const CONTAINER_10D_ABI_VERSION: u32 = 1;
 // Explicit opaque retention is separate from strict typed section admission.
 pub use section::{
     copy_opaque_container_into, inspect_opaque_container,
-    replace_known_section_bytes_preserving_layout, OpaqueContainerView,
-    OpaquePreservationBudget, OpaquePreservationError,
+    replace_known_section_bytes_preserving_layout, OpaqueContainerView, OpaquePreservationBudget,
+    OpaquePreservationError,
 };
