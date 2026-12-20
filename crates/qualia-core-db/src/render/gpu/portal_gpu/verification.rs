@@ -149,6 +149,33 @@ impl PortalGpu {
                 ibl_cubemap_bound,
             ));
         };
+        if let Some(svt) = counts.svt_feedback_pass {
+            if svt.draws > 0 {
+                let t = svt.telemetry;
+                push(
+                    &mut self.last_pass_trace,
+                    "svt_mip_feedback",
+                    "svt-mip-feedback-pipeline",
+                    svt.draws,
+                    0,
+                    vec![
+                        "svt_feedback_rgba16u".into(),
+                        "svt_physical_atlas_guttered".into(),
+                        "svt_gpu_indirection_page_table".into(),
+                        format!("svt_tier:{}", svt.tier_label),
+                        format!("svt_tier_max_dim:{}", t.svt_tier_max_dim),
+                        format!("atlas_slots:{}", t.svt_atlas_capacity_slots),
+                        format!("requested_tiles:{}", t.svt_requested_tiles),
+                        format!(
+                            "resident_tiles:{}/{}",
+                            t.svt_resident_tiles, t.svt_total_virtual_tiles
+                        ),
+                        format!("bytes_streamed:{}", t.svt_bytes_streamed),
+                        format!("mip_range:{}..={}", t.svt_min_mip, t.svt_max_mip),
+                    ],
+                );
+            }
+        }
         if let Some(dispatches) = counts.ibl_convolve_dispatches {
             push(
                 &mut self.last_pass_trace,
@@ -588,6 +615,7 @@ impl PortalGpu {
 pub(super) struct FramePassCounts {
     pub aov_mode: AovOutputMode,
     pub hdr_active: bool,
+    pub svt_feedback_pass: Option<crate::render::svt_runtime::SvtFramePassSummary>,
     pub ibl_convolve_dispatches: Option<u64>,
     pub cluster_light_pass: Option<(u64, usize)>,
     pub hzb_cull_stats: Option<super::super::SlabCullStats>,

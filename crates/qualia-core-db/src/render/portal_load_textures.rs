@@ -100,12 +100,14 @@ impl From<TextureDecodeError> for PortalTextureError {
     }
 }
 
-/// Identify PNG / JPEG / KTX2 from the file magic. No new container magics.
+/// Identify PNG / JPEG / KTX2 / OpenEXR from the file magic. No new container magics.
 pub fn detect_texture_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.len() >= 8 && bytes[..8] == PNG_SIGNATURE {
         Some("image/png")
     } else if bytes.len() >= 12 && bytes[..12] == KTX2_IDENTIFIER {
         Some("image/ktx2")
+    } else if bytes.len() >= 4 && bytes[..4] == etalon_render::texture_codec::OPENEXR_MAGIC {
+        Some("image/x-exr")
     } else if bytes.len() >= 3 && bytes[..3] == JPEG_SIGNATURE {
         Some("image/jpeg")
     } else {
@@ -137,7 +139,7 @@ pub fn pack_pbr_set(
     })
 }
 
-/// Decode PNG/JPEG/uncompressed KTX2 to RGBA8. BasisU/block KTX2 is skipped.
+/// Decode PNG/JPEG/uncompressed KTX2/16-bit OpenEXR to RGBA8. BasisU/block KTX2 is skipped.
 pub fn ingest_portal_texture(
     mime: Option<&str>,
     bytes: &[u8],
@@ -151,18 +153,27 @@ pub fn ingest_portal_texture(
     };
     validate_image_signature(mime_type, bytes).map_err(|_| PortalTextureError::Signature)?;
     let digest: [u8; 32] = Sha256::digest(bytes).into();
+    let clean_mime = mime_type.split(';').next().map(str::trim).unwrap_or("");
+    if clean_mime.eq_ignore_ascii_case("image/x-exr") || clean_mime.eq_ignore_ascii_case("image/exr")
+    {
+        let exr = etalon_render::texture_codec::decode_exr_half_rgba(bytes)
+            .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        let rgba8 = etalon_render::texture_codec::exr_half_to_rgba8_srgb(&exr);
+        return Ok(PortalTextureIngest::Rgba8(DecodedPortalRgba8 {
+            digest,
+            width: exr.width,
+            height: exr.height,
+            rgba8,
+            color_space: TextureColorSpace::Srgb,
+        }));
+    }
     let resource = HmcTextureResource {
         digest,
         mime_type,
         bytes,
     };
 
-    if mime_type
-        .split(';')
-        .next()
-        .map(str::trim)
-        .is_some_and(|m| m.eq_ignore_ascii_case("image/ktx2"))
-    {
+    if clean_mime.eq_ignore_ascii_case("image/ktx2") {
         // Structural parse first so a corrupt KTX2 is a decode error, not a skip.
         let _document = Ktx2Document::parse(bytes)
             .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;

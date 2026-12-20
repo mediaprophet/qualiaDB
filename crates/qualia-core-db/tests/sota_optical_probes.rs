@@ -307,27 +307,35 @@ fn optical_probe_suite_and_aov_bundle() {
         );
     let (mat5_metrics, mat5_trace) =
         sota_optical_probes_support::mat5_probe::run_mat5_optical_layers_probe(&out_dir, 680, 400);
+    let (svt_metrics, svt_trace) =
+        sota_optical_probes_support::svt_probe::run_svt_mip_feedback_probe(&out_dir, 512, 320);
 
-    // Emit the live WP-SOTA-12 MAT5 optical gallery pass trace as render_pass_trace.json.
+    // Emit the live WP-SOTA-13 SVT mip-feedback pass trace as render_pass_trace.json.
     std::fs::write(
         &trace_path,
-        serde_json::to_string_pretty(&mat5_trace).expect("serialize mat5 render_pass_trace"),
+        serde_json::to_string_pretty(&svt_trace).expect("serialize svt render_pass_trace"),
     )
     .expect("write render_pass_trace.json");
 
     let report = json!({
-        "work_packet": "WP-SOTA-12",
+        "work_packet": "WP-SOTA-13",
         "output_dir": out_dir.display().to_string(),
         "viewport": [W, H],
         "strict_no_fallback": true,
-        "fallback_counters": mat5_trace.fallback_counters,
+        "fallback_counters": svt_trace.fallback_counters,
         "pass_trace_summary": {
+            "pass_count": svt_trace.passes.len(),
+            "total_draws": svt_trace.total_draws(),
+            "total_dispatches": svt_trace.total_dispatches(),
+            "active_tonemap": svt_trace.active_tonemap,
+            "hdr_active": svt_trace.hdr_active,
+            "ibl_cubemap_bound": svt_trace.ibl_cubemap_bound,
+            "passes": svt_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
+        },
+        "mat5_pass_trace_summary": {
             "pass_count": mat5_trace.passes.len(),
             "total_draws": mat5_trace.total_draws(),
             "total_dispatches": mat5_trace.total_dispatches(),
-            "active_tonemap": mat5_trace.active_tonemap,
-            "hdr_active": mat5_trace.hdr_active,
-            "ibl_cubemap_bound": mat5_trace.ibl_cubemap_bound,
             "passes": mat5_trace.passes.iter().map(|p| p.pass_name.as_str()).collect::<Vec<_>>(),
         },
         "skinning_pass_trace_summary": {
@@ -373,6 +381,7 @@ fn optical_probe_suite_and_aov_bundle() {
             "biome_scatter_hzb": biome_metrics,
             "gpu_skinning_parity": skinning_metrics,
             "mat5_optical_layers": mat5_metrics,
+            "svt_mip_feedback": svt_metrics,
         }
     });
     std::fs::write(
@@ -413,6 +422,9 @@ fn optical_probe_suite_and_aov_bundle() {
         "mat5_optical_albedo.png",
         "mat5_optical_normal.png",
         "mat5_optical_orm.png",
+        "svt_beauty.png",
+        "svt_albedo.png",
+        "svt_lod_heatmap.png",
         "render_pass_trace.json",
         "probe_metrics.json",
     ] {

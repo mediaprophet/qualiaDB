@@ -445,6 +445,8 @@ type BloomChain = etalon_render::bloom::BloomChain<crate::gpu_context::VramReser
 struct MeshGpu {
     buffers: etalon_render::mesh::MeshBuffers<crate::gpu_context::VramReservation<'static>>,
     material_gpu: materials::MaterialGpu,
+    material_records: Vec<crate::container_10d::MaterialRecord>,
+    material_svt_bindings: Vec<([u8; 32], [f32; 4], [f32; 2])>,
     shadow_draws: Vec<materials::MaterialDraw>,
     receives_shadows: bool,
     // Cold-path source geometry retained so pose updates can refresh normals
@@ -586,6 +588,7 @@ pub struct PortalGpu {
     model_buf: etalon::Buffer,
     mesh_model_bind: etalon::BindGroup,
     skinning: portal_gpu::skinning::MeshSkinningGpu,
+    svt: portal_gpu::svt::SvtRuntimeGpu,
     artefact_joint: Option<Joint>,
     /// Sim-time at which the current joint was engaged; the joint is driven by *elapsed* time
     /// (`time − artefact_t0`), not absolute sim-time, so a slide/spin always starts from rest when

@@ -120,6 +120,21 @@ pub fn texture_hmc_key(digest: &[u8; 32]) -> String {
     format!("textures/sha256/{}", hex::encode(digest))
 }
 
+/// Stable HMC key for a tiled Sparse Virtual Texture (SVT) KTX2 pyramid.
+pub fn svt_texture_hmc_key(digest: &[u8; 32]) -> String {
+    format!("textures/svt/{}.ktx2", hex::encode(digest))
+}
+
+/// Stable HMC key for a lossless 16-bit HALF OpenEXR 2.0 mastering layer.
+pub fn exr_texture_hmc_key(digest: &[u8; 32]) -> String {
+    format!("textures/exr/{}.exr", hex::encode(digest))
+}
+
+/// Stable HMC key for a lossless Procedural Material DAG recipe JSON.
+pub fn material_dag_hmc_key(digest: &[u8; 32]) -> String {
+    format!("materials/dag/{}.json", hex::encode(digest))
+}
+
 /// Borrowed image payload resolved from an integrity-checked HMC bundle.
 pub struct HmcTextureResource<'a> {
     pub digest: [u8; 32],
@@ -127,21 +142,19 @@ pub struct HmcTextureResource<'a> {
     pub bytes: &'a [u8],
 }
 
-/// Resolve a MAT1 image digest from HMC by its stable SHA-256 key and verify both bundle index
-/// integrity and equality with the MAT1 resource digest before returning a zero-copy view.
-pub fn resolve_hmc_texture_resource<'a>(
+fn resolve_hmc_key_verified<'a>(
     bundle: &'a crate::bundle::BundleReader<'a>,
+    key: &str,
     digest: &[u8; 32],
 ) -> Result<HmcTextureResource<'a>, HmcAssetPackageError> {
-    let key = texture_hmc_key(digest);
     let bytes = bundle
-        .get(&key)
+        .get(key)
         .ok_or(HmcAssetPackageError::TextureResourceMissing(*digest))?;
-    if !bundle.verify_entry(&key) {
+    if !bundle.verify_entry(key) {
         return Err(HmcAssetPackageError::TextureDigestMismatch(*digest));
     }
     let entry = bundle
-        .entry(&key)
+        .entry(key)
         .ok_or(HmcAssetPackageError::TextureResourceMissing(*digest))?;
     if entry.sha256.as_slice() != digest.as_slice() {
         return Err(HmcAssetPackageError::TextureDigestMismatch(*digest));
@@ -151,6 +164,44 @@ pub fn resolve_hmc_texture_resource<'a>(
         mime_type: &entry.kind,
         bytes,
     })
+}
+
+/// Resolve a MAT image digest from HMC by its stable SHA-256 key (`textures/sha256/<hex>`),
+/// falling back to canonical SVT (`textures/svt/<hex>.ktx2`) and EXR (`textures/exr/<hex>.exr`)
+/// paths while strictly enforcing bundle SHA-256 integrity.
+pub fn resolve_hmc_texture_resource<'a>(
+    bundle: &'a crate::bundle::BundleReader<'a>,
+    digest: &[u8; 32],
+) -> Result<HmcTextureResource<'a>, HmcAssetPackageError> {
+    let sha_key = texture_hmc_key(digest);
+    if bundle.entry(&sha_key).is_some() {
+        return resolve_hmc_key_verified(bundle, &sha_key, digest);
+    }
+    let svt_key = svt_texture_hmc_key(digest);
+    if bundle.entry(&svt_key).is_some() {
+        return resolve_hmc_key_verified(bundle, &svt_key, digest);
+    }
+    let exr_key = exr_texture_hmc_key(digest);
+    if bundle.entry(&exr_key).is_some() {
+        return resolve_hmc_key_verified(bundle, &exr_key, digest);
+    }
+    Err(HmcAssetPackageError::TextureResourceMissing(*digest))
+}
+
+/// Resolve a tiled SVT KTX2 pyramid (`textures/svt/<hex>.ktx2`) with strict SHA-256 verification.
+pub fn resolve_hmc_svt_texture_resource<'a>(
+    bundle: &'a crate::bundle::BundleReader<'a>,
+    digest: &[u8; 32],
+) -> Result<HmcTextureResource<'a>, HmcAssetPackageError> {
+    resolve_hmc_key_verified(bundle, &svt_texture_hmc_key(digest), digest)
+}
+
+/// Resolve a 16-bit OpenEXR layer (`textures/exr/<hex>.exr`) with strict SHA-256 verification.
+pub fn resolve_hmc_exr_texture_resource<'a>(
+    bundle: &'a crate::bundle::BundleReader<'a>,
+    digest: &[u8; 32],
+) -> Result<HmcTextureResource<'a>, HmcAssetPackageError> {
+    resolve_hmc_key_verified(bundle, &exr_texture_hmc_key(digest), digest)
 }
 
 #[cfg(test)]

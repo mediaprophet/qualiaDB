@@ -13,6 +13,7 @@ pub const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x
 pub const JPEG_SIGNATURE: [u8; 3] = [0xFF, 0xD8, 0xFF];
 pub const WEBP_RIFF: [u8; 4] = *b"RIFF";
 pub const WEBP_MAGIC: [u8; 4] = *b"WEBP";
+pub const OPENEXR_SIGNATURE: [u8; 4] = etalon_render::texture_codec::OPENEXR_MAGIC;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureIngestionError {
@@ -51,6 +52,12 @@ pub fn validate_image_signature(
         }
     } else if clean_mime.eq_ignore_ascii_case("image/ktx2") {
         if bytes.len() < 12 || bytes[..12] != KTX2_IDENTIFIER {
+            return Err(TextureIngestionError::MimeSignatureMismatch);
+        }
+    } else if clean_mime.eq_ignore_ascii_case("image/x-exr")
+        || clean_mime.eq_ignore_ascii_case("image/exr")
+    {
+        if bytes.len() < 4 || bytes[..4] != OPENEXR_SIGNATURE {
             return Err(TextureIngestionError::MimeSignatureMismatch);
         }
     } else if clean_mime.eq_ignore_ascii_case("image/webp") {

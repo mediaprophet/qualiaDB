@@ -10,6 +10,7 @@ mod mat5_probe_scene;
 pub mod probes;
 pub mod skinning_probe;
 mod skinning_probe_glb;
+pub mod svt_probe;
 pub mod terrain_probe;
 mod terrain_probe_textures;
 pub mod water_probe;

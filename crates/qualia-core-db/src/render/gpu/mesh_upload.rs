@@ -4,7 +4,7 @@ use super::*;
 #[path = "mesh_upload_limits.rs"]
 mod limits;
 use crate::container_10d::{MaterialRecord, SubmeshRange};
-use crate::render::gpu::materials::create_material_gpu;
+use crate::render::gpu::materials::create_material_gpu_with_svt;
 use crate::render::lighting::environment_lighting::{EnvironmentLightingGpu, EnvironmentProbeSet};
 
 const IDENTITY_MAT4: [[f32; 4]; 4] = [
@@ -360,7 +360,11 @@ impl PortalGpu {
         else {
             return Err("mesh GPU geometry reservation refused".to_string());
         };
-        let material_gpu = create_material_gpu(
+        let svt_overrides: Vec<_> = materials
+            .iter()
+            .map(|m| self.svt.slot_override_for_digest(&m.base_color_texture))
+            .collect();
+        let material_gpu = create_material_gpu_with_svt(
             &self.device,
             &self.mesh_material_layout,
             &self.mesh_texture_layout,
@@ -371,6 +375,7 @@ impl PortalGpu {
             positions,
             indices,
             index_count,
+            &svt_overrides,
             &mut self.fallback_counters,
         )?;
         let shadow_draws = material_gpu
@@ -469,9 +474,22 @@ impl PortalGpu {
         }
         self.pick_readback.invalidate(false);
         self.pick_semantic_result = None;
+        let material_svt_bindings = materials
+            .iter()
+            .map(|m| {
+                let t = m.texture_transforms[0];
+                (
+                    m.base_color_texture,
+                    [t.offset[0], t.offset[1], t.scale[0], t.scale[1]],
+                    [t.rotation.cos(), t.rotation.sin()],
+                )
+            })
+            .collect();
         self.mesh = Some(MeshGpu {
             buffers,
             material_gpu,
+            material_records: materials.to_vec(),
+            material_svt_bindings,
             shadow_draws,
             receives_shadows,
             cpu_positions: positions.to_vec(),

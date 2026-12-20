@@ -969,6 +969,14 @@ impl PortalGpu {
             vec![identity_instance; crate::render::instance_culling::MAX_GPU_MESH_INSTANCES];
 
         let pass_timings = gpu_timing::PassTimings::new(&device, &queue);
+        let svt = super::svt::SvtRuntimeGpu::new(
+            &device,
+            &camera_buf,
+            &model_buf,
+            &mesh_instance_layout,
+            width,
+            height,
+        );
         Ok(Self {
             pass_timings,
             device,
@@ -1072,6 +1080,7 @@ impl PortalGpu {
             model_buf,
             mesh_model_bind,
             skinning,
+            svt,
             artefact_joint: None,
             artefact_t0: None,
             mesh_base_aabb: None,

@@ -152,6 +152,8 @@ pub mod spectral_operator;
 pub mod spectral_oracle;
 pub mod standpoint;
 /// Bounded authored surface maps and planar UV projection, native and WASM.
+/// Sparse Virtual Texturing (SVT) source abstractions and procedural tile cooker interface.
+pub mod svt_runtime;
 pub mod surface_authoring;
 pub mod telemetry;
 /// Reference math and host producer models for temporal accumulation.

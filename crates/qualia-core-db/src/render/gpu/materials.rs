@@ -55,7 +55,13 @@ pub(super) struct MaterialUniform {
     pub attenuation_color_film: [f32; 4],
     /// MAT5 world-scale micro-detail: `[detail_scale_m, normal_strength, roughness_strength, mat5_active]`.
     pub detail_params: [f32; 4],
-    _alignment: [u32; 20],
+    /// SVT virtual texture metadata: `[virtual_width, virtual_height, tile_size, gutter_px]`.
+    pub svt_params: [f32; 4],
+    /// SVT physical page atlas layout: `[atlas_width_px, atlas_height_px, slot_stride_px, max_mip]`.
+    pub svt_atlas_info: [f32; 4],
+    /// SVT UDIM & tier limits: `[udim_cols, udim_rows, min_allowed_mip, indirection_max_mip]`.
+    pub svt_udim_info: [f32; 4],
+    _alignment: [u32; 8],
 }
 
 const _: [(); MATERIAL_UNIFORM_STRIDE as usize] = [(); std::mem::size_of::<MaterialUniform>()];
@@ -207,15 +213,28 @@ impl From<&MaterialRecord> for MaterialUniform {
                     0.0
                 },
             ],
-            _alignment: [0; 20],
+            svt_params: [0.0; 4],
+            svt_atlas_info: [0.0; 4],
+            svt_udim_info: [0.0; 4],
+            _alignment: [0; 8],
         }
     }
 }
 
 pub(super) type MaterialGpu = etalon_render::materials::MaterialGpu<MaterialDraw>;
 
+/// Direct GPU Sparse Virtual Texturing slot override: binds `@binding(1)` (`base_color_map`) to
+/// the shared tier-scaled physical page atlas and `@binding(5)` (`emissive_map`) to the per-texture
+/// mipmapped `Rgba8Unorm` indirection page table with zero extra WebGL2 texture units.
+#[derive(Clone, Copy)]
+pub(super) struct SvtMaterialSlotOverride<'a> {
+    pub physical_atlas_view: &'a etalon::TextureView,
+    pub indirection_view: &'a etalon::TextureView,
+    pub atlas_sampler: &'a etalon::Sampler,
+}
+
 /// Build one padded uniform array and merge adjacent ranges that use the same material.
-#[allow(clippy::too_many_arguments)]
+#[allow(dead_code, clippy::too_many_arguments)]
 pub(super) fn create_material_gpu(
     device: &etalon::Device,
     layout: &etalon::BindGroupLayout,
@@ -229,8 +248,40 @@ pub(super) fn create_material_gpu(
     mesh_index_count: u32,
     fallback_counters: &mut super::RenderFallbackCounters,
 ) -> Result<MaterialGpu, String> {
+    create_material_gpu_with_svt(
+        device,
+        layout,
+        _texture_layout,
+        texture_defaults,
+        resident_textures,
+        materials,
+        ranges,
+        positions,
+        indices,
+        mesh_index_count,
+        &[],
+        fallback_counters,
+    )
+}
+
+/// Build material GPU resources with optional direct SVT physical-atlas & indirection slot overrides.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn create_material_gpu_with_svt<'a>(
+    device: &etalon::Device,
+    layout: &etalon::BindGroupLayout,
+    _texture_layout: &etalon::BindGroupLayout,
+    texture_defaults: &super::material_textures::MaterialTextureDefaults,
+    resident_textures: &super::texture_residency::ResidentTextureMap,
+    materials: &[MaterialRecord],
+    ranges: &[SubmeshRange],
+    positions: &[[f32; 3]],
+    indices: &[u32],
+    mesh_index_count: u32,
+    svt_overrides: &[Option<SvtMaterialSlotOverride<'a>>],
+    fallback_counters: &mut super::RenderFallbackCounters,
+) -> Result<MaterialGpu, String> {
     let environment = EnvironmentLightingGpu::fallback([0.0; 3]);
-    create_material_gpu_with_environment(
+    create_material_gpu_with_environment_and_svt(
         device,
         layout,
         _texture_layout,
@@ -242,12 +293,13 @@ pub(super) fn create_material_gpu(
         indices,
         mesh_index_count,
         &environment,
+        svt_overrides,
         fallback_counters,
     )
 }
 
 /// Build material bindings with raw environment probe inputs (no CPU lighting evaluation).
-#[allow(clippy::too_many_arguments)]
+#[allow(dead_code, clippy::too_many_arguments)]
 pub(super) fn create_material_gpu_with_environment(
     device: &etalon::Device,
     layout: &etalon::BindGroupLayout,
@@ -260,6 +312,147 @@ pub(super) fn create_material_gpu_with_environment(
     indices: &[u32],
     mesh_index_count: u32,
     environment: &EnvironmentLightingGpu,
+    fallback_counters: &mut super::RenderFallbackCounters,
+) -> Result<MaterialGpu, String> {
+    create_material_gpu_with_environment_and_svt(
+        device,
+        layout,
+        _texture_layout,
+        texture_defaults,
+        resident_textures,
+        materials,
+        ranges,
+        positions,
+        indices,
+        mesh_index_count,
+        environment,
+        &[],
+        fallback_counters,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_material_slots<'a>(
+    material_index: usize,
+    material: &MaterialRecord,
+    texture_defaults: &'a super::material_textures::MaterialTextureDefaults,
+    resident_textures: &'a super::texture_residency::ResidentTextureMap,
+    svt_override: Option<SvtMaterialSlotOverride<'a>>,
+    fallback_counters: &mut super::RenderFallbackCounters,
+) -> Result<etalon_render::materials::MaterialSlots<'a>, String> {
+    if svt_override.is_some() && material.emissive_texture != [0; 32] {
+        return Err(format!(
+            "material {material_index} cannot bind both an SVT virtual base_color texture and an authored emissive_texture ({}) because SVT binds its GPU indirection page table to the emissive slot",
+            hex::encode(material.emissive_texture)
+        ));
+    }
+    let base_mip = if material.opacity_mode == OpacityMode::Mask {
+        super::texture_mips::TextureMipSemantic::alpha_mask(material.alpha_cutoff)
+            .unwrap_or(super::texture_mips::TextureMipSemantic::Color)
+    } else {
+        super::texture_mips::TextureMipSemantic::Color
+    };
+    let base = if let Some(ov) = svt_override {
+        ov.physical_atlas_view
+    } else {
+        resolve_map(
+            resident_textures,
+            &material.base_color_texture,
+            super::texture_residency::TextureColorSpace::Srgb,
+            base_mip,
+            texture_defaults.view(0),
+            material_index,
+            "base colour",
+            fallback_counters,
+        )?
+    };
+    let normal = resolve_map(
+        resident_textures,
+        &material.normal_texture,
+        super::texture_residency::TextureColorSpace::Linear,
+        super::texture_mips::TextureMipSemantic::Normal,
+        texture_defaults.view(1),
+        material_index,
+        "normal",
+        fallback_counters,
+    )?;
+    let metallic_roughness = resolve_map(
+        resident_textures,
+        &material.metallic_roughness_texture,
+        super::texture_residency::TextureColorSpace::Linear,
+        super::texture_mips::TextureMipSemantic::LinearData,
+        texture_defaults.view(2),
+        material_index,
+        "metallic-roughness",
+        fallback_counters,
+    )?;
+    let occlusion = resolve_map(
+        resident_textures,
+        &material.occlusion_texture,
+        super::texture_residency::TextureColorSpace::Linear,
+        super::texture_mips::TextureMipSemantic::LinearData,
+        texture_defaults.view(3),
+        material_index,
+        "occlusion",
+        fallback_counters,
+    )?;
+    let emissive = if let Some(ov) = svt_override {
+        ov.indirection_view
+    } else {
+        resolve_map(
+            resident_textures,
+            &material.emissive_texture,
+            super::texture_residency::TextureColorSpace::Srgb,
+            super::texture_mips::TextureMipSemantic::Color,
+            texture_defaults.view(4),
+            material_index,
+            "emissive",
+            fallback_counters,
+        )?
+    };
+    let stylized = resolve_map(
+        resident_textures,
+        &material.stylized_ramp_texture,
+        super::texture_residency::TextureColorSpace::Srgb,
+        super::texture_mips::TextureMipSemantic::Color,
+        texture_defaults.view(5),
+        material_index,
+        "stylized ramp",
+        fallback_counters,
+    )?;
+    let mut samplers = std::array::from_fn(|slot| {
+        texture_defaults.filtering_sampler(material.texture_samplers[slot])
+    });
+    if let Some(ov) = svt_override {
+        samplers[0] = ov.atlas_sampler;
+    }
+    Ok(etalon_render::materials::MaterialSlots {
+        views: [
+            base,
+            normal,
+            metallic_roughness,
+            occlusion,
+            emissive,
+            stylized,
+        ],
+        samplers,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_material_gpu_with_environment_and_svt<'a>(
+    device: &etalon::Device,
+    layout: &etalon::BindGroupLayout,
+    _texture_layout: &etalon::BindGroupLayout,
+    texture_defaults: &super::material_textures::MaterialTextureDefaults,
+    resident_textures: &super::texture_residency::ResidentTextureMap,
+    materials: &[MaterialRecord],
+    ranges: &[SubmeshRange],
+    positions: &[[f32; 3]],
+    indices: &[u32],
+    mesh_index_count: u32,
+    environment: &EnvironmentLightingGpu,
+    svt_overrides: &[Option<SvtMaterialSlotOverride<'a>>],
     fallback_counters: &mut super::RenderFallbackCounters,
 ) -> Result<MaterialGpu, String> {
     validate_material_bindings(materials, ranges, mesh_index_count)
@@ -285,86 +478,15 @@ pub(super) fn create_material_gpu_with_environment(
         draws,
         transparent_draw_order,
         |material_index| {
-            let material = &materials[material_index];
-            let base_mip = if material.opacity_mode == OpacityMode::Mask {
-                super::texture_mips::TextureMipSemantic::alpha_mask(material.alpha_cutoff)
-                    .unwrap_or(super::texture_mips::TextureMipSemantic::Color)
-            } else {
-                super::texture_mips::TextureMipSemantic::Color
-            };
-            let base = resolve_map(
-                resident_textures,
-                &material.base_color_texture,
-                super::texture_residency::TextureColorSpace::Srgb,
-                base_mip,
-                texture_defaults.view(0),
+            let ov = svt_overrides.get(material_index).copied().flatten();
+            resolve_material_slots(
                 material_index,
-                "base colour",
-                fallback_counters,
-            )?;
-            let normal = resolve_map(
+                &materials[material_index],
+                texture_defaults,
                 resident_textures,
-                &material.normal_texture,
-                super::texture_residency::TextureColorSpace::Linear,
-                super::texture_mips::TextureMipSemantic::Normal,
-                texture_defaults.view(1),
-                material_index,
-                "normal",
+                ov,
                 fallback_counters,
-            )?;
-            let metallic_roughness = resolve_map(
-                resident_textures,
-                &material.metallic_roughness_texture,
-                super::texture_residency::TextureColorSpace::Linear,
-                super::texture_mips::TextureMipSemantic::LinearData,
-                texture_defaults.view(2),
-                material_index,
-                "metallic-roughness",
-                fallback_counters,
-            )?;
-            let occlusion = resolve_map(
-                resident_textures,
-                &material.occlusion_texture,
-                super::texture_residency::TextureColorSpace::Linear,
-                super::texture_mips::TextureMipSemantic::LinearData,
-                texture_defaults.view(3),
-                material_index,
-                "occlusion",
-                fallback_counters,
-            )?;
-            let emissive = resolve_map(
-                resident_textures,
-                &material.emissive_texture,
-                super::texture_residency::TextureColorSpace::Srgb,
-                super::texture_mips::TextureMipSemantic::Color,
-                texture_defaults.view(4),
-                material_index,
-                "emissive",
-                fallback_counters,
-            )?;
-            let stylized = resolve_map(
-                resident_textures,
-                &material.stylized_ramp_texture,
-                super::texture_residency::TextureColorSpace::Srgb,
-                super::texture_mips::TextureMipSemantic::Color,
-                texture_defaults.view(5),
-                material_index,
-                "stylized ramp",
-                fallback_counters,
-            )?;
-            Ok(etalon_render::materials::MaterialSlots {
-                views: [
-                    base,
-                    normal,
-                    metallic_roughness,
-                    occlusion,
-                    emissive,
-                    stylized,
-                ],
-                samplers: std::array::from_fn(|slot| {
-                    texture_defaults.filtering_sampler(material.texture_samplers[slot])
-                }),
-            })
+            )
         },
     )
 }

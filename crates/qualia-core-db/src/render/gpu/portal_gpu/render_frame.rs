@@ -225,6 +225,20 @@ impl PortalGpu {
         };
 
         self.update_mesh_instance_visibility();
+        self.rebind_svt_materials_if_needed()?;
+        let svt_feedback_pass = if self.svt.has_registered_textures() && self.mesh.is_some() {
+            // Flush camera/model uniform belt copies so the GPU feedback pass sees this frame's exact transforms.
+            self.queue.submit(Some(encoder.finish()));
+            let summary = self.run_svt_feedback_pass()?;
+            encoder = self
+                .device
+                .create_command_encoder(&etalon::CommandEncoderDescriptor {
+                    label: Some("portal-viewport-post-svt-encoder"),
+                });
+            summary
+        } else {
+            None
+        };
         let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
         let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
         let hzb_cull_stats = self.record_hzb_indirect_cull_pass(&mut encoder, time);
@@ -265,6 +279,7 @@ impl PortalGpu {
         let mut trace_counts = super::verification::FramePassCounts {
             aov_mode,
             hdr_active: use_hdr_scene,
+            svt_feedback_pass,
             ibl_convolve_dispatches,
             cluster_light_pass,
             hzb_cull_stats,
