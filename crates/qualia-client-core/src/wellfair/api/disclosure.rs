@@ -232,12 +232,12 @@ impl WebizenHostApi {
         Ok(compute_due_reminders(&journal, now, window_minutes))
     }
 
-    /// Sanctuary prefs.
+    /// Sanctuary prefs (PIN hashes scrubbed before returning across host API).
     pub fn sanctuary_prefs(&self) -> SanctuaryPrefs {
-        load_sanctuary_prefs(&self.storage_root)
+        load_sanctuary_prefs(&self.storage_root).sanitized()
     }
 
-    /// Sets up sanctuary.
+    /// Sets up sanctuary (returns sanitized prefs without PIN hashes).
     pub fn setup_sanctuary(
         &self,
         real_pin: &str,
@@ -249,16 +249,17 @@ impl WebizenHostApi {
             decoy_pin,
             Self::now_unix() as u32,
         )
+        .map(|p| p.sanitized())
     }
 
-    /// Locks sanctuary.
+    /// Locks sanctuary (returns sanitized prefs without PIN hashes).
     pub fn lock_sanctuary(&self) -> Result<SanctuaryPrefs, String> {
-        lock_sanctuary(&self.storage_root)
+        lock_sanctuary(&self.storage_root).map(|p| p.sanitized())
     }
 
-    /// Unlocks sanctuary.
+    /// Unlocks sanctuary (returns sanitized prefs without PIN hashes).
     pub fn unlock_sanctuary(&self, pin: &str) -> Result<SanctuaryPrefs, String> {
-        unlock_sanctuary(&self.storage_root, pin)
+        unlock_sanctuary(&self.storage_root, pin).map(|p| p.sanitized())
     }
 
     // --- Encrypted Sanctuary vault (real boundary; native-only, plan §6) ---

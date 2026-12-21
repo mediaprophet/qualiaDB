@@ -189,9 +189,10 @@ pub(super) fn run(input: Request<'_, '_, '_>) -> WorkerResult {
             }
         };
         if crate::inference_modes::sentinel_mid_decode_enabled() {
+            let anomaly = if logit.is_finite() { 0x01u8 } else { 0x99u8 };
             let _ = lp.push(LlmMsg::Logit(LogitSummary {
                 _top_id: token,
-                anomaly: 1,
+                anomaly,
             }));
         }
         let (stop, next_streamed, next_failed, next_quin) =

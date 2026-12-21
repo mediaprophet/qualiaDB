@@ -18,7 +18,9 @@ use crate::solvers::grounding::{
     evaluate_output_grounding, GroundingResolver, GroundingThresholds, GroundingVerdict,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use crate::wal::{commit_semantic_mutation, WalHandoffResult, WriteAheadLog};
+#[cfg(test)]
+use crate::wal::commit_semantic_mutation;
+use crate::wal::{WalHandoffResult, WriteAheadLog};
 use crate::webizen::{SlgArena, SlgOpcode, VmFrame};
 use crate::{q_hash, NQuin};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -487,23 +489,12 @@ impl TaskOrchestrator {
                 reason,
                 conduct_record,
             } => {
-                // If the verdict contains a conduct violation Quin, propagate it to the immutable ledger
+                // Transitional unsigned conduct append (legacy single-key WAL is being replaced
+                // by an algorithmic fabric of identifiers; do not fabricate a demo-key signature).
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(quin) = conduct_record {
                     if let Ok(mut wal) = crate::wal::WriteAheadLog::open(".qualia_conduct.wal") {
                         let _ = wal.append_mutation(&quin);
-
-                        // Cryptographic signing pipeline (using a static key for demonstration of wiring)
-                        let secret = [42u8; 32];
-                        let signing_key = ed25519_dalek::SigningKey::from_bytes(&secret);
-                        let frame = [quin];
-                        let sub_root = crate::agency::compute_scoped_merkle_root(
-                            &frame,
-                            intent.principal_did_hash,
-                        );
-                        let _signature = crate::agency::sign_agency_root(&signing_key, &sub_root);
-
-                        // In production, the signature and quin would be passed to SuperBlockWriter
                     }
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -662,24 +653,23 @@ impl TaskOrchestrator {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(ref mut quin) = semantic_quin {
             if let Ok(mut wal) = WriteAheadLog::open(".qualia_graph_mutations.wal") {
-                let secret = [42u8; 32];
-                let signing_key = ed25519_dalek::SigningKey::from_bytes(&secret);
                 let mut local_suspended = crate::crdt::SuspendedTransactionQueue::new();
                 let queue = suspended.unwrap_or(&mut local_suspended);
                 let agent_did_hash = q_hash(agent.agent_did());
-                match commit_semantic_mutation(
+                // Transitional unsigned append pending the algorithmic identifier-fabric
+                // replacement (never fabricate a hardcoded demo-key signature).
+                match crate::wal::commit_semantic_mutation_transitional_unsigned(
                     &mut wal,
                     quin,
                     intent.principal_did_hash,
                     agent_did_hash,
-                    &signing_key,
                     queue,
                 ) {
                     Ok(WalHandoffResult::Committed) => {
                         wal_written = true;
                     }
                     Ok(WalHandoffResult::Suspended { agreement_id }) => {
-                        wal_written = true;
+                        wal_written = false;
                         wal_suspended = true;
                         suspended_agreement_id = Some(agreement_id);
                     }

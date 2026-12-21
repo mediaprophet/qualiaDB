@@ -18,11 +18,14 @@ The architecture reference is [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
-## 1. The LLM Engine Is NOT Ollama
+## 1. The Ecosystem's Default LLM Engine Is Native (Ollama Is Strictly Optional)
 
-This is the most common and most damaging mistake. Qualia has its own native, in-process
-LLM inference stack. There is no Ollama, no llama.cpp HTTP server, no Python runtime,
-and no external daemon to query.
+Qualia has its own native, in-process LLM inference stack (P64/GGUF, Etalon, WASM),
+which is the default backend (`AgentBackendKind::Local`). An optional Ollama HTTP harness
+(`crates/qualia-client-core/src/ollama_harness.rs`) exists **only** for users who
+explicitly opt in via Settings; it is off by default, is not the ecosystem's inference
+path, passes through Qualia's `validate_intent` / `validate_output` governance gates, and
+refuses graph-mutation turns (which require the native orchestrated path).
 
 | What you might assume | What actually exists |
 |-----------------------|----------------------|
@@ -78,7 +81,7 @@ the governance mechanism.
 
 `orchestrate_inference()` in `orchestrator.rs` always runs:
 
-1. `validate_intent(intent)` — pre-flight. Checks N3Logic Rights Ontology rules. If `Deny`, writes a conduct violation Quin to the WAL (signed with ed25519) and aborts. The model is never invoked.
+1. `validate_intent(intent)` — pre-flight. Runs hand-written Rust governance checks mirroring `docs/manuals/llm-governance-rules.n3` (network egress, sanctuary scope, adversarial intent predicates, frame alignment, clearance). Live forward-chaining v1.9 N3Logic rule evaluation runs on the `modalities/logic/v19_n3_runtime/` + `qualia-mcp` surface (`v19_eval_n3_rules`). If `Deny`, appends a transitional unsigned conduct record to `.qualia_conduct.wal` (pending the algorithmic identifier-fabric replacement) and aborts; the model is never invoked.
 2. `agent.infer(prompt, graph_context)` — the actual GPU inference.
 3. `validate_output(output)` — post-flight. Output must have ≥1 provenance `NQuin` citation. Ungrounded output is rejected.
 
@@ -144,10 +147,10 @@ These break things if violated:
 - `logic.rs::Always/Eventually/Next` opcodes are **not** real LTL operators — they compare a float threshold on a single Quin. Use `temporal_ltl.rs::evaluate_ltl_trace` instead. See `AGENTS.md §4-B`.
 - `logic.rs::extract_float` uses `0b001 << 60` as an f32 tag, conflicting with `resolver.rs` which uses the same bits for `xsd:integer`. See `AGENTS.md §4-D`. Do not "fix" this unilaterally.
 - `infer_local_model()` in `llm_agent.rs` runs a real Phase 8 autoregressive loop through the GPU layer with real `token_embd.weight` lookup via `GgufTensorIndex::dequantize_token_embedding_into` (host targets). WASM still uses the mock ring-buffer path.
-- The `qualia_api.rs` comment on `check_ollama_status()` is a legacy stub. Qualia does not use Ollama. The function always returns `false`.
+- The `qualia_api.rs` comment on `check_ollama_status()` is a legacy stub that always returns `false`; the optional user-selected Ollama HTTP harness lives separately in `qualia-client-core/src/ollama_harness.rs` (off by default; native inference is the default).
 - `fiduciary_crypto.rs` is **real ML-DSA-65 (FIPS-204) via the `fips204` crate** as of 0.0.12. It previously contained a SHA3-based *simulation* of ML-DSA — that fake lattice path has been removed, and the serialized key/signature byte layouts changed (1952-byte pk / 4032-byte sk / 3309-byte sig). If recall/older docs describe it as "simplified for demonstration", that is stale.
 - `specialized_libs/cryptographic_library.rs` real primitives: Ed25519 (sign/verify for non-MLDSA keys), **ML-DSA-65** (for `KeyAlgorithm::MLDSA`, via `fiduciary_crypto.rs`), AES-256-GCM + **ChaCha20-Poly1305 + XChaCha20-Poly1305** (AEAD), SHA-256/SHA-512 + **BLAKE3** (hashing), **HKDF-SHA256** (KDF). Still scaffold-only (enum variants without backends): Kyber/NTRU/SPHINCS, RSA/ECDSA, and `cryptographic_library.rs`'s own zk-SNARK/Groth16/PLONK proof types (`generate_proof_data` there is a SHA-256 commitment, not a real proof). See `CRYPTO_IMPLEMENTATION_PLAN.md`. **NOTE (2026-07-03): `crypto/zk_proofs.rs` is a SEPARATE module that now has REAL Groth16 over BLS12-381 (arkworks 0.6; `zk-culling` is a default feature) — verified 7/7 tests incl. soundness (a falsified public input / false product is rejected). Do not conflate the two: `crypto/zk_proofs.rs` = real ZK; `cryptographic_library.rs::generate_proof_data` = still a commitment.**
-- `SparqlDidHandler::sign_with_did` (`sparql_did.rs`) intentionally **fails closed** (returns `Err`) — the SPARQL query layer holds no private keys. Sign via the identity/key-vault layer instead. It previously returned a forged all-zero 64-byte signature.
+- `SparqlDidHandler::sign_with_did` (`sparql_did.rs`) intentionally **fails closed** (returns `Err`) — the SPARQL query layer holds no private keys. Sign via the identifier/key-custody layer (custody of instruments; not human identity itself) instead. It previously returned a forged all-zero 64-byte signature.
 
 ---
 

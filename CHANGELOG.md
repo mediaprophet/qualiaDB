@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added (`0.0.41.6` — Rendering SOTA, v1.9 Runtime & Hardening — 2026-12-21)
+
+- **Rendering & Multi-GPU Pipeline (`WP-SOTA-12B`, `13`, `13B`, `14`, `15`, `16`, `17`, `19`, `21`, `22`, `23`):**
+  - `MM64` constitutive material/matter/EMF sidecar and radiative-thermal coupling (`container_10d/material_m64_emf.rs`, `render/gpu/portal_gpu/thermal_emf.rs`).
+  - Sparse Virtual Texturing (SVT) streamer (`portal_gpu/svt*.rs`, `render/svt_runtime.rs`) and `.hmc` `QBDL` v1 `OntologicalIndex` with `parcel_key` (`bundle/ontological_index.rs`, `bundle/ontological_range.rs`).
+  - DDGI global illumination, Hi-Z SSR (H2–H3), and BVH/RT reflections (H4–H5) (`portal_gpu/gi_ddgi.rs`, `gi_reflections*.rs`, `gi_ray_query.rs`).
+  - Watertight `MSHL` v2 cluster DAG, GPU screen-error cut, and `CohortDescriptor` compute (`container_10d/meshlet_dag_v2/`, `portal_gpu/meshlet_dag_gpu.rs`, `cohort_deform.rs`).
+  - TAA/CAS post-optics, 6-coupling `CorrelatedWindField`, froxel volumetric fog, `MAT5` refraction, and observer lenses (`portal_gpu/post_optics/`, `wind_field.rs`, `volumetric_fog*.rs`, `refraction_glass*.rs`, `sota16_bundle.rs`).
+  - Anvil `H0`–`H6MultiDisplay` profile parity (`portal_gpu/anvil_profile.rs`), `multi_gpu` residency/scheduler (`render/gpu/multi_gpu/`), `cluster_sync` 0.0-LSB seam gate (`render/gpu/cluster_sync/`), and Phase 3 vertical slice probes.
+  - Upgraded 212 legacy `.10d`/`.hmc` assets in `docs/assets-stream/` and `docs/playground/` (`WP-SOTA-23`).
+- **v1.9 Nomenclature, Logic & Aero-Acoustics (`Tracks A–C`, `WP-V19-02`, `WP-V19-03`):**
+  - Live forward-chaining v1.9 N3Logic rule runtime (`modalities/logic/v19_n3_runtime/`), ShEx `.hmc` Chronicle validator (`v19_shex_validator.rs`), and `InfosphereResolver` (`infosphere_resolver.rs`) exposed via `qualia-mcp` (`tools/shacl.rs`), alongside EIS firewall (`shacl_extensions/eis_firewall.rs`), VibeScript puppeteer/cohort ABI (`crates/vibe/src/puppeteer/`), and Semantic Instruments (`semantic_instruments/`).
+  - Live GPU flutter-energy → `.qac` modal/granular aero-acoustics and explicit `.emf` ↔ `.qac` transducer DSP (`crates/qualia-audio/src/aero_acoustics/`, `transducer_emf_qac.rs`).
+- **Security & Integrity Hardening (2026-12-21):**
+  - Fail-closed CLI placeholders (`llm test/validate/benchmark`, `dump`) and fixed `qualia-cli` version stamp (`env!("CARGO_PKG_VERSION")`).
+  - Flipped `qualia-cli solid serve --demo-oidc` default to `false` and enforced loopback-only bind in `qualia-solid-bridge` until WAC enforcement is wired.
+  - Upgraded WellFair Sanctuary projection PIN hashing to salted Argon2id with host-API hash redaction (`SanctuaryPrefs::sanitized`).
+  - Wired `validate_intent`/`validate_output` governance gates around the optional Ollama chat path and blocked graph mutations on Ollama.
+  - Removed hardcoded `[42u8; 32]` demo-key WAL signing in `orchestrator.rs`, added explicit `commit_semantic_mutation_transitional_unsigned` pending the algorithmic identifier-fabric replacement, and stopped silent auto-flip of `allow_group_chat_invites`.
+  - Replaced synthetic GGUF pointer offsets (`0xABC` / `0x1000 + i*0x4000`) in `GGufSharder` with real `GgufTensorIndex::from_gguf` offsets (fail-closed on missing/invalid files), reconciled remaining 3/4-field ECC parity sites to canonical 5-field XOR, guarded `migrate_v2_to_v3` against `version > 4`, disambiguated `M64_STRATA_MAGIC`, failed closed on missing `qpu_optimize` Hamiltonians, annotated `dispatched_via_mcp` on geometry manifests, wired non-finite logit anomaly checks (`0x99`) in decode loops, and labeled preview-only Studio panels (`Context Studio`, `LoRA Topology Manager`).
+
 ### Fixed
 
 - Prefer `high-performance` GPU adapters on desktop QualiaPortal (WebGPU then WebGL2, Intel iGPU as fallback) so hybrid laptops do not pin anatomy/studio to the integrated chip. `docs/js/webgpu-limits-shim.js` applies immediately; portal Rust matches on the next `wasm-pack`.
@@ -29,7 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - `qualia-seal-10d` seals cardiac SKL1 (6-joint `beat` clip) plus optional OCC1 occupancy into sibling Matter-64 (`.m64`, LRM3 + 16³ HOLO bricks) and `Q42EMF64` (`.emf`, 8³ depolarization / dielectric cells). The `.10d` envelope gains VOX0, FEMC, MRP1, FIEL, and MID2 `FIELD_KIND_ELECTROMAGNETIC` on the σ axis using existing codecs. Reconstruct still does not write those containers.
 
-- Adopt Etalon's canonical inference, model, generic MoE, compute/render resources, Forge, diagnostics and optimization-lab libraries at immutable revision `6252bf58f3078bb26098dfe2e903fa1cf02bbeba`. P64 is the native model format, with GGUF import/compatibility adapters; Qwen-specific architecture handling remains distinct from generic MoE. QualiaDB retains authenticated Webizen policy and token/artifact acceptance, while explicit developer and lab modes can run independently.
+- Adopt Etalon's canonical inference, model, generic MoE, compute/render resources, Forge, diagnostics and optimization-lab libraries (currently pinned at `12b1bdc672d9769ae811e8fb01d21a17bf52a309` across root `Cargo.toml` and excluded members; originally adopted at `6252bf58f3078bb26098dfe2e903fa1cf02bbeba`). P64 is the native model format, with GGUF import/compatibility adapters; Qwen-specific architecture handling remains distinct from generic MoE. QualiaDB retains authenticated Webizen policy and token/artifact acceptance, while explicit developer and lab modes can run independently.
 - Add an explicit Qwen35 CPU linear-layer lab adapter with retained verified model leases, checked memory budgets, caller-selected packing and normalization representation, and transactional Etalon execution. This layer API does not admit complete Qwen model execution.
 
 - Split the native tensor engine state into a focused owner and route model-byte access through an internal borrowed/retained interface. Preserve public mapping fields, ownership transfer and existing native/browser numerical paths while preparing for retained-model admission.

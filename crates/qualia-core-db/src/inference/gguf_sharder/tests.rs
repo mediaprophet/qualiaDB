@@ -261,21 +261,59 @@ fn test_gguf_ontology_extraction() {
 fn test_gguf_bidx_pointer_generation() {
     use crate::QuinPointerExt;
 
-    let sharder = GGufSharder::new("mock_model.gguf".to_string());
+    // Missing file MUST fail closed (no fabricated 0xABC mock pointer).
+    let missing_sharder = GGufSharder::new("nonexistent_mock_model.gguf".to_string());
+    assert!(
+        missing_sharder.generate_bidx_pointer_map().is_empty(),
+        "Missing GGUF file must fail closed instead of fabricating pointers"
+    );
+
+    // Build a minimal valid GGUF v3 file with 1 tensor (`blk.0.attn_q.weight`, offset 64).
+    let mut gguf = Vec::new();
+    gguf.extend_from_slice(b"GGUF");
+    gguf.extend_from_slice(&3u32.to_le_bytes()); // version 3
+    gguf.extend_from_slice(&1u64.to_le_bytes()); // tensor_count = 1
+    gguf.extend_from_slice(&0u64.to_le_bytes()); // kv_count = 0
+    let name = b"blk.0.attn_q.weight";
+    gguf.extend_from_slice(&(name.len() as u64).to_le_bytes());
+    gguf.extend_from_slice(name);
+    gguf.extend_from_slice(&1u32.to_le_bytes()); // n_dims = 1
+    gguf.extend_from_slice(&4u64.to_le_bytes()); // dim[0] = 4
+    gguf.extend_from_slice(&0u32.to_le_bytes()); // ggml_type = F32
+    gguf.extend_from_slice(&64u64.to_le_bytes()); // relative byte_offset = 64
+    // Pad past alignment boundary + payload
+    gguf.resize(256, 0u8);
+
+    let tmp_path = std::env::temp_dir().join(format!(
+        "qualia_gguf_sharder_test_{}.gguf",
+        std::process::id()
+    ));
+    std::fs::write(&tmp_path, &gguf).expect("write temp gguf");
+
+    let sharder = GGufSharder::new(tmp_path.to_string_lossy().into_owned());
     let pointers = sharder.generate_bidx_pointer_map();
+    let _ = std::fs::remove_file(&tmp_path);
 
-    assert_eq!(pointers.len(), 1, "Failed to generate pointer map");
-
+    assert_eq!(pointers.len(), 1, "Expected 1 real tensor pointer");
     let quin = pointers[0];
+    let parsed_index = GgufTensorIndex::from_gguf(&gguf);
+    assert!(
+        crate::gguf_bridge::QTensor::map_from_pointer_with_index(&quin, &parsed_index).is_some(),
+        "Generated pointer quin must resolve via QTensor::map_from_pointer_with_index"
+    );
     assert_eq!(
         quin.extract_modality_flag(),
         crate::MODALITY_FLAG_LLM_TENSOR,
         "Pointer Modality Flag was not LLM"
     );
-    assert_eq!(
-        quin.extract_byte_offset(),
-        0x00000ABC,
-        "Pointer byte offset extracted incorrectly"
+    assert!(
+        quin.extract_byte_offset() >= 64,
+        "Expected physical offset >= 64, got {}",
+        quin.extract_byte_offset()
+    );
+    assert!(
+        quin.verify_ecc_parity(),
+        "Generated pointer quin must carry canonical 5-field ECC parity"
     );
 }
 

@@ -1,8 +1,7 @@
 //! CLI handlers for Q42 volumes, HMC bundles, entity compilation, graph proof verification,
 //! streaming RDF import/ingest jobs, SPARQL queries, and LZ4 block-stream compression.
 
-use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
 
 use qualia_core_db::NQuin;
@@ -294,59 +293,13 @@ pub fn handle_inspect(file_path: &PathBuf) -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
-/// Handles the  action.
+/// Handles the legacy `dump` subcommand (fails closed instead of writing fabricated quins).
 pub fn handle_dump(out_path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-    println!("Dumping raw SuperBlock to: {:?}", out_path);
-
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(out_path)?;
-
-    let mut q1 = NQuin {
-        subject: 100,
-        predicate: 200,
-        object: 300,
-        context: 50,
-        metadata: 0,
-        parity: 0,
-    };
-    q1.set_lamport_clock(1);
-    let mut q2 = NQuin {
-        subject: 101,
-        predicate: 201,
-        object: 301,
-        context: 51,
-        metadata: 555,
-        parity: 0,
-    };
-    q2.set_lamport_clock(2);
-    let mut q3 = NQuin {
-        subject: 102,
-        predicate: 202,
-        object: 302,
-        context: 52,
-        metadata: 999,
-        parity: 0,
-    };
-    q3.set_lamport_clock(3);
-
-    let quins = [q1, q2, q3];
-
-    for quin in quins.iter() {
-        let bytes = unsafe {
-            std::slice::from_raw_parts(
-                (quin as *const NQuin) as *const u8,
-                std::mem::size_of::<NQuin>(),
-            )
-        };
-        file.write_all(bytes)?;
-    }
-
-    file.sync_all()?;
-    println!("Dumped 3 mocked Quins (144 bytes) to .q42 successfully.");
-    Ok(())
+    Err(format!(
+        "Not implemented: `qualia-cli dump` ({}) previously wrote 3 hardcoded synthetic quins instead of dumping a real SuperBlock. Failing closed; use `qualia-cli q42` / `qualia-cli inspect` for real container operations.",
+        out_path.display()
+    )
+    .into())
 }
 
 /// Handles the  action.

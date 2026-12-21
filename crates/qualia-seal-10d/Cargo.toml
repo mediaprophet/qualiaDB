@@ -4,7 +4,7 @@ version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 description = "Seal a triangle mesh (OBJ) as a QualiaDB .10d container with SKL1 cardiac motion, optional m64/EMF volumes"
-license-file = "../../LICENSE"
+license-file.workspace = true
 publish = false
 
 [[bin]]

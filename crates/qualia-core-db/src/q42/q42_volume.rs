@@ -341,6 +341,15 @@ pub fn migrate_v2_to_v3(path: &Path) -> io::Result<()> {
         ));
     }
     let version = u16::from_le_bytes([header[4], header[5]]);
+    if version > Q42_VERSION_V4 as u16 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "unsupported Q42 volume version {} (max supported is {})",
+                version, Q42_VERSION_V4
+            ),
+        ));
+    }
     if version >= Q42_VERSION_V3 as u16 {
         return Ok(()); // v3/v4 headers already share the unified layout
     }

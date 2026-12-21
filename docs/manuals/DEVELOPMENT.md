@@ -2,7 +2,7 @@
 
 Build, test, benchmark, and contribute to QualiaDB / Webizen.
 
-_Branch: `0.0.40` | Last updated: 2026-09-08_
+_Branch: `0.0.41.6` | Last updated: 2026-12-21_
 
 ---
 
@@ -10,11 +10,20 @@ _Branch: `0.0.40` | Last updated: 2026-09-08_
 
 | Tool | Required for | Notes |
 |---|---|---|
-| [Rust stable](https://rustup.rs/) | Everything | `rustup update stable` |
-| [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) | WASM browser build | |
-| [Aether CLI](https://aetherlabs.com/learn/0.5/getting_started) | Webizen Studio | Primary shipped desktop target (`cargo binstall aether-cli`) |
-| Node.js ≥ 18 | Docs test suite, API explorer | `docs/tests/run-local.ps1` |
-| [Tauri CLI v1.x](https://tauri.app/v1/guides/getting-started/prerequisites/) | Legacy desktop only | `qualia-desktop` crate — not in release CI |
+| [Rust](https://rustup.rs/) | Everything | Workspace includes Rust 2024 edition crates; CI uses stable / `1.99.1` (`etalon-vibe.yml`) |
+| [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) | WASM browser build | Workspace pins `wasm-bindgen = "=0.2.129"` |
+| Aether CLI | Webizen Studio | Primary shipped desktop target (`crates/webizen-studio`; library pinned `=0.8.0-alpha.3`) |
+| Node.js ≥ 24 | Docs test suite, API explorer | Matches `package.json` `engines.node >= 24` |
+| Tauri CLI (decoupled) | External `webizen-desktop` repo only | `webizen-desktop` is no longer in this workspace; its release workflow here is disabled |
+
+### Sibling repositories & workspace exclusions (required)
+
+Root `Cargo.toml` (`[workspace.dependencies]`) depends on three pinned sibling git repositories:
+- `mediaprophet/etalon` at rev `12b1bdc672d9769ae811e8fb01d21a17bf52a309` (18 etalon crates + `prism`)
+- `mediaprophet/anvil` at rev `4f41c2907a5ef433ab8c28d8d160a275f82c632f` (`anvil-core`, `vault-security` feature)
+- `mediaprophet/Aether` at rev `afceb624fc115291cbf05367b93fca83c9fba7b3` (`aether =0.8.0-alpha.3`)
+
+A first build requires network access to those repositories (there is no offline build from this repository alone). Three directories are excluded from the default Cargo workspace (`Cargo.toml` `exclude`) and build separately: `crates/qualia-etalon-sensing-bridge`, `applications/sensing-inspect`, and `tools/accelerator-harness` (aligned to the same `etalon` revision `12b1bdc672d9…`).
 
 ---
 

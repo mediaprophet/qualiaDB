@@ -122,7 +122,7 @@ pub fn prune_and_validate_mesh(mesh_id: u64) -> bool {
         object: 1,
         context: 0,
         metadata: 0,
-        parity: subject ^ predicate ^ 1,
+        parity: subject ^ predicate ^ 1 ^ 0 ^ 0,
     };
     let quins = [test_quin];
     let mut verdicts = [crate::modalities::defeasible::DefeasibleVerdict {

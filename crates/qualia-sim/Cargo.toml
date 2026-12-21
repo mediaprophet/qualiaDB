@@ -4,7 +4,7 @@ version = "0.0.41"
 edition = "2021"
 authors = ["QualiaDB Project Team"]
 description = "QualiaDB deterministic simulation facade (consolidated into etalon-sim and etalon-render)"
-license = "Apache-2.0"
+license-file.workspace = true
 
 [dependencies]
 etalon-sim = { workspace = true }

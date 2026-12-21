@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 description = "QualiaDB semantic graph, inference, ontology, spatial, and browser-WASM runtime"
 repository = "https://github.com/mediaprophet/qualiaDB"
-license-file = "LICENSE"
+license-file.workspace = true
 
 [[bin]]
 name = "qualia-device-benchmark-worker"

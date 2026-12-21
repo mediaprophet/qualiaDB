@@ -161,13 +161,14 @@ fn emit_spo(
 ) {
     let predicate = lex_insert(lexicon, pred_iri);
     let object = lex_insert(lexicon, object_surface);
+    let metadata = lamport << 32;
     quins.push(NQuin {
         subject,
         predicate,
         object,
         context: namespace,
-        metadata: lamport << 32,
-        parity: subject ^ predicate ^ object ^ namespace,
+        metadata,
+        parity: subject ^ predicate ^ object ^ namespace ^ metadata,
     });
 }
 
@@ -241,13 +242,14 @@ pub fn compile_workspace_yaml_ld_to_quins(
         let page_hash = lex_insert(&mut lexicon, &page_id_surface);
         let page_name_hash = lex_insert(&mut lexicon, &page.name);
 
+        let page_meta = lamport_clock << 32;
         quins.push(NQuin {
             subject: page_hash,
             predicate: pred_page,
             object: page_name_hash,
             context: namespace,
-            metadata: lamport_clock << 32,
-            parity: page_hash ^ pred_page ^ page_name_hash ^ namespace,
+            metadata: page_meta,
+            parity: page_hash ^ pred_page ^ page_name_hash ^ namespace ^ page_meta,
         });
 
         for pane in page.panes {
@@ -265,7 +267,7 @@ pub fn compile_workspace_yaml_ld_to_quins(
                 object: page_hash,
                 context: namespace,
                 metadata,
-                parity: subject ^ pred_pane ^ page_hash ^ namespace,
+                parity: subject ^ pred_pane ^ page_hash ^ namespace ^ metadata,
             });
 
             for binding in &pane.data_bindings {

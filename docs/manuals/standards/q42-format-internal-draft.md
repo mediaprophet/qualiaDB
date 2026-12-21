@@ -423,7 +423,7 @@ with zero-copy relative (WASM-native) pointers.
 ```text
 P64WeightHeader (64 B, #[repr(C, align(64))], little-endian)
   magic                 "p64\0"  u8[4]       — distinguishes from the semantic .q42 (Q42\0)
-  version               u16 = 3
+  version               u16 = 4              — canonical layout owned by etalon-model (`p64/layout.rs`)
   flags                 u16                   — endianness (P64_FLAG_LITTLE_ENDIAN)
   — 32-bit RELATIVE offsets (WASM-native; bytes from start of file) —
   role_table_offset     u32                   — tensor → semantic role map
@@ -447,7 +447,7 @@ Tensor blobs           — opaque, contiguous, page-aligned (page_log2) quantize
                          single-fetch mmap / zero-copy WebGPU bind.
 ```
 
-Matches `crates/qualia-core-db/src/q42/p64_weight.rs` (`P64WeightHeader`, `P64TensorEntry`,
+Matches `crates/qualia-core-db/src/q42/p64_weight/mod.rs` (re-exporting canonical layout from `etalon-model`: `P64WeightHeader`, `P64TensorEntry`,
 `compile_gguf_to_p64`, `P64TensorIndex::from_p64`, `P64_ROLE_*`). Integrity is table-less CRC-32C; the
 16 KB page alignment lets the resident-weight upload map blobs straight into the GPU arenas. The semantic
 `.q42` and the weight `.p64` are siblings: both cache-aligned, distinct magics, distinct jobs.
@@ -489,11 +489,12 @@ Header (32 bytes)
   [16..24] strings_offset u64 LE = 32
   [24..32] version        u64 LE = 4
 
-Page directory (8-byte count + page_count × 32 bytes)
+Page directory (8-byte `page_count: u64 LE` + `page_count` × 32 bytes)
   [0..8]   first_hash     u64 LE
   [8..16]  page_offset    u64 LE
   [16..24] page_length    u64 LE
   [24..28] entry_count    u32 LE
+  [28..32] reserved       u32 LE   (writers emit 0; padding to 32-byte entry stride)
 
 Page (page_length bytes)
   [0..4]   entry_count    u32 LE

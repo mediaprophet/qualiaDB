@@ -3,7 +3,7 @@ name = "vibe"
 version = "0.0.41"
 edition = "2021"
 description = "VibeScript 0.1 engine: lexer, parser, type/effect checker, and AST interpreter. No JIT. No wgpu."
-license-file = "LICENSE"
+license-file.workspace = true
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 repository = "https://github.com/mediaprophet/qualiaDB"
 

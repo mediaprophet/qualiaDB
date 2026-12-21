@@ -365,7 +365,7 @@ pub fn compile_n3_rule_to_norm(
     quin.object = action_object_hash;
     quin.context = mapped_contract_hash;
     quin.metadata = expiry_unix32 as u64;
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context ^ quin.metadata;
 
     Some(quin)
 }
@@ -444,14 +444,16 @@ pub fn compile_n3_ast_rule_to_norm(
         predicate_packed |= DEFEATER_BIT;
     }
 
-    let parity = party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash;
+    let metadata = expiry_unix32 as u64;
+    let parity =
+        party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash ^ metadata;
 
     Some(crate::NQuin {
         subject: party_did_hash,
         predicate: predicate_packed,
         object: action_object_hash,
         context: mapped_contract_hash,
-        metadata: expiry_unix32 as u64,
+        metadata,
         parity,
     })
 }
@@ -517,14 +519,16 @@ pub fn compile_stack_rule_to_norm(
         predicate_packed |= DEFEATER_BIT;
     }
 
-    let parity = party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash;
+    let metadata = expiry_unix32 as u64;
+    let parity =
+        party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash ^ metadata;
 
     Some(crate::NQuin {
         subject: party_did_hash,
         predicate: predicate_packed,
         object: action_object_hash,
         context: mapped_contract_hash,
-        metadata: expiry_unix32 as u64,
+        metadata,
         parity,
     })
 }
@@ -550,7 +554,7 @@ pub fn compile_agreement_to_deontic_norms(
         let object = agreement.domain_id;
         let context = agreement.agreement_id;
         let metadata = (expiry_unix32 as u64) | 0x4000_0000_0000_0002;
-        let parity = agent ^ predicate ^ object ^ context;
+        let parity = agent ^ predicate ^ object ^ context ^ metadata;
 
         out[written] = crate::NQuin {
             subject: agent,

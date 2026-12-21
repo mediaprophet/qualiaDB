@@ -29,9 +29,11 @@ pub use hydro_stream_power::{
 };
 pub use m64_strata_constituents::{
     crc32c, derive_surface_constituents, evaluate_sentinel2_biome_albedo, BiomeSpectralStop,
-    M64StrataCell, SurfaceConstituents8, M64_MAGIC, M64_STRATA_SUBMAGIC,
+    M64StrataCell, SurfaceConstituents8, M64_STRATA_MAGIC, M64_STRATA_SUBMAGIC,
     SENTINEL2_BIOME_PROVINCE_COUNT,
 };
+#[allow(deprecated)]
+pub use m64_strata_constituents::M64_MAGIC;
 pub use noise_simd_lut::{
     eval_fractal_grid_into, evaluate_fractal_2d, gabor_anisotropic_2d, opensimplex2s_2d,
     perlin_2d, perlin_2d_deriv, perlin_3d, perm_hash, value_noise_2d, voronoi_2d,

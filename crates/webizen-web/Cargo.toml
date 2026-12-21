@@ -3,6 +3,7 @@ name = "qualia-wasm"
 version = "0.0.41"
 edition = "2021"
 publish = false
+license-file.workspace = true
 
 [lib]
 crate-type = ["cdylib"]

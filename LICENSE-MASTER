@@ -1,0 +1,48 @@
+# QualiaDB Master License Pointer
+
+**Copyright (c) 2026 Timothy Charles Holborn**  
+https://www.linkedin.com/in/ubiquitous/ | timothy.holborn@gmail.com
+
+---
+
+## 1. Governing License (Current)
+
+All crates and original works in this workspace inherit this master license
+file (`[workspace.package] license-file = "LICENSE-MASTER"` and
+`license-file.workspace = true`, plus `../../LICENSE-MASTER` in excluded
+workspace directories).
+
+Unless superseded by a published revision of this file under Section 2 below,
+all original works in this repository are governed by the existing license in
+[`LICENSE`](LICENSE):
+
+- **Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)**
+- Full legal code: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+
+All contributors and automated agents must honor this copyright, the moral and
+material interests of the author (UDHR Article 27(2) / ICESCR Article 15(1)(c)),
+and non-commercial attribution.
+
+Third-party vendored dependencies under `vendor/` and identified upstream
+components retain their respective upstream licenses and attribution notices.
+
+---
+
+## 2. Single-Point License Update Mechanism
+
+This file serves as the single canonical license pointer for the entire
+QualiaDB workspace so that, when the dedicated licensing work (such as the
+human-rights / Permissive Commons / `PC-PAYDOWN-1.0` licensing framework) is
+finalized by the copyright holder:
+
+1. Update the governing terms in [`LICENSE`](LICENSE) (or add the finalized
+   license text alongside it) and update Section 1 of this `LICENSE-MASTER`
+   file (and, if applicable, the SPDX expression in `[workspace.package]` in
+   root `Cargo.toml`).
+2. Because every crate manifest in `crates/` (and excluded workspace packages)
+   inherits `LICENSE-MASTER`, no per-crate license-file sprawl or manual
+   32-crate edits are required to transition the workspace once the licensing
+   work is complete.
+3. Any crate intentionally granted a narrower or different license exception
+   in the future must be explicitly listed here by crate name and approved by
+   Timothy Charles Holborn.

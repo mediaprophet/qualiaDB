@@ -3,7 +3,7 @@ name = "webizen-lite-wasm"
 version = "0.0.41"
 edition = "2021"
 description = "Ontology-site MCP JSON-RPC endpoint backed by Qualia's WASM-safe reasoning kernel."
-license-file = "LICENSE"
+license-file.workspace = true
 repository = "https://github.com/mediaprophet/qualiaDB"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 # Technical work: CC BY-NC-ND 4.0 (Attribution-NonCommercial-NoDerivatives).

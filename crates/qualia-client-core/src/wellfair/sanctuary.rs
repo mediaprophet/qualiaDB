@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use super::journal::JournalEntry;
 
 pub const SANCTUARY_PREFS_FILE: &str = "wellfair/sanctuary_prefs.json";
+const ARGON2_HASH_PREFIX: &str = "argon2id$";
 
 /// Journal kinds hidden while Sanctuary is locked (including decoy session).
 pub const SANCTUARY_PROTECTED_KINDS: &[&str] = &["therapy_note", "sanctuary_note", "welfare_case"];
@@ -39,9 +40,102 @@ impl Default for SanctuaryPrefs {
     }
 }
 
-/// Hashes a PIN.
+impl SanctuaryPrefs {
+    /// Returns a copy with PIN hashes scrubbed so host API responses never expose them.
+    pub fn sanitized(&self) -> Self {
+        Self {
+            enabled: self.enabled,
+            locked: self.locked,
+            decoy_session: self.decoy_session,
+            real_pin_hash_hex: None,
+            decoy_pin_hash_hex: None,
+            armed_at_unix: self.armed_at_unix,
+        }
+    }
+}
+
+/// Hashes a PIN using salted Argon2id (native) or salted SHA-256 (wasm32 fallback).
+///
+/// Format: `argon2id$<16-byte-salt-hex>$<32-byte-key-hex>` (native) or
+/// `salted_sha256$<16-byte-salt-hex>$<32-byte-digest-hex>` (wasm32).
 pub fn hash_pin(pin: &str) -> String {
-    hex::encode(Sha256::digest(pin.as_bytes()))
+    let salt = uuid::Uuid::new_v4().into_bytes();
+    hash_pin_with_salt(pin, &salt)
+}
+
+fn hash_pin_with_salt(pin: &str, salt: &[u8; 16]) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use qualia_core_db::crypto::sanctuary_crypto::{
+            derive_sanctuary_key_material_argon2, ARGON2_M_COST_KIB, ARGON2_P_COST, ARGON2_T_COST,
+        };
+        if let Ok(mat) = derive_sanctuary_key_material_argon2(
+            pin.as_bytes(),
+            salt,
+            ARGON2_M_COST_KIB,
+            ARGON2_T_COST,
+            ARGON2_P_COST,
+        ) {
+            return format!(
+                "{ARGON2_HASH_PREFIX}{}${}",
+                hex::encode(salt),
+                hex::encode(mat.cipher_key)
+            );
+        }
+    }
+    let mut h = Sha256::new();
+    h.update(salt);
+    h.update(pin.as_bytes());
+    format!("salted_sha256${}${}", hex::encode(salt), hex::encode(h.finalize()))
+}
+
+/// Verifies a PIN against a stored hash (supports salted Argon2id, salted SHA-256,
+/// and legacy unsalted SHA-256 hex for transparent upgrade on unlock).
+pub fn verify_pin(pin: &str, stored: &str) -> bool {
+    if let Some(rest) = stored.strip_prefix(ARGON2_HASH_PREFIX) {
+        let mut parts = rest.split('$');
+        let (Some(salt_hex), Some(_expected_hex)) = (parts.next(), parts.next()) else {
+            return false;
+        };
+        let Ok(salt_bytes) = hex::decode(salt_hex) else {
+            return false;
+        };
+        if salt_bytes.len() != 16 {
+            return false;
+        }
+        let mut salt = [0u8; 16];
+        salt.copy_from_slice(&salt_bytes);
+        return constant_time_eq_str(&hash_pin_with_salt(pin, &salt), stored);
+    }
+    if let Some(rest) = stored.strip_prefix("salted_sha256$") {
+        let mut parts = rest.split('$');
+        let (Some(salt_hex), Some(expected_hex)) = (parts.next(), parts.next()) else {
+            return false;
+        };
+        let Ok(salt_bytes) = hex::decode(salt_hex) else {
+            return false;
+        };
+        let mut h = Sha256::new();
+        h.update(&salt_bytes);
+        h.update(pin.as_bytes());
+        return constant_time_eq_str(&hex::encode(h.finalize()), expected_hex);
+    }
+    // Legacy unsalted SHA-256 hex (transparently upgraded on successful unlock).
+    let legacy = hex::encode(Sha256::digest(pin.as_bytes()));
+    constant_time_eq_str(&legacy, stored)
+}
+
+fn constant_time_eq_str(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 /// Loads prefs.
@@ -113,20 +207,30 @@ pub fn unlock_sanctuary(
     if !prefs.enabled {
         return Err("Sanctuary is not set up".into());
     }
-    let hash = hash_pin(pin);
     let real = prefs.real_pin_hash_hex.as_deref();
     let decoy = prefs.decoy_pin_hash_hex.as_deref();
-    if Some(hash.as_str()) == real {
-        prefs.locked = false;
-        prefs.decoy_session = false;
-        save_prefs(&storage_root, &prefs).map_err(|e| e.to_string())?;
-        return Ok(prefs);
+    if let Some(stored) = real {
+        if verify_pin(pin, stored) {
+            prefs.locked = false;
+            prefs.decoy_session = false;
+            // Transparently upgrade legacy unsalted SHA-256 hash to salted Argon2id.
+            if !stored.starts_with(ARGON2_HASH_PREFIX) {
+                prefs.real_pin_hash_hex = Some(hash_pin(pin));
+            }
+            save_prefs(&storage_root, &prefs).map_err(|e| e.to_string())?;
+            return Ok(prefs);
+        }
     }
-    if Some(hash.as_str()) == decoy {
-        prefs.locked = true;
-        prefs.decoy_session = true;
-        save_prefs(&storage_root, &prefs).map_err(|e| e.to_string())?;
-        return Ok(prefs);
+    if let Some(stored) = decoy {
+        if verify_pin(pin, stored) {
+            prefs.locked = true;
+            prefs.decoy_session = true;
+            if !stored.starts_with(ARGON2_HASH_PREFIX) {
+                prefs.decoy_pin_hash_hex = Some(hash_pin(pin));
+            }
+            save_prefs(&storage_root, &prefs).map_err(|e| e.to_string())?;
+            return Ok(prefs);
+        }
     }
     Err("Incorrect PIN".into())
 }

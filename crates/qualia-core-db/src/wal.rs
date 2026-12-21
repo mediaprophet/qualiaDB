@@ -283,24 +283,28 @@ pub enum WalHandoffResult {
     Suspended { agreement_id: u64 },
 }
 
-/// Fiduciary-stamped, signed WAL handoff for neuro-symbolic graph mutations (zero String parse).
-pub fn commit_semantic_mutation(
+/// Transitional WAL handoff for neuro-symbolic graph mutations (zero String parse).
+///
+/// Architectural note: the legacy single-WAL-file / single-key pattern is transitional and is
+/// being replaced by a complex fabric of identifiers supported by an algorithm rather than a
+/// single public key. WAL entries are currently appended **unsigned** (no signature is persisted
+/// or verified on disk); this function stamps fiduciary metadata and routes bilateral quins to
+/// the suspended queue without fabricating a non-repudiation claim.
+pub fn commit_semantic_mutation_transitional_unsigned(
     wal: &mut WriteAheadLog,
     quin: &mut NQuin,
     principal_did_hash: u64,
     agent_did_hash: u64,
-    signing_key: &SigningKey,
     suspended: &mut SuspendedTransactionQueue,
 ) -> io::Result<WalHandoffResult> {
     stamp_fiduciary_metadata(quin, principal_did_hash, agent_did_hash);
-    let _sig: Signature = sign_graph_mutation(signing_key, quin);
 
     if quin.identify_routing_lane() == PermissiveRoutingLane::EnforceBilateralMicroCommons {
         let agreement_id = quin.context;
         let tx = crate::crdt::SuspendedTransaction {
             agreement_id,
             threshold: 2,
-            collected_signatures: 1,
+            collected_signatures: 0,
             registers: [None; 16],
             bytecode_buffer: [None; 64],
             yielded_op: Some(WebizenOpcode::LoadModel(0)),
@@ -318,6 +322,28 @@ pub fn commit_semantic_mutation(
 
     wal.append_mutation_volatile(quin)?;
     Ok(WalHandoffResult::Committed)
+}
+
+/// Legacy signature-accepting wrapper around [`commit_semantic_mutation_transitional_unsigned`].
+///
+/// Kept for API compatibility with callers that pass a `SigningKey`; the WAL format does not
+/// persist signatures, and the single-key WAL model is transitional pending the algorithmic
+/// identifier-fabric replacement.
+pub fn commit_semantic_mutation(
+    wal: &mut WriteAheadLog,
+    quin: &mut NQuin,
+    principal_did_hash: u64,
+    agent_did_hash: u64,
+    _signing_key: &SigningKey,
+    suspended: &mut SuspendedTransactionQueue,
+) -> io::Result<WalHandoffResult> {
+    commit_semantic_mutation_transitional_unsigned(
+        wal,
+        quin,
+        principal_did_hash,
+        agent_did_hash,
+        suspended,
+    )
 }
 
 /// Appends a mutation to the global Write-Ahead Log.

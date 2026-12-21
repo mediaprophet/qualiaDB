@@ -233,13 +233,14 @@ pub fn rehydrate_solution(matrix: &mut QuboMatrix, assignment: &[u8], out: &mut 
             } else {
                 crate::q_hash("q42:unselected")
             };
+            let metadata = val as u64;
             out[count] = NQuin {
                 subject: subj,
                 predicate,
                 object: obj,
                 context: 0,
-                metadata: val as u64,
-                parity: subj ^ predicate ^ obj,
+                metadata,
+                parity: subj ^ predicate ^ obj ^ 0 ^ metadata,
             };
             count += 1;
         }

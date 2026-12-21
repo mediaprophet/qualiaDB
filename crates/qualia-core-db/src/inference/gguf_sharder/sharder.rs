@@ -44,60 +44,58 @@ impl GGufSharder {
         self.generate_bidx_pointer_map_with_flag(flag)
     }
 
-    /// Builds the bidx pointer map; `flag` controls a variant.
+    /// Builds the bidx pointer map from real GGUF tensor-info entries via `GgufTensorIndex`.
+    ///
+    /// Fails closed (returns an empty `Vec`) if the file cannot be opened, is not valid GGUF,
+    /// or contains no parsed tensor entries — never fabricates synthetic offsets or names.
     pub fn generate_bidx_pointer_map_with_flag(&self, modality_flag: u8) -> Vec<NQuin> {
         let mut pointers = Vec::new();
 
-        // Actual GGUF header parsing (reading magic bytes, version, tensor count)
-        if let Ok(mut file) = std::fs::File::open(&self.source_gguf_path) {
-            use std::io::Read;
-            let mut magic = [0u8; 4];
-            if file.read_exact(&mut magic).is_ok() && &magic == b"GGUF" {
-                let mut version_bytes = [0u8; 4];
-                let mut tensor_count_bytes = [0u8; 8];
-                let mut kv_count_bytes = [0u8; 8];
-
-                if file.read_exact(&mut version_bytes).is_ok()
-                    && file.read_exact(&mut tensor_count_bytes).is_ok()
-                    && file.read_exact(&mut kv_count_bytes).is_ok()
-                {
-                    let _version = u32::from_le_bytes(version_bytes);
-                    let tensor_count = u64::from_le_bytes(tensor_count_bytes);
-                    let _kv_count = u64::from_le_bytes(kv_count_bytes);
-
-                    // Iterate over the parsed tensor counts and create mapping pointers
-                    for i in 0..tensor_count.min(100) {
-                        // Limit for safety
-                        let byte_offset: u64 = 0x1000 + (i * 0x4000); // Compute relative physical offset
-                        let tensor_name = format!("tensor_{}", i);
-
-                        let q_tensor = NQuin {
-                            subject: crate::q_hash(&tensor_name),
-                            predicate: crate::q_hash("has_tensor_offset"),
-                            object: ((modality_flag as u64) << 60) | byte_offset,
-                            context: crate::q_hash("model_vocabulary"),
-                            metadata: 0,
-                            parity: 0,
-                        };
-                        pointers.push(q_tensor);
-                    }
-                    return pointers;
-                }
+        #[cfg(not(target_arch = "wasm32"))]
+        let index = {
+            let Ok(file) = std::fs::File::open(&self.source_gguf_path) else {
+                return pointers;
+            };
+            // SAFETY: read-only memory map of the source GGUF header/tensor directory.
+            let Ok(mmap) = (unsafe { memmap2::MmapOptions::new().map(&file) }) else {
+                return pointers;
+            };
+            if mmap.len() < 4 || &mmap[..4] != b"GGUF" {
+                return pointers;
             }
-        }
-
-        // Fallback for tests when no GGUF file is actually on disk
-        let mock_byte_offset: u64 = 0x00000ABC;
-        let q_tensor = NQuin {
-            subject: crate::q_hash("blk.0.attn_q.weight"),
-            predicate: crate::q_hash("has_tensor_offset"),
-            object: ((modality_flag as u64) << 60) | mock_byte_offset,
-            context: crate::q_hash("model_vocabulary"),
-            metadata: 0,
-            parity: 0,
+            super::GgufTensorIndex::from_gguf(&mmap)
         };
 
-        pointers.push(q_tensor);
+        #[cfg(target_arch = "wasm32")]
+        let index = {
+            let Ok(bytes) = std::fs::read(&self.source_gguf_path) else {
+                return pointers;
+            };
+            if bytes.len() < 4 || &bytes[..4] != b"GGUF" {
+                return pointers;
+            }
+            super::GgufTensorIndex::from_gguf(&bytes)
+        };
+
+        let predicate = crate::q_hash("has_tensor_offset");
+        let context = crate::q_hash("model_vocabulary");
+        let data_start = index.tensor_data_start;
+        for (name_hash, info) in &index.entries {
+            let abs_offset = data_start.saturating_add(info.byte_offset) & 0x0FFF_FFFF_FFFF_FFFF;
+            let subject = *name_hash;
+            let object = ((modality_flag as u64) << 60) | abs_offset;
+            let metadata = 0u64;
+            let parity = subject ^ predicate ^ object ^ context ^ metadata;
+            pointers.push(NQuin {
+                subject,
+                predicate,
+                object,
+                context,
+                metadata,
+                parity,
+            });
+        }
+
         pointers
     }
 

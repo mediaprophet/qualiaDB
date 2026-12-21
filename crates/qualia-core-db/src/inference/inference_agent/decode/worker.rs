@@ -588,10 +588,11 @@ pub(super) fn run(input: Worker<'_>) -> WorkerResult {
             });
             // FastVerify: skip per-token Logit ring push (only Eos ends the turn).
             if crate::inference_modes::sentinel_mid_decode_enabled() {
-                // anomaly 0x01 = normal. Removed IEEE mantissa 0x99 check (random ~1/256 fire).
+                // anomaly 0x01 = normal; 0x99 = non-finite (NaN/Inf) logit degeneration.
+                let anomaly = if top_v.is_finite() { 0x01u8 } else { 0x99u8 };
                 let _ = lp.push(LlmMsg::Logit(LogitSummary {
                     _top_id: top_i as u32,
-                    anomaly: 0x01u8,
+                    anomaly,
                 }));
             }
 

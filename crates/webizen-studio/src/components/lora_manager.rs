@@ -13,8 +13,11 @@ pub fn LoraManager() -> Element {
     rsx! {
         div { style: "display: flex; flex-direction: column; height: 100%; padding: 20px; background: #0f172a; color: #e2e8f0; font-family: sans-serif; gap: 20px;",
             div { style: "display: flex; justify-content: space-between; align-items: center;",
-                h2 { style: "margin: 0; font-size: 24px; color: #38bdf8;", "LoRA Topology Manager" }
-                button { style: "background: #0ea5e9; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer;", "Import Adapter" }
+                h2 { style: "margin: 0; font-size: 24px; color: #38bdf8;", "LoRA Topology Manager (Preview)" }
+                button { disabled: true, style: "background: #334155; color: #94a3b8; border: none; padding: 8px 16px; border-radius: 6px; cursor: not-allowed;", "Import Adapter (Not Connected)" }
+            }
+            div { style: "background: #1e293b; border: 1px solid #f59e0b; border-radius: 8px; padding: 12px 16px; color: #fde68a; font-size: 13px;",
+                "Demonstration data only: the adapter list, VRAM figures, and training loss below are static placeholders and do not reflect live runtime adapter state."
             }
             div { style: "display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;",
                 div { style: "background: #1e293b; padding: 16px; border-radius: 8px; border: 1px solid #334155;",

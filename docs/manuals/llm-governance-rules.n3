@@ -1,14 +1,18 @@
 # Qualia-DB LLM Governance Rules
-# N3Logic ruleset for the Prolog Webizen VM
-# Machine-readable version: docs/llm-governance-rules.n3
-# These rules are compiled to WebizenOpcode bytecode at daemon startup.
+# N3Logic specification reference for the Prolog Webizen VM
+# Canonical path: docs/manuals/llm-governance-rules.n3
+# NOTE: This file is a human- and machine-readable specification mirrored by
+# hand-written Rust checks in `crates/qualia-core-db/src/inference/inference_agent/validation.rs`;
+# it is not loaded or compiled into bytecode at daemon startup.
+# Live forward-chaining v1.9 N3Logic rule evaluation lives in
+# `crates/qualia-core-db/src/modalities/logic/v19_n3_runtime/`.
 #
 # Every LLM instance operating within the qualiaDB ecosystem is a SUB-AGENT
 # of the natural person (Principal). The Webizen VM is the GATEKEEPER.
 # ALL input and output passes through these rules.
 #
 # Rule IDs are FNV-1a hashes of the rule URIs, matching
-# the constants in `crates/qualia-core-db/src/llm_agent.rs`.
+# the constants in `crates/qualia-core-db/src/inference/inference_agent/types.rs`.
 
 @prefix llm:   <http://qualia.io/ns/llm#> .
 @prefix rights: <http://qualia.io/ns/rights#> .

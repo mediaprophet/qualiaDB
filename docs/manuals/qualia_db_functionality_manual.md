@@ -1,7 +1,9 @@
 # Qualia Ecosystem Complete Functionality Manual
 
+> **Snapshot notice (updated 2026-12-21):** This manual is a **dated 2026-07-13 snapshot** of an 18-crate workspace. On branch `0.0.41.6`, the workspace has grown to **31 workspace members (32 crate directories under `crates/`)** and `qualia-core-db` now spans ~4,255 `.rs` files. This snapshot does **not** cover VibeScript (`vibe`, `vibescript-abi`, `vibe-lsp`, `vibe-wasm`), `qualia-mcp`, QDNF (`qualia-core-db/src/net/qdnf`), sensing (`qualia-etalon-sensing-bridge`), `qualia-seal-10d`, `qualia-audio`, `qualia-peer`, `qualia-geospatial`, `qualia-app-contract`, `work-graph`, `qualia-inference-kernel`, `qualia-anatomy-pack`, or `qualia-sim`, and its `webizen-desktop` section describes a crate that has since been decoupled to a standalone repository. Several December 2026 hardening fixes (CLI fail-closed placeholders, Ollama governance gates, real GGUF tensor offsets, Argon2id Sanctuary PINs, transitional unsigned WAL pending the algorithmic identifier-fabric replacement) also supersede earlier stub notes below. For current state, see `CHANGELOG.md` (`[Unreleased]`) and `docs/manuals/standards/file-formats-overview.md`.
+
 **Generated On:** 2026-07-13
-**Scope:** Entire Project Workspace — all 18 crates under `crates/` (QualiaDB core engine, client/CLI orchestration, physics/quantum extensions, desktop & studio UI, rendering/runtime/browser-embedding support, cooperative governance, knowledge/interop tooling, the companion-device bridge, and the Wellfare health-vault application).
+**Scope:** Historical 18-crate snapshot under `crates/`.
 
 Qualia is a zero-allocation, mechanically sympathetic semantic database and multi-agent collaboration ecosystem. This manual provides an exhaustive, up-to-date breakdown of the functionality currently available across the *entire project*, derived directly from the source code.
 

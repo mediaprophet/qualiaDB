@@ -12,7 +12,12 @@
 
 use core::f32::consts::PI;
 
-pub const M64_MAGIC: [u8; 4] = *b"M64\0";
+/// Stratigraphic column magic (`M64\0`, uppercase) — distinct from `.m64` container magic (`m64\0`).
+pub const M64_STRATA_MAGIC: [u8; 4] = *b"M64\0";
+#[deprecated(
+    note = "Use M64_STRATA_MAGIC to avoid name collision with .m64 container magic b\"m64\\0\""
+)]
+pub const M64_MAGIC: [u8; 4] = M64_STRATA_MAGIC;
 pub const M64_STRATA_SUBMAGIC: u8 = 0x02;
 pub const SENTINEL2_BIOME_PROVINCE_COUNT: usize = 323;
 

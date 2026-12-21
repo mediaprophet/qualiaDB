@@ -38,7 +38,7 @@ use crate::{daemon, mcp, mesh, service, shader};
 ///
 /// Edge-native, zero-allocation semantic graph and neuro-symbolic engine.
 #[derive(Parser, Debug)]
-#[command(name = "qualia-cli", version = "0.0.12", author = "Qualia-DB")]
+#[command(name = "qualia-cli", version = env!("CARGO_PKG_VERSION"), author = "Qualia-DB")]
 #[command(about = "Manage, query, and evaluate Qualia-DB vaults and models", long_about = None)]
 pub struct Cli {
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
@@ -142,6 +142,7 @@ pub enum Commands {
         #[command(subcommand)]
         action: HmcAction,
     },
+    /// [Disabled stub] Legacy mocked SuperBlock dump — fails closed instead of writing fabricated quins.
     Dump {
         out_path: PathBuf,
     },

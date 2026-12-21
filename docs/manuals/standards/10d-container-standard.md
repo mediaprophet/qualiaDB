@@ -118,7 +118,7 @@ The 40-byte `MeshMiniHeader` stores `flags: u16` at 0 (bit 0 selects `u16` rathe
   - Block 5 (`80..96`): `attenuation_color[3]`, `reserved0 = 0`.
   - Block 6 (`96..112`): `detail_scale_m`, `detail_normal_strength`, `detail_roughness_strength`, `reserved1 = 0`.
   - All floats are validated fail-closed for finiteness and physical bounds; `-0.0` is canonicalized to `+0.0`.
-- **`MM64` Constitutive Sidecar (`crates/qualia-core-db/src/container_10d/material_m64_emf.rs` — Implemented):** Magic `b"MM64"`, version `1`, 8-byte header + `N × 256 B` (`MAX_MAT5_MATTER_EMF_BINDINGS = 4096`) `Mat5MatterEmfBinding` records pairing a `MAT4`/`MAT5` `material_id: u64`, `flags: u32` (`bit 0 = MM64_FLAG_SOLAR_THERMAL_COUPLED`), and `waveband_profile_id: u32` with:
+- **`MM64` Constitutive Sidecar (`crates/qualia-core-db/src/container_10d/material_m64_emf.rs` — Implemented):** Magic `b"MM64"`, version `1`, 8-byte header + `N × 256 B` (`MAX_MAT5_MATTER_EMF_BINDINGS = 4096`) `Mat5MatterEmfBinding` records (little-endian offsets within each 256 B binding: `[0..8]` `material_id: u64`, `[8..12]` `flags: u32` with `bit 0 = MM64_FLAG_SOLAR_THERMAL_COUPLED`, `[12..16]` `waveband_profile_id: u32`, `[16..80]` 64-byte `Matter64Record`, `[80..160]` 80-byte `EmfWaveState`, `[160..256]` 96-byte `SpectralOpticalBands`) pairing a `MAT4`/`MAT5` material with:
   1. Frozen **64-byte `Matter64Record`** (`#[repr(C, align(64))]`, `WCTS-0016` §6),
   2. Frozen **80-byte `EmfWaveState`** (`#[repr(C, align(16))]`, `WCTS-0017` §7), and
   3. **96-byte `SpectralOpticalBands`** (8-band energy-conserving $\rho(\lambda) + \tau(\lambda) + \alpha(\lambda) = 1$).

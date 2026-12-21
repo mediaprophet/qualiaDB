@@ -309,7 +309,7 @@ pub fn ContextualWorkspace() -> Element {
     // Chat
     let mut msgs = use_signal(|| {
         vec![
-        ChatMsg { is_user: false, text: "Context Studio ready. I can query your semantic graph, navigate the Permissive Commons, or inspect the temporal ledger. What would you like to explore?".into() }
+        ChatMsg { is_user: false, text: "Context Studio (Preview / Demonstration Data): this panel currently displays static sample graph nodes and scripted responses — it is not yet connected to your live QualiaDB semantic graph.".into() }
     ]
     });
     let mut chat_in = use_signal(|| String::new());

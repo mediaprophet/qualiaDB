@@ -2,6 +2,7 @@
 name = "qualia-client-core"
 version = "0.0.41"
 edition = "2021"
+license-file.workspace = true
 
 [dependencies]
 zeroize = { workspace = true }

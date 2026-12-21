@@ -373,14 +373,20 @@ pub fn run_chat_inference_full(
         }
     };
 
-    // ── Optional Ollama harness (retrieval + ontology routing still Qualia) ──
+    // ── Optional Ollama harness (retrieval + ontology routing + governance gates still Qualia) ──
     if use_ollama {
+        if graph_mutation {
+            return empty(
+                "Graph-mutation turns require the native orchestrated inference path, not the optional Ollama harness.",
+            );
+        }
         return run_ollama_chat_turn(
             session_id,
             &agent_cfg,
             &packet,
             &retrieval,
             &ib_settings,
+            &profile.public_did,
             prepared.as_ref(),
             on_token,
             started,
@@ -624,6 +630,7 @@ fn run_ollama_chat_turn(
     packet: &InferenceContextPacket,
     retrieval: &RetrievalBundle,
     settings: &crate::inference_backend::InferenceBackendSettings,
+    principal_did: &str,
     prepared: Option<&crate::conditioning::PreparedSemanticRequest>,
     on_token: Option<Arc<dyn Fn(String) + Send + Sync>>,
     started: std::time::Instant,
@@ -632,6 +639,28 @@ fn run_ollama_chat_turn(
 ) -> ChatInferenceResult {
     if is_inference_cancelled() {
         return empty("Generation cancelled");
+    }
+
+    // Governance pre-flight: optional Ollama turns MUST pass the same intent gate as native turns.
+    let gate_agent = LocalLlmAgent::new(agent_cfg.sub_agent_did.clone(), "");
+    let intent = AgentIntent {
+        intent_predicate: q_hash("llm:ReadGraph"),
+        requested_graph_scope: packet.graph_scope_hashes.clone(),
+        context_namespaces: packet.context_namespaces.clone(),
+        requires_network: false,
+        ilp_offer_micro_cents: 0,
+        principal_did_hash: q_hash(principal_did),
+        mcp_intent_frame_hash: q_hash("purpose:General"),
+        output_mode: N3OutputMode::FreeText,
+        clearance_ceiling: 0,
+        max_sentinel_depth: 32,
+        active_profile: packet.active_profile.clone(),
+    };
+    match gate_agent.validate_intent(&intent) {
+        WebizenVerdict::Deny { reason, .. } => return empty(reason),
+        WebizenVerdict::DenyWithExplanation { explanation, .. } => return empty(&explanation),
+        WebizenVerdict::RequireReconfirmation { reason } => return empty(&reason),
+        _ => {}
     }
 
     let harness = crate::ollama_harness::OllamaHarness::from_settings(settings);
@@ -695,6 +724,17 @@ fn run_ollama_chat_turn(
     // Provenance from retrieval is required for grounded turns when graph context exists.
     if !retrieval.citations.is_empty() && output.provenance_quins.is_empty() {
         return empty("Ollama turn produced no provenance hashes from graph retrieval");
+    }
+
+    // Governance post-flight: optional Ollama output MUST pass the same output gate as native turns.
+    match gate_agent.validate_output(&output) {
+        WebizenVerdict::Deny { reason, .. } => {
+            return blocked_result(&output, retrieval, started, reason.to_string());
+        }
+        WebizenVerdict::DenyWithExplanation { explanation, .. } => {
+            return blocked_result(&output, retrieval, started, explanation);
+        }
+        _ => {}
     }
 
     let _ = persist_citations(session_id, storage, &output, retrieval);

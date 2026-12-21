@@ -289,7 +289,7 @@ pub fn quantum_lattice_to_quin(lattice: &QuantumLattice, context: u64) -> Vec<NQ
             quin.metadata = ortho_id;
         }
 
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context ^ quin.metadata;
         quins.push(quin);
     }
 

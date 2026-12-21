@@ -186,12 +186,14 @@ pub fn talk_setup_status() -> Result<serde_json::Value, String> {
     }))
 }
 
-/// Ensure the profile allows connect invites (required for a one-paste join package).
+/// Verify the profile allows connect invites (fail closed; never silently override user consent).
 fn ensure_connect_invites_enabled() -> Result<(), String> {
-    let mut profile = crate::user_profile::load_profile();
+    let profile = crate::user_profile::load_profile();
     if !profile.sharing.allow_group_chat_invites {
-        profile.sharing.allow_group_chat_invites = true;
-        crate::user_profile::save_profile(&profile)?;
+        return Err(
+            "Group chat invites are disabled in your sharing settings. Enable `allow_group_chat_invites` explicitly before generating a connect share package."
+                .into(),
+        );
     }
     Ok(())
 }

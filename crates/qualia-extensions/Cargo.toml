@@ -3,7 +3,7 @@ name = "qualia-extensions"
 version = "0.0.41"
 edition = "2021"
 description = "Advanced computational extensions for QualiaDB"
-license = "MIT"
+license-file.workspace = true
 authors = ["QualiaDB Team"]
 
 [dependencies]

@@ -103,10 +103,11 @@ pub(super) fn run(input: Speculative<'_, '_, '_>) -> (SpecStep, usize) {
                         } else {
                             (amax[k], alog[k])
                         };
-                        // anomaly 0x01 = normal. Do not use random mantissa bytes.
+                        // anomaly 0x01 = normal; 0x99 = non-finite (NaN/Inf) logit degeneration.
+                        let anomaly = if _logv.is_finite() { 0x01u8 } else { 0x99u8 };
                         let _ = lp.push(LlmMsg::Logit(LogitSummary {
                             _top_id: tokn,
-                            anomaly: 0x01u8,
+                            anomaly,
                         }));
                         let mut accepted = None;
                         if gate

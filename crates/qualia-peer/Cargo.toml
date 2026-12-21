@@ -4,7 +4,7 @@ version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 description = "Qualia Peer Runtime facade over the native QDNF stack (no libp2p)"
-license-file = "../../LICENSE"
+license-file.workspace = true
 
 [dependencies]
 # Native Independent slice: `qdnf` only. No libp2p-compat, gpu-runtime, wgsl-forge,

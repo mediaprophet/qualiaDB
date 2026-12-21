@@ -12,7 +12,8 @@ pub enum SolidAction {
         data_root: Option<PathBuf>,
         #[arg(long)]
         public_base: Option<String>,
-        #[arg(long, default_value_t = true)]
+        /// Opt-in to the local demo Solid-OIDC micro-IdP (off by default; smoke tests only).
+        #[arg(long, default_value_t = false)]
         demo_oidc: bool,
         #[arg(long, default_value_t = false)]
         no_demo_oidc: bool,

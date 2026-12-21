@@ -5,6 +5,7 @@ edition = "2021"
 build = "build.rs"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 default-run = "qualia-cli"
+license-file.workspace = true
 
 [[bin]]
 name = "q42_comparative_bench"

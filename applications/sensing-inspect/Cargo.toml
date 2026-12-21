@@ -3,7 +3,7 @@ name = "qualia-sensing-inspect"
 version = "0.1.0"
 edition = "2021"
 publish = false
-license-file = "../../LICENSE"
+license-file = "../../LICENSE-MASTER"
 
 [package.metadata.qualia]
 distribution = "distribution.json"

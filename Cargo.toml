@@ -35,6 +35,9 @@ members = [
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
 
+[workspace.package]
+license-file = "LICENSE-MASTER"
+
 [workspace.dependencies]
 etalon-diagnostics = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "12b1bdc672d9769ae811e8fb01d21a17bf52a309" }
 zeroize = "1.9.1"

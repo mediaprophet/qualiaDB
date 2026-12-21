@@ -76,7 +76,7 @@ The current Ciborium/Serde `Vec<u8>` serializer writes `sha256`/`meta` as arrays
 Because the fixed 64-byte `QBDL` header declares `(index_offset, index_length)`, a client reads **64 bytes + `index_length` bytes** via `pread` or HTTP `Range` to discover `"manifest/ontological_index.cborld"` (`kind = "ontological_index"`, 4 KiB-aligned under `BUNDLE_FLAG_PAGE_ALIGN_4096`), then fetches **only** that index block without loading `.10d`/`.m64`/`.emf`/`.qac` assets into RAM.
 
 ### 3.1 Frozen `qhmc:OntologicalIndex` CBOR-LD Schema
-*(Implemented in `etalon-sense-core/src/hmc_capture.rs` and `modalities/logic/shacl/v19_validation.rs`; queued for `bundle/cbor_ld_manifest.rs` under `WP-SOTA-13B`.)*
+*(Implemented in `etalon-sense-core/src/hmc_capture.rs`, `modalities/logic/shacl/v19_validation.rs`, `bundle/ontological_index.rs`, `bundle/writer.rs`, `bundle/reader.rs`, `bundle/ontological_range.rs`, and `bundle/cbor_ld_manifest.rs` under `WP-SOTA-13B`.)*
 
 | CBOR-LD Field | Type / Value | Normative Meaning |
 |---|---|---|
@@ -94,7 +94,7 @@ Because the fixed 64-byte `QBDL` header declares `(index_offset, index_length)`,
 | `"transduction_links"` | `Vec<{ emf_uri, qac_uri, transducer_kind }>` | Explicit `qrel:transducesWaveBetween` cross-domain physical transducers |
 
 ### 3.2 Non-Weaponized `parcel_key` & Anti-Dissociative Manifest Aliases
-- **Parcel Naming (`parcel_key`):** Canonical manifest/catalogue references use **`parcel_key`** with **`#[serde(alias = "payload_key")]`** so legacy `.hmc` / `.q42` binaries serializing `payload_key` deserialize with zero wire breakage (`bundle/cbor_ld_manifest.rs` currently emits `payload_key` and transitions under `WP-SOTA-13B`).
+- **Parcel Naming (`parcel_key`):** Canonical manifest/catalogue references use **`parcel_key`** with **`#[serde(alias = "payload_key")]`** (implemented in `bundle/cbor_ld_manifest.rs`) so legacy `.hmc` / `.q42` binaries serializing `payload_key` deserialize with zero wire breakage.
 - **Characterized Form vs. Engineered Twin:** Canonical manifest entry path is `"manifest/entity_manifest.cborld"` (`characterized_family_manifest`, `CharacterizedForm10dVerification`). Legacy `"manifest/twin_manifest.cborld"` remains readable as a compatibility alias (living taxa are `CharacterizedForm` `STEM-E`; `EngineeredTwin` is strictly human-made artifacts).
 
 ---
@@ -108,7 +108,7 @@ Every `STEM-E` Chronicle declares one of four maturity tiers (`WCTS-0033`):
 - `M2`: `M2PhysicsAndPhenomenonCoupled`
 - `M3`: `M3SpecialistAndCommunityAttestedBenchmark`
 
-Both SHACL (`qprod:HumanAttestationAndMaturityShape`, **Implemented** in `modalities/logic/shacl/v19_validation.rs`) and `BundleVerifier` (**Queued** in `WP-SOTA-13B`) **MUST fail closed** if:
+Both SHACL (`qprod:HumanAttestationAndMaturityShape`, **Implemented** in `modalities/logic/shacl/v19_validation.rs`) and `BundleVerifier` / `OntologicalIndex` (**Implemented** in `bundle/ontological_index.rs` under `WP-SOTA-13B`) **MUST fail closed** if:
 1. `maturity_tier >= M2` AND `attested_solely_by_probabilistic_agent == true`, OR
 2. `maturity_tier >= M2` AND `uses_legacy_hex_color_fallback == true`.
 

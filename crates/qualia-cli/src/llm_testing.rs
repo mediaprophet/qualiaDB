@@ -2810,19 +2810,15 @@ fn test_single_model(
         println!("    Path: {}", model.path);
     }
 
-    // Resolve the model
+    // Resolve the model path first so missing files still report clearly.
     let _ = resolve_vault_model(&vault_path, &model.path)
         .map_err(|e| format!("Failed to resolve model: {}", e))?;
 
-    // TODO: Implement actual model loading and inference test
-    // For now, return a mock result
-
-    Ok(TestResult {
-        model_name: model.name.clone(),
-        load_time_ms: 100, // Placeholder
-        memory_mb: 128.0,  // Placeholder
-        success: true,
-    })
+    // Fail closed: do not fabricate synthetic load-time, memory, or PASS metrics.
+    Err(format!(
+        "Not implemented: `qualia-cli llm test` does not yet execute real model loading/inference for '{}' (failing closed instead of emitting placeholder PASS metrics).",
+        model.name
+    ))
 }
 
 /// Test result
@@ -2927,12 +2923,12 @@ pub fn run_validate_models(vault_path: Option<PathBuf>, strict: bool) -> Result<
     let all_models =
         scan_vault_gguf(&vault_path).map_err(|e| format!("Failed to scan vault: {}", e))?;
 
-    for model in &all_models {
-        println!("  ✅ {} - Valid", model.name);
-    }
-
-    println!("\n✅ Validation complete!");
-    Ok(())
+    // Fail closed: do not print "Valid" without performing real GGUF structural validation.
+    Err(format!(
+        "Not implemented: `qualia-cli llm validate` scanned {} model(s) (strict={}) but real structural validation is not yet implemented (failing closed instead of reporting unchecked Valid).",
+        all_models.len(),
+        strict
+    ))
 }
 
 /// CLI command to benchmark models
@@ -2954,7 +2950,7 @@ pub fn run_benchmark_models(
     let all_models =
         scan_vault_gguf(&vault_path).map_err(|e| format!("Failed to scan vault: {}", e))?;
 
-    let test_models = if let Some(ref requested) = models {
+    let test_models: Vec<_> = if let Some(ref requested) = models {
         all_models
             .iter()
             .filter(|m| requested.contains(&m.name))
@@ -2964,12 +2960,13 @@ pub fn run_benchmark_models(
         all_models
     };
 
-    for model in &test_models {
-        println!("  📊 {} - Placeholder benchmark", model.name);
-    }
-
-    println!("\n✅ Benchmark complete!");
-    Ok(())
+    // Fail closed: do not print placeholder benchmark success.
+    Err(format!(
+        "Not implemented: `qualia-cli llm benchmark` found {} target model(s) (iterations={}, warmup={}) but real inference benchmarking is not yet implemented (failing closed instead of printing placeholder results).",
+        test_models.len(),
+        iterations,
+        warmup
+    ))
 }
 
 /// CLI command to generate test report

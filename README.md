@@ -82,17 +82,26 @@ human-controlled applications.
   `webizen-runtime` supplies a fixed-timestep GPU diffusion kernel with deterministic
   snapshots and ledger integration.
 
-### Identity, cooperation, and applications
+### Identifiers, cooperation, and applications
 
-- DID-based identity, Verifiable Credentials, delegated access, W3C Solid/LDP interop,
-  and SocialWebNet peer connectivity support user-controlled exchange across devices and
-  institutions.
+- Identifier instruments (DIDs), Verifiable Credentials, delegated access, W3C Solid/LDP
+  interop, and SocialWebNet peer connectivity support user-controlled exchange across
+  devices and institutions. **Identifiers are mechanisms, not the natural person or human
+  identity itself:** a key, DID, wallet, or transitional log file neither defines a person
+  nor protects against bad actors — courts decide questions of personhood and liability
+  under the rule of law. People own their own thoughtware as origin, not as licensee.
 - **WellFair** is a personal health and welfare vault with anatomy visualization,
   medication, clinical, finance, consent, guardianship, communication, and cooperative
   support records built on the same semantic and provenance substrate.
-- Webizen Desktop and Studio expose the graph, inference, rendering, QApp, governance,
-  and WellFair capabilities through native Tauri commands and browser-compatible UI
-  contracts.
+- **Webizen Studio** (`crates/webizen-studio`, built on Aether) is the in-tree desktop
+  workbench exposing graph, inference, rendering, QApp, governance, and WellFair
+  capabilities. The former Tauri shell (`webizen-desktop`) has been decoupled to a
+  standalone repository and is no longer part of this workspace.
+- **Inference & Webizen Sentinel:** inference is native and in-process (P64/GGUF, Etalon, WASM paths) by
+  default, with **Webizen acting as the Sentinel** (governance gatekeeper and mid-decode guard).
+  An optional Ollama HTTP harness exists for users who explicitly select it; it
+  is not the ecosystem's inference path and passes through Webizen's intent/output
+  governance gates (graph-mutation turns require the native orchestrated path).
 
 ---
 
@@ -110,13 +119,15 @@ human-controlled applications.
 
 **Live playground (no install):** [webizen.au/playground/](https://webizen.au/playground/index.html)
 
-**Desktop app (Webizen — Windows, macOS, Linux; Tauri + Aether, native GPU dispatch, signed installer/updater):** Download from [Releases](https://github.com/mediaprophet/qualiaDB/releases).
+**Desktop app (Webizen Studio — Aether):** built from `crates/webizen-studio` (`dx build --release`). The former Tauri desktop shell (`webizen-desktop`) was decoupled to a standalone repository; its release workflow in this repository is disabled.
 
 **CLI:**
 ```bash
 cargo build --release -p qualia-cli
-./target/release/qualia --help
+./target/release/qualia-cli --help
 ```
+
+**Sibling repository dependencies (required):** `[workspace.dependencies]` in root `Cargo.toml` pins three sibling git repositories (`mediaprophet/etalon`, `mediaprophet/anvil`, and `mediaprophet/Aether`). A first build requires network access to those repositories; `crates/qualia-etalon-sensing-bridge`, `applications/sensing-inspect`, and `tools/accelerator-harness` are excluded from the default workspace and build separately.
 
 **WASM:** `qualia-core-wasm.tar.gz` in [Releases](https://github.com/mediaprophet/qualiaDB/releases) — embed in any web project.
 
@@ -126,29 +137,24 @@ Full build instructions, CLI reference, and benchmark guide: [docs/manuals/DEVEL
 
 ## Current status
 
-**0.0.39 (active release)** — Prompt Precision conditioning runtime, automated Model Precision Optimization, live Semantic Instruments bay in Webizen Studio (SI-09/10), Qualia Decentralized Network Fabric (QDNF) honesty ledger, and NLP substrate. Unified Q42 v3 is the only new-write graph container. Workspace crate stamps are **0.0.39**.
+**Branch `0.0.41.6` (pre-release)** — workspace crates are stamped **0.0.41** (31 workspace members; 32 crate directories under `crates/`). Unified **Q42 v4** is the current new-write graph container (readers accept v3 and v4; v2 is rejected). Format specifications live under [`docs/manuals/standards/file-formats-overview.md`](docs/manuals/standards/file-formats-overview.md).
 
-**Pages / release:** operator record is
-[`docs/progress-0.0.39.html`](docs/progress-0.0.39.html),
+**Pages / release:** operator records include
+[`docs/progress-0.0.41.html`](docs/progress-0.0.41.html),
+[`docs/release-showcase-0.0.41.html`](docs/release-showcase-0.0.41.html),
 [`docs/semantic-instruments.html`](docs/semantic-instruments.html),
 [`docs/prompt-precision.html`](docs/prompt-precision.html), and
 [`docs/qdnf.html`](docs/qdnf.html).
-Annotated tag **`v0.0.39`** marks the release. Branch continues on `0.0.39`. Do not merge from a guest fork. Tag `v*` is the intended GitHub
-Pages publish path (`github-pages` environment historically allows `main`,
-`0.0.24`–`0.0.34`, and `v*` — branch `0.0.39` deploy may still be rejected until
-settings add it).
+Note: the transitional single-WAL-file logging mechanism is being refactored toward a
+complex fabric of identifiers supported by an algorithm rather than a single public key.
 
-Recent verification of the implemented surfaces includes:
-
-- **SPARQL/QISP:** 299 passed, 0 failed; one real-network integration test is gated.
-- **Core library acceptance:** the most recent full recorded run passed 5,365 tests with
-  no failures; subsequent focused query and GPU-selector suites also pass.
-- **Computational geometry:** 1,517 passed, 0 failed, 0 ignored.
-- **Renderer/runtime:** 48 renderer tests and 2 runtime tests passed.
-- **Real-model Forge inference:** SmolLM2-360M P64 layer-0 GPU execution matched its CPU
-  oracle at `max_rel=3.28e-6`.
-- **Cross-target builds:** core, extensions, renderer, runtime, CLI, the device-benchmark
-  worker, and the WASM LLM feature profile compile on their relevant targets.
+**Verification:** test pass/fail counts are tracked in current CI for the branch rather
+than hard-coded here. For scale, the tree on `0.0.41.6` contains **16,363** Rust test
+attributes (`#[test]` / `#[tokio::test]`, static census across all 32 crate directories —
+not a single-run pass count). Historical recorded runs from the `0.0.39` era: SPARQL/QISP
+299–304 passed (1 network test gated), core library 5,365 passed, computational geometry
+1,517 passed, renderer/runtime 48+2 passed, SmolLM2-360M P64 layer-0 GPU vs CPU oracle
+`max_rel=3.28e-6`.
 
 The browser LLM engine is pure Rust→WASM. Live demos:
 [`online-llm-demo.html`](https://webizen.au/online-llm-demo.html) ·
@@ -165,9 +171,11 @@ capabilities, and remaining pre-v0.1 work, see the
 
 | Document | Purpose |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Full technical architecture — Quin bit layout, all modalities, inference stack, every module |
-| [docs/manuals/qualia_db_functionality_manual.md](docs/manuals/qualia_db_functionality_manual.md) | Per-crate functionality manual — what each part of the workspace actually does today |
+| [docs/manuals/ARCHITECTURE.md](docs/manuals/ARCHITECTURE.md) | Full technical architecture — Quin bit layout, all modalities, inference stack, every module |
+| [docs/manuals/standards/file-formats-overview.md](docs/manuals/standards/file-formats-overview.md) | Canonical container & format standards (`.q42`, `.10d`, `.hmc`, `.m64`, `.emf`, `.qac`, `.p64`, `.qchk`) |
+| [docs/manuals/qualia_db_functionality_manual.md](docs/manuals/qualia_db_functionality_manual.md) | Per-crate functionality manual (2026-07-13 snapshot of 18 crates; see header note) |
 | [docs/manuals/DEVELOPMENT.md](docs/manuals/DEVELOPMENT.md) | Build, test, benchmark, CLI reference, cross-compilation |
+| [docs/progress-0.0.41.html](docs/progress-0.0.41.html) | 0.0.41 progress & [release showcase](docs/release-showcase-0.0.41.html) |
 | [docs/progress-0.0.39.html](docs/progress-0.0.39.html) | 0.0.39 progress — Prompt Precision, Model Precision Optimizer, Semantic Instruments |
 | [docs/semantic-instruments.html](docs/semantic-instruments.html) | Semantic Instruments specification, lifecycle, and Studio bay |
 | [docs/prompt-precision.html](docs/prompt-precision.html) | Prompt Precision conditioning runtime & token envelope verification |
@@ -175,7 +183,7 @@ capabilities, and remaining pre-v0.1 work, see the
 | [docs/progress-0.0.38.html](docs/progress-0.0.38.html) | 0.0.38 progress — habitat honesty, Native prefer :4242 |
 | [docs/progress-0.0.37.html](docs/progress-0.0.37.html) | 0.0.37 progress — WASM-safe engine, size gates |
 | [docs/progress-0.0.33.html](docs/progress-0.0.33.html) | 0.0.33 progress — Q42 v3 volumes, Pages, desktop |
-| [docs/manuals/standards/q42-format-internal-draft.md](docs/manuals/standards/q42-format-internal-draft.md) | Canonical Q42 v3 physical layout (48-byte NQuin, 40,960-byte SuperBlock, 256-byte header) |
+| [docs/manuals/standards/q42-format-internal-draft.md](docs/manuals/standards/q42-format-internal-draft.md) | Canonical Q42 v4 physical layout (48-byte NQuin, 40,960-byte SuperBlock, 256-byte header; reads v3 & v4) |
 | [docs/manuals/qapps_specification.md](docs/manuals/qapps_specification.md) | QApp manifest spec — build apps for the Webizen platform |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md) | AI agent orientation for contributors |
@@ -184,7 +192,15 @@ capabilities, and remaining pre-v0.1 work, see the
 
 ## License
 
+Master workspace license pointer: [**`LICENSE-MASTER`**](LICENSE-MASTER) (inherited by all
+31 workspace crates via `license-file.workspace = true` and all 3 excluded packages, so
+future license updates apply from one canonical place once the dedicated licensing work is
+finalized).
+
+Current governing license referenced by `LICENSE-MASTER`:
 [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International](LICENSE)
+(Copyright © 2026 Timothy Charles Holborn; third-party vendored code under `vendor/`
+retains its upstream notices).
 
 For commercial licensing, enterprise integration, or consulting on Intentional Computing:
 **Timothy Charles Holborn** · [LinkedIn](https://www.linkedin.com/in/ubiquitous/)

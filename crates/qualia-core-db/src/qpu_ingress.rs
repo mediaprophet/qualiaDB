@@ -93,13 +93,14 @@ pub fn bits_to_provenance_quins(bits: &[u8], num_vars: u8, out: &mut [NQuin]) ->
         let context = crate::q_hash("q42:qpuIngress");
         let subject = i as u64;
         let object = b as u64;
+        let metadata = 0xC000_0000_0000_0001u64;
         let q = NQuin {
             subject,
             predicate,
             object,
             context,
-            metadata: 0xC000_0000_0000_0001,
-            parity: subject ^ predicate ^ object ^ context,
+            metadata,
+            parity: subject ^ predicate ^ object ^ context ^ metadata,
         };
         out[n] = q;
         n += 1;

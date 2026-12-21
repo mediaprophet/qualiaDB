@@ -403,18 +403,18 @@ pub fn qpu_optimize(args: &[u8]) -> Result<String, McpSystemError> {
         .formulate(&problem)
         .map_err(|_| McpSystemError::ParseError)?;
 
+    let ham = job
+        .hamiltonian
+        .as_deref()
+        .ok_or(McpSystemError::ParseError)?;
+    let form = serde_json::from_str::<crate::solvers::qpu::pre_solver::QuboFormulation>(ham)
+        .map_err(|_| McpSystemError::ParseError)?;
     let mut matrix = QuboMatrix::new(problem.variables.len().max(1));
-    if let Some(ham) = job.hamiltonian.as_deref() {
-        if let Ok(form) =
-            serde_json::from_str::<crate::solvers::qpu::pre_solver::QuboFormulation>(ham)
-        {
-            for (idx, coeff) in form.linear_terms {
-                matrix.set_linear(idx as usize, coeff);
-            }
-            for (a, b, coeff) in form.quadratic_terms {
-                matrix.set_quadratic(a as usize, b as usize, coeff);
-            }
-        }
+    for (idx, coeff) in form.linear_terms {
+        matrix.set_linear(idx as usize, coeff);
+    }
+    for (a, b, coeff) in form.quadratic_terms {
+        matrix.set_quadratic(a as usize, b as usize, coeff);
     }
 
     let mut assignment = vec![0u8; matrix.num_vars];

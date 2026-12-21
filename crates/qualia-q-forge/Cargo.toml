@@ -2,6 +2,7 @@
 name = "qualia-q-forge"
 version = "0.0.41"
 edition = "2024"
+license-file.workspace = true
 
 [dependencies]
 qualia-core-db = { workspace = true, default-features = true }

@@ -2,6 +2,7 @@
 name = "webizen-studio"
 version = "0.0.41"
 edition = "2021"
+license-file.workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }

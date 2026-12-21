@@ -2,6 +2,7 @@
 name = "wellfare-core"
 version = "0.0.41"
 edition = "2024"
+license-file.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]

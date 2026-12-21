@@ -4,7 +4,7 @@ version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 description = "Lean, dependency-free inference kernel contracts and correctness oracles for QualiaDB"
-license = "MIT OR Apache-2.0"
+license-file.workspace = true
 
 [lib]
 path = "src/lib.rs"

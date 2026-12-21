@@ -5,6 +5,32 @@ use serde_json::{json, Value};
 //  JSON serialisation (for MCP tool listing)
 // ───────────────────────────────────────────────────────────────────────────
 
+/// Operations currently dispatched by `execute_geometry_tool_json` (MCP / WASM callable surface).
+pub const MCP_DISPATCHED_OPS: &[&str] = &[
+    "orientation_2",
+    "convex_hull_2",
+    "triangle_topology",
+    "mesh_topology",
+    "delaunay_2",
+    "voronoi_2",
+    "nearest_site",
+    "create_box",
+    "create_sphere",
+    "create_cylinder",
+    "create_plane",
+    "create_torus",
+    "create_grid",
+    "boolean_union",
+    "boolean_intersect",
+    "boolean_difference",
+    "drag_vertex",
+];
+
+/// Returns `true` when `op` is callable via the MCP/WASM `computational_geometry` dispatcher.
+pub fn is_mcp_dispatched(op: &str) -> bool {
+    MCP_DISPATCHED_OPS.contains(&op)
+}
+
 /// Serialise all manifests as a JSON value (for MCP tool listing).
 pub fn manifests_to_json() -> Value {
     let manifests: Vec<Value> = GEOMETRY_OP_MANIFESTS
@@ -12,6 +38,7 @@ pub fn manifests_to_json() -> Value {
         .map(|m| {
             json!({
                 "op": m.op,
+                "dispatched_via_mcp": is_mcp_dispatched(m.op),
                 "description": m.description,
                 "backends": m.backends.iter().map(|b| match b {
                     Backend::Scalar => "scalar",
@@ -64,6 +91,7 @@ pub fn manifests_to_json() -> Value {
 
     json!({
         "op_count": GEOMETRY_OP_MANIFESTS.len(),
+        "dispatched_op_count": MCP_DISPATCHED_OPS.len(),
         "ops": manifests,
     })
 }

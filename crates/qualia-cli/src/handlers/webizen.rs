@@ -149,7 +149,7 @@ pub async fn handle(action: &WebizenAction) -> Result<(), Box<dyn std::error::Er
             let binary_payload = std::fs::read(&out_q42)?;
             let oid = git_repo.blob(&binary_payload)?;
             println!(
-                "📦 Embedded {} bytes as agnostic .qualia blob: {}",
+                "📦 Embedded {} bytes as .q42 binary blob: {}",
                 binary_payload.len(),
                 oid
             );
@@ -160,7 +160,8 @@ pub async fn handle(action: &WebizenAction) -> Result<(), Box<dyn std::error::Er
             let parent_commit = head.peel_to_commit()?;
             let mut tree_builder = git_repo.treebuilder(Some(&parent_commit.tree()?))?;
 
-            let filename = format!("ontology_{}.qualia", context_hash);
+            // `.qualia` is reserved for the WCTS-0023 vault-entry manifest; raw Q42 payloads use `.q42`.
+            let filename = format!("ontology_{}.q42", context_hash);
             tree_builder.insert(&filename, oid, 0o100644)?;
             let tree_id = tree_builder.write()?;
             let tree = git_repo.find_tree(tree_id)?;

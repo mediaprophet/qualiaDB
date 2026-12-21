@@ -3,7 +3,7 @@ name = "qualia-anatomy-pack"
 version = "0.0.41"
 edition = "2021"
 description = "Human Reference Atlas packer used by Synth. No mail, mixnet, or desktop shell."
-license = "Apache-2.0"
+license-file.workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }

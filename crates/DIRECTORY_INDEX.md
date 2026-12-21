@@ -4,10 +4,12 @@ updated: 2026-06-30
 update_scope: Comprehensive
 ---
 
-# crates Index
+# crates Index (Historical Snapshot — 2026-06-30)
+
+> **Snapshot notice (updated 2026-12-21):** This file is a historical 2026-06-30 snapshot listing 15 crates (including `webizen-desktop`, which has been decoupled to a standalone repository). It is **not** ground truth for the current `0.0.41.6` workspace, which has **31 workspace members (32 crate directories under `crates/`)**. Consult root `Cargo.toml` for the authoritative workspace member list.
 
 ## Functionality Overview
-Comprehensive index of functionality for `crates`. This document serves as the ground truth for bots regarding implemented components and dependencies.
+Historical snapshot of `crates/` as of 2026-06-30.
 
 ## File & Subdirectory Manifest
 ### Subdirectories

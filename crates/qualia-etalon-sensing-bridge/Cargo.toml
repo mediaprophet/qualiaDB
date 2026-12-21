@@ -3,7 +3,7 @@ name = "qualia-etalon-sensing-bridge"
 version = "0.1.0"
 edition = "2021"
 publish = false
-license-file = "../../LICENSE"
+license-file = "../../LICENSE-MASTER"
 
 # Standalone integration using the canonical sibling Etalon checkout.
 [workspace]

@@ -126,7 +126,18 @@ pub fn start_proxy_daemon_with(cfg: BridgeConfig) {
 }
 
 /// Async entry (for CLI already inside a tokio runtime).
+///
+/// Fails closed on non-loopback bind addresses because LDP pod routes do not yet
+/// enforce W3C Web Access Control (WAC) on incoming requests.
 pub async fn run_bridge(cfg: BridgeConfig) {
+    if !cfg.listen.ip().is_loopback() {
+        eprintln!(
+            "solid-bridge: refusing to bind non-loopback address {} — LDP pod routes do not yet enforce WAC/access control. Bind 127.0.0.1 or ::1 only.",
+            cfg.listen
+        );
+        return;
+    }
+
     let store = PodStore::new(&cfg.data_root);
     if let Err(e) = store.ensure_defaults(&cfg.public_base) {
         eprintln!("solid-bridge: failed to init pod root: {e}");
