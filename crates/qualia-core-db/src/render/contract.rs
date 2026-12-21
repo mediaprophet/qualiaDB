@@ -11,12 +11,14 @@ pub const PROJECTOR_GROUP1_BINDINGS: &[u32] = &[0];
 pub const AMBIENT_GROUP0_BINDINGS: &[u32] = &[0, 1, 2, 3, 4];
 pub const BLOOM_GROUP0_BINDINGS: &[u32] = &[0, 1, 2, 3, 4];
 /// Mesh frame group: camera/observer plus shadow, AO, atmosphere, and cubemap IBL bindings.
-pub const MESH_GROUP0_BINDINGS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-pub const MESH_GROUP1_BINDINGS: &[u32] = &[0];
+pub const MESH_GROUP0_BINDINGS: &[u32] = &[
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+];
+pub const MESH_GROUP1_BINDINGS: &[u32] = &[0, 1];
 /// Dynamic material factors, six textures, six samplers, and the environment probe contract.
 pub const MESH_GROUP2_BINDINGS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 pub const MESH_GROUP3_BINDINGS: &[u32] = &[0];
-pub const WATER_GROUP2_BINDINGS: &[u32] = &[0, 1, 2];
+pub const WATER_GROUP2_BINDINGS: &[u32] = &[0, 1, 2, 3, 4, 5];
 
 /// Parse `@group(G) @binding(B)` declarations from WGSL source lines.
 pub fn parse_wgsl_bindings(source: &str) -> Vec<(u32, u32)> {
@@ -157,13 +159,14 @@ mod tests {
         assert_wgsl_bindings_covered(MESH_WGSL, 3, MESH_GROUP3_BINDINGS)
             .expect("instanced mesh storage");
         assert_wgsl_bindings_covered(SUN_SHADOW_WGSL, 0, &[0]).expect("shadow matrix");
-        assert_wgsl_bindings_covered(SUN_SHADOW_WGSL, 1, &[0]).expect("shadow model");
+        assert_wgsl_bindings_covered(SUN_SHADOW_WGSL, 1, MESH_GROUP1_BINDINGS)
+            .expect("shadow model");
         assert_wgsl_bindings_covered(SUN_SHADOW_WGSL, 2, MESH_GROUP2_BINDINGS)
             .expect("shadow material and alpha-mask texture");
         assert_wgsl_bindings_covered(SUN_SHADOW_WGSL, 3, &[0]).expect("shadow instances");
         assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 0, &[0, 1, 2])
             .expect("AO camera and uniform");
-        assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 1, &[0]).expect("AO model");
+        assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 1, MESH_GROUP1_BINDINGS).expect("AO model");
         assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 2, MESH_GROUP2_BINDINGS)
             .expect("AO material and alpha-mask texture");
         assert_wgsl_bindings_covered(AO_PREPASS_WGSL, 3, &[0]).expect("AO instances");
