@@ -12,6 +12,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 pub mod aed_weights;
+pub mod aero_acoustics;
 pub mod aqa;
 pub mod capability_registry;
 pub mod capture;
@@ -37,6 +38,7 @@ pub mod session_history;
 pub mod sonify;
 pub mod spatial;
 pub mod speech;
+pub mod transducer_emf_qac;
 pub mod types;
 pub mod wav;
 

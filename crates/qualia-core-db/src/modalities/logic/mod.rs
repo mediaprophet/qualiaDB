@@ -228,6 +228,25 @@ pub mod owl;
 pub mod rules;
 pub use rules::{RuleEngine, RuleSet, GUARDIANSHIP_RULESET};
 
+// ─── QualiaDB v1.9 N3Logic Runtime, ShEx Chronicle Validator & Infosphere ─────
+
+pub mod infosphere_resolver;
+pub mod v19_n3_runtime;
+pub mod v19_shex_validator;
+
+pub use infosphere_resolver::{
+    ContextualLexicalSense, HolisticPraxisConcept, InfosphereResolver, JudicialInterpretationRecord,
+    JurisdictionalResolution, LexicalFossilization, MatterInteractionSummary,
+    UtteranceContextFrame,
+};
+pub use v19_n3_runtime::{
+    FactTriple, ForensicHarmDirective, N3EvalReport, V19N3Runtime, ALL_V19_RULE_IDS,
+};
+pub use v19_shex_validator::{
+    validate_hmc_chronicle_facts, validate_hmc_chronicle_n3, validate_node_against_shape,
+    ShapeCheckResult, ShexDiagnostic, ShexValidationReport, V19ShexShape,
+};
+
 // ─── Opcodes ─────────────────────────────────────────────────────────────────
 
 /// Epistemic logic opcodes (0x20-0x22)

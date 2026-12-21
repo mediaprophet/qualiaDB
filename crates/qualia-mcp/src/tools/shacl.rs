@@ -4,6 +4,9 @@
 //! Designed according to `AGENTS.md` §0-B (<500 lines).
 
 use crate::types::{parse_quin_slice, parse_tool_args, McpSystemError};
+use qualia_core_db::modalities::logic::infosphere_resolver::{
+    InfosphereResolver, UtteranceContextFrame,
+};
 use qualia_core_db::modalities::logic::shacl_extensions::{
     credential_gates_target, degrade_violations, loci_for_shape, shapes_for_locus,
     validate_enumerated_identity, validate_enumerated_identity_firewall, CredentialGate,
@@ -11,6 +14,8 @@ use qualia_core_db::modalities::logic::shacl_extensions::{
     OperationMode, ShaclSeverity, ShapeRoute, ShapeViolation, IRI_IDENTIFIES_VIA_INSTRUMENT,
     MAX_IDENTITY_BINDINGS, MAX_SHAPE_ROUTES,
 };
+use qualia_core_db::modalities::logic::v19_n3_runtime::V19N3Runtime;
+use qualia_core_db::modalities::logic::v19_shex_validator::validate_hmc_chronicle_n3;
 use qualia_core_db::shacl_compiler::{validate_shacl_property, ShaclConstraint, ShaclDatatype};
 use qualia_core_db::verifiable_credential::Credential;
 use qualia_core_db::NQuin;
@@ -370,6 +375,87 @@ pub fn shacl_route(args: &[u8]) -> Result<String, McpSystemError> {
     serde_json::to_string(&response).map_err(|_| McpSystemError::ParseError)
 }
 
+/// `v19_eval_n3_rules` tool — evaluates all 11 QualiaDB v1.9 N3Logic rules over input N3 facts.
+pub fn v19_eval_n3_rules(args: &[u8]) -> Result<String, McpSystemError> {
+    let v = parse_tool_args(args)?;
+    let data_n3 = v
+        .get("data_n3")
+        .and_then(Value::as_str)
+        .ok_or(McpSystemError::InvalidParameters)?;
+    let include_uplift = v
+        .get("include_legacy_uplift_lexicon")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let runtime = V19N3Runtime::load_canonical().map_err(|_| McpSystemError::ParseError)?;
+    let report = runtime
+        .evaluate_n3(data_n3, include_uplift)
+        .map_err(|_| McpSystemError::ParseError)?;
+    serde_json::to_string(&report).map_err(|_| McpSystemError::ParseError)
+}
+
+/// `v19_validate_shex_chronicle` tool — validates an `.hmc` Chronicle N3 graph against `v19-containers.shex`.
+pub fn v19_validate_shex_chronicle(args: &[u8]) -> Result<String, McpSystemError> {
+    let v = parse_tool_args(args)?;
+    let data_n3 = v
+        .get("data_n3")
+        .and_then(Value::as_str)
+        .ok_or(McpSystemError::InvalidParameters)?;
+    let report = validate_hmc_chronicle_n3(data_n3).map_err(|_| McpSystemError::ParseError)?;
+    serde_json::to_string(&report).map_err(|_| McpSystemError::ParseError)
+}
+
+/// `v19_resolve_infosphere` tool — resolves `UtteranceContextFrame`, `LexicalFossilization`,
+/// `JurisdictionalLayer`, or `HolisticPraxisConcept` against the v1.9 Infosphere lexicon.
+pub fn v19_resolve_infosphere(args: &[u8]) -> Result<String, McpSystemError> {
+    let v = parse_tool_args(args)?;
+    let mode = v
+        .get("mode")
+        .and_then(Value::as_str)
+        .ok_or(McpSystemError::InvalidParameters)?;
+    let mut resolver =
+        InfosphereResolver::with_v19_defaults().map_err(|_| McpSystemError::ParseError)?;
+    if let Some(extra_n3) = v.get("extra_n3").and_then(Value::as_str) {
+        resolver
+            .ingest_n3(extra_n3)
+            .map_err(|_| McpSystemError::ParseError)?;
+    }
+
+    let response = match mode.to_ascii_lowercase().as_str() {
+        "utterance" => {
+            let token = v
+                .get("token")
+                .and_then(Value::as_str)
+                .ok_or(McpSystemError::InvalidParameters)?;
+            let frame = UtteranceContextFrame {
+                orthographic_token: token.to_string(),
+                language_tag: v.get("language_tag").and_then(Value::as_str).map(str::to_string),
+                temporal_epoch: v.get("temporal_epoch").and_then(Value::as_str).map(str::to_string),
+                medium_class: v.get("medium_class").and_then(Value::as_str).map(str::to_string),
+                geographic_locus: v.get("geographic_locus").and_then(Value::as_str).map(str::to_string),
+                genealogical_vernacular: v
+                    .get("genealogical_vernacular")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            };
+            json!({ "mode": "utterance", "senses": resolver.resolve_utterance(&frame) })
+        }
+        "fossilization" => {
+            let query = v.get("query").and_then(Value::as_str).unwrap_or("");
+            json!({ "mode": "fossilization", "fossilizations": resolver.resolve_fossilization(query) })
+        }
+        "jurisdiction" => {
+            let filter = v.get("filter").and_then(Value::as_str);
+            json!({ "mode": "jurisdiction", "layers": resolver.resolve_jurisdictional_layers(filter) })
+        }
+        "praxis" => {
+            let query = v.get("query").and_then(Value::as_str).unwrap_or("");
+            json!({ "mode": "praxis", "concepts": resolver.resolve_holistic_praxis(query) })
+        }
+        _ => return Err(McpSystemError::InvalidParameters),
+    };
+    serde_json::to_string(&response).map_err(|_| McpSystemError::ParseError)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,5 +557,52 @@ mod tests {
             "relation_predicate": "ex:ownsPerson"
         }));
         assert_eq!(bad_rel["verdict"], "invalid_instrument_relation");
+    }
+
+    #[test]
+    fn v19_mcp_tools_evaluate_n3_shex_and_infosphere() {
+        let n3_req = serde_json::to_vec(&json!({
+            "data_n3": ":lens a qdb:SpatialLens . :req a synth:SynthesisRequest ; synth:rawRequestedType \"3D asset\" ."
+        }))
+        .unwrap();
+        let n3_res: Value = serde_json::from_str(&v19_eval_n3_rules(&n3_req).unwrap()).unwrap();
+        assert_eq!(n3_res["rules_loaded"], 11);
+        let fired = n3_res["fired_rules"].as_array().unwrap();
+        assert!(fired.iter().any(|r| r == "v19_rule_4"));
+        assert!(fired.iter().any(|r| r == "v19_rule_5"));
+
+        let shex_req = serde_json::to_vec(&json!({
+            "data_n3": ":w a qdb:CausalTemporalWeave ; qdb:nquinHypergraph :g1 ."
+        }))
+        .unwrap();
+        let shex_res: Value =
+            serde_json::from_str(&v19_validate_shex_chronicle(&shex_req).unwrap()).unwrap();
+        assert_eq!(shex_res["conforms"], true);
+        assert_eq!(shex_res["weaves_checked"], 1);
+
+        let info_req = serde_json::to_vec(&json!({
+            "mode": "utterance",
+            "token": "air",
+            "language_tag": "id"
+        }))
+        .unwrap();
+        let info_res: Value =
+            serde_json::from_str(&v19_resolve_infosphere(&info_req).unwrap()).unwrap();
+        assert_eq!(
+            info_res["senses"][0]["iri"],
+            "qctx:Sense_Air_IndonesianWater"
+        );
+
+        let praxis_req = serde_json::to_vec(&json!({
+            "mode": "praxis",
+            "query": "jikiringi"
+        }))
+        .unwrap();
+        let praxis_res: Value =
+            serde_json::from_str(&v19_resolve_infosphere(&praxis_req).unwrap()).unwrap();
+        assert_eq!(
+            praxis_res["concepts"][0]["iri"],
+            "poiesis:Praxis_AustralianSoapTreeCleanser"
+        );
     }
 }
