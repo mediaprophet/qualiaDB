@@ -20,6 +20,11 @@ impl TemporalResolveGpu {
         scene_format: etalon::TextureFormat,
         output_format: etalon::TextureFormat,
     ) -> Option<Self> {
+        // WebGL2 / GLES tier-c lacks full WebGPU vertex/compute shader stages required by
+        // qualia-temporal-resolve-pipeline; return None cleanly so PortalGpu uses the ordinary output path.
+        if device.limits().max_compute_workgroups_per_dimension == 0 {
+            return None;
+        }
         etalon_render::temporal::TemporalResolveGpu::try_new(
             device,
             width,
