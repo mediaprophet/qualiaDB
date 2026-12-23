@@ -6,6 +6,8 @@ use crate::container_10d::{MaterialRecord, OpacityMode, SubmeshRange};
 pub(super) struct MaterialDraw {
     pub first_index: u32,
     pub index_count: u32,
+    pub vertex_min: u32,
+    pub vertex_max: u32,
     pub material_offset: u32,
     pub material_index: usize,
     pub opacity_mode: OpacityMode,
@@ -33,7 +35,7 @@ pub(super) fn build_material_draws(
         let offset =
             u32::try_from(material_index as u64 * super::materials::MATERIAL_UNIFORM_STRIDE)
                 .map_err(|_| "MAT1 dynamic-uniform offset exceeds the GPU ABI".to_string())?;
-        let (range_min, range_max) =
+        let (range_min, range_max, vmin, vmax) =
             range_bounds(positions, indices, range.first_index, range.index_count)?;
         if let Some(previous) = draws.last_mut() {
             if previous.material_offset == offset
@@ -43,6 +45,8 @@ pub(super) fn build_material_draws(
                     .index_count
                     .checked_add(range.index_count)
                     .ok_or_else(|| "MAT1 merged draw range overflow".to_string())?;
+                previous.vertex_min = previous.vertex_min.min(vmin);
+                previous.vertex_max = previous.vertex_max.max(vmax);
                 for axis in 0..3 {
                     previous.bounds_min[axis] = previous.bounds_min[axis].min(range_min[axis]);
                     previous.bounds_max[axis] = previous.bounds_max[axis].max(range_max[axis]);
@@ -61,6 +65,8 @@ pub(super) fn build_material_draws(
         draws.push(MaterialDraw {
             first_index: range.first_index,
             index_count: range.index_count,
+            vertex_min: vmin,
+            vertex_max: vmax,
             material_offset: offset,
             material_index,
             opacity_mode: materials[material_index].opacity_mode,
@@ -83,7 +89,7 @@ fn range_bounds(
     indices: &[u32],
     first_index: u32,
     index_count: u32,
-) -> Result<([f32; 3], [f32; 3]), String> {
+) -> Result<([f32; 3], [f32; 3], u32, u32), String> {
     let end = first_index
         .checked_add(index_count)
         .ok_or_else(|| "MAT1 center range overflow".to_string())? as usize;
@@ -93,16 +99,20 @@ fn range_bounds(
     }
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
+    let mut vmin = u32::MAX;
+    let mut vmax = 0u32;
     for &index in &indices[start..end] {
         let point = positions
             .get(index as usize)
             .ok_or_else(|| "MAT1 center references a missing vertex".to_string())?;
+        vmin = vmin.min(index);
+        vmax = vmax.max(index);
         for axis in 0..3 {
             min[axis] = min[axis].min(point[axis]);
             max[axis] = max[axis].max(point[axis]);
         }
     }
-    Ok((min, max))
+    Ok((min, max, vmin, vmax))
 }
 
 fn bounds_center(min: [f32; 3], max: [f32; 3]) -> [f32; 3] {
@@ -119,11 +129,31 @@ pub(super) fn update_draw_bounds(
     positions: &[[f32; 3]],
     indices: &[u32],
 ) {
+    update_draw_bounds_in_vertex_span(draws, positions, indices, 0, u32::MAX);
+}
+
+/// Updates only those draws whose vertex index span overlaps `[first_vertex..end_vertex)`.
+pub(super) fn update_draw_bounds_in_vertex_span(
+    draws: &mut [MaterialDraw],
+    positions: &[[f32; 3]],
+    indices: &[u32],
+    first_vertex: u32,
+    end_vertex: u32,
+) {
+    if first_vertex >= end_vertex {
+        return;
+    }
     for draw in draws {
-        if let Ok((min, max)) = range_bounds(positions, indices, draw.first_index, draw.index_count)
+        if draw.vertex_max < first_vertex || draw.vertex_min >= end_vertex {
+            continue;
+        }
+        if let Ok((min, max, vmin, vmax)) =
+            range_bounds(positions, indices, draw.first_index, draw.index_count)
         {
             draw.bounds_min = min;
             draw.bounds_max = max;
+            draw.vertex_min = vmin;
+            draw.vertex_max = vmax;
             draw.center = bounds_center(min, max);
         }
     }

@@ -306,3 +306,42 @@ fn checked_scalar_decoder_rejects_wrong_width_nonfinite_and_preserves_bits() {
     assert_eq!(v.to_bits(), (-0.0f32).to_bits());
     assert_eq!(decode_sample(Scalar::U8, &[255]).unwrap(), Sample::U8(255));
 }
+
+#[test]
+fn direct_pcm_f32_decoder_extracts_normalized_channels_and_sample_rate_without_json() {
+    // Stereo I16 stream: 3 interleaved frames [(16384, -16384), (32767, -32768), (0, 8192)]
+    let frames: [i16; 6] = [16_384, -16_384, 32_767, -32_768, 0, 8_192];
+    let payload: Vec<u8> = frames.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let bytes = build(
+        &payload,
+        Config {
+            scalar: 3, // I16
+            channels: 2,
+            ..Default::default()
+        },
+        |_| {},
+    );
+    // Deliberately set window_records = 1 to prove decode_pcm_f32 bypasses the 65k JS window cap.
+    let retained = RetainedQac::open(
+        bytes.into_boxed_slice(),
+        1,
+        Limits {
+            window_records: 1,
+            window_samples: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(retained.sample_rate_hz() > 0);
+    let ch0 = retained.decode_pcm_f32("0", 10, 0).unwrap();
+    assert_eq!(ch0.len(), 3);
+    assert!((ch0[0] - 0.5).abs() < 1.0e-4);
+    assert!((ch0[2] - 0.0).abs() < 1.0e-6);
+
+    let ch1 = retained.decode_pcm_f32("channel-1", 2, 1).unwrap();
+    assert_eq!(ch1.len(), 2);
+    assert!((ch1[0] - (-1.0)).abs() < 1.0e-4);
+    assert!((ch1[1] - 0.25).abs() < 1.0e-4);
+
+    assert!(retained.decode_pcm_f32("channel-9", 4, 0).is_err());
+}

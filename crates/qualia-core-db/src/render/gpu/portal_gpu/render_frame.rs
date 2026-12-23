@@ -156,8 +156,7 @@ impl PortalGpu {
         // validation, the whole frame is dropped, and the viewport stays black. Reconcile every
         // attachment to the *actual* acquired texture before recording any pass.
         if let Some(frame) = surface_frame.as_ref() {
-            let fw = frame.texture.width();
-            let fh = frame.texture.height();
+            let (fw, fh) = self.clamp_surface_extent(frame.texture.width(), frame.texture.height());
             if fw > 0 && fh > 0 && (fw, fh) != (self.width, self.height) {
                 let (_, _, frame_target_reservation, _) = reserve_view_resources(fw, fh, false)?;
                 let temporal_was_enabled = self.temporal_resolve.take().is_some();
@@ -253,12 +252,11 @@ impl PortalGpu {
         if cohort_deform_pass.is_some() {
             self.shadow_map_dirty = true;
         }
-        let meshlet_eye = crate::render::camera::orbit_eye_position_target(
-            self.camera.yaw,
-            self.camera.pitch,
-            self.camera.zoom,
-            self.camera.target,
-        );
+        let (meshlet_eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
         let meshlet_cut_pass = self.meshlet_dag.record_cut_pass(
             &self.queue,
             &mut encoder,
@@ -551,8 +549,9 @@ impl PortalGpu {
             trace_counts.gi_reflections_pass = self.record_gi_reflections_pass(&mut encoder);
             if self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
                 if let Some(bloom) = self.bloom.as_ref() {
-                    let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera(
+                    let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera_ext(
                         &self.camera,
+                        &self.camera_ext,
                         self.width,
                         self.height,
                     );
@@ -784,8 +783,9 @@ impl PortalGpu {
 
         if !use_hdr_scene && !aov_bypass && self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
             if let Some(off_tex) = self.offscreen_texture.as_ref() {
-                let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera(
+                let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera_ext(
                     &self.camera,
+                    &self.camera_ext,
                     self.width,
                     self.height,
                 );
@@ -969,7 +969,7 @@ impl PortalGpu {
             encoder,
             self.scene_depth.view(),
             self.camera.near_plane,
-            crate::render::camera::CAMERA_FAR_PLANE,
+            self.camera_ext.far_plane,
         ) {
             return false;
         }
@@ -1053,7 +1053,7 @@ impl PortalGpu {
                 encoder,
                 self.scene_depth.view(),
                 self.camera.near_plane,
-                crate::render::camera::CAMERA_FAR_PLANE,
+                self.camera_ext.far_plane,
             ) {
                 return false;
             }

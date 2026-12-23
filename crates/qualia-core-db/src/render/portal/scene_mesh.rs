@@ -96,9 +96,36 @@ impl SceneMeshAccum {
         self.assets_refused
     }
 
+    /// Backward-compatibility alias accepting an optional asset/organ identifier for `organ_id_hash`.
+    pub(crate) fn append_organ_10d_with_id(
+        &mut self,
+        organ_bytes: &[u8],
+        rgba: [f32; 4],
+        organ_id: Option<&str>,
+    ) {
+        self.append_asset_10d_with_id(organ_bytes, rgba, organ_id);
+    }
+
     /// Decode one sealed `.10d` scene asset. One owned buffer for CRC verify only —
     /// no JS heap intermediate, no second clone after `to_vec`.
+    #[allow(dead_code)]
     pub(crate) fn append_asset_10d(&mut self, asset_bytes: &[u8], rgba: [f32; 4]) {
+        self.append_asset_10d_with_id(asset_bytes, rgba, None);
+    }
+
+    /// Decode one sealed `.10d` scene asset with an optional string identifier hashed via `q_hash`
+    /// into `organ_id_hash` so `select_scene_animation_clip` matches either root joint or asset ID.
+    pub(crate) fn append_asset_10d_with_id(
+        &mut self,
+        asset_bytes: &[u8],
+        rgba: [f32; 4],
+        asset_id: Option<&str>,
+    ) {
+        let organ_id_hash = asset_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(crate::q_hash)
+            .unwrap_or(0);
         let mut bytes = asset_bytes.to_vec();
         let header = match Container10dHeader::parse(&bytes) {
             Ok(h) => h,
@@ -254,12 +281,42 @@ impl SceneMeshAccum {
         };
         // An optional rig must be valid and vertex-aligned even before runtime
         // playback is armed. Never silently admit malformed animation content.
-        if had_explicit_mesh {
-            match container_10d::skeletal_container::read_skeletal_section_payload(&bytes) {
-                Ok(_) | Err(container_10d::skeletal_container::SkeletalContainerError::Missing) => {}
-                Err(_) => {
+        // Parse optional `SectionType::SkeletalAnimation` once:
+        // - `SKL2` payloads are self-describing biomechanical descriptors; validate & retain
+        //   without refusing the asset (even on SDFB / HOLO containers or non-zero stride headers).
+        // - `SKL1` payloads attach a live `SkeletalPlayer` onto `self.animation.actors`.
+        let mut parsed_skl1 = None;
+        let mut parsed_skl2 = None;
+        if let Some(skel_sec) = descs
+            .iter()
+            .find(|s| s.typ() == Some(container_10d::SectionType::SkeletalAnimation))
+        {
+            let skel_slice = &bytes[skel_sec.byte_offset as usize
+                ..(skel_sec.byte_offset + skel_sec.byte_length) as usize];
+            if skel_slice.starts_with(&container_10d::skeletal_section::SKL2_MAGIC) {
+                match container_10d::skeletal_section::SkeletalSectionPayload::from_bytes(
+                    skel_slice,
+                ) {
+                    Ok(skl2) => parsed_skl2 = Some(skl2),
+                    Err(_) => {
+                        self.assets_refused += 1;
+                        return;
+                    }
+                }
+            } else if had_explicit_mesh {
+                if skel_sec.stride != 0 || skel_sec.element_count != 0 {
                     self.assets_refused += 1;
                     return;
+                }
+                match container_10d::skeletal_section::SkeletalSection::parse(
+                    skel_slice,
+                    mesh.positions.len(),
+                ) {
+                    Ok(skl1) => parsed_skl1 = Some(skl1),
+                    Err(_) => {
+                        self.assets_refused += 1;
+                        return;
+                    }
                 }
             }
         }
@@ -464,47 +521,64 @@ impl SceneMeshAccum {
             return;
         }
 
-        let actor = if !had_explicit_mesh {
-            None
-        } else {
-            match container_10d::skeletal_container::read_skeletal_section_payload(&bytes) {
-                Ok(container_10d::skeletal_container::ContainerSkeletalSection::Skl1(section)) => {
-                    if self.animation.actors.len() >= 256 {
-                        self.assets_refused += 1;
-                        return;
-                    }
-                    let budget =
-                        (42usize * 1024 * 1024).saturating_sub(self.animation.resident_bytes);
-                    let indices: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
-                    match crate::render::skeletal::SkeletalPlayer::from_section_with_budget(
-                        &section,
-                        &mesh.positions,
-                        &local_normals,
-                        &local_uv0,
-                        &indices,
-                        budget,
-                    ) {
-                        Ok(player) => Some(super::scene_animation::SceneActor {
-                            start: self.positions.len() as u32,
-                            player,
-                        }),
-                        Err(_) => {
-                            self.assets_refused += 1;
-                            return;
-                        }
-                    }
-                }
-                Ok(container_10d::skeletal_container::ContainerSkeletalSection::Skl2(_)) => None,
-                Err(container_10d::skeletal_container::SkeletalContainerError::Missing) => None,
+        let start_vertex = self.positions.len() as u32;
+        let first_index_u32 = self.indices.len() as u32;
+        let end_index_u32 = first_index_u32.saturating_add((mesh.triangles.len() * 3) as u32);
+        let actor = if let Some(section) = parsed_skl1 {
+            if self.animation.actors.len() >= 256 {
+                self.assets_refused += 1;
+                return;
+            }
+            let root_joint_hash = (0..section.counts().joints)
+                .find(|&i| section.joint(i).is_some_and(|j| j.parent.is_none()))
+                .and_then(|i| section.joint_id(i))
+                .or_else(|| section.joint_id(0))
+                .unwrap_or(0);
+            let budget = (42usize * 1024 * 1024).saturating_sub(self.animation.resident_bytes);
+            let indices: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+            match crate::render::skeletal::SkeletalPlayer::from_section_with_budget(
+                &section,
+                &mesh.positions,
+                &local_normals,
+                &local_uv0,
+                &indices,
+                budget,
+            ) {
+                Ok(player) => Some(super::scene_animation::SceneActor {
+                    start: start_vertex,
+                    index_range: first_index_u32..end_index_u32,
+                    organ_id_hash,
+                    root_joint_hash,
+                    group_index: None,
+                    player,
+                }),
                 Err(_) => {
                     self.assets_refused += 1;
                     return;
                 }
             }
+        } else {
+            None
         };
         if let Some(actor) = actor {
             self.animation.resident_bytes += actor.player.allocated_bytes();
             self.animation.actors.push(actor);
+        }
+        if let Some(skl2) = parsed_skl2 {
+            self.animation
+                .skl2_rigs
+                .push(super::scene_animation::Skl2RigRecord {
+                    organ_id_hash,
+                    start_vertex,
+                    vertex_count: mesh.positions.len() as u32,
+                    source_version: skl2.source_version,
+                    joint_count: skl2.joints.len().min(u16::MAX as usize) as u16,
+                    landmark_count: skl2.landmarks.len().min(u16::MAX as usize) as u16,
+                    actuation_pathway_count: skl2
+                        .actuation_pathways
+                        .len()
+                        .min(u16::MAX as usize) as u16,
+                });
         }
         for k in 0..3 {
             if mesh.min[k] < self.gmin[k] {
@@ -579,6 +653,7 @@ impl SceneMeshAccum {
     }
 
     /// Compatibility alias for anatomy model path.
+    #[allow(dead_code)]
     pub(crate) fn append_organ_10d(&mut self, organ_bytes: &[u8], rgba: [f32; 4]) {
         self.append_asset_10d(organ_bytes, rgba);
     }

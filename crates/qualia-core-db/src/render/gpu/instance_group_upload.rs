@@ -117,25 +117,72 @@ impl PortalGpu {
     }
 
     pub(super) fn refresh_instance_group_bounds(&mut self) {
-        if self.mesh_instance_groups.is_empty() {
+        self.refresh_instance_group_bounds_in_vertex_span(0, u32::MAX);
+    }
+
+    pub(super) fn refresh_instance_group_bounds_in_vertex_span(
+        &mut self,
+        first_vertex: u32,
+        end_vertex: u32,
+    ) {
+        if self.mesh_instance_groups.is_empty() || first_vertex >= end_vertex {
             return;
         }
         let Some(mesh) = self.mesh.as_ref() else {
             return;
         };
+        let mut any_touched = false;
         for group in &mut self.mesh_instance_groups {
+            if group.vertex_max < first_vertex || group.vertex_min >= end_vertex {
+                continue;
+            }
             if let Ok((min, max)) = geometry_bounds(
                 &mesh.cpu_positions,
                 &mesh.cpu_indices[group.indices.start as usize..group.indices.end as usize],
             ) {
                 group.bounds_min = min;
                 group.bounds_max = max;
+                any_touched = true;
             }
         }
-        if let Some((min, max)) =
-            world_bounds(&self.mesh_instance_groups, &self.mesh_instance_source)
-        {
-            self.mesh_base_aabb = Some(crate::render::physics::Aabb { min, max });
+        if any_touched {
+            if let Some((min, max)) =
+                world_bounds(&self.mesh_instance_groups, &self.mesh_instance_source)
+            {
+                self.mesh_base_aabb = Some(crate::render::physics::Aabb { min, max });
+            }
         }
+    }
+
+    /// Returns `true` if `indices` has at least one active (`scale > 0.0101`) resident instance.
+    pub fn has_active_instances_for_index_range(&self, indices: std::ops::Range<u32>) -> bool {
+        const ACTIVE_SCALE_SQ: f32 = 0.0101 * 0.0101;
+        let record_is_active = |rec: &GpuInstanceRecord| -> bool {
+            let m = &rec.world_from_local;
+            let sx2 = m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2];
+            let sy2 = m[1][0] * m[1][0] + m[1][1] * m[1][1] + m[1][2] * m[1][2];
+            let sz2 = m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2];
+            let max_s2 = sx2.max(sy2).max(sz2);
+            max_s2.is_finite() && max_s2 > ACTIVE_SCALE_SQ
+        };
+        if self.mesh_instance_groups.is_empty() {
+            if self.mesh_instance_source.is_empty() {
+                return true;
+            }
+            return self.mesh_instance_source.iter().any(record_is_active);
+        }
+        for group in &self.mesh_instance_groups {
+            if group.indices.start < indices.end && group.indices.end > indices.start {
+                if let Some(slice) = self
+                    .mesh_instance_source
+                    .get(group.source.start as usize..group.source.end as usize)
+                {
+                    if slice.iter().any(record_is_active) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 }

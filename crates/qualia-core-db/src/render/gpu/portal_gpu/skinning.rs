@@ -199,7 +199,6 @@ impl PortalGpu {
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
-        self.pick_readback.invalidate(true);
     }
 
     /// Updates ONLY the GPU PGA dual-quaternion joint motor UBO from pre-packed `GpuSkinMotor32`
@@ -210,7 +209,6 @@ impl PortalGpu {
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
-        self.pick_readback.invalidate(true);
     }
 
     /// Updates ONLY the GPU morph target weights inside `SkinningPaletteUniform` (zero vertex
@@ -221,7 +219,6 @@ impl PortalGpu {
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
-        self.pick_readback.invalidate(true);
     }
 
     /// Disables GPU skinning and morph target displacement, restoring neutral static identity.

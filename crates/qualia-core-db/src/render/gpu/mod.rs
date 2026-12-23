@@ -502,6 +502,7 @@ struct MeshGpu {
     // without allocating or reading back the GPU buffers.
     cpu_positions: Vec<[f32; 3]>,
     cpu_indices: Vec<u32>,
+    static_bounds: Option<Aabb>,
     normal_workspace: mesh_normals::MeshNormalWorkspace,
 }
 
@@ -664,6 +665,8 @@ pub struct PortalGpu {
     camera_buf: etalon::Buffer,
     observer_buf: etalon::Buffer,
     camera: CameraState,
+    camera_ext: crate::render::portal_camera_ext::ExtendedCameraSettings,
+    anim_shadow_tick_counter: u32,
     observer: ObserverStandpoint,
     particle_buf: etalon::Buffer,
     _particle_reservation: crate::gpu_context::VramReservation<'static>,
@@ -738,13 +741,21 @@ impl PortalGpu {
         self.uniform_buf.clone()
     }
 
-    /// Resizes to `width`×`height`.
+    /// Clamps `(width, height)` to `self.device.limits().max_texture_dimension_2d.max(1)` while
+    /// preserving aspect ratio so high-DPI / ultrawide resizes never violate WebGPU texture limits.
+    pub fn clamp_surface_extent(&self, width: u32, height: u32) -> (u32, u32) {
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        clamp_extent_preserving_aspect(width, height, max_dim)
+    }
+
+    /// Resizes to `width`×`height` (clamped to `max_texture_dimension_2d` preserving aspect ratio).
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(u32, u32), String> {
         self.pick_readback.invalidate(false);
         self.pick_semantic_result = None;
         if width == 0 || height == 0 {
             return Ok((self.width, self.height));
         }
+        let (width, height) = self.clamp_surface_extent(width, height);
         let offscreen = self.surface.is_none();
         let (width, height, frame_target_reservation, readback_staging_reservation) =
             reserve_view_resources(width, height, offscreen)?;

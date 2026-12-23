@@ -16,6 +16,37 @@ pub fn make_uniform(
     sample_count: u32,
     enabled: bool,
 ) -> AoUniform {
+    make_uniform_with_fov_and_up(
+        width,
+        height,
+        eye,
+        camera_forward,
+        [0.0, 1.0, 0.0],
+        CAMERA_TAN_HALF_FOV,
+        radius,
+        strength,
+        bias,
+        sample_count,
+        enabled,
+    )
+}
+
+/// Makes a uniform AO sample with runtime `Hor+` `tan_half_fov` and 6-DOF `camera_up_hint`
+/// while preserving `ao_depth`'s internal `CAMERA_FAR_PLANE` logarithmic quantization table.
+#[allow(clippy::too_many_arguments)]
+pub fn make_uniform_with_fov_and_up(
+    width: u32,
+    height: u32,
+    eye: [f32; 3],
+    camera_forward: [f32; 3],
+    camera_up_hint: [f32; 3],
+    tan_half_fov: f32,
+    radius: f32,
+    strength: f32,
+    bias: f32,
+    sample_count: u32,
+    enabled: bool,
+) -> AoUniform {
     let aspect = width.max(1) as f32 / height.max(1) as f32;
     let (width, height) = half_extent(width, height);
     let sample_count = match sample_count {
@@ -23,7 +54,12 @@ pub fn make_uniform(
         5..=8 => 8,
         _ => 12,
     };
-    let (forward, right, up) = camera_basis(camera_forward);
+    let (forward, right, up) = camera_basis_with_up(camera_forward, camera_up_hint);
+    let safe_tan = if tan_half_fov.is_finite() && tan_half_fov > 0.05 {
+        tan_half_fov
+    } else {
+        CAMERA_TAN_HALF_FOV
+    };
     AoUniform {
         viewport: [
             width as f32,
@@ -49,7 +85,7 @@ pub fn make_uniform(
         depth: [
             CAMERA_FAR_PLANE,
             log2_depth_step(),
-            CAMERA_TAN_HALF_FOV,
+            safe_tan,
             aspect,
         ],
         sun_and_contact: [0.0; 4],
@@ -57,12 +93,20 @@ pub fn make_uniform(
     }
 }
 
-fn camera_basis(forward: [f32; 3]) -> ([f32; 3], [f32; 3], [f32; 3]) {
+fn camera_basis_with_up(
+    forward: [f32; 3],
+    up_hint: [f32; 3],
+) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let forward = normalize_or(forward, [0.0, 0.0, -1.0]);
-    let world_up = if forward[1].abs() > 0.999 {
-        [0.0, 0.0, 1.0]
+    let hint = normalize_or(up_hint, [0.0, 1.0, 0.0]);
+    let world_up = if dot(forward, hint).abs() > 0.999 {
+        if forward[1].abs() > 0.999 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        }
     } else {
-        [0.0, 1.0, 0.0]
+        hint
     };
     let right = normalize_or(cross(forward, world_up), [1.0, 0.0, 0.0]);
     let up = normalize_or(cross(right, forward), [0.0, 1.0, 0.0]);

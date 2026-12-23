@@ -49,7 +49,7 @@ impl QualiaPortal {
                 .and_then(|v| v.as_string())
                 .unwrap_or_default();
             let first_index = accum.indices.len() as u32;
-            accum.append_organ_10d(&bytes, [r, g, b, a]);
+            accum.append_organ_10d_with_id(&bytes, [r, g, b, a], Some(id.as_str()));
             let count = accum.positions.len() as u32 - before;
             if count > 0 {
                 if id == "cotter-bend-roads" {

@@ -362,11 +362,12 @@ impl PortalGpu {
             copy_extent,
         );
 
-        let cam = self.camera.clamped();
         let cam_u = self.active_camera_uniform(false);
-        let eye = crate::render::camera::orbit_eye_position_target(
-            cam.yaw, cam.pitch, cam.zoom, cam.target,
-        );
+        let (eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
         let inv_vp = invert_mat4(cam_u.view_projection);
         let mut ssr_dispatches = 0u64;
         let mut rt_dispatches = 0u64;

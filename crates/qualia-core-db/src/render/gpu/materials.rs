@@ -5,7 +5,9 @@
 //! in-place back-to-front sorting.
 
 use super::material_draws::build_material_draws;
-pub(super) use super::material_draws::{update_draw_bounds, MaterialDraw};
+pub(super) use super::material_draws::{
+    update_draw_bounds, update_draw_bounds_in_vertex_span, MaterialDraw,
+};
 use crate::container_10d::{
     validate_material_bindings, MaterialRecord, OpacityMode, ShadingModel, SubmeshRange,
 };

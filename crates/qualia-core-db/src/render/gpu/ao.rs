@@ -13,7 +13,8 @@ mod math;
 #[cfg(test)]
 pub(super) use depth::{decode_depth, encode_depth};
 pub(super) use etalon_render::ao::AoUniform;
-pub(super) use math::make_uniform;
+#[allow(unused_imports)]
+pub(super) use math::{make_uniform, make_uniform_with_fov_and_up};
 
 pub(super) struct AoTargets(etalon_render::ao::AoTargets<VramReservation<'static>>);
 impl std::ops::Deref for AoTargets {

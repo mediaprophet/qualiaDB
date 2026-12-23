@@ -171,6 +171,15 @@ impl PortalGpu {
             })
             .is_some()
     }
+
+    /// Evicts every resident GPU texture entry matching `source_digest` across all color spaces
+    /// and mip semantics, releasing their `VramReservation`s immediately.
+    pub fn evict_resident_texture_by_digest(&mut self, source_digest: &[u8; 32]) -> bool {
+        let previous_len = self.resident_textures.len();
+        self.resident_textures
+            .retain(|identity, _| identity.source_digest != *source_digest);
+        self.resident_textures.len() != previous_len
+    }
 }
 
 pub(super) type ResidentTextureMap = BTreeMap<TextureIdentity, ResidentTexture>;

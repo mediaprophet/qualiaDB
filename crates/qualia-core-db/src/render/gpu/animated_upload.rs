@@ -116,25 +116,48 @@ impl PortalGpu {
             (first * 16) as u64,
             bytemuck::cast_slice(tangents),
         );
-        materials::update_draw_bounds(
+        let end_u32 = u32::try_from(end).unwrap_or(u32::MAX);
+        materials::update_draw_bounds_in_vertex_span(
             &mut mesh.material_gpu.draws,
             &mesh.cpu_positions,
             &mesh.cpu_indices,
+            start,
+            end_u32,
         );
-        materials::update_draw_bounds(
+        materials::update_draw_bounds_in_vertex_span(
             &mut mesh.shadow_draws,
             &mesh.cpu_positions,
             &mesh.cpu_indices,
+            start,
+            end_u32,
         );
-        self.mesh_base_aabb = Aabb::from_points(&mesh.cpu_positions);
+        let actor_aabb = Aabb::from_points(positions);
+        let static_bounds = mesh.static_bounds;
+        self.mesh_base_aabb = match (static_bounds, actor_aabb) {
+            (Some(s), Some(a)) => Some(Aabb::new(
+                [
+                    s.min[0].min(a.min[0]),
+                    s.min[1].min(a.min[1]),
+                    s.min[2].min(a.min[2]),
+                ],
+                [
+                    s.max[0].max(a.max[0]),
+                    s.max[1].max(a.max[1]),
+                    s.max[2].max(a.max[2]),
+                ],
+            )),
+            (Some(s), None) => Some(s),
+            (None, a) => a,
+        };
         self.last_visibility_key = None;
-        self.shadow_map_dirty = true;
-        // Any generic writer retires external source identity. The source-bound
-        // owner restores its already-preflighted next state after this commit.
-        self.pick_readback.invalidate(true);
-        self.pick_semantic_result = None;
+        self.anim_shadow_tick_counter = self.anim_shadow_tick_counter.wrapping_add(1);
+        if self.anim_shadow_tick_counter % 3 == 1 {
+            self.shadow_map_dirty = true;
+        }
+        // Semantic pick IDs are invariant under skeletal deformation; never invalidate
+        // in-flight async GPU picking readback on animation updates.
         self.source_motion.retire();
-        self.refresh_instance_group_bounds();
+        self.refresh_instance_group_bounds_in_vertex_span(start, end_u32);
         true
     }
 }

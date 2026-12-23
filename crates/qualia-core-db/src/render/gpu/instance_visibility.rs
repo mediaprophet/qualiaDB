@@ -10,10 +10,7 @@ use crate::render::instance_culling::{compact_visible_records, select_visible_me
 impl PortalGpu {
     /// `update_mesh_instance_visibility`.
     pub(super) fn update_mesh_instance_visibility(&mut self) {
-        let view_projection = self
-            .camera
-            .to_uniform(self.width as f32 / self.height.max(1) as f32, false)
-            .view_projection;
+        let view_projection = self.active_camera_uniform(false).view_projection;
         let model_from_mesh = motor_to_mat4_col(self.last_admitted);
         let key = (view_projection, model_from_mesh);
         if self.last_visibility_key == Some(key) {

@@ -124,8 +124,9 @@ impl PortalGpu {
             .map(|target| target.resolution)
     }
 
-    /// Sets yaw/pitch/zoom, preserving target/near-plane/lighting, then clamps and flags a temporal-history reset.
+    /// Sets yaw/pitch/zoom, preserving target/near-plane/lighting, clearing 6-DOF override, then clamps and flags a temporal-history reset.
     pub fn set_camera(&mut self, yaw: f32, pitch: f32, zoom: f32) {
+        let had_6dof = self.camera_ext.pose_6dof.take().is_some();
         let previous = self.camera;
         let current_target = self.camera.target;
         let sun_dir = self.camera.sun_dir;
@@ -142,7 +143,7 @@ impl PortalGpu {
             ambient_intensity,
         }
         .clamped();
-        if self.camera != previous {
+        if had_6dof || self.camera != previous {
             self.pick_readback.invalidate(true);
             self.pick_semantic_result = None;
         }
@@ -162,9 +163,10 @@ impl PortalGpu {
         true
     }
 
-    /// Moves the camera look-at target and flags a temporal-history reset.
+    /// Moves the camera look-at target, clears 6-DOF override, and flags a temporal-history reset.
     pub fn set_camera_pan(&mut self, target_x: f32, target_y: f32, target_z: f32) {
-        if self.camera.target != [target_x, target_y, target_z] {
+        let had_6dof = self.camera_ext.pose_6dof.take().is_some();
+        if had_6dof || self.camera.target != [target_x, target_y, target_z] {
             self.pick_readback.invalidate(true);
             self.pick_semantic_result = None;
         }
@@ -172,7 +174,7 @@ impl PortalGpu {
         self.temporal_reset_pending = true;
     }
 
-    /// Replaces camera yaw/pitch/zoom/target, preserving near-plane and lighting; result is clamped.
+    /// Replaces camera yaw/pitch/zoom/target, clearing 6-DOF override, preserving near-plane and lighting; result is clamped.
     pub fn set_camera_target(
         &mut self,
         yaw: f32,
@@ -182,6 +184,7 @@ impl PortalGpu {
         target_y: f32,
         target_z: f32,
     ) {
+        let had_6dof = self.camera_ext.pose_6dof.take().is_some();
         let previous = self.camera;
         let sun_dir = self.camera.sun_dir;
         let sun_intensity = self.camera.sun_intensity;
@@ -197,11 +200,128 @@ impl PortalGpu {
             ambient_intensity,
         }
         .clamped();
-        if self.camera != previous {
+        if had_6dof || self.camera != previous {
             self.pick_readback.invalidate(true);
             self.pick_semantic_result = None;
         }
         self.temporal_reset_pending = true;
+    }
+
+    /// Sets vertical field-of-view in degrees (`Hor+` automatically enforces `>= 52°` horizontal FOV when `aspect < 1.0`).
+    pub fn set_camera_fov(&mut self, fov_y_deg: f32) -> bool {
+        let prev = self.camera_ext.fov_y_deg;
+        if !self.camera_ext.set_fov_y_deg(fov_y_deg) {
+            return false;
+        }
+        if (self.camera_ext.fov_y_deg - prev).abs() > 1.0e-5 {
+            self.pick_readback.invalidate(true);
+            self.pick_semantic_result = None;
+            self.temporal_reset_pending = true;
+        }
+        true
+    }
+
+    /// Sets the camera far clip plane in metres (`>= 10.0`, default `250_000.0`).
+    pub fn set_camera_far_plane(&mut self, far_m: f32) -> bool {
+        let prev = self.camera_ext.far_plane;
+        if !self.camera_ext.set_far_plane(far_m) {
+            return false;
+        }
+        if (self.camera_ext.far_plane - prev).abs() > 1.0e-3 {
+            self.pick_readback.invalidate(true);
+            self.pick_semantic_result = None;
+            self.temporal_reset_pending = true;
+        }
+        true
+    }
+
+    /// Sets an explicit 6-DOF camera pose `(eye, unit_quat_xyzw)`, vertical `fov_y_deg`, and `near_m`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_camera_pose_6dof(
+        &mut self,
+        eye_x: f32,
+        eye_y: f32,
+        eye_z: f32,
+        qx: f32,
+        qy: f32,
+        qz: f32,
+        qw: f32,
+        fov_y_deg: f32,
+        near_m: f32,
+    ) -> bool {
+        if !near_m.is_finite() || !(0.00001..=1_000.0).contains(&near_m) {
+            return false;
+        }
+        let prev_ext = self.camera_ext;
+        let prev_near = self.camera.near_plane;
+        let Some(_q) =
+            self.camera_ext
+                .set_pose_6dof([eye_x, eye_y, eye_z], [qx, qy, qz, qw], fov_y_deg)
+        else {
+            return false;
+        };
+        self.camera.near_plane = near_m;
+        if self.camera_ext != prev_ext || (self.camera.near_plane - prev_near).abs() > 1.0e-6 {
+            self.pick_readback.invalidate(true);
+            self.pick_semantic_result = None;
+            self.temporal_reset_pending = true;
+        }
+        true
+    }
+
+    /// Current extended camera settings (`Hor+` FOV, far plane, 6-DOF pose).
+    pub fn camera_ext(&self) -> crate::render::portal_camera_ext::ExtendedCameraSettings {
+        self.camera_ext
+    }
+
+    /// Replaces extended camera settings atomically (used during pending GPU adoption).
+    pub fn set_camera_ext(
+        &mut self,
+        ext: crate::render::portal_camera_ext::ExtendedCameraSettings,
+    ) {
+        if self.camera_ext != ext {
+            self.camera_ext = ext;
+            self.pick_readback.invalidate(true);
+            self.pick_semantic_result = None;
+            self.temporal_reset_pending = true;
+        }
+    }
+
+    /// Unprojects viewport pixel `(px_x, px_y)` in `[0..width] x [0..height]` into a world-space
+    /// ray `[ox, oy, oz, dx, dy, dz]` using the active `Hor+` / 6-DOF `view_projection` matrix.
+    pub fn screen_ray(&self, px_x: f32, px_y: f32, width: u32, height: u32) -> [f32; 6] {
+        let w = if width > 0 { width } else { self.width.max(1) };
+        let h = if height > 0 { height } else { self.height.max(1) };
+        let aspect = w as f32 / h.max(1) as f32;
+        let vp = if let Some(frustum) = self.sota16.off_axis_frustum {
+            if let Ok(proj) = frustum.build_off_axis_projection_matrix() {
+                let view = crate::render::portal_camera_ext::effective_view_matrix(
+                    &self.camera,
+                    &self.camera_ext,
+                );
+                crate::render::camera::mat4_mul_col(proj, view)
+            } else {
+                crate::render::portal_camera_ext::effective_view_projection(
+                    &self.camera,
+                    &self.camera_ext,
+                    aspect,
+                )
+            }
+        } else {
+            crate::render::portal_camera_ext::effective_view_projection(
+                &self.camera,
+                &self.camera_ext,
+                aspect,
+            )
+        };
+        let (eye, forward, _up, _target) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
+        crate::render::portal_camera_ext::unproject_screen_ray_from_vp(
+            vp, eye, forward, px_x, px_y, w, h,
+        )
     }
 
     /// Sets the clear color and disables the sky preset.

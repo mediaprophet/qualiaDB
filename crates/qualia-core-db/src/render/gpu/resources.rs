@@ -3,7 +3,10 @@ use super::*;
 
 #[cfg(test)]
 mod tests {
-    use super::{checked_padded_bytes_per_row, frame_target_vram_bytes, readback_buffer_bytes};
+    use super::{
+        checked_padded_bytes_per_row, clamp_extent_preserving_aspect, frame_target_vram_bytes,
+        readback_buffer_bytes,
+    };
 
     #[test]
     fn portal_target_estimate_counts_depth_picking_and_offscreen_color() {
@@ -17,6 +20,34 @@ mod tests {
         assert_eq!(checked_padded_bytes_per_row(1), Some(256));
         assert_eq!(readback_buffer_bytes(1920, 1080), Some(8_294_400));
         assert_eq!(readback_buffer_bytes(u32::MAX, u32::MAX), None);
+    }
+
+    #[test]
+    fn clamp_extent_scales_oversized_ultrawide_and_portrait_preserving_aspect() {
+        assert_eq!(clamp_extent_preserving_aspect(1920, 1080, 4096), (1920, 1080));
+        assert_eq!(clamp_extent_preserving_aspect(5120, 2880, 4096), (4096, 2304));
+        assert_eq!(clamp_extent_preserving_aspect(2160, 4800, 4096), (1843, 4096));
+        assert_eq!(clamp_extent_preserving_aspect(10000, 1, 2048), (2048, 1));
+    }
+}
+
+/// Clamps `(width, height)` to `<= max_dim` on both axes while preserving aspect ratio.
+#[inline]
+pub(super) fn clamp_extent_preserving_aspect(width: u32, height: u32, max_dim: u32) -> (u32, u32) {
+    let max_dim = max_dim.max(1);
+    let w = width.max(1);
+    let h = height.max(1);
+    if w <= max_dim && h <= max_dim {
+        return (w, h);
+    }
+    if w >= h {
+        let scaled_h = ((u64::from(h) * u64::from(max_dim) + u64::from(w) / 2) / u64::from(w))
+            .clamp(1, u64::from(max_dim)) as u32;
+        (max_dim, scaled_h)
+    } else {
+        let scaled_w = ((u64::from(w) * u64::from(max_dim) + u64::from(h) / 2) / u64::from(h))
+            .clamp(1, u64::from(max_dim)) as u32;
+        (scaled_w, max_dim)
     }
 }
 

@@ -14,15 +14,23 @@ use web_sys::{
 use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass};
 use crate::container_10d::{MaterialRecord, OpacityMode, SubmeshRange};
 use crate::render::atmosphere::AtmospherePreset;
-use crate::render::camera::orbit_view_projection_with_near;
 use crate::render::mesh_surface_frames::vertex_normals_from_indices_into;
 
 use super::etalon_webgl2_substrate::{
     standpoint_shader_mode, validate_standpoint_for_epistemic_mask, DisplayGamut,
     EmfBandValidityMask, EmfObserverStandpoint,
 };
+use super::webgl2_instancing_textures::{
+    compile_and_upload_instance_groups, evict_texture as evict_webgl2_texture,
+    upload_texture_rgba8 as upload_webgl2_texture_rgba8, WebGl2InstanceGroup,
+    WebGl2ResidentTexture,
+};
 use super::webgl2_output::WebGl2Output;
+use super::webgl2_shaders::{FRAGMENT_SHADER, VERTEX_SHADER};
 use super::webgl2_sky::WebGl2Sky;
+use crate::render::portal_camera_ext::{
+    effective_eye_forward_up_target, effective_view_projection, ExtendedCameraSettings,
+};
 #[cfg(feature = "gpu-runtime")]
 use super::webgl2_holograph::WebGl2Holograph;
 #[cfg(feature = "gpu-runtime")]
@@ -53,228 +61,24 @@ fn probe_and_enable_zero_to_one_clip_control(gl: &WebGl2RenderingContext) -> boo
     ok && gl_error == WebGl2RenderingContext::NO_ERROR
 }
 
-const VERTEX_SHADER: &str = r#"#version 300 es
-precision highp float;
-layout(location = 0) in vec3 a_position;
-layout(location = 1) in vec4 a_color;
-layout(location = 2) in vec3 a_normal;
-uniform mat4 u_view_projection;
-uniform vec2 u_native_material;
-uniform float u_zero_to_one_clip;
-out vec3 v_world;
-out vec4 v_color;
-out vec3 v_normal;
-void main() {
-    v_world = a_position;
-    v_color = a_color;
-    v_normal = a_normal;
-    gl_Position = u_view_projection * vec4(a_position, 1.0);
-    // The native lens supplies zero-to-one clip depth. WebGL clips at -w and +w unless EXT_clip_control is active.
-    if (u_zero_to_one_clip < 0.5 && u_native_material.x >= 0.0) {
-        gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
-    }
-}
-"#;
-
-// Procedural surface shader with SVG-like continuous mathematical curvature,
-// Cook-Torrance microfacet PBR specular, Voronoi rock lithology, animated trochoidal water,
-// botanical SSS, zero-haze foreground optics, and ACES filmic tonemapping.
-const FRAGMENT_SHADER: &str = r#"#version 300 es
-precision highp float;
-in vec3 v_world;
-in vec4 v_color;
-in vec3 v_normal;
-// Native submesh roughness and dielectric specular. A negative roughness selects scene shading.
-uniform vec2 u_native_material;
-uniform vec4 u_blend_base;
-uniform vec3 u_sun_dir;
-uniform float u_sun_int;
-uniform float u_amb;
-uniform vec3 u_eye;
-uniform vec3 u_fog_rgb;
-uniform float u_fog_density;
-uniform float u_fog_falloff;
-uniform float u_fog_max_opacity;
-uniform float u_fog_enabled;
-uniform float u_time;
-uniform int u_standpoint_mode;
-out vec4 out_color;
-
-void main() {
-    // 1. Geometric base normal from surface derivatives
-    vec3 n = normalize(cross(dFdx(v_world), dFdy(v_world)));
-    bool native = u_native_material.x >= 0.0;
-    if (native && dot(v_normal, v_normal) > 0.0) {
-        n = normalize(v_normal) * (gl_FrontFacing ? 1.0 : -1.0);
-    }
-
-    vec3 sun = u_sun_dir;
-    if (dot(sun, sun) < 0.01) {
-        sun = vec3(0.42, 0.86, 0.30);
-    }
-    vec3 key = normalize(sun);
-    float sun_int = u_sun_int > 0.0 ? u_sun_int : 1.45;
-    float amb = u_amb > 0.0 ? u_amb : 0.30;
-    vec3 view_dir = normalize(u_eye - v_world);
-    vec3 h = normalize(key + view_dir);
-
-    // 2. Semantic material classification
-    bool is_water = !native && (v_color.b > 0.30 && v_color.b > v_color.r * 1.12 && v_world.y < 0.25);
-    bool is_rock = !native && (v_color.r > 0.42 && v_color.r < 0.62 && abs(v_color.r - v_color.g) < 0.06 && abs(v_color.g - v_color.b) < 0.06 && !is_water);
-    bool is_foliage = !native && (v_color.g > 0.25 && v_color.g > v_color.r * 1.05 && v_color.g > v_color.b * 1.02 && !is_rock && !is_water && v_world.y > 0.30);
-    bool is_timber = !native && (v_color.r > 0.22 && v_color.r > v_color.b * 1.08 && !is_foliage && !is_rock && !is_water);
-    bool is_ground = !native && (!is_foliage && !is_timber && !is_rock && !is_water && n.y > 0.35);
-
-    // 3. Procedural micro-surface normal perturbation (continuous resolution-independent curvature)
-    if (is_foliage) {
-        float f_noise = sin(v_world.x * 12.0) * cos(v_world.z * 12.0) * sin(v_world.y * 16.0);
-        n = normalize(n + vec3(dFdx(f_noise) * 0.35, 0.08, dFdy(f_noise) * 0.35));
-    } else if (is_timber) {
-        float b_noise = sin(v_world.y * 22.0 + sin(v_world.x * 6.0) * 1.2) * 0.06;
-        n = normalize(n + vec3(0.0, b_noise, 0.0));
-    } else if (is_rock) {
-        // Voronoi cellular fracturing for crystalline mineral facets and karst rillenkarren fluting
-        vec2 rock_uv = v_world.xz * 3.6 + v_world.y * 1.4;
-        vec2 r_grid = floor(rock_uv);
-        vec2 r_frac = fract(rock_uv);
-        float min_d = 1.0;
-        for (int j = -1; j <= 1; j++) {
-            for (int i = -1; i <= 1; i++) {
-                vec2 g = vec2(float(i), float(j));
-                vec2 o = fract(sin(vec2(dot(r_grid + g, vec2(127.1, 311.7)), dot(r_grid + g, vec2(269.5, 183.3)))) * 43758.5453);
-                vec2 diff = g + o - r_frac;
-                min_d = min(min_d, dot(diff, diff));
-            }
-        }
-        float rock_facet = sqrt(min_d);
-        n = normalize(n + vec3(dFdx(rock_facet) * 0.45, 0.06, dFdy(rock_facet) * 0.45));
-    } else if (is_water) {
-        float wave1 = sin(v_world.x * 2.8 + v_world.z * 1.9 + u_time * 2.0);
-        float wave2 = cos(v_world.x * 4.2 - v_world.z * 3.1 + u_time * 2.8);
-        float w_wave = wave1 * 0.035 + wave2 * 0.025;
-        n = normalize(n + vec3(dFdx(w_wave) * 0.85, 0.0, dFdy(w_wave) * 0.85));
-    } else if (is_ground) {
-        float g_noise = sin(v_world.x * 2.2 + sin(v_world.z * 1.8)) * 0.025;
-        n = normalize(n + vec3(dFdx(g_noise) * 0.4, 0.0, dFdy(g_noise) * 0.4));
-    }
-
-    // 4. Photometric diffuse and ambient lighting
-    float ndl = clamp(dot(n, key), 0.0, 1.0);
-    float diffuse = ndl * sun_int;
-    float facing = clamp(abs(dot(n, view_dir)), 0.0, 1.0);
-    float rim = pow(1.0 - facing, 3.5);
-
-    vec4 surface = native && u_blend_base.a >= 0.0 ? u_blend_base : v_color;
-    vec3 base_rgb = surface.rgb;
-    if (is_ground) {
-        float g_tex = sin(v_world.x * 2.4) * cos(v_world.z * 2.4) * 0.02 + sin(v_world.x * 6.0) * 0.01;
-        base_rgb += vec3(g_tex * 0.6, g_tex * 1.1, g_tex * 0.4);
-    } else if (is_rock) {
-        float mineral_fleck = fract(sin(dot(floor(v_world.xyz * 16.0), vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-        if (mineral_fleck > 0.86) {
-            base_rgb += vec3(0.07, 0.05, 0.04);
-        } else if (mineral_fleck < 0.14) {
-            base_rgb -= vec3(0.05, 0.05, 0.05);
-        }
-    } else if (is_water) {
-        base_rgb = mix(vec3(0.06, 0.24, 0.36), vec3(0.14, 0.44, 0.54), clamp(n.y * 1.4 - 0.4, 0.0, 1.0));
-    }
-
-    vec3 col = base_rgb * (amb + diffuse) + base_rgb * rim * 0.28;
-
-    // 5. Cook-Torrance microfacet specular reflection
-    float ndh = max(dot(n, h), 0.0);
-    float ndv = max(dot(n, view_dir), 0.001);
-    float rough = is_water ? 0.04 : (is_rock ? 0.46 : (is_timber ? 0.62 : (is_foliage ? 0.42 : 0.72)));
-    if (native) rough = clamp(u_native_material.x, 0.045, 1.0);
-    float alpha2 = rough * rough;
-    float denom = (ndh * ndh * (alpha2 - 1.0) + 1.0);
-    float D = alpha2 / (3.14159265 * denom * denom);
-    float F0 = native ? 0.04 * u_native_material.y : (is_water ? 0.02 : (is_rock ? 0.06 : 0.04));
-    float F = F0 + (1.0 - F0) * pow(1.0 - max(dot(h, view_dir), 0.0), 5.0);
-    float spec = clamp((D * F) / (4.0 * ndv * ndl + 0.05), 0.0, 2.5);
-    col += vec3(spec * ndl * sun_int * (is_water ? 0.95 : (is_rock ? 0.32 : 0.18)));
-
-    // 6. Botanical subsurface scattering (SSS)
-    if (is_foliage) {
-        float sss = pow(clamp(dot(view_dir, -key), 0.0, 1.0), 3.0) * sun_int;
-        col += vec3(0.14, 0.42, 0.16) * sss * 0.55;
-    }
-
-    // 7. Multi-scale contact ambient occlusion
-    float contact_ao = clamp((v_world.y + 0.22) * 2.4, 0.42, 1.0);
-    if (!native) col *= contact_ao;
-
-    // 8. Height-stratified valley inversion fog (ZERO foreground milk)
-    if (u_fog_enabled > 0.5 && u_fog_density > 0.0) {
-        float distance_to_eye = length(v_world - u_eye);
-        float effective_dist = max(0.0, distance_to_eye - 35.0);
-        if (effective_dist > 0.0) {
-            float valley_factor = exp(-max(0.0, v_world.y) * u_fog_falloff);
-            float extinction = u_fog_density * 0.4 * valley_factor;
-            float fog = clamp(1.0 - exp(-extinction * effective_dist), 0.0, u_fog_max_opacity);
-            col = mix(col, u_fog_rgb, fog);
-        }
-    }
-
-    // 9. Lazy EmfObserverStandpoint projection and ACES filmic tonemapping
-    if (u_standpoint_mode == 1) {
-        float rod_y = clamp(dot(col, vec3(0.165, 0.695, 0.340)), 0.0, 1.0);
-        col = vec3(0.72 * rod_y, 0.94 * rod_y, 1.18 * rod_y);
-    } else if (u_standpoint_mode == 2) {
-        float uv_350 = clamp(base_rgb.b * 0.45, 0.0, 1.0);
-        col = vec3(clamp(base_rgb.g, 0.0, 1.0) * (0.4 + 0.6 * ndl), clamp(base_rgb.b, 0.0, 1.0) * (0.4 + 0.6 * ndl), uv_350);
-    } else if (u_standpoint_mode == 3) {
-        float nir = clamp(is_foliage ? base_rgb.g * 1.45 : base_rgb.g * 0.65, 0.0, 1.0);
-        float red_band = clamp(base_rgb.r, 0.0, 1.0);
-        float ndvi = clamp((nir - red_band) / (nir + red_band + 1e-5), -1.0, 1.0);
-        col = ndvi >= 0.0
-            ? mix(vec3(0.78, 0.42, 0.14), vec3(0.08, 0.78, 0.24), clamp(ndvi / 0.85, 0.0, 1.0))
-            : mix(vec3(0.34, 0.32, 0.30), vec3(0.10, 0.28, 0.56), clamp(-ndvi, 0.0, 1.0));
-    } else if (u_standpoint_mode == 4) {
-        float temp_norm = clamp(dot(col, vec3(0.299, 0.587, 0.114)) * 0.65 + (1.0 - rough) * 0.25, 0.0, 1.0);
-        col = temp_norm < 0.5
-            ? mix(vec3(0.02, 0.01, 0.12), vec3(0.88, 0.24, 0.08), temp_norm * 2.0)
-            : mix(vec3(0.88, 0.24, 0.08), vec3(1.0, 0.99, 0.92), (temp_norm - 0.5) * 2.0);
-    } else if (u_standpoint_mode == 5) {
-        float nir = clamp(is_foliage ? base_rgb.g * 1.45 : base_rgb.g * 0.65, 0.0, 1.0);
-        float swir = clamp(is_foliage ? base_rgb.g * 0.48 : base_rgb.r * 0.55, 0.0, 1.0);
-        float ndwi = clamp((nir - swir) / (nir + swir + 1e-5), 0.0, 1.0);
-        col = mix(vec3(0.84, 0.44, 0.14), vec3(0.08, 0.58, 0.88), ndwi);
-    } else if (u_standpoint_mode == 6) {
-        float q = (n.x * n.x - n.z * n.z) * 0.5;
-        float u = n.x * n.z;
-        float dolp = clamp(sqrt(q * q + u * u), 0.0, 1.0);
-        float aolp = 0.5 * atan(u, abs(q) + abs(u) < 1e-8 ? 1e-6 : q);
-        float phase = fract(aolp / 3.14159265);
-        col = mix(vec3(0.25), vec3(0.5 + 0.5 * cos(phase * 6.2831853), 0.5 + 0.5 * sin(phase * 6.2831853), 0.85), dolp);
-    }
-
-    if (u_standpoint_mode <= 1) {
-        vec3 x = col * 0.95;
-        col = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-    }
-
-    if (u_standpoint_mode >= 7) {
-        out_color = vec4(0.0, 0.0, 0.0, 0.0);
-        return;
-    }
-
-    out_color = vec4(clamp(col, 0.0, 1.0), surface.a);
-}
-"#;
-
 struct MeshDraw {
+    first_index: u32,
     count: i32,
     byte_offset: i32,
     roughness: f32,
     specular: f32,
     blend: bool,
     blend_base: [f32; 4],
+    base_color: [f32; 4],
+    multiply_vertex_color: bool,
+    base_color_texture: [u8; 32],
+    alpha_cutoff: f32,
+    uv_offset_scale: [f32; 4],
+    uv_rot_cs: [f32; 2],
 }
 
 impl MeshDraw {
-    fn new(byte_offset: i32, count: i32, material: &MaterialRecord) -> Self {
+    fn new(first_index: u32, byte_offset: i32, count: i32, material: &MaterialRecord) -> Self {
         let blend = material.opacity_mode == OpacityMode::Blend;
         // The SDFB lumen aperture is a pickable translucent material. Its EMF
         // vertex stream intentionally contains a neutral placeholder.
@@ -283,8 +87,29 @@ impl MeshDraw {
         } else {
             [0.0, 0.0, 0.0, -1.0]
         };
-        Self { byte_offset, count, roughness: material.roughness, specular: material.specular,
-            blend, blend_base }
+        let alpha_cutoff = if blend {
+            0.001
+        } else if material.opacity_mode == OpacityMode::Mask {
+            material.alpha_cutoff.clamp(0.05, 0.98)
+        } else {
+            0.35
+        };
+        let t = material.texture_transforms[0];
+        Self {
+            first_index,
+            byte_offset,
+            count,
+            roughness: material.roughness,
+            specular: material.specular,
+            blend,
+            blend_base,
+            base_color: material.base_color,
+            multiply_vertex_color: material.multiply_vertex_color,
+            base_color_texture: material.base_color_texture,
+            alpha_cutoff,
+            uv_offset_scale: [t.offset[0], t.offset[1], t.scale[0], t.scale[1]],
+            uv_rot_cs: [t.rotation.cos(), t.rotation.sin()],
+        }
     }
 }
 
@@ -294,11 +119,25 @@ pub struct AnatomyWebGl2 {
     vao: WebGlVertexArrayObject,
     position_buffer: WebGlBuffer,
     color_buffer: WebGlBuffer,
+    uv_buffer: WebGlBuffer,
     index_buffer: WebGlBuffer,
+    instance_buffer: WebGlBuffer,
     view_projection: WebGlUniformLocation,
     native_material: WebGlUniformLocation,
     blend_base: WebGlUniformLocation,
+    u_base_factor: Option<WebGlUniformLocation>,
+    u_multiply_vcol: Option<WebGlUniformLocation>,
+    u_base_tex: Option<WebGlUniformLocation>,
+    u_has_tex: Option<WebGlUniformLocation>,
+    u_alpha_cutoff: Option<WebGlUniformLocation>,
+    u_instanced: Option<WebGlUniformLocation>,
+    u_uv_offset_scale: Option<WebGlUniformLocation>,
+    u_uv_rot_cs: Option<WebGlUniformLocation>,
     mesh_draws: Vec<MeshDraw>,
+    resident_textures: std::collections::BTreeMap<[u8; 32], WebGl2ResidentTexture>,
+    instance_groups: Vec<WebGl2InstanceGroup>,
+    instance_source_count: u32,
+    instance_visible_count: u32,
     sun_dir: WebGlUniformLocation,
     sun_int: WebGlUniformLocation,
     amb: WebGlUniformLocation,
@@ -323,6 +162,7 @@ pub struct AnatomyWebGl2 {
     mesh_reservation: Option<VramReservation<'static>>,
     frame_count: u32,
     near_plane: f32,
+    camera_ext: ExtendedCameraSettings,
     /// Sky clear. Daylight by default so a missed preset is not a black frame.
     clear: [f32; 4],
     #[cfg(feature = "gpu-runtime")]
@@ -372,9 +212,15 @@ impl AnatomyWebGl2 {
         let color_buffer = gl
             .create_buffer()
             .ok_or_else(|| JsValue::from_str("webgl2_color_buffer_allocation_failed"))?;
+        let uv_buffer = gl
+            .create_buffer()
+            .ok_or_else(|| JsValue::from_str("webgl2_uv_buffer_allocation_failed"))?;
         let index_buffer = gl
             .create_buffer()
             .ok_or_else(|| JsValue::from_str("webgl2_index_buffer_allocation_failed"))?;
+        let instance_buffer = gl
+            .create_buffer()
+            .ok_or_else(|| JsValue::from_str("webgl2_instance_buffer_allocation_failed"))?;
         let view_projection = gl
             .get_uniform_location(&program, "u_view_projection")
             .ok_or_else(|| JsValue::from_str("webgl2_view_projection_uniform_missing"))?;
@@ -412,6 +258,14 @@ impl AnatomyWebGl2 {
             .ok_or_else(|| JsValue::from_str("webgl2_material_uniform_missing"))?;
         let blend_base = gl.get_uniform_location(&program, "u_blend_base")
             .ok_or_else(|| JsValue::from_str("webgl2_blend_base_uniform_missing"))?;
+        let u_base_factor = gl.get_uniform_location(&program, "u_base_factor");
+        let u_multiply_vcol = gl.get_uniform_location(&program, "u_multiply_vcol");
+        let u_base_tex = gl.get_uniform_location(&program, "u_base_tex");
+        let u_has_tex = gl.get_uniform_location(&program, "u_has_tex");
+        let u_alpha_cutoff = gl.get_uniform_location(&program, "u_alpha_cutoff");
+        let u_instanced = gl.get_uniform_location(&program, "u_instanced");
+        let u_uv_offset_scale = gl.get_uniform_location(&program, "u_uv_offset_scale");
+        let u_uv_rot_cs = gl.get_uniform_location(&program, "u_uv_rot_cs");
         let zero_to_one_clip = gl.get_uniform_location(&program, "u_zero_to_one_clip");
         let standpoint_mode = gl.get_uniform_location(&program, "u_standpoint_mode");
 
@@ -429,11 +283,25 @@ impl AnatomyWebGl2 {
             vao,
             position_buffer,
             color_buffer,
+            uv_buffer,
             index_buffer,
+            instance_buffer,
             view_projection,
             native_material,
             blend_base,
+            u_base_factor,
+            u_multiply_vcol,
+            u_base_tex,
+            u_has_tex,
+            u_alpha_cutoff,
+            u_instanced,
+            u_uv_offset_scale,
+            u_uv_rot_cs,
             mesh_draws: Vec::new(),
+            resident_textures: std::collections::BTreeMap::new(),
+            instance_groups: Vec::new(),
+            instance_source_count: 0,
+            instance_visible_count: 0,
             sun_dir,
             sun_int,
             amb,
@@ -462,6 +330,7 @@ impl AnatomyWebGl2 {
             mesh_reservation: None,
             frame_count: 0,
             near_plane: crate::render::camera::CAMERA_NEAR_PLANE,
+            camera_ext: ExtendedCameraSettings::default(),
             clear: [0.55, 0.74, 0.92, 1.0],
             #[cfg(feature = "gpu-runtime")]
             holograph,
@@ -519,7 +388,7 @@ impl AnatomyWebGl2 {
         colors: &[[f32; 4]],
         indices: &[u32],
     ) -> Result<(), JsValue> {
-        self.upload_mesh_buffers(positions, colors, indices, None, Vec::new())
+        self.upload_mesh_buffers(positions, colors, indices, None, None, Vec::new())
     }
 
     /// Install the authored frames and material ranges of an admitted native mesh.
@@ -529,6 +398,23 @@ impl AnatomyWebGl2 {
         colors: &[[f32; 4]],
         indices: &[u32],
         normals: Option<&[[f32; 3]]>,
+        materials: &[MaterialRecord],
+        ranges: &[SubmeshRange],
+    ) -> Result<(), JsValue> {
+        self.upload_native_mesh_with_uv0(
+            positions, colors, indices, normals, None, materials, ranges,
+        )
+    }
+
+    /// Install the authored frames, UV0 coordinates, and material ranges of an admitted native mesh.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn upload_native_mesh_with_uv0(
+        &mut self,
+        positions: &[[f32; 3]],
+        colors: &[[f32; 4]],
+        indices: &[u32],
+        normals: Option<&[[f32; 3]]>,
+        uv0: Option<&[[f32; 2]]>,
         materials: &[MaterialRecord],
         ranges: &[SubmeshRange],
     ) -> Result<(), JsValue> {
@@ -546,22 +432,31 @@ impl AnatomyWebGl2 {
                 &generated
             }
         };
+        if let Some(uvs) = uv0 {
+            if uvs.len() != positions.len() {
+                return Err(JsValue::from_str("webgl2_native_uv0_count"));
+            }
+        }
         let mut draws = Vec::with_capacity(ranges.len().max(1));
         if ranges.is_empty() {
             let fallback = MaterialRecord::legacy_default();
             let material = materials.first().unwrap_or(&fallback);
-            let count = i32::try_from(indices.len()).map_err(|_| JsValue::from_str("webgl2_index_count"))?;
-            draws.push(MeshDraw::new(0, count, material));
+            let count = i32::try_from(indices.len())
+                .map_err(|_| JsValue::from_str("webgl2_index_count"))?;
+            draws.push(MeshDraw::new(0, 0, count, material));
         }
         for range in ranges {
-            let material = materials.iter().find(|m| m.id == range.material_id)
+            let material = materials
+                .iter()
+                .find(|m| m.id == range.material_id)
                 .ok_or_else(|| JsValue::from_str("webgl2_native_material_missing"))?;
             let offset = i32::try_from(u64::from(range.first_index) * 4)
                 .map_err(|_| JsValue::from_str("webgl2_index_offset"))?;
-            let count = i32::try_from(range.index_count).map_err(|_| JsValue::from_str("webgl2_index_count"))?;
-            draws.push(MeshDraw::new(offset, count, material));
+            let count = i32::try_from(range.index_count)
+                .map_err(|_| JsValue::from_str("webgl2_index_count"))?;
+            draws.push(MeshDraw::new(range.first_index, offset, count, material));
         }
-        self.upload_mesh_buffers(positions, colors, indices, Some(normals), draws)
+        self.upload_mesh_buffers(positions, colors, indices, Some(normals), uv0, draws)
     }
 
     fn upload_mesh_buffers(
@@ -570,6 +465,7 @@ impl AnatomyWebGl2 {
         colors: &[[f32; 4]],
         indices: &[u32],
         normals: Option<&[[f32; 3]]>,
+        uv0: Option<&[[f32; 2]]>,
         draws: Vec<MeshDraw>,
     ) -> Result<(), JsValue> {
         if positions.is_empty() || indices.is_empty() || positions.len() != colors.len() {
@@ -579,10 +475,13 @@ impl AnatomyWebGl2 {
             .map_err(|_| JsValue::from_str("webgl2_body_index_count_exceeds_i32"))?;
         let position_bytes = i32::try_from(std::mem::size_of_val(positions))
             .map_err(|_| JsValue::from_str("webgl2_position_buffer_exceeds_i32"))?;
-        let frame_bytes = position_bytes.checked_mul(if normals.is_some() { 2 } else { 1 })
+        let frame_bytes = position_bytes
+            .checked_mul(if normals.is_some() { 2 } else { 1 })
             .ok_or_else(|| JsValue::from_str("webgl2_frame_buffer_exceeds_i32"))?;
+        let uv_bytes = uv0.map_or(0usize, std::mem::size_of_val);
         let bytes = (frame_bytes as usize)
             .checked_add(std::mem::size_of_val(colors))
+            .and_then(|n| n.checked_add(uv_bytes))
             .and_then(|n| n.checked_add(indices.len().checked_mul(std::mem::size_of::<u32>())?))
             .ok_or_else(|| JsValue::from_str("webgl2_body_mesh_size_overflow"))?;
         let bytes = u64::try_from(bytes)
@@ -591,30 +490,30 @@ impl AnatomyWebGl2 {
             .try_reserve_graphics(VramResourceClass::Geometry, bytes)
             .map_err(|_| JsValue::from_str("webgl2_geometry_budget_exceeded"))?;
 
-        // Attribute upload errors to this transaction, not to a stale error
-        // left by an earlier, unrelated WebGL command.
         let _ = self.gl.get_error();
-        // Stage into fresh GL objects. If the driver refuses any buffer, keep
-        // the previous VAO and its reservation intact instead of leaving a
-        // half-replaced resident mesh behind.
         let vao = self
             .gl
             .create_vertex_array()
             .ok_or_else(|| JsValue::from_str("webgl2_vertex_array_allocation_failed"))?;
         let Some(position_buffer) = self.gl.create_buffer() else {
             self.gl.delete_vertex_array(Some(&vao));
-            return Err(JsValue::from_str(
-                "webgl2_position_buffer_allocation_failed",
-            ));
+            return Err(JsValue::from_str("webgl2_position_buffer_allocation_failed"));
         };
         let Some(color_buffer) = self.gl.create_buffer() else {
             self.gl.delete_buffer(Some(&position_buffer));
             self.gl.delete_vertex_array(Some(&vao));
             return Err(JsValue::from_str("webgl2_color_buffer_allocation_failed"));
         };
+        let Some(uv_buffer) = self.gl.create_buffer() else {
+            self.gl.delete_buffer(Some(&position_buffer));
+            self.gl.delete_buffer(Some(&color_buffer));
+            self.gl.delete_vertex_array(Some(&vao));
+            return Err(JsValue::from_str("webgl2_uv_buffer_allocation_failed"));
+        };
         let Some(index_buffer) = self.gl.create_buffer() else {
             self.gl.delete_buffer(Some(&position_buffer));
             self.gl.delete_buffer(Some(&color_buffer));
+            self.gl.delete_buffer(Some(&uv_buffer));
             self.gl.delete_vertex_array(Some(&vao));
             return Err(JsValue::from_str("webgl2_index_buffer_allocation_failed"));
         };
@@ -629,14 +528,27 @@ impl AnatomyWebGl2 {
                 WebGl2RenderingContext::STATIC_DRAW,
             );
             self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
-                WebGl2RenderingContext::ARRAY_BUFFER, 0, &Float32Array::view(bytemuck::cast_slice(positions)),
+                WebGl2RenderingContext::ARRAY_BUFFER,
+                0,
+                &Float32Array::view(bytemuck::cast_slice(positions)),
             );
             if let Some(normals) = normals {
                 self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
-                    WebGl2RenderingContext::ARRAY_BUFFER, position_bytes, &Float32Array::view(bytemuck::cast_slice(normals)),
+                    WebGl2RenderingContext::ARRAY_BUFFER,
+                    position_bytes,
+                    &Float32Array::view(bytemuck::cast_slice(normals)),
                 );
                 self.gl.enable_vertex_attrib_array(2);
-                self.gl.vertex_attrib_pointer_with_i32(2, 3, WebGl2RenderingContext::FLOAT, false, 0, position_bytes);
+                self.gl.vertex_attrib_pointer_with_i32(
+                    2,
+                    3,
+                    WebGl2RenderingContext::FLOAT,
+                    false,
+                    0,
+                    position_bytes,
+                );
+            } else {
+                self.gl.disable_vertex_attrib_array(2);
             }
         }
         self.gl.enable_vertex_attrib_array(0);
@@ -657,6 +569,27 @@ impl AnatomyWebGl2 {
         self.gl
             .vertex_attrib_pointer_with_i32(1, 4, WebGl2RenderingContext::FLOAT, false, 0, 0);
 
+        self.gl
+            .bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&uv_buffer));
+        if let Some(uvs) = uv0 {
+            unsafe {
+                let values = Float32Array::view(bytemuck::cast_slice(uvs));
+                self.gl.buffer_data_with_array_buffer_view(
+                    WebGl2RenderingContext::ARRAY_BUFFER,
+                    &values,
+                    WebGl2RenderingContext::STATIC_DRAW,
+                );
+            }
+            self.gl.enable_vertex_attrib_array(3);
+            self.gl
+                .vertex_attrib_pointer_with_i32(3, 2, WebGl2RenderingContext::FLOAT, false, 0, 0);
+        } else {
+            self.gl
+                .buffer_data_with_i32(WebGl2RenderingContext::ARRAY_BUFFER, 0, WebGl2RenderingContext::STATIC_DRAW);
+            self.gl.disable_vertex_attrib_array(3);
+            self.gl.vertex_attrib2f(3, 0.0, 0.0);
+        }
+
         self.gl.bind_buffer(
             WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER,
             Some(&index_buffer),
@@ -674,6 +607,7 @@ impl AnatomyWebGl2 {
         if gl_error != WebGl2RenderingContext::NO_ERROR {
             self.gl.delete_buffer(Some(&position_buffer));
             self.gl.delete_buffer(Some(&color_buffer));
+            self.gl.delete_buffer(Some(&uv_buffer));
             self.gl.delete_buffer(Some(&index_buffer));
             self.gl.delete_vertex_array(Some(&vao));
             return Err(JsValue::from_str("webgl2_mesh_upload_failed"));
@@ -681,16 +615,21 @@ impl AnatomyWebGl2 {
 
         self.gl.delete_buffer(Some(&self.position_buffer));
         self.gl.delete_buffer(Some(&self.color_buffer));
+        self.gl.delete_buffer(Some(&self.uv_buffer));
         self.gl.delete_buffer(Some(&self.index_buffer));
         self.gl.delete_vertex_array(Some(&self.vao));
         self.vao = vao;
         self.position_buffer = position_buffer;
         self.color_buffer = color_buffer;
+        self.uv_buffer = uv_buffer;
         self.index_buffer = index_buffer;
         self.index_count = index_count;
         self.vertex_count = positions.len();
         self.mesh_reservation = Some(reservation);
         self.mesh_draws = draws;
+        self.instance_groups.clear();
+        self.instance_source_count = 0;
+        self.instance_visible_count = 0;
         self.frame_count = 0;
         Ok(())
     }
@@ -702,6 +641,7 @@ impl AnatomyWebGl2 {
             for (target, buffer) in [
                 (WebGl2RenderingContext::ARRAY_BUFFER, &self.position_buffer),
                 (WebGl2RenderingContext::ARRAY_BUFFER, &self.color_buffer),
+                (WebGl2RenderingContext::ARRAY_BUFFER, &self.uv_buffer),
                 (WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, &self.index_buffer),
             ] {
                 self.gl.bind_buffer(target, Some(buffer));
@@ -714,14 +654,195 @@ impl AnatomyWebGl2 {
         self.vertex_count = 0;
         self.mesh_reservation = None;
         self.mesh_draws.clear();
+        self.instance_groups.clear();
+        self.instance_source_count = 0;
+        self.instance_visible_count = 0;
         self.frame_count = 0;
     }
 
+    /// Returns `true` if `digest` is already uploaded as a WebGL2 `sampler2D`.
+    pub fn has_texture(&self, digest: &[u8; 32]) -> bool {
+        self.resident_textures.contains_key(digest)
+    }
+
+    /// Uploads a downsampled (`<= 512px`) RGBA8 texture into `AnatomyWebGl2`.
+    pub fn upload_texture_rgba8(
+        &mut self,
+        digest: [u8; 32],
+        width: u32,
+        height: u32,
+        rgba8: &[u8],
+    ) -> Result<(), JsValue> {
+        upload_webgl2_texture_rgba8(
+            &self.gl,
+            &mut self.resident_textures,
+            digest,
+            width,
+            height,
+            rgba8,
+        )
+    }
+
+    /// Evicts a WebGL2 texture by SHA-256 digest and releases its VRAM reservation.
+    pub fn evict_texture(&mut self, digest: &[u8; 32]) -> bool {
+        evict_webgl2_texture(&self.gl, &mut self.resident_textures, digest)
+    }
+
+    /// Installs hardware-instanced prototype groups (`drawElementsInstanced` + divisor=1 `mat4` VBO).
+    pub fn set_mesh_instance_groups_packed(
+        &mut self,
+        descriptors: &[u32],
+        packed_records: &[u8],
+    ) -> Result<(), String> {
+        let mesh_indices = u32::try_from(self.index_count.max(0)).unwrap_or(0);
+        let (groups, source_count, visible_count) = compile_and_upload_instance_groups(
+            &self.gl,
+            &self.instance_buffer,
+            mesh_indices,
+            descriptors,
+            packed_records,
+        )?;
+        self.instance_groups = groups;
+        self.instance_source_count = source_count;
+        self.instance_visible_count = visible_count;
+        Ok(())
+    }
+
+    /// Returns `(prototype_groups, source_instances, visible_instances, expanded_triangles)`.
+    pub fn mesh_instance_group_counts(&self) -> (u32, u32, u32, u64) {
+        if self.instance_groups.is_empty() {
+            let tris = (self.index_count.max(0) as u64) / 3;
+            let inst = u32::from(self.index_count > 0);
+            return (0, inst, inst, tris);
+        }
+        let triangles: u64 = self
+            .instance_groups
+            .iter()
+            .map(|g| u64::from((g.indices.end - g.indices.start) / 3) * u64::from(g.source_count))
+            .sum();
+        (
+            self.instance_groups.len() as u32,
+            self.instance_source_count,
+            self.instance_visible_count,
+            triangles,
+        )
+    }
+
+    /// Returns `true` if the triangle index range has at least one active (`scale > 0.0101`) instance.
+    pub fn has_active_instances_for_index_range(&self, indices: std::ops::Range<u32>) -> bool {
+        if self.instance_groups.is_empty() {
+            return true;
+        }
+        self.instance_groups.iter().any(|g| {
+            g.indices.start < indices.end && g.indices.end > indices.start && g.visible_count > 0
+        })
+    }
+
+    /// Syncs extended `Hor+` FOV, configurable far plane, and 6-DOF pose settings.
+    pub fn set_camera_ext(&mut self, ext: ExtendedCameraSettings) {
+        self.camera_ext = ext;
+    }
+
+    fn bind_draw_material_state(&self, draw: &MeshDraw) {
+        self.gl
+            .uniform2f(Some(&self.native_material), draw.roughness, draw.specular);
+        self.gl
+            .uniform4fv_with_f32_array(Some(&self.blend_base), &draw.blend_base);
+        if let Some(loc) = self.u_base_factor.as_ref() {
+            self.gl.uniform4fv_with_f32_array(Some(loc), &draw.base_color);
+        }
+        if let Some(loc) = self.u_multiply_vcol.as_ref() {
+            self.gl
+                .uniform1i(Some(loc), i32::from(draw.multiply_vertex_color));
+        }
+        if let Some(loc) = self.u_uv_offset_scale.as_ref() {
+            self.gl
+                .uniform4fv_with_f32_array(Some(loc), &draw.uv_offset_scale);
+        }
+        if let Some(loc) = self.u_uv_rot_cs.as_ref() {
+            self.gl
+                .uniform2f(Some(loc), draw.uv_rot_cs[0], draw.uv_rot_cs[1]);
+        }
+        if let Some(loc) = self.u_alpha_cutoff.as_ref() {
+            self.gl.uniform1f(Some(loc), draw.alpha_cutoff);
+        }
+        let tex_entry = if draw.base_color_texture != [0; 32] {
+            self.resident_textures.get(&draw.base_color_texture)
+        } else {
+            None
+        };
+        if let Some(entry) = tex_entry {
+            self.gl.active_texture(WebGl2RenderingContext::TEXTURE0);
+            self.gl
+                .bind_texture(WebGl2RenderingContext::TEXTURE_2D, Some(&entry.texture));
+            if let Some(loc) = self.u_base_tex.as_ref() {
+                self.gl.uniform1i(Some(loc), 0);
+            }
+            if let Some(loc) = self.u_has_tex.as_ref() {
+                self.gl.uniform1i(Some(loc), 1);
+            }
+        } else if let Some(loc) = self.u_has_tex.as_ref() {
+            self.gl.uniform1i(Some(loc), 0);
+        }
+    }
+
     fn draw_native_range(&self, draw: &MeshDraw) {
-        self.gl.uniform2f(Some(&self.native_material), draw.roughness, draw.specular);
-        self.gl.uniform4fv_with_f32_array(Some(&self.blend_base), &draw.blend_base);
-        self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
-            draw.count, WebGl2RenderingContext::UNSIGNED_INT, draw.byte_offset);
+        self.bind_draw_material_state(draw);
+        if self.instance_groups.is_empty() {
+            if let Some(loc) = self.u_instanced.as_ref() {
+                self.gl.uniform1i(Some(loc), 0);
+            }
+            self.gl.draw_elements_with_i32(
+                WebGl2RenderingContext::TRIANGLES,
+                draw.count,
+                WebGl2RenderingContext::UNSIGNED_INT,
+                draw.byte_offset,
+            );
+            return;
+        }
+        if let Some(loc) = self.u_instanced.as_ref() {
+            self.gl.uniform1i(Some(loc), 1);
+        }
+        let draw_start = draw.first_index;
+        let draw_end = draw_start.saturating_add(draw.count.max(0) as u32);
+        self.gl.bind_buffer(
+            WebGl2RenderingContext::ARRAY_BUFFER,
+            Some(&self.instance_buffer),
+        );
+        for col in 0..4u32 {
+            self.gl.enable_vertex_attrib_array(4 + col);
+            self.gl.vertex_attrib_divisor(4 + col, 1);
+        }
+        for group in &self.instance_groups {
+            let sub_start = draw_start.max(group.indices.start);
+            let sub_end = draw_end.min(group.indices.end);
+            if sub_start < sub_end && group.visible_count > 0 {
+                let base_byte = (group.visible_offset as i32) * 64;
+                for col in 0..4u32 {
+                    self.gl.vertex_attrib_pointer_with_i32(
+                        4 + col,
+                        4,
+                        WebGl2RenderingContext::FLOAT,
+                        false,
+                        64,
+                        base_byte + (col as i32) * 16,
+                    );
+                }
+                self.gl.draw_elements_instanced_with_i32(
+                    WebGl2RenderingContext::TRIANGLES,
+                    (sub_end - sub_start) as i32,
+                    WebGl2RenderingContext::UNSIGNED_INT,
+                    (sub_start as i32) * 4,
+                    group.visible_count as i32,
+                );
+            }
+        }
+        for col in 0..4u32 {
+            self.gl.vertex_attrib_divisor(4 + col, 0);
+            self.gl.disable_vertex_attrib_array(4 + col);
+        }
+        self.gl
+            .bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, None);
     }
 
     /// Renders one frame: camera, lighting, mesh draw, tone-mapping.
@@ -775,12 +896,27 @@ impl AnatomyWebGl2 {
         self.gl.clear(
             WebGl2RenderingContext::COLOR_BUFFER_BIT | WebGl2RenderingContext::DEPTH_BUFFER_BIT,
         );
+        let aspect = width as f32 / height as f32;
+        let cam_state = crate::render::camera::CameraState {
+            near_plane: self.near_plane,
+            yaw,
+            pitch,
+            zoom,
+            target,
+            sun_dir,
+            sun_intensity,
+            ambient_intensity: ambient,
+        };
+        let (eye, forward, up, _resolved_target) =
+            effective_eye_forward_up_target(&cam_state, &self.camera_ext);
+        let tan_half_fov = self.camera_ext.effective_tan_half_fov_y(aspect);
         if self.sky_enabled {
             if let Some(sky) = &self.sky {
-                sky.render(
+                sky.render_basis(
                     &self.gl,
-                    yaw,
-                    pitch,
+                    forward,
+                    up,
+                    tan_half_fov,
                     sun_dir,
                     sun_intensity,
                     ambient,
@@ -798,16 +934,8 @@ impl AnatomyWebGl2 {
             return Ok(());
         }
 
-        let matrix = orbit_view_projection_with_near(
-            yaw,
-            pitch,
-            zoom,
-            target,
-            width as f32 / height as f32,
-            self.near_plane,
-        );
+        let matrix = effective_view_projection(&cam_state, &self.camera_ext, aspect);
         let flat: &[f32] = bytemuck::cast_slice(&matrix);
-        let eye = crate::render::camera::orbit_eye_position_target(yaw, pitch, zoom, target);
         if self.index_count > 0 {
             self.gl.use_program(Some(&self.program));
             self.gl.bind_vertex_array(Some(&self.vao));
@@ -846,6 +974,12 @@ impl AnatomyWebGl2 {
             }
             if self.mesh_draws.is_empty() {
                 self.gl.uniform2f(Some(&self.native_material), -1.0, 0.0);
+                if let Some(loc) = self.u_has_tex.as_ref() {
+                    self.gl.uniform1i(Some(loc), 0);
+                }
+                if let Some(loc) = self.u_instanced.as_ref() {
+                    self.gl.uniform1i(Some(loc), 0);
+                }
                 self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
                     self.index_count, WebGl2RenderingContext::UNSIGNED_INT, 0);
             } else {
@@ -900,7 +1034,7 @@ impl AnatomyWebGl2 {
     }
     /// Sets the camera near plane.
     pub fn set_near_plane(&mut self, near: f32) {
-        if near.is_finite() && (0.00001..=1.0).contains(&near) {
+        if near.is_finite() && (0.00001..=1_000.0).contains(&near) {
             self.near_plane = near;
         }
     }

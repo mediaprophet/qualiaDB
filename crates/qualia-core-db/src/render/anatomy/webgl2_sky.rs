@@ -112,7 +112,8 @@ impl WebGl2Sky {
         })
     }
 
-    /// Renders the sky.
+    /// Renders the sky from legacy yaw/pitch orbit angles.
+    #[allow(dead_code)]
     pub fn render(
         &self,
         gl: &WebGl2RenderingContext,
@@ -125,7 +126,49 @@ impl WebGl2Sky {
         height: u32,
     ) -> Result<(), JsValue> {
         let forward = orbit_forward(yaw, pitch);
-        let right = normalize(cross(forward, [0.0, 1.0, 0.0]));
+        self.render_basis(
+            gl,
+            forward,
+            [0.0, 1.0, 0.0],
+            CAMERA_TAN_HALF_FOV,
+            sun_dir,
+            sun_intensity,
+            ambient,
+            width,
+            height,
+        )
+    }
+
+    /// Renders the sky using explicit `Hor+` / 6-DOF camera forward, up, and `tan(fov_y / 2)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_basis(
+        &self,
+        gl: &WebGl2RenderingContext,
+        forward: [f32; 3],
+        up_hint: [f32; 3],
+        tan_half_fov: f32,
+        sun_dir: [f32; 3],
+        sun_intensity: f32,
+        ambient: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        let forward = normalize(forward);
+        let fallback_up = if forward[1].abs() > 0.999 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let raw_right = cross(forward, up_hint);
+        let right = if (raw_right[0] * raw_right[0]
+            + raw_right[1] * raw_right[1]
+            + raw_right[2] * raw_right[2])
+            > 1.0e-8
+        {
+            normalize(raw_right)
+        } else {
+            normalize(cross(forward, fallback_up))
+        };
         let up = normalize(cross(right, forward));
         gl.disable(WebGl2RenderingContext::DEPTH_TEST);
         gl.use_program(Some(&self.program));
@@ -135,7 +178,7 @@ impl WebGl2Sky {
             width.max(1) as f32,
             height.max(1) as f32,
         );
-        gl.uniform1f(Some(&self.tan_half_fov), CAMERA_TAN_HALF_FOV);
+        gl.uniform1f(Some(&self.tan_half_fov), tan_half_fov.max(0.05));
         gl.uniform3f(Some(&self.forward), forward[0], forward[1], forward[2]);
         gl.uniform3f(Some(&self.right), right[0], right[1], right[2]);
         gl.uniform3f(Some(&self.up), up[0], up[1], up[2]);

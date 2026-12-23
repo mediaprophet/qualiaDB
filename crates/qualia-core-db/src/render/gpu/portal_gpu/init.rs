@@ -34,8 +34,18 @@ impl PortalGpu {
         let mut particle_count = particle_cap
             .clamp(256, MAX_AMBIENT_INSTANCES)
             .min(device_particle_cap);
+        let mut config = config;
+        let max_tex_dim = device.limits().max_texture_dimension_2d.max(1);
+        let (clamped_w, clamped_h) = clamp_extent_preserving_aspect(width, height, max_tex_dim);
         let (width, height, frame_target_reservation, readback_staging_reservation) =
-            reserve_view_resources(width, height, surface.is_none())?;
+            reserve_view_resources(clamped_w, clamped_h, surface.is_none())?;
+        if let (Some(surf), Some(cfg)) = (surface.as_ref(), config.as_mut()) {
+            if (cfg.width, cfg.height) != (width, height) {
+                cfg.width = width;
+                cfg.height = height;
+                surf.configure(&device, cfg);
+            }
+        }
         let fixed_buffer_bytes = portal_fixed_buffer_bytes()
             .ok_or_else(|| "portal fixed-buffer size overflow".to_string())?;
         let fixed_buffer_reservation = global_vram_ledger()
@@ -143,8 +153,14 @@ impl PortalGpu {
         });
 
         let camera = CameraState::default();
+        let camera_ext = crate::render::portal_camera_ext::ExtendedCameraSettings::default();
         let aspect = width as f32 / height.max(1) as f32;
-        let camera_uniform = camera.to_uniform(aspect, false);
+        let camera_uniform = crate::render::portal_camera_ext::effective_camera_uniform(
+            &camera,
+            &camera_ext,
+            aspect,
+            false,
+        );
         let camera_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-camera"),
             contents: bytemuck::bytes_of(&camera_uniform),
@@ -1127,6 +1143,8 @@ impl PortalGpu {
             camera_buf,
             observer_buf,
             camera,
+            camera_ext,
+            anim_shadow_tick_counter: 0,
             observer,
             particle_buf,
             _particle_reservation: particle_reservation,

@@ -337,46 +337,31 @@ impl PortalGpu {
 }
 
 impl super::refraction_glass::GlassCameraUniformGpu {
+    #[allow(dead_code)]
     pub(crate) fn from_camera(
         cam: &crate::render::camera::CameraState,
         width: u32,
         height: u32,
     ) -> Self {
+        Self::from_camera_ext(
+            cam,
+            &crate::render::portal_camera_ext::ExtendedCameraSettings::default(),
+            width,
+            height,
+        )
+    }
+
+    pub(crate) fn from_camera_ext(
+        cam: &crate::render::camera::CameraState,
+        ext: &crate::render::portal_camera_ext::ExtendedCameraSettings,
+        width: u32,
+        height: u32,
+    ) -> Self {
         let aspect = width as f32 / height.max(1) as f32;
-        let vp = cam.view_projection(aspect);
-        let eye = crate::render::camera::orbit_eye_position_target(
-            cam.yaw, cam.pitch, cam.zoom, cam.target,
-        );
-        let fwd = {
-            let d = [
-                cam.target[0] - eye[0],
-                cam.target[1] - eye[1],
-                cam.target[2] - eye[2],
-            ];
-            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1.0e-6);
-            [d[0] / l, d[1] / l, d[2] / l]
-        };
-        let r = {
-            let c = [-fwd[2], 0.0f32, fwd[0]];
-            let l = (c[0] * c[0] + c[2] * c[2]).sqrt().max(1.0e-6);
-            [c[0] / l, 0.0, c[2] / l]
-        };
-        let u = [
-            r[1] * fwd[2] - r[2] * fwd[1],
-            r[2] * fwd[0] - r[0] * fwd[2],
-            r[0] * fwd[1] - r[1] * fwd[0],
-        ];
-        let view = [
-            [r[0], u[0], -fwd[0], 0.0],
-            [r[1], u[1], -fwd[1], 0.0],
-            [r[2], u[2], -fwd[2], 0.0],
-            [
-                -(r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2]),
-                -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]),
-                fwd[0] * eye[0] + fwd[1] * eye[1] + fwd[2] * eye[2],
-                1.0,
-            ],
-        ];
+        let vp = crate::render::portal_camera_ext::effective_view_projection(cam, ext, aspect);
+        let view = crate::render::portal_camera_ext::effective_view_matrix(cam, ext);
+        let (eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(cam, ext);
         let sun = cam.sun_dir;
         Self {
             view_projection: vp,
@@ -386,7 +371,7 @@ impl super::refraction_glass::GlassCameraUniformGpu {
                 width as f32,
                 height as f32,
                 1.0 / (width.max(1) as f32),
-                crate::render::camera::CAMERA_FAR_PLANE,
+                ext.far_plane,
             ],
             sun_dir_radiance: [sun[0], sun[1], sun[2], cam.sun_intensity.max(0.5)],
             sky_ambient_mips: [0.35, 0.45, 0.62, 4.0],

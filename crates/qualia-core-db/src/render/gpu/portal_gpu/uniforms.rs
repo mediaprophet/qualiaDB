@@ -150,24 +150,28 @@ impl PortalGpu {
         }
         let scene_center = world_bounds.map_or([0.0; 3], |bounds| bounds.center());
         let scene_extent = world_bounds.map_or([0.0; 3], |bounds| bounds.extent());
-        let eye = crate::render::camera::orbit_eye_position_target(
-            self.camera.yaw,
-            self.camera.pitch,
-            self.camera.zoom,
-            self.camera.target,
-        );
+        let (eye, cam_fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
+        let aspect = self.width as f32 / self.height.max(1) as f32;
         let near = self.camera.near_plane.max(0.05);
-        let far = (self.camera.zoom * 16.0).clamp(48.0, 220.0);
+        let far = if self.camera_ext.pose_6dof.is_some() {
+            160.0
+        } else {
+            (self.camera.zoom * 16.0).clamp(48.0, 220.0)
+        };
         let (light_view_projection, cascade_splits) = shadows::camera_csm_4_sun_view_projections(
             self.camera.sun_dir,
             eye,
-            crate::render::camera::orbit_forward(self.camera.yaw, self.camera.pitch),
+            cam_fwd,
             scene_center,
             scene_extent,
-            self.width as f32 / self.height.max(1) as f32,
+            aspect,
             near,
             far,
-            super::PORTAL_FOV_Y_RAD,
+            self.camera_ext.effective_fov_y_rad(aspect),
             resolution,
         );
         let uniform = shadows::Csm4ShadowUniform {

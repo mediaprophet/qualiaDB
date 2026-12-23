@@ -216,6 +216,8 @@ pub mod portal;
 /// CPU decode for QualiaPortal `load_10d` (SurfaceReading + UV01 + MAT3/MAT4 + orbit-frame mesh).
 /// Lives outside the wasm-only `portal` facade so native tests can cover the colour/UV/MAT path.
 pub mod portal_load_10d;
+/// Extended camera projection (`Hor+` portrait FOV, configurable far plane, 6-DOF pose, `screen_ray`).
+pub mod portal_camera_ext;
 /// PNG/KTX2 ingest for `load_10d` materials. Decode budgets are not the Prolog sentinel.
 pub mod portal_load_textures;
 /// CPU admission of current EMF and explicit local-grid display projection.

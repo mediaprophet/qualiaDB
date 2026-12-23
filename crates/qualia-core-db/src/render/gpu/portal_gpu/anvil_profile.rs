@@ -193,24 +193,25 @@ impl PortalGpu {
         self.sota16.off_axis_frustum
     }
 
-    /// Builds the active `CameraUniform` (replacing the projection with `OffAxisFrustum` while
-    /// keeping the exact shared nodal eye & `look_at_rh` view basis when off-axis mode is active).
-    pub(super) fn active_camera_uniform(
+    /// Builds the active `CameraUniform` using `Hor+` portrait FOV, configurable far plane,
+    /// 6-DOF quaternion pose (when active), and `OffAxisFrustum` projection override.
+    pub(in crate::render::gpu) fn active_camera_uniform(
         &self,
         tensor_mode: bool,
     ) -> etalon_render::spatial_math::telemetry::CameraUniform {
         let aspect = self.width as f32 / self.height.max(1) as f32;
-        let mut uniform = self.camera.to_uniform(aspect, tensor_mode);
+        let mut uniform = crate::render::portal_camera_ext::effective_camera_uniform(
+            &self.camera,
+            &self.camera_ext,
+            aspect,
+            tensor_mode,
+        );
         if let Some(frustum) = self.sota16.off_axis_frustum {
             if let Ok(proj) = frustum.build_off_axis_projection_matrix() {
-                let state = self.camera.clamped();
-                let eye = crate::render::camera::orbit_eye_position_target(
-                    state.yaw,
-                    state.pitch,
-                    state.zoom,
-                    state.target,
+                let view = crate::render::portal_camera_ext::effective_view_matrix(
+                    &self.camera,
+                    &self.camera_ext,
                 );
-                let view = crate::render::camera::look_at_rh(eye, state.target, [0.0, 1.0, 0.0]);
                 uniform.view_projection = crate::render::camera::mat4_mul_col(proj, view);
             }
         }

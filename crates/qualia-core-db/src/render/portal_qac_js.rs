@@ -125,6 +125,8 @@ pub(super) fn metadata(qac: &RetainedQac) -> Result<Object, JsValue> {
     )?;
     set(&o, "rate_num", t.samples.numerator.to_string())?;
     set(&o, "rate_den", t.samples.denominator.to_string())?;
+    set(&o, "sample_rate_hz", f64::from(qac.sample_rate_hz()))?;
+    set(&o, "record_count", m.records as f64)?;
     if let Some(t) = m.transform {
         write_transform(&o, &t, m.window_coefficients_le.as_deref())?;
     } else {

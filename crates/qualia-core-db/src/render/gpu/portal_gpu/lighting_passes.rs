@@ -8,13 +8,11 @@ impl PortalGpu {
         let Some(mesh) = self.mesh.as_mut() else {
             return;
         };
-        let eye = crate::render::camera::orbit_eye_position_target(
-            self.camera.yaw,
-            self.camera.pitch,
-            self.camera.zoom,
-            self.camera.target,
-        );
-        let forward = crate::render::camera::orbit_forward(self.camera.yaw, self.camera.pitch);
+        let (eye, forward, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
         let model = motor_to_mat4_col(self.last_admitted);
         let draws = &mut mesh.material_gpu.draws;
         for &index in &mesh.material_gpu.transparent_draw_order {
@@ -359,11 +357,12 @@ impl PortalGpu {
             return None;
         }
         let cam = self.camera.clamped();
-        let eye = crate::render::camera::orbit_eye_position_target(
-            cam.yaw, cam.pitch, cam.zoom, cam.target,
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        let view_matrix = crate::render::portal_camera_ext::effective_view_matrix(
+            &self.camera,
+            &self.camera_ext,
         );
-        let view_matrix =
-            etalon_render::spatial_math::camera::look_at_rh(eye, cam.target, [0.0, 1.0, 0.0]);
+        let base_tan_half_fov = self.camera_ext.effective_tan_half_fov_y(aspect);
         let tan_half_fov = self
             .sota16
             .off_axis_frustum
@@ -373,16 +372,16 @@ impl PortalGpu {
                     .max(rt.abs())
                     .max(bt.abs())
                     .max(tt.abs())
-                    .max(etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV)
+                    .max(base_tan_half_fov)
             })
-            .unwrap_or(etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV);
+            .unwrap_or(base_tan_half_fov);
         let dispatches = self.cluster_lights.dispatch_cull(
             &self.queue,
             encoder,
             self.width,
             self.height,
             cam.near_plane,
-            etalon_render::spatial_math::camera::CAMERA_FAR_PLANE,
+            self.camera_ext.far_plane,
             tan_half_fov,
             view_matrix,
             &self.scene_lights,
@@ -402,14 +401,17 @@ impl PortalGpu {
         encoder: &mut etalon::CommandEncoder,
         time: f32,
     ) -> Option<super::super::SlabCullStats> {
-        let cam = self.camera.clamped();
         let aspect = self.width as f32 / self.height.max(1) as f32;
-        let cam_u = cam.to_uniform(aspect, false);
-        let eye = crate::render::camera::orbit_eye_position_target(
-            cam.yaw, cam.pitch, cam.zoom, cam.target,
+        let cam_u = self.active_camera_uniform(false);
+        let (eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
+        let view_matrix = crate::render::portal_camera_ext::effective_view_matrix(
+            &self.camera,
+            &self.camera_ext,
         );
-        let view_matrix =
-            etalon_render::spatial_math::camera::look_at_rh(eye, cam.target, [0.0, 1.0, 0.0]);
         self.indirect_slab.run_cull(
             &self.device,
             &self.queue,
@@ -419,7 +421,7 @@ impl PortalGpu {
             eye,
             self.width,
             self.height,
-            etalon_render::spatial_math::camera::CAMERA_TAN_HALF_FOV,
+            self.camera_ext.effective_tan_half_fov_y(aspect),
             time,
         )
     }
@@ -430,12 +432,12 @@ impl PortalGpu {
         encoder: &mut etalon::CommandEncoder,
         time: f32,
     ) -> Option<super::super::BiomeGrassStats> {
-        let cam = self.camera.clamped();
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let cam_u = cam.to_uniform(aspect, false);
-        let eye = crate::render::camera::orbit_eye_position_target(
-            cam.yaw, cam.pitch, cam.zoom, cam.target,
-        );
+        let cam_u = self.active_camera_uniform(false);
+        let (eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
         self.biome_grass.dispatch_compute(
             &self.queue,
             encoder,
@@ -450,7 +452,12 @@ impl PortalGpu {
     /// Writes temporal GTAO + bent-normal + screen-space contact-shadow uniform.
     pub(super) fn write_ao_uniform(&mut self, encoder: &mut etalon::CommandEncoder) {
         let aspect = self.width as f32 / self.height.max(1) as f32;
-        let camera = self.camera.to_uniform(aspect, false);
+        let camera = self.active_camera_uniform(false);
+        let (eye, forward, up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
         let has_scene_geom =
             self.mesh.is_some() || self.terrain.has_geometry() || self.indirect_slab.has_geometry();
         let enabled = self.ao_enabled && self.ao_targets.is_some() && has_scene_geom;
@@ -480,11 +487,13 @@ impl PortalGpu {
         } else {
             0.0
         };
-        let uniform = ao::make_uniform(
+        let uniform = ao::make_uniform_with_fov_and_up(
             self.width,
             self.height,
-            [camera._padding[1], camera._padding[2], camera._padding[3]],
-            crate::render::camera::orbit_forward(camera.yaw, camera.pitch),
+            eye,
+            forward,
+            up,
+            self.camera_ext.effective_tan_half_fov_y(aspect),
             self.ao_radius,
             self.ao_strength,
             self.ao_bias,

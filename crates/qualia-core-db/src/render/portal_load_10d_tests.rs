@@ -642,3 +642,140 @@ fn load_10d_checker_png_survives_portal_upload() {
         "GPU frame must sample the 2x2 red/blue checker (red={red_pixels} blue={blue_pixels})"
     );
 }
+
+#[test]
+fn load_10d_with_skl2_section_admits_geometry_and_skl2_metadata_without_refusal() {
+    use crate::container_10d::skeletal_container::{
+        attach_skeletal_section_into, read_skeletal_section_payload, ContainerSkeletalSection,
+    };
+    use crate::container_10d::skeletal_section::{SkeletalSectionPayload, Skl2JointDescriptorV2};
+
+    let base_bytes = compile_10d_pbr(
+        &quad_mesh(),
+        &[MaterialRecord::legacy_default()],
+        &[pbr_range(&MaterialRecord::legacy_default(), 6)],
+        None,
+        None,
+    )
+    .expect("compile base 10d");
+
+    let mut root_joint = Skl2JointDescriptorV2::zeroed();
+    root_joint.joint_id = crate::q_hash("river_reach_root");
+    root_joint.parent_index = crate::container_10d::skeletal_section::SKL2_NONE_INDEX;
+    root_joint.loop_closure_partner = crate::container_10d::skeletal_section::SKL2_NONE_INDEX;
+    root_joint.landmark_index = crate::container_10d::skeletal_section::SKL2_NONE_INDEX;
+    root_joint.actuation_pathway_index = crate::container_10d::skeletal_section::SKL2_NONE_INDEX;
+    let root_joint = root_joint.with_sealed_crc();
+
+    let skl2_payload = SkeletalSectionPayload::new(vec![root_joint])
+        .to_bytes_v2()
+        .expect("encode SKL2 v2");
+    let mut sealed = vec![0u8; base_bytes.len() + skl2_payload.len() + 512];
+    let written =
+        attach_skeletal_section_into(&base_bytes, &skl2_payload, &mut sealed).expect("attach SKL2");
+    sealed.truncate(written);
+
+    let base_decoded = decode_load_10d(&base_bytes).expect("decode base 10d");
+    let decoded = decode_load_10d(&sealed).expect("SKL2 .10d must decode without refusal");
+    assert_eq!(decoded.governance_refused, base_decoded.governance_refused);
+    assert_eq!(decoded.triangle_count, 2);
+    match read_skeletal_section_payload(&sealed).expect("read SKL2 payload") {
+        ContainerSkeletalSection::Skl2(skl2) => {
+            assert_eq!(skl2.joints.len(), 1);
+            assert_eq!(skl2.joints[0].joint_id, crate::q_hash("river_reach_root"));
+        }
+        ContainerSkeletalSection::Skl1(_) => panic!("expected SKL2 payload"),
+    }
+
+    // If the real Cotter Bend River PBR .10d asset (containing SKL2 v2) is mounted locally,
+    // verify it also decodes with 0 governance/skeletal refusals.
+    let cotter_path =
+        std::path::Path::new("/home/antigravity/intenteco/cotter-bend-river/dist/cotter-bend-river-pbr.10d");
+    if let Ok(cotter_bytes) = std::fs::read(cotter_path) {
+        let cotter_decoded =
+            decode_load_10d(&cotter_bytes).expect("cotter-bend-river-pbr.10d must decode");
+        assert!(!cotter_decoded.governance_refused);
+        assert!(cotter_decoded.triangle_count > 0);
+        match read_skeletal_section_payload(&cotter_bytes).expect("cotter SKL2 section") {
+            ContainerSkeletalSection::Skl2(skl2) => assert!(!skl2.joints.is_empty()),
+            ContainerSkeletalSection::Skl1(_) => panic!("expected SKL2 on cotter-bend-river-pbr"),
+        }
+    }
+}
+
+#[cfg(feature = "gpu-runtime")]
+#[test]
+fn portal_gpu_6dof_camera_screen_ray_texture_eviction_and_hidden_instance_skip() {
+    use crate::render::instance_culling::GpuInstanceRecord;
+    use crate::render::portal_load_textures::ingest_portal_texture;
+
+    if !crate::wgsl_forge::test_gpu_available() {
+        return;
+    }
+    let mut gpu = crate::render::gpu::PortalGpu::new_offscreen(36, 80, 0)
+        .expect("portrait offscreen renderer");
+
+    // 1. Verify 6-DOF pose + portrait Hor+ screen_ray and orbit override clearing 6-DOF
+    assert!(gpu.set_camera_far_plane(250_000.0));
+    assert!(gpu.set_camera_pose_6dof(4.0, 2.0, 10.0, 0.0, 0.0, 0.0, 1.0, 50.0, 0.05));
+    let center_ray = gpu.screen_ray(18.0, 40.0, 36, 80);
+    assert!((center_ray[3]).abs() < 1.0e-3);
+    assert!((center_ray[4]).abs() < 1.0e-3);
+    assert!((center_ray[5] + 1.0).abs() < 1.0e-3);
+    gpu.set_camera(0.0, 0.25, 3.5);
+    assert!(gpu.camera_ext().pose_6dof.is_none());
+
+    // 2. Verify content-addressed texture upload and eviction by digest
+    let png = checker_png();
+    let PortalTextureIngest::Rgba8(tex) = ingest_portal_texture(Some("image/png"), &png).unwrap()
+    else {
+        panic!("expected decoded PNG");
+    };
+    gpu.upload_resident_texture_rgba8(
+        tex.digest,
+        crate::render::gpu::TextureColorSpace::Srgb,
+        tex.width,
+        tex.height,
+        &tex.rgba8,
+    )
+    .expect("upload checker texture");
+    assert!(gpu.evict_resident_texture_by_digest(&tex.digest));
+    assert!(!gpu.evict_resident_texture_by_digest(&tex.digest));
+
+    // 3. Verify hidden instance scale (<= 0.0101) reports 0 active instances for actor index range
+    let positions = [
+        [-1.0, -1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ];
+    let indices = [0u32, 1, 2, 0, 2, 3];
+    assert_eq!(gpu.upload_mesh(&positions, &indices), 2);
+    let hidden_mat = [
+        [0.001, 0.0, 0.0, 0.0],
+        [0.0, 0.001, 0.0, 0.0],
+        [0.0, 0.0, 0.001, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let active_mat = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let records = [
+        GpuInstanceRecord::new(hidden_mat, 11),
+        GpuInstanceRecord::new(active_mat, 22),
+    ];
+    let descriptors = [0u32, 3, 0, 1, 3, 3, 1, 1];
+    gpu.set_mesh_instance_groups_packed(&descriptors, bytemuck::cast_slice(&records))
+        .expect("set instance groups");
+    assert!(
+        !gpu.has_active_instances_for_index_range(0..3),
+        "0.001-scaled avatar instance must be treated as hidden"
+    );
+    assert!(
+        gpu.has_active_instances_for_index_range(3..6),
+        "unit-scaled instance must be treated as active"
+    );
+}

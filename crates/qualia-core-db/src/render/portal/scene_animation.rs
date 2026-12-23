@@ -1,18 +1,46 @@
-//! Scene ownership, frame ticking and backend upload of admitted SKL1 actors.
+//! Scene ownership, frame ticking and backend upload of admitted SKL1 actors and SKL2 rig metadata.
 use super::{BodyRendererBackend, QualiaPortal};
 use crate::render::skeletal::activity::{ActivityCue, ActivityTimeline, MAX_ACTIVITY_CUES};
 use crate::render::skeletal::SkeletalPlayer;
+use std::ops::Range;
 use wasm_bindgen::prelude::*;
 
 pub(crate) struct SceneActor {
     pub(crate) start: u32,
+    pub(crate) index_range: Range<u32>,
+    pub(crate) organ_id_hash: u64,
+    pub(crate) root_joint_hash: u64,
+    #[allow(dead_code)]
+    pub(crate) group_index: Option<usize>,
     pub(crate) player: SkeletalPlayer,
+}
+
+impl SceneActor {
+    #[inline]
+    pub(crate) fn matches_target_hash(&self, target_hash: u64) -> bool {
+        self.root_joint_hash == target_hash
+            || (self.organ_id_hash != 0 && self.organ_id_hash == target_hash)
+            || self.player.attachment(target_hash).is_some()
+            || self.player.has_joint(target_hash)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Skl2RigRecord {
+    pub(crate) organ_id_hash: u64,
+    pub(crate) start_vertex: u32,
+    pub(crate) vertex_count: u32,
+    pub(crate) source_version: u16,
+    pub(crate) joint_count: u16,
+    pub(crate) landmark_count: u16,
+    pub(crate) actuation_pathway_count: u16,
 }
 
 #[derive(Default)]
 pub(crate) struct SceneAnimation {
     pub(crate) external_controlled: bool,
     pub(crate) actors: Vec<SceneActor>,
+    pub(crate) skl2_rigs: Vec<Skl2RigRecord>,
     pub(crate) resident_bytes: usize,
     pub(crate) compact_gpu: bool,
     reduced_motion: bool,
@@ -21,6 +49,7 @@ pub(crate) struct SceneAnimation {
     failed_uploads: u64,
     timeline: ActivityTimeline,
 }
+
 impl SceneAnimation {
     /// Replaces the active scene animation with `next`, optionally compacting GPU state.
     pub(crate) fn install(&mut self, mut next: Self, compact_gpu: bool) {
@@ -30,12 +59,13 @@ impl SceneAnimation {
         next.sync_activity_cues();
         *self = next;
     }
+
     fn sync_activity_cues(&mut self) {
         for actor in &mut self.actors {
             let cue = self
                 .timeline
                 .cues()
-                .find(|cue| actor.player.attachment(cue.joint).is_some())
+                .find(|cue| actor.matches_target_hash(cue.joint))
                 .copied();
             if let Some(cue) = cue {
                 let clip = if cue.finished { cue.idle } else { cue.clip };
@@ -68,7 +98,7 @@ impl QualiaPortal {
     ) -> Result<u32, JsValue> {
         let mut count = 0;
         for actor in &mut self.scene_animation.actors {
-            if actor.player.has_joint(joint) {
+            if actor.matches_target_hash(joint) {
                 actor
                     .player
                     .set_root(root)
@@ -78,6 +108,7 @@ impl QualiaPortal {
         }
         Ok(count)
     }
+
     /// Applies a per-joint animation delta.
     pub fn set_scene_joint_delta(
         &mut self,
@@ -87,7 +118,7 @@ impl QualiaPortal {
     ) -> Result<u32, JsValue> {
         let mut count = 0;
         for actor in &mut self.scene_animation.actors {
-            if actor.player.has_joint(group) && actor.player.has_joint(joint) {
+            if actor.matches_target_hash(group) && actor.player.has_joint(joint) {
                 actor
                     .player
                     .set_joint_delta(joint, delta)
@@ -97,7 +128,9 @@ impl QualiaPortal {
         }
         Ok(count)
     }
-    /// Advances scene animation by `dt_ms`, updating GPU state.
+
+    /// Advances scene animation by `dt_ms`, updating GPU state while skipping hidden actors
+    /// (`0` active instances with `scale > 0.0101`).
     pub(crate) fn tick_scene_animation(&mut self, dt_ms: f32) -> Result<(), JsValue> {
         if !dt_ms.is_finite() || dt_ms < 0.0 {
             return Err(JsValue::from_str("invalid animation frame duration"));
@@ -129,7 +162,7 @@ impl QualiaPortal {
             .map_err(|_| JsValue::from_str("animation activity timeline failed"))?;
         for cue in &completed[..count] {
             for actor in &mut self.scene_animation.actors {
-                if actor.player.attachment(cue.joint).is_some() {
+                if actor.matches_target_hash(cue.joint) {
                     actor
                         .player
                         .select_clip(cue.idle, cue.fade)
@@ -141,9 +174,34 @@ impl QualiaPortal {
             return Ok(());
         }
         let compact = self.scene_animation.compact_gpu;
-        for actor in &mut self.scene_animation.actors {
+        let mut dirty_compact = false;
+        let actor_count = self.scene_animation.actors.len();
+        for idx in 0..actor_count {
+            let active_visible = if !compact {
+                let range = self.scene_animation.actors[idx].index_range.clone();
+                if self.body_renderer == BodyRendererBackend::WebGpu {
+                    self.gpu
+                        .as_ref()
+                        .map_or(true, |gpu| gpu.has_active_instances_for_index_range(range))
+                } else if self.body_renderer == BodyRendererBackend::WebGl2 {
+                    self.anatomy_webgl2
+                        .as_ref()
+                        .map_or(true, |gl| gl.has_active_instances_for_index_range(range))
+                } else {
+                    true
+                }
+            } else {
+                true
+            };
+            if !active_visible {
+                continue;
+            }
+
+            let actor = &mut self.scene_animation.actors[idx];
             let gpu_skinned = self.body_renderer == BodyRendererBackend::WebGpu
                 && !compact
+                && actor_count == 1
+                && actor.start == 0
                 && self
                     .gpu
                     .as_ref()
@@ -164,6 +222,7 @@ impl QualiaPortal {
                 .map_err(|_| JsValue::from_str("native skeletal frame failed"))?;
             if let Some(body) = self.cpu_body.as_mut() {
                 body.update_authored_span(actor.start, actor.player.positions());
+                dirty_compact = true;
             }
             if self.body_renderer == BodyRendererBackend::WebGpu && !compact {
                 if let Some(gpu) = self.gpu.as_mut() {
@@ -187,14 +246,16 @@ impl QualiaPortal {
             }
         }
         // Compact backends use the replay mesh's lineage, never full-scene offsets.
-        if let Some(body) = self.cpu_body.as_ref() {
-            if self.body_renderer == BodyRendererBackend::WebGpu && compact {
-                if let Some(gpu) = self.gpu.as_mut() {
-                    gpu.write_mesh_vertices(0, &body.positions);
-                }
-            } else if self.body_renderer == BodyRendererBackend::WebGl2 && compact {
-                if let Some(gl) = self.anatomy_webgl2.as_mut() {
-                    gl.write_vertices(0, &body.positions);
+        if compact && dirty_compact {
+            if let Some(body) = self.cpu_body.as_ref() {
+                if self.body_renderer == BodyRendererBackend::WebGpu {
+                    if let Some(gpu) = self.gpu.as_mut() {
+                        gpu.write_mesh_vertices(0, &body.positions);
+                    }
+                } else if self.body_renderer == BodyRendererBackend::WebGl2 {
+                    if let Some(gl) = self.anatomy_webgl2.as_mut() {
+                        gl.write_vertices(0, &body.positions);
+                    }
                 }
             }
         }
@@ -217,7 +278,7 @@ impl QualiaPortal {
         fade: f64,
     ) -> Result<u32, JsValue> {
         if self.scene_animation.actors.iter().any(|actor| {
-            actor.player.attachment(joint).is_some()
+            actor.matches_target_hash(joint)
                 && (!actor.player.has_clip(clip) || !actor.player.has_clip(idle))
         }) {
             return Err(JsValue::from_str("activity clip missing"));
@@ -242,7 +303,7 @@ impl QualiaPortal {
         }
         let mut selected = 0;
         for actor in &mut self.scene_animation.actors {
-            if actor.player.attachment(joint).is_some() {
+            if actor.matches_target_hash(joint) {
                 actor
                     .player
                     .restart_clip(clip, fade)
@@ -252,11 +313,13 @@ impl QualiaPortal {
         }
         Ok(selected)
     }
+
     /// Serializes current animation state to JSON.
     pub fn animation_snapshot_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.scene_animation.timeline)
             .map_err(|_| JsValue::from_str("animation snapshot encoding failed"))
     }
+
     /// Clears scene activities idle since `idle`.
     pub fn clear_scene_activities(&mut self, idle: u64) -> Result<(), JsValue> {
         self.scene_animation.timeline = ActivityTimeline::default();
@@ -275,6 +338,7 @@ impl QualiaPortal {
         }
         Ok(())
     }
+
     /// Restores animation state from `json`.
     pub fn restore_animation_snapshot_json(&mut self, json: &str) -> Result<(), JsValue> {
         if json.len() > 16384 {
@@ -287,7 +351,7 @@ impl QualiaPortal {
             .map_err(|_| JsValue::from_str("invalid animation timeline"))?;
         if timeline.cues().any(|cue| {
             self.scene_animation.actors.iter().any(|actor| {
-                actor.player.attachment(cue.joint).is_some()
+                actor.matches_target_hash(cue.joint)
                     && (!actor.player.has_clip(cue.clip) || !actor.player.has_clip(cue.idle))
             })
         }) {
@@ -297,10 +361,13 @@ impl QualiaPortal {
         self.scene_animation.sync_activity_cues();
         Ok(())
     }
-    /// Joint IDs group the pieces of one actor without game-specific naming.
+
+    /// Selects a skeletal clip on every actor matching `target_hash` by either root/skeleton
+    /// joint hash (`actor.root_joint_hash == target_hash` / `attachment` / `has_joint`) OR
+    /// asset/organ identifier hash (`actor.organ_id_hash == target_hash`).
     pub fn select_scene_animation_clip(
         &mut self,
-        joint_id: u64,
+        target_hash: u64,
         clip_id: u64,
         fade_seconds: f64,
     ) -> Result<u32, JsValue> {
@@ -308,13 +375,13 @@ impl QualiaPortal {
             return Err(JsValue::from_str("invalid animation transition"));
         }
         if self.scene_animation.actors.iter().any(|actor| {
-            actor.player.attachment(joint_id).is_some() && !actor.player.has_clip(clip_id)
+            actor.matches_target_hash(target_hash) && !actor.player.has_clip(clip_id)
         }) {
             return Err(JsValue::from_str("actor clip missing"));
         }
         let mut selected = 0;
         for actor in &mut self.scene_animation.actors {
-            if actor.player.attachment(joint_id).is_some() {
+            if actor.matches_target_hash(target_hash) {
                 actor
                     .player
                     .select_clip(clip_id, fade_seconds)
@@ -324,10 +391,12 @@ impl QualiaPortal {
         }
         Ok(selected)
     }
+
     /// Sets reduced-motion accessibility flag.
     pub fn set_animation_reduced_motion(&mut self, reduced: bool) {
         self.scene_animation.reduced_motion = reduced;
     }
+
     /// Seeks scene animation to `time`.
     pub fn seek_scene_animation(&mut self, time: f64) -> Result<(), JsValue> {
         if !time.is_finite() || time.abs() > 1e12 {
@@ -341,11 +410,14 @@ impl QualiaPortal {
         }
         self.tick_scene_animation(0.0)
     }
+
     /// Returns an attestation receipt of current animation state.
     pub fn scene_animation_receipt(&self) -> Result<JsValue, JsValue> {
         #[derive(serde::Serialize)]
         struct Receipt {
             actors: usize,
+            skl2_rigs: usize,
+            skl2_joints: usize,
             resident_bytes: usize,
             frames: u64,
             uploaded_vertices: u64,
@@ -353,8 +425,11 @@ impl QualiaPortal {
             reduced_motion: bool,
         }
         let s = &self.scene_animation;
+        let skl2_joints: usize = s.skl2_rigs.iter().map(|r| r.joint_count as usize).sum();
         serde_wasm_bindgen::to_value(&Receipt {
             actors: s.actors.len(),
+            skl2_rigs: s.skl2_rigs.len(),
+            skl2_joints,
             resident_bytes: s.resident_bytes,
             frames: s.frames,
             uploaded_vertices: s.uploaded_vertices,

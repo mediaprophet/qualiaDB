@@ -2,7 +2,8 @@ use super::*;
 
 #[wasm_bindgen]
 impl QualiaPortal {
-    /// Bind exact prototype triangle spans to disjoint native instance-record spans.
+    /// Bind exact prototype triangle spans to disjoint native instance-record spans on WebGPU
+    /// (`PortalGpu`) or WebGL2 (`AnatomyWebGl2` hardware `drawElementsInstanced`).
     pub fn set_mesh_instance_groups(
         &mut self,
         abi_version: u32,
@@ -19,13 +20,19 @@ impl QualiaPortal {
                 "mesh_instance_record_abi_version_unsupported",
             ));
         }
-        let gpu = self
-            .gpu
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("native GPU instance groups unavailable"))?;
-        gpu.set_mesh_instance_groups_packed(descriptors, packed_records)
-            .map_err(|e| JsValue::from_str(&e))?;
-        let (groups, source, visible, triangles) = gpu.mesh_instance_group_counts();
+        self.adopt_pending_gpu();
+        let (groups, source, visible, triangles) = if let Some(gpu) = self.gpu.as_mut() {
+            gpu.set_mesh_instance_groups_packed(descriptors, packed_records)
+                .map_err(|e| JsValue::from_str(&e))?;
+            gpu.mesh_instance_group_counts()
+        } else if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            webgl2
+                .set_mesh_instance_groups_packed(descriptors, packed_records)
+                .map_err(|e| JsValue::from_str(&e))?;
+            webgl2.mesh_instance_group_counts()
+        } else {
+            return Err(JsValue::from_str("native GPU instance groups unavailable"));
+        };
         let receipt = js_sys::Object::new();
         for (key, value) in [
             ("prototype_groups", groups as f64),

@@ -203,6 +203,8 @@ pub struct QualiaPortal {
     telemetry: SystemTelemetry,
     display_mode: DisplayMode,
     camera: CameraState,
+    camera_ext: crate::render::portal_camera_ext::ExtendedCameraSettings,
+    max_texture_dimension: u32,
     camera_fly: CameraFlyTo,
     selected_node: Option<u32>,
     selected_semantic_pick: Option<crate::render::portal_load_10d::SemanticSurfacePick>,
@@ -294,6 +296,8 @@ impl QualiaPortal {
             ),
             display_mode: DisplayMode::Hybrid,
             camera: CameraState::default(),
+            camera_ext: crate::render::portal_camera_ext::ExtendedCameraSettings::default(),
+            max_texture_dimension: crate::render::portal_load_textures::DEFAULT_MAX_TEXTURE_DIMENSION,
             camera_fly: CameraFlyTo::default(),
             selected_node: None,
             selected_semantic_pick: None,
@@ -837,6 +841,7 @@ impl QualiaPortal {
 
     /// Orbit camera IPC from the UI shell (yaw/pitch in radians, zoom = eye distance).
     pub fn set_camera(&mut self, yaw: f32, pitch: f32, zoom: f32) -> Result<(), JsValue> {
+        self.camera_ext.clear_6dof();
         let current_target = self.camera.target;
         self.camera = CameraState {
             near_plane: self.camera.near_plane,
@@ -852,6 +857,10 @@ impl QualiaPortal {
         #[cfg(target_arch = "wasm32")]
         if let Some(ref mut gpu) = self.gpu {
             gpu.set_camera(self.camera.yaw, self.camera.pitch, self.camera.zoom);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+            webgl2.set_camera_ext(self.camera_ext);
         }
         Ok(())
     }
@@ -878,10 +887,15 @@ impl QualiaPortal {
         target_y: f32,
         target_z: f32,
     ) -> Result<(), JsValue> {
+        self.camera_ext.clear_6dof();
         self.camera.target = [target_x, target_y, target_z];
         #[cfg(target_arch = "wasm32")]
         if let Some(ref mut gpu) = self.gpu {
             gpu.set_camera_pan(target_x, target_y, target_z);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+            webgl2.set_camera_ext(self.camera_ext);
         }
         Ok(())
     }
@@ -896,6 +910,7 @@ impl QualiaPortal {
         target_y: f32,
         target_z: f32,
     ) -> Result<(), JsValue> {
+        self.camera_ext.clear_6dof();
         self.camera = CameraState {
             yaw,
             pitch,
@@ -910,6 +925,10 @@ impl QualiaPortal {
         #[cfg(target_arch = "wasm32")]
         if let Some(ref mut gpu) = self.gpu {
             gpu.set_camera_target(yaw, pitch, zoom, target_x, target_y, target_z);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+            webgl2.set_camera_ext(self.camera_ext);
         }
         Ok(())
     }
@@ -1531,9 +1550,14 @@ impl QualiaPortal {
             .try_reserve_exact(bytes.len())
             .map_err(|_| JsValue::from_str("qac source allocation refused"))?;
         owned.extend_from_slice(bytes);
+        let entry_index = if selected_entry == 0 {
+            1
+        } else {
+            selected_entry
+        };
         let qac = crate::render::portal_qac::RetainedQac::open(
             owned.into_boxed_slice(),
-            selected_entry,
+            entry_index,
             limits,
         )
         .map_err(|e| JsValue::from_str(&format!("qac admission: {e:?}")))?;
@@ -1557,6 +1581,29 @@ impl QualiaPortal {
             .as_ref()
             .ok_or_else(|| JsValue::from_str("no admitted qac source"))?;
         Ok(qac_js::window(qac, start, records, channel)?.into())
+    }
+
+    /// Direct zero-JSON extraction of `f32` PCM samples (`Float32Array` across `wasm-bindgen`)
+    /// from the admitted `.qac` stream for WebAudio `AudioBuffer` playback.
+    pub fn qac_samples_f32(
+        &self,
+        channel_id: &str,
+        max_samples: u32,
+        offset: u32,
+    ) -> Result<Vec<f32>, JsValue> {
+        let qac = self
+            .last_qac
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("no admitted qac source"))?;
+        qac.decode_pcm_f32(channel_id, max_samples, offset)
+            .map_err(|e| JsValue::from_str(&format!("qac pcm f32 decode: {e:?}")))
+    }
+
+    /// Integer Hz sample rate of the admitted `.qac` stream (`0` when no source is admitted).
+    pub fn qac_sample_rate_hz(&self) -> u32 {
+        self.last_qac
+            .as_ref()
+            .map_or(0, crate::render::portal_qac::RetainedQac::sample_rate_hz)
     }
 
     pub fn inspect_qac(&self, bytes: &[u8]) -> Result<JsValue, JsValue> {
@@ -2371,7 +2418,7 @@ impl QualiaPortal {
             };
             // Single Rust-side copy for CRC verify (mutates header CRC field in-place).
             // Never crosses the JS heap — critical on Android Chrome (~100 MB packs).
-            accum.append_organ_10d(
+            accum.append_organ_10d_with_id(
                 organ_bytes,
                 [
                     meta.rgba[0],
@@ -2379,6 +2426,7 @@ impl QualiaPortal {
                     meta.rgba[2],
                     meta.rgba[3] * level,
                 ],
+                Some(entry.key.as_str()),
             );
         }
         self.finish_body_mesh_upload(accum)
@@ -2414,15 +2462,10 @@ impl QualiaPortal {
             return Err(JsValue::from_str("anatomy_body_mesh_empty"));
         }
 
-        // Keep a compact, bounded replay mesh for adapter loss and a CPU proof.
-        // It also gives admission refusal a lower-memory retry before degrading
-        // to canvas. The full authoring mesh remains cold-path input only.
-        let reduced = CpuBodyMesh::decimate(
-            &accum.positions,
-            &accum.colors,
-            &accum.indices,
-            &accum.index_spans,
-        );
+        // Skip synchronous CPU decimation whenever a hardware WebGPU or WebGL2 backend admits the
+        // full authored scene; compute `CpuBodyMesh::decimate` lazily ONLY if no hardware backend
+        // is bound or if VRAM admission refuses the full mesh and requires a reduced retry.
+        let mut lazy_reduced: Option<CpuBodyMesh> = None;
         let mut renderer = BodyRendererBackend::None;
         let mut material_pipeline = false;
         let mut admitted_vertex_count = 0usize;
@@ -2456,26 +2499,43 @@ impl QualiaPortal {
                 admitted_vertex_count = accum.positions.len();
                 admitted_index_count = accum.indices.len();
                 self.graphics.apply_environment_to_gpu(gpu);
-            } else if !reduced.indices.is_empty()
-                && gpu.upload_mesh_colored(&reduced.positions, &reduced.colors, &reduced.indices)
-                    > 0
-            {
-                renderer = BodyRendererBackend::WebGpu;
-                admitted_vertex_count = reduced.positions.len();
-                admitted_index_count = reduced.indices.len();
+            } else {
+                let reduced = lazy_reduced.get_or_insert_with(|| {
+                    CpuBodyMesh::decimate(
+                        &accum.positions,
+                        &accum.colors,
+                        &accum.indices,
+                        &accum.index_spans,
+                    )
+                });
+                if !reduced.indices.is_empty()
+                    && gpu.upload_mesh_colored(
+                        &reduced.positions,
+                        &reduced.colors,
+                        &reduced.indices,
+                    ) > 0
+                {
+                    renderer = BodyRendererBackend::WebGpu;
+                    admitted_vertex_count = reduced.positions.len();
+                    admitted_index_count = reduced.indices.len();
+                }
             }
         }
         if renderer == BodyRendererBackend::None {
             if let Some(ref mut webgl2) = self.anatomy_webgl2 {
                 webgl2.set_near_plane(self.camera.near_plane);
+                webgl2.set_camera_ext(self.camera_ext);
+                let uv_slice =
+                    (accum.uv0.len() == accum.positions.len()).then_some(accum.uv0.as_slice());
                 let native_ok = if !accum.materials.is_empty() && !accum.material_ranges.is_empty()
                 {
                     webgl2
-                        .upload_native_mesh(
+                        .upload_native_mesh_with_uv0(
                             &accum.positions,
                             &accum.colors,
                             &accum.indices,
                             Some(&accum.normals),
+                            uv_slice,
                             &accum.materials,
                             &accum.material_ranges,
                         )
@@ -2488,21 +2548,40 @@ impl QualiaPortal {
                         .upload_mesh(&accum.positions, &accum.colors, &accum.indices)
                         .is_ok()
                 {
+                    material_pipeline = native_ok;
                     compact_gpu = false;
                     renderer = BodyRendererBackend::WebGl2;
                     admitted_vertex_count = accum.positions.len();
                     admitted_index_count = accum.indices.len();
-                } else if webgl2
-                    .upload_mesh(&reduced.positions, &reduced.colors, &reduced.indices)
-                    .is_ok()
-                {
-                    renderer = BodyRendererBackend::WebGl2;
-                    admitted_vertex_count = reduced.positions.len();
-                    admitted_index_count = reduced.indices.len();
+                } else {
+                    let reduced = lazy_reduced.get_or_insert_with(|| {
+                        CpuBodyMesh::decimate(
+                            &accum.positions,
+                            &accum.colors,
+                            &accum.indices,
+                            &accum.index_spans,
+                        )
+                    });
+                    if webgl2
+                        .upload_mesh(&reduced.positions, &reduced.colors, &reduced.indices)
+                        .is_ok()
+                    {
+                        renderer = BodyRendererBackend::WebGl2;
+                        admitted_vertex_count = reduced.positions.len();
+                        admitted_index_count = reduced.indices.len();
+                    }
                 }
             }
         }
-        self.cpu_body = Some(reduced);
+        if renderer == BodyRendererBackend::None && lazy_reduced.is_none() {
+            lazy_reduced = Some(CpuBodyMesh::decimate(
+                &accum.positions,
+                &accum.colors,
+                &accum.indices,
+                &accum.index_spans,
+            ));
+        }
+        self.cpu_body = if compact_gpu { lazy_reduced } else { None };
         self.scene_animation
             .install(std::mem::take(&mut accum.animation), compact_gpu);
         if renderer == BodyRendererBackend::None {
@@ -2884,6 +2963,7 @@ impl QualiaPortal {
         }
         match cmd.opcode() {
             OP_SET_CAMERA_DELTA | OP_TILT_FRAME | OP_SWIPE_GESTURE => {
+                self.camera_ext.clear_6dof();
                 let (dy, dp, dz) = cmd.decode_camera_delta();
                 self.camera.yaw += dy;
                 self.camera.pitch += dp;
@@ -2892,6 +2972,10 @@ impl QualiaPortal {
                 #[cfg(target_arch = "wasm32")]
                 if let Some(ref mut gpu) = self.gpu {
                     gpu.set_camera(self.camera.yaw, self.camera.pitch, self.camera.zoom);
+                }
+                #[cfg(target_arch = "wasm32")]
+                if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                    webgl2.set_camera_ext(self.camera_ext);
                 }
             }
             OP_NAVIGATE_INDEX => {
@@ -2925,10 +3009,15 @@ impl QualiaPortal {
             }
             OP_MENU_ACTION => match cmd.tensor_or_menu_index() {
                 MENU_ACTION_HOME => {
+                    self.camera_ext.clear_6dof();
                     self.camera = CameraState::default();
                     #[cfg(target_arch = "wasm32")]
                     if let Some(ref mut gpu) = self.gpu {
                         gpu.set_camera(self.camera.yaw, self.camera.pitch, self.camera.zoom);
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    if let Some(ref mut webgl2) = self.anatomy_webgl2 {
+                        webgl2.set_camera_ext(self.camera_ext);
                     }
                     let _ = self.set_standpoint(
                         STANDPOINT_SPECTATOR,
@@ -3030,6 +3119,8 @@ impl QualiaPortal {
                         self.camera.target[1],
                         self.camera.target[2],
                     );
+                    let _ = gpu.set_camera_near_plane(self.camera.near_plane);
+                    gpu.set_camera_ext(self.camera_ext);
                     gpu.set_lighting(
                         self.camera.sun_dir[0],
                         self.camera.sun_dir[1],
@@ -3092,6 +3183,7 @@ impl QualiaPortal {
             if self.anatomy_webgl2.is_none() {
                 if let Some(mut gl) = PENDING_WEBGL2.with(|p| p.borrow_mut().take()) {
                     gl.set_near_plane(self.camera.near_plane);
+                    gl.set_camera_ext(self.camera_ext);
                     self.anatomy_webgl2 = Some(gl);
                     if self.gpu.is_none() {
                         self.last_emf.invalidate(false);
@@ -3137,13 +3229,21 @@ impl QualiaPortal {
                     );
                     gpu.set_holograph_selected(self.selected_node.map(|n| n as i32).unwrap_or(-1));
                 }
-                // The WebGPU swapchain texture tracks the canvas backing store, but the depth
-                // texture is only re-created on `resize()`. If the canvas was resized after init
-                // (layout settle, DPR, window resize) without a `resize()` call, color and depth
-                // attachments diverge and every render pass fails validation → black viewport.
-                // Reconcile here so the GPU path self-heals to whatever the canvas actually is.
-                let cw = canvas.width();
-                let ch = canvas.height();
+                // Reconcile swapchain and depth attachment extents, clamping oversized high-DPI /
+                // ultrawide canvas dimensions to `device.limits().max_texture_dimension_2d`
+                // while preserving aspect ratio.
+                let raw_cw = canvas.width();
+                let raw_ch = canvas.height();
+                let (cw, ch) = if raw_cw > 0 && raw_ch > 0 {
+                    let clamped = gpu.clamp_surface_extent(raw_cw, raw_ch);
+                    if clamped != (raw_cw, raw_ch) {
+                        canvas.set_width(clamped.0);
+                        canvas.set_height(clamped.1);
+                    }
+                    clamped
+                } else {
+                    (raw_cw, raw_ch)
+                };
                 let resize_refused = cw > 0
                     && ch > 0
                     && gpu.surface_size() != (cw, ch)

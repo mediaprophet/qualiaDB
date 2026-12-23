@@ -10,6 +10,8 @@ pub(super) struct MeshInstanceGroup {
     pub indices: Range<u32>,
     pub source: Range<u32>,
     pub visible: Range<u32>,
+    pub vertex_min: u32,
+    pub vertex_max: u32,
     pub bounds_min: [f32; 3],
     pub bounds_max: [f32; 3],
 }
@@ -71,14 +73,19 @@ pub(super) fn compile_groups(
         {
             return Err("instance groups must partition triangles and records exactly once");
         }
-        let (bounds_min, bounds_max) = geometry_bounds(
-            positions,
-            &indices[first_index as usize..end_index as usize],
-        )?;
+        let slice = &indices[first_index as usize..end_index as usize];
+        let (bounds_min, bounds_max) = geometry_bounds(positions, slice)?;
+        let (mut vmin, mut vmax) = (u32::MAX, 0u32);
+        for &idx in slice {
+            vmin = vmin.min(idx);
+            vmax = vmax.max(idx);
+        }
         result.push(MeshInstanceGroup {
             indices: first_index..end_index,
             source: first_instance..end_instance,
             visible: first_instance..end_instance,
+            vertex_min: vmin,
+            vertex_max: vmax,
             bounds_min,
             bounds_max,
         });

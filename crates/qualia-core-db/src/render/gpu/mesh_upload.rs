@@ -489,6 +489,7 @@ impl PortalGpu {
                 )
             })
             .collect();
+        let static_bounds = Aabb::from_points(positions);
         self.mesh = Some(MeshGpu {
             buffers,
             material_gpu,
@@ -498,9 +499,10 @@ impl PortalGpu {
             receives_shadows,
             cpu_positions: positions.to_vec(),
             cpu_indices: indices.to_vec(),
+            static_bounds,
             normal_workspace,
         });
-        self.mesh_base_aabb = Aabb::from_points(positions); // for Phase 2 admission
+        self.mesh_base_aabb = static_bounds; // for Phase 2 admission
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
         self.gi_ddgi.mark_bvh_dirty();
