@@ -159,6 +159,7 @@ pub(super) fn compile_and_upload_instance_groups(
     {
         return Err("instance groups require 1..512 four-word descriptors".into());
     }
+    #[cfg(feature = "gpu-runtime")]
     etalon_render::instance_stream::validate_dirty_ranges_packed(
         packed_records,
         &[etalon_render::instance_stream::DirtyInstanceRange::new(
@@ -172,6 +173,14 @@ pub(super) fn compile_and_upload_instance_groups(
         .chunks_exact(stride)
         .map(bytemuck::pod_read_unaligned)
         .collect();
+    #[cfg(not(feature = "gpu-runtime"))]
+    if records.iter().any(|r| {
+        r.world_from_local.iter().flatten().any(|v| !v.is_finite())
+            || r.normal_from_local.iter().flatten().any(|v| !v.is_finite())
+            || !r.orientation_sign.is_finite()
+    }) {
+        return Err("invalid prototype instance: non-finite matrix element".into());
+    }
 
     let mut groups = Vec::with_capacity(descriptors.len() / 4);
     let mut visible_matrices: Vec<[[f32; 4]; 4]> = Vec::with_capacity(record_count);
