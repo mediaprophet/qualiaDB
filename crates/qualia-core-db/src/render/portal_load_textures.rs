@@ -17,6 +17,10 @@ use crate::render::texture_ingestion::{
 use crate::render::texture_ktx2::{Ktx2Document, KTX2_IDENTIFIER};
 use sha2::{Digest, Sha256};
 
+#[path = "portal_load_textures_compressed.rs"]
+mod compressed;
+pub use compressed::{CompressedGpuFormat, CompressedKtx2Payload, CompressedMipLevel};
+
 /// Default maximum texture dimension (`4096`, configurable per device tier on `QualiaPortal`).
 pub const DEFAULT_MAX_TEXTURE_DIMENSION: u32 = 4096;
 
@@ -69,12 +73,12 @@ pub struct DecodedPortalRgba8 {
     pub color_space: TextureColorSpace,
 }
 
-/// Ingest outcome. Unsupported BasisLZ streams without a linked bitstream decoder return
-/// `SkippedTranscode` rather than panicking; block-compressed KTX2 (`BC1`/`BC3`/`BC5`/`BC7`/
-/// `ETC2`/`EAC`/`ASTC 4x4`) transcodes directly to `Rgba8`.
+/// Ingest outcome. Hardware-supported block-compressed KTX2 returns `CompressedKtx2` when requested
+/// via [`ingest_portal_texture_for_gpu`]; otherwise block-compressed KTX2 transcodes to `Rgba8`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortalTextureIngest {
     Rgba8(DecodedPortalRgba8),
+    CompressedKtx2(CompressedKtx2Payload),
     SkippedTranscode,
 }
 
@@ -150,6 +154,61 @@ pub fn ingest_portal_texture(
     bytes: &[u8],
 ) -> Result<PortalTextureIngest, PortalTextureError> {
     ingest_portal_texture_with_max_dim(mime, bytes, DEFAULT_MAX_TEXTURE_DIMENSION, None)
+}
+
+/// Inspects `supported_features` (`TEXTURE_COMPRESSION_BC`, `TEXTURE_COMPRESSION_ETC2`,
+/// `TEXTURE_COMPRESSION_ASTC`) and returns a `4px` block-aligned [`PortalTextureIngest::CompressedKtx2`]
+/// mip chain when natively supported by the GPU adapter (`4–8x` VRAM savings), falling back
+/// seamlessly to [`ingest_portal_texture_with_max_dim`] (`Rgba8` transcode) otherwise.
+#[cfg(feature = "gpu-runtime")]
+pub fn ingest_portal_texture_for_gpu(
+    mime: Option<&str>,
+    bytes: &[u8],
+    max_dim: u32,
+    semantic: Option<etalon_render::texture_codec::CpuTextureMipSemantic>,
+    supported_features: etalon::Features,
+    requested_srgb: bool,
+) -> Result<PortalTextureIngest, PortalTextureError> {
+    let effective_max_dim = max_dim.clamp(1, PORTAL_TEXTURE_DECODE_LIMITS.max_width);
+    if bytes.is_empty() {
+        return Err(PortalTextureError::Empty);
+    }
+    let mime_type = match mime {
+        Some(declared) if !declared.is_empty() => declared,
+        _ => detect_texture_mime(bytes).ok_or(PortalTextureError::UnknownFormat)?,
+    };
+    let clean_mime = mime_type.split(';').next().map(str::trim).unwrap_or("");
+    if clean_mime.eq_ignore_ascii_case("image/ktx2") {
+        validate_image_signature(mime_type, bytes).map_err(|_| PortalTextureError::Signature)?;
+        let document = Ktx2Document::parse(bytes)
+            .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        // Note: role 1 (`Normal`) with 2-channel BC5/EAC_RG11 requires 3-channel tangent Z in
+        // `mesh.wgsl` (`sample.xyz * 2.0 - 1.0`), so 2-channel BC5/EAC normal maps transcode to
+        // Z-reconstructed RGBA8 when `semantic == Some(CpuTextureMipSemantic::Normal)` while
+        // BC7/BC3/BC1/ETC2_RGBA/ASTC_4x4 and linear data maps upload natively compressed!
+        let is_two_channel_normal = matches!(
+            semantic,
+            Some(etalon_render::texture_codec::CpuTextureMipSemantic::Normal)
+        ) && matches!(document.vk_format, 139..=142 | 153..=156);
+        if !is_two_channel_normal {
+            if let Some(comp_fmt) = compressed::resolve_supported_compressed_format(
+                document.vk_format,
+                requested_srgb,
+                supported_features,
+            ) {
+                let digest: [u8; 32] = Sha256::digest(bytes).into();
+                if let Some(payload) = compressed::extract_compressed_ktx2_mips(
+                    &document,
+                    digest,
+                    comp_fmt,
+                    effective_max_dim,
+                )? {
+                    return Ok(PortalTextureIngest::CompressedKtx2(payload));
+                }
+            }
+        }
+    }
+    ingest_portal_texture_with_max_dim(mime, bytes, max_dim, semantic)
 }
 
 /// Decode PNG/JPEG/KTX2/16-bit OpenEXR to RGBA8, selecting the resident KTX2 mip window for
@@ -370,8 +429,8 @@ fn transcode_ktx2_resident_window(
         }));
     }
 
-    // Dual-channel BC5 (139 UNORM / 140 SNORM) normal maps -> tangent-space RGBA8.
-    if document.vk_format == 139 || document.vk_format == 140 {
+    // Dual-channel BC5 (139/141 UNORM, 140/142 SNORM) normal maps -> tangent-space RGBA8.
+    if matches!(document.vk_format, 139..=142) {
         let mut rg8 = vec![0u8; (mip_w as usize) * (mip_h as usize) * 2];
         decode_bc5_image_into(uncompressed_blocks, mip_w, mip_h, &mut rg8)
             .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;

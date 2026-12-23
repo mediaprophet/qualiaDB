@@ -169,7 +169,10 @@ pub(super) fn request_offscreen_device() -> Result<(Arc<Device>, Arc<Queue>), St
             required_features: adapter.features()
                 & (etalon::Features::TIMESTAMP_QUERY
                     | etalon::Features::INDIRECT_FIRST_INSTANCE
-                    | etalon::Features::EXPERIMENTAL_RAY_QUERY),
+                    | etalon::Features::EXPERIMENTAL_RAY_QUERY
+                    | etalon::Features::TEXTURE_COMPRESSION_BC
+                    | etalon::Features::TEXTURE_COMPRESSION_ETC2
+                    | etalon::Features::TEXTURE_COMPRESSION_ASTC),
             required_limits: adapter.limits(),
             ..Default::default()
         })) {

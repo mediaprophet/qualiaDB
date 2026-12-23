@@ -33,7 +33,7 @@ impl PortalGpu {
             )),
             _ => None,
         };
-        let visible_count = match selection {
+        let raw_visible_count = match selection {
             Some(Ok(count)) => count,
             Some(Err(_)) | None => {
                 for (index, output) in self.visible_instance_indices[..source_count]
@@ -45,6 +45,18 @@ impl PortalGpu {
                 source_count
             }
         };
+        let mut visible_count = 0usize;
+        for read_idx in 0..raw_visible_count {
+            let slot = self.visible_instance_indices[read_idx];
+            if self
+                .mesh_instance_source
+                .get(slot as usize)
+                .is_some_and(instance_groups::instance_record_is_unstowed)
+            {
+                self.visible_instance_indices[visible_count] = slot;
+                visible_count += 1;
+            }
+        }
 
         let compacted = compact_visible_records(
             &self.mesh_instance_source,
@@ -54,15 +66,15 @@ impl PortalGpu {
         let compacted_count = if compacted.is_ok() {
             visible_count
         } else {
-            for (index, output) in self.visible_instance_indices[..source_count]
-                .iter_mut()
-                .enumerate()
-            {
-                *output = index as u32;
+            let mut count = 0usize;
+            for (index, rec) in self.mesh_instance_source.iter().enumerate() {
+                if instance_groups::instance_record_is_unstowed(rec) {
+                    self.visible_instance_indices[count] = index as u32;
+                    self.visible_instance_scratch[count] = *rec;
+                    count += 1;
+                }
             }
-            self.visible_instance_scratch[..source_count]
-                .copy_from_slice(&self.mesh_instance_source);
-            source_count
+            count
         };
         let packed = bytemuck::cast_slice(&self.visible_instance_scratch[..compacted_count]);
         if self

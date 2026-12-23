@@ -1,7 +1,7 @@
 //! Viewport state settings, camera transforms, lighting presets, and temporal resolve configuration.
 
 use super::super::{
-    ao, output_pass, temporal_resolve_gpu, PortalGpu, TemporalProducerAvailability,
+    ao, output_pass, temporal_resolve_gpu, PortalGpu, SceneLightGpu, TemporalProducerAvailability,
     TemporalSubmissionState,
 };
 use crate::render::atmosphere::AtmospherePreset;
@@ -9,6 +9,39 @@ use crate::render::camera::CameraState;
 use crate::render::pga::Motor;
 use crate::render::physics::{Aabb, Joint};
 use crate::render::telemetry::ObserverStandpoint;
+
+/// Parses chunks of 12 `f32`s `[pos_x, pos_y, pos_z, range_m, color_r, color_g, color_b,
+/// intensity, dir_x, dir_y, dir_z, cone_cos]` (`cone_cos <= 0.0` = point; `> 0.0` = spot).
+pub(crate) fn parse_packed_scene_lights(lights_f32: &[f32]) -> Vec<SceneLightGpu> {
+    let mut out = Vec::with_capacity((lights_f32.len() / 12).min(super::super::MAX_SCENE_LIGHTS));
+    for chunk in lights_f32.chunks_exact(12) {
+        if out.len() >= super::super::MAX_SCENE_LIGHTS {
+            break;
+        }
+        if chunk.iter().any(|v| !v.is_finite()) {
+            continue;
+        }
+        let pos = [chunk[0], chunk[1], chunk[2]];
+        let range_m = chunk[3];
+        let color = [chunk[4], chunk[5], chunk[6]];
+        let intensity = chunk[7];
+        let dir = [chunk[8], chunk[9], chunk[10]];
+        let cone_cos = chunk[11];
+        if range_m <= 0.0 || intensity <= 0.0 {
+            continue;
+        }
+        let light = if cone_cos <= 0.0 {
+            SceneLightGpu::point(pos, range_m, color, intensity)
+        } else {
+            let cos_outer = cone_cos.clamp(0.01, 0.9995);
+            let outer_rad = cos_outer.acos().clamp(0.03, std::f32::consts::FRAC_PI_2);
+            let inner_rad = (outer_rad * 0.72).clamp(0.01, (outer_rad - 0.005).max(0.01));
+            SceneLightGpu::spot(pos, dir, range_m, inner_rad, outer_rad, color, intensity)
+        };
+        out.push(light);
+    }
+    out
+}
 
 impl PortalGpu {
     /// `true` after the GPU device has been reported lost (atomic flag).
@@ -149,15 +182,20 @@ impl PortalGpu {
         }
         self.temporal_reset_pending = true;
     }
-    /// Sets the near plane; `false` when `near` is non-finite or outside [1e-5, 1.0] — fails closed without touching the camera.
+    /// Sets the near plane in metres (`[1e-5, 100_000.0]`); `false` when non-finite or out of range.
     pub fn set_camera_near_plane(&mut self, near: f32) -> bool {
-        if !near.is_finite() || !(0.00001..=1.0).contains(&near) {
+        if !near.is_finite()
+            || !(0.00001..=crate::render::portal_camera_ext::MAX_CAMERA_NEAR_PLANE_M)
+                .contains(&near)
+        {
             return false;
         }
-        if near != self.camera.near_plane {
+        let prev_eff = self.camera_ext.effective_near_plane(&self.camera);
+        self.camera.near_plane = near;
+        self.camera_ext.near_plane_m = Some(near);
+        if (near - prev_eff).abs() > 1.0e-6 {
             self.pick_readback.invalidate(true);
             self.pick_semantic_result = None;
-            self.camera.near_plane = near;
             self.invalidate_temporal_history();
         }
         true
@@ -249,11 +287,14 @@ impl PortalGpu {
         fov_y_deg: f32,
         near_m: f32,
     ) -> bool {
-        if !near_m.is_finite() || !(0.00001..=1_000.0).contains(&near_m) {
+        if !near_m.is_finite()
+            || !(0.00001..=crate::render::portal_camera_ext::MAX_CAMERA_NEAR_PLANE_M)
+                .contains(&near_m)
+        {
             return false;
         }
         let prev_ext = self.camera_ext;
-        let prev_near = self.camera.near_plane;
+        let prev_near = self.camera_ext.effective_near_plane(&self.camera);
         let Some(_q) =
             self.camera_ext
                 .set_pose_6dof([eye_x, eye_y, eye_z], [qx, qy, qz, qw], fov_y_deg)
@@ -261,12 +302,19 @@ impl PortalGpu {
             return false;
         };
         self.camera.near_plane = near_m;
-        if self.camera_ext != prev_ext || (self.camera.near_plane - prev_near).abs() > 1.0e-6 {
+        self.camera_ext.near_plane_m = Some(near_m);
+        if self.camera_ext != prev_ext || (near_m - prev_near).abs() > 1.0e-6 {
             self.pick_readback.invalidate(true);
             self.pick_semantic_result = None;
             self.temporal_reset_pending = true;
         }
         true
+    }
+
+    /// Returns `[eye_x, eye_y, eye_z, fwd_x, fwd_y, fwd_z, up_x, up_y, up_z]` for the active
+    /// 6-DOF pose (`pose_6dof`) or spherical orbit pose.
+    pub fn camera_pose_vectors(&self) -> [f32; 9] {
+        crate::render::portal_camera_ext::camera_pose_vectors(&self.camera, &self.camera_ext)
     }
 
     /// Current extended camera settings (`Hor+` FOV, far plane, 6-DOF pose).
@@ -359,6 +407,18 @@ impl PortalGpu {
         self.temporal_reset_pending = true;
     }
 
+    /// Parses packed 12-float light chunks `[pos_x, pos_y, pos_z, range_m, color_r, color_g,
+    /// color_b, intensity, dir_x, dir_y, dir_z, cone_cos]` (`cone_cos <= 0.0` = point light;
+    /// `cone_cos > 0.0` = spot light along `dir`) into `SceneLightGpu` records for `cluster_light.wgsl`.
+    pub fn set_scene_lights_packed(&mut self, lights_f32: &[f32]) {
+        let parsed = parse_packed_scene_lights(lights_f32);
+        if parsed.is_empty() {
+            self.clear_scene_lights();
+        } else {
+            self.set_scene_lights(&parsed);
+        }
+    }
+
     /// Clears all active clustered local/area lights (restoring single-sun outdoor defaults).
     pub fn clear_scene_lights(&mut self) {
         if !self.scene_lights.is_empty() {
@@ -372,6 +432,95 @@ impl PortalGpu {
     /// Returns the number of currently active clustered scene lights.
     pub fn scene_light_count(&self) -> usize {
         self.scene_lights.len()
+    }
+
+    /// Records the index-buffer boundary (`0 .. end_index`) of base terrain organ `0` for
+    /// Rhizosphere X-Ray ground cutaway translucency.
+    pub fn set_base_organ_index_end(&mut self, end_index: u32) {
+        if self.base_organ_index_end != end_index {
+            self.base_organ_index_end = end_index;
+            if self.ground_cutaway_opacity < 0.99 {
+                self.apply_ground_cutaway_to_resident_mesh();
+            }
+        }
+    }
+
+    /// Modulates base terrain organ (`0 .. base_organ_index_end`) draw alpha and blend mode
+    /// (`opacity` clamped to `[0.15, 1.0]`, translucent when `< 0.99`) so underground rhizosphere
+    /// root geometry renders cleanly through the semi-translucent ground on GPU.
+    pub fn set_ground_cutaway_opacity(&mut self, opacity: f32) {
+        if !opacity.is_finite() {
+            return;
+        }
+        let clamped = opacity.clamp(0.15, 1.0);
+        if (self.ground_cutaway_opacity - clamped).abs() <= 1.0e-4 {
+            return;
+        }
+        self.ground_cutaway_opacity = clamped;
+        self.apply_ground_cutaway_to_resident_mesh();
+    }
+
+    /// Current clamped Rhizosphere X-Ray ground cutaway opacity (`[0.15, 1.0]`).
+    pub fn ground_cutaway_opacity(&self) -> f32 {
+        self.ground_cutaway_opacity
+    }
+
+    pub(in crate::render::gpu) fn apply_ground_cutaway_to_resident_mesh(&mut self) {
+        let Some(mesh) = self.mesh.as_mut() else {
+            return;
+        };
+        if mesh.material_records.is_empty() || mesh.material_gpu.draws.is_empty() {
+            return;
+        }
+        let cutaway_end = if self.base_organ_index_end > 0 {
+            self.base_organ_index_end
+        } else {
+            let d0 = &mesh.material_gpu.draws[0];
+            d0.first_index.saturating_add(d0.index_count)
+        };
+        if cutaway_end == 0 {
+            return;
+        }
+        let opacity = self.ground_cutaway_opacity.clamp(0.15, 1.0);
+        let translucent = opacity < 0.99;
+
+        for draw in &mut mesh.material_gpu.draws {
+            if draw.first_index >= cutaway_end {
+                continue;
+            }
+            let Some(rec) = mesh.material_records.get(draw.material_index) else {
+                continue;
+            };
+            let mut u = super::super::materials::MaterialUniform::from(rec);
+            if translucent {
+                draw.opacity_mode = crate::container_10d::OpacityMode::Blend;
+                u.base_color[3] = (u.base_color[3] * opacity).clamp(0.15, 1.0);
+                u.coverage[0] = 2;
+            } else {
+                draw.opacity_mode = rec.opacity_mode;
+            }
+            self.queue.write_buffer(
+                &mesh.material_gpu._uniform_buffer,
+                u64::from(draw.material_offset),
+                bytemuck::bytes_of(&u),
+            );
+        }
+
+        mesh.material_gpu.transparent_draw_order.clear();
+        mesh.shadow_draws.clear();
+        for (idx, draw) in mesh.material_gpu.draws.iter().enumerate() {
+            if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
+                mesh.material_gpu.transparent_draw_order.push(idx);
+            } else if mesh
+                .material_records
+                .get(draw.material_index)
+                .is_some_and(|m| m.casts_shadow)
+            {
+                mesh.shadow_draws.push(*draw);
+            }
+        }
+        self.shadow_map_dirty = true;
+        self.temporal_reset_pending = true;
     }
 
     /// Selects a procedural sky preset by index.

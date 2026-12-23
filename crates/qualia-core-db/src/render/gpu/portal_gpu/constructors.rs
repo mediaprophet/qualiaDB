@@ -210,7 +210,10 @@ impl PortalGpu {
         let required_features = adapter.features()
             & (etalon::Features::TIMESTAMP_QUERY
                 | etalon::Features::INDIRECT_FIRST_INSTANCE
-                | etalon::Features::EXPERIMENTAL_RAY_QUERY);
+                | etalon::Features::EXPERIMENTAL_RAY_QUERY
+                | etalon::Features::TEXTURE_COMPRESSION_BC
+                | etalon::Features::TEXTURE_COMPRESSION_ETC2
+                | etalon::Features::TEXTURE_COMPRESSION_ASTC);
         let mut required_limits = etalon::Limits::downlevel_defaults();
         if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
             required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
@@ -467,7 +470,10 @@ impl PortalGpu {
         let required_features = adapter.features()
             & (etalon::Features::TIMESTAMP_QUERY
                 | etalon::Features::INDIRECT_FIRST_INSTANCE
-                | etalon::Features::EXPERIMENTAL_RAY_QUERY);
+                | etalon::Features::EXPERIMENTAL_RAY_QUERY
+                | etalon::Features::TEXTURE_COMPRESSION_BC
+                | etalon::Features::TEXTURE_COMPRESSION_ETC2
+                | etalon::Features::TEXTURE_COMPRESSION_ASTC);
         let mut required_limits = if adapter.get_info().backend == etalon::Backend::Gl {
             adapter.limits()
         } else {

@@ -356,7 +356,6 @@ impl PortalGpu {
         if self.scene_lights.is_empty() && !self.cluster_lights_dirty {
             return None;
         }
-        let cam = self.camera.clamped();
         let aspect = self.width as f32 / self.height.max(1) as f32;
         let view_matrix = crate::render::portal_camera_ext::effective_view_matrix(
             &self.camera,
@@ -375,13 +374,15 @@ impl PortalGpu {
                     .max(base_tan_half_fov)
             })
             .unwrap_or(base_tan_half_fov);
+        let eff_near = self.camera_ext.effective_near_plane(&self.camera);
+        let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
         let dispatches = self.cluster_lights.dispatch_cull(
             &self.queue,
             encoder,
             self.width,
             self.height,
-            cam.near_plane,
-            self.camera_ext.far_plane,
+            eff_near,
+            eff_far,
             tan_half_fov,
             view_matrix,
             &self.scene_lights,

@@ -109,6 +109,102 @@ impl PortalGpu {
         )
     }
 
+    /// Returns the active `etalon::Features` enabled on this GPU device (including hardware
+    /// `TEXTURE_COMPRESSION_BC`, `TEXTURE_COMPRESSION_ETC2`, and `TEXTURE_COMPRESSION_ASTC`).
+    pub fn device_features(&self) -> etalon::Features {
+        self.device.features()
+    }
+
+    /// Uploads a `4px` block-aligned compressed KTX2 mip pyramid (`BC1`/`BC3`/`BC5`/`BC7`/
+    /// `ETC2`/`EAC`/`ASTC 4x4`) directly to a native compressed GPU texture (`4–8x` VRAM savings).
+    pub fn upload_resident_texture_compressed_ktx2(
+        &mut self,
+        color_space: TextureColorSpace,
+        mip_semantic: super::texture_mips::TextureMipSemantic,
+        payload: &crate::render::portal_load_textures::CompressedKtx2Payload,
+    ) -> Result<(), TextureUploadError> {
+        if !etalon_render::texture_layout::mip_semantic_matches(color_space, mip_semantic) {
+            return Err(TextureUploadError::InvalidMipSemantic);
+        }
+        if payload.mips.is_empty() || payload.width < 4 || payload.height < 4 {
+            return Err(TextureUploadError::InvalidDimensions);
+        }
+        let max_dim = self.device.limits().max_texture_dimension_2d;
+        if payload.width > max_dim || payload.height > max_dim {
+            return Err(TextureUploadError::TextureDimensionLimit);
+        }
+        let key = TextureIdentity {
+            source_digest: payload.digest,
+            color_space,
+            mip_semantic,
+        };
+        if self.resident_textures.contains_key(&key) {
+            return Ok(());
+        }
+        let resident_bytes = payload.total_resident_bytes.max(16);
+        let reservation = crate::gpu_context::global_vram_ledger()
+            .try_reserve_graphics(
+                crate::gpu_context::VramResourceClass::TextureResidency,
+                resident_bytes,
+            )
+            .map_err(|_| TextureUploadError::GpuBudgetRefused)?;
+        let staging_reservation = crate::gpu_context::global_vram_ledger()
+            .try_reserve_graphics(
+                crate::gpu_context::VramResourceClass::UploadStaging,
+                resident_bytes,
+            )
+            .map_err(|_| TextureUploadError::UploadBudgetRefused)?;
+
+        let texture = self.device.create_texture(&etalon::TextureDescriptor {
+            label: Some("qualia-resident-compressed-ktx2-texture"),
+            size: etalon::Extent3d {
+                width: payload.width,
+                height: payload.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: payload.mips.len() as u32,
+            sample_count: 1,
+            dimension: etalon::TextureDimension::D2,
+            format: payload.format.to_etalon_format(),
+            usage: etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+
+        for (mip_idx, mip) in payload.mips.iter().enumerate() {
+            self.queue.write_texture(
+                etalon::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: mip_idx as u32,
+                    origin: etalon::Origin3d::ZERO,
+                    aspect: etalon::TextureAspect::All,
+                },
+                &mip.blocks,
+                etalon::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(mip.bytes_per_row),
+                    rows_per_image: Some(mip.block_rows),
+                },
+                etalon::Extent3d {
+                    width: mip.width,
+                    height: mip.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        self.queue
+            .on_submitted_work_done(move || drop(staging_reservation));
+        let view = texture.create_view(&etalon::TextureViewDescriptor::default());
+        self.resident_textures.insert(
+            key,
+            ResidentTexture {
+                _texture: texture,
+                view,
+                _reservation: reservation,
+            },
+        );
+        Ok(())
+    }
+
     /// Borrow the resident view and shared default sampler for `(digest, colour-space)`.
     pub fn resident_texture_binding(
         &self,

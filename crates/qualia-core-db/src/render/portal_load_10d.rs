@@ -11,7 +11,9 @@ use crate::container_10d::{MaterialRecord, SubmeshRange};
 
 #[path = "sdf_brick_surface.rs"]
 mod sdf_brick_surface;
+#[allow(unused_imports)]
 pub(crate) use sdf_brick_surface::decode_sdfb_mesh;
+#[allow(unused_imports)]
 pub(crate) use sdf_brick_surface::decode_registered_cutaway;
 pub use sdf_brick_surface::{
     decode_sdfb_cutaway, decode_sdfb_cutaway_with_emf, SdfCutawaySurface, SectionPlane,
@@ -673,6 +675,139 @@ pub(crate) fn decode_load_10d_exterior(
         active_harmonic_order,
         impostor,
     })
+}
+
+/// `.10d` `TXVR` (`0x0412`) typed field kind (`32 bytes` per bound texture slot).
+pub const FIELD_KIND_TEXTURE_VARIANT_HINTS: u16 = 0x0412;
+pub const TEXTURE_VARIANT_HINT_BYTES: usize = 32;
+
+/// Exact 32-byte `.10d` `TXVR` (`0x0412`) texture slot hint record carrying world-space
+/// `uv_texels_per_meter` density and mip/alpha-coverage hints.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct TextureVariantHintRecord {
+    pub logical_id_prefix_u64: u64,
+    pub uv_texels_per_meter: f32,
+    pub flags: u32,
+    pub material_index: u16,
+    pub authored_width: u16,
+    pub authored_height: u16,
+    pub slot_index: u8,
+    pub semantic_kind: u8,
+    pub authored_mip_count: u8,
+    pub alpha_cutoff_unorm8: u8,
+    pub reserved: [u8; 6],
+}
+
+const _: [(); TEXTURE_VARIANT_HINT_BYTES] = [(); std::mem::size_of::<TextureVariantHintRecord>()];
+
+/// Reads all 32-byte `TXVR` (`0x0412`) texture variant hint records from a `.10d` container's
+/// `ManifoldIdentity` (`MID2`) typed field table or `FieldSidecar` `TXVR..TXVE` CRC-32C trailer
+/// (sealed by `seal_10d_txvr_hints`). Returns an empty vector when `TXVR` is absent.
+pub fn read_10d_txvr_hints(bytes: &[u8]) -> Vec<TextureVariantHintRecord> {
+    use container_10d::{
+        crc32c::crc32c, parse_section_table, Container10dHeader, SectionType, TypedFieldRecord,
+        TypedPayloadResolver, MANIFOLD_IDENTITY_V2_MAX_FIELDS,
+    };
+    let mut out = Vec::new();
+    let mut scratch = [TypedFieldRecord::default(); MANIFOLD_IDENTITY_V2_MAX_FIELDS];
+    let mut records = [TypedFieldRecord::default(); MANIFOLD_IDENTITY_V2_MAX_FIELDS];
+    if let Ok(view) = TypedPayloadResolver::new(bytes, &[], &mut scratch, &mut records) {
+        for item in view.payloads_of_kind(FIELD_KIND_TEXTURE_VARIANT_HINTS) {
+            let Ok(payload) = item else {
+                continue;
+            };
+            if payload.bytes.len() % TEXTURE_VARIANT_HINT_BYTES != 0 {
+                continue;
+            }
+            for chunk in payload.bytes.chunks_exact(TEXTURE_VARIANT_HINT_BYTES) {
+                let rec: TextureVariantHintRecord = bytemuck::pod_read_unaligned(chunk);
+                if rec.uv_texels_per_meter.is_finite() && rec.uv_texels_per_meter > 0.0 {
+                    out.push(rec);
+                }
+            }
+        }
+    }
+    if !out.is_empty() {
+        return out;
+    }
+
+    // Also inspect `SectionType::FieldSidecar` trailing `TXVR`..`TXVE` CRC-32C-verified block
+    // written by `asset-production-vibe::hmc_toc_metadata::seal_10d_txvr_hints`.
+    let Ok(hdr) = Container10dHeader::parse(bytes) else {
+        return out;
+    };
+    let Ok(descs) = parse_section_table(bytes, &hdr) else {
+        return out;
+    };
+    let Some(sidecar_desc) = descs
+        .iter()
+        .find(|d| d.typ() == Some(SectionType::FieldSidecar))
+    else {
+        return out;
+    };
+    let s = sidecar_desc.byte_offset as usize;
+    let Some(e) = s.checked_add(sidecar_desc.byte_length as usize) else {
+        return out;
+    };
+    let Some(sidecar) = bytes.get(s..e) else {
+        return out;
+    };
+    if sidecar.len() < 32 {
+        return out;
+    }
+    let foot = &sidecar[sidecar.len() - 16..];
+    if foot[0..4] != *b"TXVE" {
+        return out;
+    }
+    let kind = u16::from_le_bytes([foot[4], foot[5]]);
+    let ver = u16::from_le_bytes([foot[6], foot[7]]);
+    if kind != FIELD_KIND_TEXTURE_VARIANT_HINTS || ver != 1 {
+        return out;
+    }
+    let start_off = u32::from_le_bytes([foot[8], foot[9], foot[10], foot[11]]) as usize;
+    let count = u32::from_le_bytes([foot[12], foot[13], foot[14], foot[15]]) as usize;
+    let Some(payload_bytes) = count.checked_mul(TEXTURE_VARIANT_HINT_BYTES) else {
+        return out;
+    };
+    if start_off
+        .checked_add(16)
+        .and_then(|n| n.checked_add(payload_bytes))
+        .and_then(|n| n.checked_add(16))
+        != Some(sidecar.len())
+    {
+        return out;
+    }
+    let txvr_hdr = &sidecar[start_off..start_off + 16];
+    if txvr_hdr[0..4] != *b"TXVR"
+        || u16::from_le_bytes([txvr_hdr[4], txvr_hdr[5]]) != FIELD_KIND_TEXTURE_VARIANT_HINTS
+        || u16::from_le_bytes([txvr_hdr[6], txvr_hdr[7]]) != 1
+        || u32::from_le_bytes([txvr_hdr[8], txvr_hdr[9], txvr_hdr[10], txvr_hdr[11]]) as usize
+            != count
+    {
+        return out;
+    }
+    let stored_crc = u32::from_le_bytes([txvr_hdr[12], txvr_hdr[13], txvr_hdr[14], txvr_hdr[15]]);
+    let payload = &sidecar[start_off + 16..start_off + 16 + payload_bytes];
+    if crc32c(payload) != stored_crc {
+        return out;
+    }
+    for chunk in payload.chunks_exact(TEXTURE_VARIANT_HINT_BYTES) {
+        let rec: TextureVariantHintRecord = bytemuck::pod_read_unaligned(chunk);
+        if rec.uv_texels_per_meter.is_finite() && rec.uv_texels_per_meter > 0.0 {
+            out.push(rec);
+        }
+    }
+    out
+}
+
+/// Returns the maximum positive `uv_texels_per_meter` recorded across all `TXVR` (`0x0412`) slots
+/// in a `.10d` container, or `None` when `TXVR` is absent.
+pub fn read_10d_max_uv_texels_per_meter(bytes: &[u8]) -> Option<f32> {
+    read_10d_txvr_hints(bytes)
+        .into_iter()
+        .map(|r| r.uv_texels_per_meter)
+        .reduce(f32::max)
 }
 
 /// Auto-detect and decode `SectionType::ImpostorAtlas` (`IMPO` v1 or v2).

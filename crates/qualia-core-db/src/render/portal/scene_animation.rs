@@ -12,6 +12,7 @@ pub(crate) struct SceneActor {
     pub(crate) root_joint_hash: u64,
     #[allow(dead_code)]
     pub(crate) group_index: Option<usize>,
+    pub(crate) gpu_joint_offset: Option<u16>,
     pub(crate) player: SkeletalPlayer,
 }
 
@@ -43,6 +44,7 @@ pub(crate) struct SceneAnimation {
     pub(crate) skl2_rigs: Vec<Skl2RigRecord>,
     pub(crate) resident_bytes: usize,
     pub(crate) compact_gpu: bool,
+    pub(crate) gpu_palette_joints_used: u16,
     reduced_motion: bool,
     frames: u64,
     uploaded_vertices: u64,
@@ -174,7 +176,16 @@ impl QualiaPortal {
             return Ok(());
         }
         let compact = self.scene_animation.compact_gpu;
+        let total_gpu_joints = self.scene_animation.gpu_palette_joints_used as usize;
+        let gpu_skin_ready = self.body_renderer == BodyRendererBackend::WebGpu
+            && !compact
+            && total_gpu_joints > 0
+            && self
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| gpu.gpu_skinning_active());
         let mut dirty_compact = false;
+        let mut dirty_gpu_palette = false;
         let actor_count = self.scene_animation.actors.len();
         for idx in 0..actor_count {
             let active_visible = if !compact {
@@ -198,23 +209,28 @@ impl QualiaPortal {
             }
 
             let actor = &mut self.scene_animation.actors[idx];
-            let gpu_skinned = self.body_renderer == BodyRendererBackend::WebGpu
-                && !compact
-                && actor_count == 1
-                && actor.start == 0
-                && self
-                    .gpu
-                    .as_ref()
-                    .is_some_and(|gpu| gpu.gpu_skinning_active());
-            if gpu_skinned {
-                actor
-                    .player
-                    .advance_pose_only(dt)
-                    .map_err(|_| JsValue::from_str("native skeletal pose frame failed"))?;
-                if let Some(gpu) = self.gpu.as_mut() {
-                    gpu.set_rig_motor_palette_f64(actor.player.skinning_palette());
+            if gpu_skin_ready {
+                if let Some(joint_offset) = actor.gpu_joint_offset {
+                    let pose_dt = if self.scene_animation.reduced_motion {
+                        0.0
+                    } else {
+                        dt
+                    };
+                    actor
+                        .player
+                        .advance_pose_only(pose_dt)
+                        .map_err(|_| JsValue::from_str("native skeletal pose frame failed"))?;
+                    if let Some(gpu) = self.gpu.as_mut() {
+                        if gpu.stage_rig_motor_palette_slice_f64(
+                            joint_offset as usize,
+                            total_gpu_joints,
+                            actor.player.skinning_palette(),
+                        ) {
+                            dirty_gpu_palette = true;
+                        }
+                    }
+                    continue;
                 }
-                continue;
             }
             actor
                 .player
@@ -243,6 +259,11 @@ impl QualiaPortal {
                     gl.write_vertices(actor.start, actor.player.positions());
                     self.scene_animation.uploaded_vertices += actor.player.positions().len() as u64;
                 }
+            }
+        }
+        if dirty_gpu_palette {
+            if let Some(gpu) = self.gpu.as_mut() {
+                gpu.flush_rig_motor_palette();
             }
         }
         // Compact backends use the replay mesh's lineage, never full-scene offsets.

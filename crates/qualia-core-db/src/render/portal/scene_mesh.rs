@@ -36,6 +36,10 @@ pub(crate) struct SceneMeshAccum {
     pub(crate) normals: Vec<[f32; 3]>,
     /// Source or per-asset generated tangents, including handedness.
     pub(crate) tangents: Vec<[f32; 4]>,
+    /// Per-vertex GPU PGA dual-quaternion skinning weights + palette-offset joint indices (`WP-43`).
+    pub(crate) skin_morph: Vec<crate::render::skeletal::GpuSkinMorphVertex>,
+    /// Remains `true` while vertices stay in authored space (neither orbit-normalised nor non-identity body-fitted).
+    pub(crate) gpu_skin_eligible: bool,
     vertex_spans: Vec<(usize, usize)>,
     pub(crate) indices: Vec<u32>,
     /// Deduplicated material records from the source assets' MAT1 sections.
@@ -69,6 +73,8 @@ impl SceneMeshAccum {
             uv0: Vec::new(),
             normals: Vec::new(),
             tangents: Vec::new(),
+            skin_morph: Vec::new(),
+            gpu_skin_eligible: true,
             vertex_spans: Vec::new(),
             indices: Vec::new(),
             materials: Vec::new(),
@@ -524,6 +530,7 @@ impl SceneMeshAccum {
         let start_vertex = self.positions.len() as u32;
         let first_index_u32 = self.indices.len() as u32;
         let end_index_u32 = first_index_u32.saturating_add((mesh.triangles.len() * 3) as u32);
+        let mut local_skin_morph: Option<Vec<crate::render::skeletal::GpuSkinMorphVertex>> = None;
         let actor = if let Some(section) = parsed_skl1 {
             if self.animation.actors.len() >= 256 {
                 self.assets_refused += 1;
@@ -544,14 +551,51 @@ impl SceneMeshAccum {
                 &indices,
                 budget,
             ) {
-                Ok(player) => Some(super::scene_animation::SceneActor {
-                    start: start_vertex,
-                    index_range: first_index_u32..end_index_u32,
-                    organ_id_hash,
-                    root_joint_hash,
-                    group_index: None,
-                    player,
-                }),
+                Ok(player) => {
+                    let joint_count = player.skinning_palette().len();
+                    let next_used =
+                        (self.animation.gpu_palette_joints_used as usize).saturating_add(joint_count);
+                    let gpu_joint_offset = if joint_count > 0
+                        && next_used <= crate::render::skeletal::MAX_GPU_SKIN_UNIFORM_JOINTS
+                    {
+                        let offset = self.animation.gpu_palette_joints_used;
+                        self.animation.gpu_palette_joints_used = next_used as u16;
+                        let mut verts =
+                            Vec::with_capacity(mesh.positions.len());
+                        for vi in 0..mesh.positions.len() {
+                            if let Some(sw) = section.skin(vi) {
+                                let max_local = (joint_count.saturating_sub(1)) as u16;
+                                verts.push(crate::render::skeletal::GpuSkinMorphVertex {
+                                    joints: [
+                                        offset.saturating_add(sw.joints[0].min(max_local)),
+                                        offset.saturating_add(sw.joints[1].min(max_local)),
+                                        offset.saturating_add(sw.joints[2].min(max_local)),
+                                        offset.saturating_add(sw.joints[3].min(max_local)),
+                                    ],
+                                    weights: sw.weights,
+                                    ..crate::render::skeletal::GpuSkinMorphVertex::static_neutral()
+                                });
+                            } else {
+                                verts.push(
+                                    crate::render::skeletal::GpuSkinMorphVertex::static_neutral(),
+                                );
+                            }
+                        }
+                        local_skin_morph = Some(verts);
+                        Some(offset)
+                    } else {
+                        None
+                    };
+                    Some(super::scene_animation::SceneActor {
+                        start: start_vertex,
+                        index_range: first_index_u32..end_index_u32,
+                        organ_id_hash,
+                        root_joint_hash,
+                        group_index: None,
+                        gpu_joint_offset,
+                        player,
+                    })
+                }
                 Err(_) => {
                     self.assets_refused += 1;
                     return;
@@ -610,6 +654,14 @@ impl SceneMeshAccum {
             .as_ref()
             .map(|s| s.len() == mesh.positions.len())
             .unwrap_or(false);
+        if let Some(skinned_verts) = local_skin_morph {
+            self.skin_morph.extend(skinned_verts);
+        } else {
+            self.skin_morph.resize(
+                self.skin_morph.len().saturating_add(mesh.positions.len()),
+                crate::render::skeletal::GpuSkinMorphVertex::static_neutral(),
+            );
+        }
         for (i, p) in mesh.positions.iter().enumerate() {
             self.positions.push([p[0], p[1], p[2]]);
             self.uv0.push(local_uv0[i]);
@@ -664,6 +716,7 @@ impl SceneMeshAccum {
         if fit.identity || self.positions.is_empty() {
             return Ok(());
         }
+        self.gpu_skin_eligible = false;
         let fit_bytes = fit
             .hidden_keys
             .len()
@@ -734,6 +787,7 @@ impl SceneMeshAccum {
         if self.assets_loaded == 0 {
             return Ok(());
         }
+        self.gpu_skin_eligible = false;
         let gc = [
             (self.gmin[0] + self.gmax[0]) * 0.5,
             (self.gmin[1] + self.gmax[1]) * 0.5,

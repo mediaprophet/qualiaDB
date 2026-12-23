@@ -1145,6 +1145,8 @@ impl PortalGpu {
             camera,
             camera_ext,
             anim_shadow_tick_counter: 0,
+            base_organ_index_end: 0,
+            ground_cutaway_opacity: 1.0,
             observer,
             particle_buf,
             _particle_reservation: particle_reservation,

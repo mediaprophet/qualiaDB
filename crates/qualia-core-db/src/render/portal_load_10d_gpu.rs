@@ -97,8 +97,10 @@ fn bind_and_upload_textures(
     };
     let strict = crate::render::gpu::strict_no_fallback_enabled();
     for (idx, bytes) in texture_bytes.iter().enumerate() {
-        let tex = match ingest_portal_texture(None, bytes) {
-            Ok(PortalTextureIngest::Rgba8(decoded)) => decoded,
+        let ingest = match ingest_portal_texture(None, bytes) {
+            Ok(ing @ (PortalTextureIngest::Rgba8(_) | PortalTextureIngest::CompressedKtx2(_))) => {
+                ing
+            }
             Ok(PortalTextureIngest::SkippedTranscode) => {
                 gpu.record_swallowed_gpu_error();
                 if strict {
@@ -118,18 +120,34 @@ fn bind_and_upload_textures(
                 continue;
             }
         };
+        let digest = match &ingest {
+            PortalTextureIngest::Rgba8(t) => t.digest,
+            PortalTextureIngest::CompressedKtx2(t) => t.digest,
+            PortalTextureIngest::SkippedTranscode => unreachable!(),
+        };
         if !materials
             .iter()
-            .any(|material| material_references_digest(material, tex.digest))
+            .any(|material| material_references_digest(material, digest))
         {
             if let Some(material) = materials
                 .iter_mut()
                 .find(|material| material.base_color_texture == [0; 32])
             {
-                material.base_color_texture = tex.digest;
+                material.base_color_texture = digest;
             }
         }
-        if let Err(error) = upload_portal_texture_rgba8(gpu, materials, &tex) {
+        let upload_res = match &ingest {
+            PortalTextureIngest::Rgba8(tex) => upload_portal_texture_rgba8(gpu, materials, tex),
+            PortalTextureIngest::CompressedKtx2(comp) => gpu
+                .upload_resident_texture_compressed_ktx2(
+                    crate::render::gpu::TextureColorSpace::Srgb,
+                    crate::render::gpu::TextureMipSemantic::Color,
+                    comp,
+                )
+                .map_err(|e| format!("portal compressed texture upload: {e}")),
+            PortalTextureIngest::SkippedTranscode => unreachable!(),
+        };
+        if let Err(error) = upload_res {
             gpu.record_swallowed_gpu_error();
             if strict {
                 return Err(format!(

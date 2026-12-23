@@ -156,11 +156,11 @@ impl PortalGpu {
                 &self.camera_ext,
             );
         let aspect = self.width as f32 / self.height.max(1) as f32;
-        let near = self.camera.near_plane.max(0.05);
+        let near = self.camera_ext.effective_near_plane(&self.camera).max(0.05);
         let far = if self.camera_ext.pose_6dof.is_some() {
-            160.0
+            (near * 8.0).max(160.0)
         } else {
-            (self.camera.zoom * 16.0).clamp(48.0, 220.0)
+            (self.camera.zoom * 16.0).clamp(48.0, 220.0).max(near * 4.0)
         };
         let (light_view_projection, cascade_splits) = shadows::camera_csm_4_sun_view_projections(
             self.camera.sun_dir,

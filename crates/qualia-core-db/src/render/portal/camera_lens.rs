@@ -1,27 +1,44 @@
+//! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
+//!
+//! Shared native camera lens, 6-DOF pose, `Hor+` FOV, near/far plane, 3D HRTF listener basis,
+//! and inverse-VP `screen_ray` bindings for `QualiaPortal`.
+
 use super::*;
 use crate::render::portal_camera_ext::{
-    effective_eye_forward_up_target, effective_view_projection, unproject_screen_ray_from_vp,
+    camera_pose_vectors, effective_eye_forward_up_target, effective_view_projection,
+    unproject_screen_ray_from_vp, MAX_CAMERA_NEAR_PLANE_M,
 };
 
 #[wasm_bindgen]
 impl QualiaPortal {
-    /// Shared native lens state for hardware rendering and CPU picking.
-    pub fn set_camera_near_plane(&mut self, near: f32) -> Result<(), JsValue> {
-        if !near.is_finite() || !(0.00001..=1.0).contains(&near) {
-            return Err(JsValue::from_str(
-                "camera near plane outside admitted range",
-            ));
+    /// Clamps `near_m` to `[0.01, 100_000.0]` metres and updates `CameraState.near_plane` and
+    /// `ExtendedCameraSettings` on both WebGPU and WebGL2.
+    pub fn set_camera_near_plane(&mut self, near_m: f32) {
+        if !near_m.is_finite() {
+            return;
         }
-        self.camera.near_plane = near;
+        let clamped = near_m.clamp(0.01, MAX_CAMERA_NEAR_PLANE_M);
+        self.camera.near_plane = clamped;
+        self.camera_ext.near_plane_m = Some(clamped);
         #[cfg(target_arch = "wasm32")]
         if let Some(gpu) = self.gpu.as_mut() {
-            gpu.set_camera_near_plane(near);
+            gpu.set_camera_near_plane(clamped);
         }
         #[cfg(target_arch = "wasm32")]
         if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
-            webgl2.set_near_plane(near);
+            webgl2.set_near_plane(clamped);
+            webgl2.set_camera_ext(self.camera_ext);
         }
-        Ok(())
+    }
+
+    /// Returns `9` `f32`s `[eye_x, eye_y, eye_z, fwd_x, fwd_y, fwd_z, up_x, up_y, up_z]`
+    /// reflecting the active 6-DOF quaternion pose (`pose_6dof`) or spherical orbit pose.
+    pub fn camera_pose_vectors(&self) -> Vec<f32> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(gpu) = self.gpu.as_ref() {
+            return gpu.camera_pose_vectors().to_vec();
+        }
+        camera_pose_vectors(&self.camera, &self.camera_ext).to_vec()
     }
 
     /// Sets vertical field-of-view in degrees (`Hor+` automatically enforces `>= 52°` horizontal
@@ -71,7 +88,7 @@ impl QualiaPortal {
         fov_y_deg: f32,
         near_m: f32,
     ) {
-        if !near_m.is_finite() || !(0.00001..=1_000.0).contains(&near_m) {
+        if !near_m.is_finite() || !(0.00001..=MAX_CAMERA_NEAR_PLANE_M).contains(&near_m) {
             return;
         }
         let Some(_norm_q) =
@@ -81,6 +98,7 @@ impl QualiaPortal {
             return;
         };
         self.camera.near_plane = near_m;
+        self.camera_ext.near_plane_m = Some(near_m);
         let (_eye, forward, _up, target) =
             effective_eye_forward_up_target(&self.camera, &self.camera_ext);
         self.camera.target = target;

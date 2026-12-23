@@ -92,6 +92,7 @@ mod tests {
             MeshInstanceGroup {
                 indices: 0..3,
                 source: 0..2,
+                shadow: 0..2,
                 visible: 0..0,
                 vertex_min: 0,
                 vertex_max: 2,
@@ -101,6 +102,7 @@ mod tests {
             MeshInstanceGroup {
                 indices: 3..6,
                 source: 2..5,
+                shadow: 2..5,
                 visible: 0..2,
                 vertex_min: 3,
                 vertex_max: 5,
@@ -110,6 +112,7 @@ mod tests {
             MeshInstanceGroup {
                 indices: 6..9,
                 source: 5..6,
+                shadow: 5..6,
                 visible: 2..3,
                 vertex_min: 6,
                 vertex_max: 8,

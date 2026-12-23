@@ -963,13 +963,15 @@ impl PortalGpu {
         let Some(temporal) = self.temporal_resolve.as_mut() else {
             return false;
         };
+        let eff_near = self.camera_ext.effective_near_plane(&self.camera);
+        let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
         if !temporal.record_linear_depth_producer(
             &self.device,
             &self.queue,
             encoder,
             self.scene_depth.view(),
-            self.camera.near_plane,
-            self.camera_ext.far_plane,
+            eff_near,
+            eff_far,
         ) {
             return false;
         }
@@ -1047,13 +1049,15 @@ impl PortalGpu {
             let Some(temporal) = self.temporal_resolve.as_mut() else {
                 return false;
             };
+            let eff_near = self.camera_ext.effective_near_plane(&self.camera);
+            let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
             if !temporal.record_linear_depth_producer(
                 &self.device,
                 &self.queue,
                 encoder,
                 self.scene_depth.view(),
-                self.camera.near_plane,
-                self.camera_ext.far_plane,
+                eff_near,
+                eff_far,
             ) {
                 return false;
             }

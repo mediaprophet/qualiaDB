@@ -211,6 +211,41 @@ impl PortalGpu {
         self.ao_history_valid = false;
     }
 
+    /// Stages one actor's joint motor palette into `[joint_offset .. joint_offset + len]` inside
+    /// `SkinningPaletteUniform` (`<= 128` total scene joints) without writing the GPU UBO yet so
+    /// multi-actor frames issue a single `4,176 B` uniform upload via [`Self::flush_rig_motor_palette`].
+    pub fn stage_rig_motor_palette_slice_f64(
+        &mut self,
+        joint_offset: usize,
+        total_scene_joints: usize,
+        skin_motors: &[Motor],
+    ) -> bool {
+        let cap = crate::render::skeletal::MAX_GPU_SKIN_UNIFORM_JOINTS;
+        if joint_offset >= cap || skin_motors.is_empty() {
+            return false;
+        }
+        let end = joint_offset.saturating_add(skin_motors.len()).min(cap);
+        for (dst, motor) in self.skinning.uniform_cpu.motors[joint_offset..end]
+            .iter_mut()
+            .zip(skin_motors.iter())
+        {
+            *dst = GpuSkinMotor32::from_motor(motor);
+        }
+        let total = total_scene_joints.max(end).min(cap) as u32;
+        self.skinning.uniform_cpu.counts_and_flags[0] = u32::from(total > 0);
+        self.skinning.uniform_cpu.counts_and_flags[1] =
+            self.skinning.uniform_cpu.counts_and_flags[1].max(total);
+        true
+    }
+
+    /// Commits all staged multi-actor `SkinningPaletteUniform` slices in one `4,176 B` UBO write.
+    pub fn flush_rig_motor_palette(&mut self) {
+        self.skinning.write_uniform(&self.queue);
+        self.shadow_map_dirty = true;
+        self.local_shadow_dirty = true;
+        self.ao_history_valid = false;
+    }
+
     /// Updates ONLY the GPU morph target weights inside `SkinningPaletteUniform` (zero vertex
     /// buffer re-upload).
     pub fn set_morph_weights(&mut self, weights: &[f32]) {

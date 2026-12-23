@@ -22,6 +22,7 @@ use super::etalon_webgl2_substrate::{
 };
 use super::webgl2_instancing_textures::{
     compile_and_upload_instance_groups, evict_texture as evict_webgl2_texture,
+    update_instance_slice as update_webgl2_instance_slice,
     upload_texture_rgba8 as upload_webgl2_texture_rgba8, WebGl2InstanceGroup,
     WebGl2ResidentTexture,
 };
@@ -136,8 +137,11 @@ pub struct AnatomyWebGl2 {
     mesh_draws: Vec<MeshDraw>,
     resident_textures: std::collections::BTreeMap<[u8; 32], WebGl2ResidentTexture>,
     instance_groups: Vec<WebGl2InstanceGroup>,
+    instance_source_records: Vec<crate::render::instance_culling::GpuInstanceRecord>,
     instance_source_count: u32,
     instance_visible_count: u32,
+    base_organ_index_end: u32,
+    ground_cutaway_opacity: f32,
     sun_dir: WebGlUniformLocation,
     sun_int: WebGlUniformLocation,
     amb: WebGlUniformLocation,
@@ -300,8 +304,11 @@ impl AnatomyWebGl2 {
             mesh_draws: Vec::new(),
             resident_textures: std::collections::BTreeMap::new(),
             instance_groups: Vec::new(),
+            instance_source_records: Vec::new(),
             instance_source_count: 0,
             instance_visible_count: 0,
+            base_organ_index_end: 0,
+            ground_cutaway_opacity: 1.0,
             sun_dir,
             sun_int,
             amb,
@@ -628,6 +635,7 @@ impl AnatomyWebGl2 {
         self.mesh_reservation = Some(reservation);
         self.mesh_draws = draws;
         self.instance_groups.clear();
+        self.instance_source_records.clear();
         self.instance_source_count = 0;
         self.instance_visible_count = 0;
         self.frame_count = 0;
@@ -655,6 +663,7 @@ impl AnatomyWebGl2 {
         self.mesh_reservation = None;
         self.mesh_draws.clear();
         self.instance_groups.clear();
+        self.instance_source_records.clear();
         self.instance_source_count = 0;
         self.instance_visible_count = 0;
         self.frame_count = 0;
@@ -695,7 +704,7 @@ impl AnatomyWebGl2 {
         packed_records: &[u8],
     ) -> Result<(), String> {
         let mesh_indices = u32::try_from(self.index_count.max(0)).unwrap_or(0);
-        let (groups, source_count, visible_count) = compile_and_upload_instance_groups(
+        let (groups, source_records, source_count, visible_count) = compile_and_upload_instance_groups(
             &self.gl,
             &self.instance_buffer,
             mesh_indices,
@@ -703,7 +712,27 @@ impl AnatomyWebGl2 {
             packed_records,
         )?;
         self.instance_groups = groups;
+        self.instance_source_records = source_records;
         self.instance_source_count = source_count;
+        self.instance_visible_count = visible_count;
+        Ok(())
+    }
+
+    /// Updates sub-slice `[first_instance .. first_instance + count]` of the resident WebGL2
+    /// instance buffer without re-uploading static instances across WASM FFI.
+    pub fn update_mesh_instance_slice(
+        &mut self,
+        first_instance: u32,
+        packed_records: &[u8],
+    ) -> Result<(), String> {
+        let visible_count = update_webgl2_instance_slice(
+            &self.gl,
+            &self.instance_buffer,
+            &mut self.instance_groups,
+            &mut self.instance_source_records,
+            first_instance,
+            packed_records,
+        )?;
         self.instance_visible_count = visible_count;
         Ok(())
     }
@@ -728,7 +757,7 @@ impl AnatomyWebGl2 {
         )
     }
 
-    /// Returns `true` if the triangle index range has at least one active (`scale > 0.0101`) instance.
+    /// Returns `true` if the triangle index range has at least one active (`scale > 0.0105`) instance.
     pub fn has_active_instances_for_index_range(&self, indices: std::ops::Range<u32>) -> bool {
         if self.instance_groups.is_empty() {
             return true;
@@ -743,13 +772,52 @@ impl AnatomyWebGl2 {
         self.camera_ext = ext;
     }
 
+    /// Records the index-buffer boundary (`0 .. end_index`) of base terrain organ `0`.
+    pub fn set_base_organ_index_end(&mut self, end_index: u32) {
+        self.base_organ_index_end = end_index;
+    }
+
+    /// Sets Rhizosphere X-Ray ground cutaway opacity (`[0.15, 1.0]`, translucent when `< 0.99`).
+    pub fn set_ground_cutaway_opacity(&mut self, opacity: f32) {
+        if opacity.is_finite() {
+            self.ground_cutaway_opacity = opacity.clamp(0.15, 1.0);
+        }
+    }
+
+    #[inline]
+    fn draw_is_cutaway_translucent(&self, draw: &MeshDraw) -> bool {
+        if self.ground_cutaway_opacity >= 0.99 {
+            return false;
+        }
+        let end = if self.base_organ_index_end > 0 {
+            self.base_organ_index_end
+        } else {
+            self.mesh_draws
+                .first()
+                .map_or(0, |d| d.first_index.saturating_add(d.count.max(0) as u32))
+        };
+        draw.first_index < end
+    }
+
     fn bind_draw_material_state(&self, draw: &MeshDraw) {
+        let cutaway = self.draw_is_cutaway_translucent(draw);
+        let alpha_scale = if cutaway {
+            self.ground_cutaway_opacity.clamp(0.15, 1.0)
+        } else {
+            1.0
+        };
         self.gl
             .uniform2f(Some(&self.native_material), draw.roughness, draw.specular);
+        let mut blend_base = draw.blend_base;
+        if blend_base[3] >= 0.0 {
+            blend_base[3] *= alpha_scale;
+        }
         self.gl
-            .uniform4fv_with_f32_array(Some(&self.blend_base), &draw.blend_base);
+            .uniform4fv_with_f32_array(Some(&self.blend_base), &blend_base);
         if let Some(loc) = self.u_base_factor.as_ref() {
-            self.gl.uniform4fv_with_f32_array(Some(loc), &draw.base_color);
+            let mut factor = draw.base_color;
+            factor[3] *= alpha_scale;
+            self.gl.uniform4fv_with_f32_array(Some(loc), &factor);
         }
         if let Some(loc) = self.u_multiply_vcol.as_ref() {
             self.gl
@@ -764,7 +832,8 @@ impl AnatomyWebGl2 {
                 .uniform2f(Some(loc), draw.uv_rot_cs[0], draw.uv_rot_cs[1]);
         }
         if let Some(loc) = self.u_alpha_cutoff.as_ref() {
-            self.gl.uniform1f(Some(loc), draw.alpha_cutoff);
+            self.gl
+                .uniform1f(Some(loc), if cutaway { 0.001 } else { draw.alpha_cutoff });
         }
         let tex_entry = if draw.base_color_texture != [0; 32] {
             self.resident_textures.get(&draw.base_color_texture)
@@ -983,17 +1052,32 @@ impl AnatomyWebGl2 {
                 self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
                     self.index_count, WebGl2RenderingContext::UNSIGNED_INT, 0);
             } else {
-                for draw in self.mesh_draws.iter().filter(|draw| !draw.blend) {
+                for draw in self
+                    .mesh_draws
+                    .iter()
+                    .filter(|draw| !draw.blend && !self.draw_is_cutaway_translucent(draw))
+                {
                     self.draw_native_range(draw);
                 }
-                if self.mesh_draws.iter().any(|draw| draw.blend) {
+                if self
+                    .mesh_draws
+                    .iter()
+                    .any(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
+                {
                     self.gl.enable(WebGl2RenderingContext::BLEND);
                     self.gl.blend_equation(WebGl2RenderingContext::FUNC_ADD);
-                    self.gl.blend_func_separate(WebGl2RenderingContext::SRC_ALPHA,
-                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA, WebGl2RenderingContext::ONE,
-                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA);
+                    self.gl.blend_func_separate(
+                        WebGl2RenderingContext::SRC_ALPHA,
+                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
+                        WebGl2RenderingContext::ONE,
+                        WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
+                    );
                     self.gl.depth_mask(false);
-                    for draw in self.mesh_draws.iter().filter(|draw| draw.blend) {
+                    for draw in self
+                        .mesh_draws
+                        .iter()
+                        .filter(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
+                    {
                         self.draw_native_range(draw);
                     }
                     self.gl.depth_mask(true);
@@ -1032,9 +1116,11 @@ impl AnatomyWebGl2 {
     pub fn frame_count(&self) -> u32 {
         self.frame_count
     }
-    /// Sets the camera near plane.
+    /// Sets the camera near plane (`[1e-5, 100_000.0] m`).
     pub fn set_near_plane(&mut self, near: f32) {
-        if near.is_finite() && (0.00001..=1_000.0).contains(&near) {
+        if near.is_finite()
+            && (0.00001..=crate::render::portal_camera_ext::MAX_CAMERA_NEAR_PLANE_M).contains(&near)
+        {
             self.near_plane = near;
         }
     }

@@ -2471,9 +2471,34 @@ impl QualiaPortal {
         let mut admitted_vertex_count = 0usize;
         let mut admitted_index_count = 0usize;
         let mut compact_gpu = true;
+        let base_organ_index_end = if self.preserve_authored_frame {
+            accum
+                .index_spans
+                .first()
+                .map(|(_, end)| *end as u32)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let use_gpu_skinning = accum.gpu_skin_eligible
+            && accum.animation.gpu_palette_joints_used > 0
+            && accum.skin_morph.len() == accum.positions.len();
         if let Some(ref mut gpu) = self.gpu {
             let pbr_count = if accum.materials.is_empty() || accum.material_ranges.is_empty() {
                 0
+            } else if use_gpu_skinning {
+                gpu.upload_skinned_mesh_with_materials(
+                    &accum.positions,
+                    &accum.colors,
+                    Some(&accum.normals),
+                    Some(&accum.tangents),
+                    Some(&accum.uv0),
+                    &accum.skin_morph,
+                    &accum.indices,
+                    &accum.materials,
+                    &accum.material_ranges,
+                )
+                .unwrap_or(0)
             } else {
                 gpu.upload_mesh_colored_with_frames_and_materials_and_uv0(
                     &accum.positions,
@@ -2498,6 +2523,27 @@ impl QualiaPortal {
                 renderer = BodyRendererBackend::WebGpu;
                 admitted_vertex_count = accum.positions.len();
                 admitted_index_count = accum.indices.len();
+                gpu.set_base_organ_index_end(base_organ_index_end);
+                if material_pipeline && use_gpu_skinning {
+                    let total_gpu_joints = accum.animation.gpu_palette_joints_used as usize;
+                    let mut seeded = false;
+                    for actor in &accum.animation.actors {
+                        if let Some(off) = actor.gpu_joint_offset {
+                            if gpu.stage_rig_motor_palette_slice_f64(
+                                off as usize,
+                                total_gpu_joints,
+                                actor.player.skinning_palette(),
+                            ) {
+                                seeded = true;
+                            }
+                        }
+                    }
+                    if seeded {
+                        gpu.flush_rig_motor_palette();
+                    }
+                } else {
+                    gpu.clear_skinning();
+                }
                 self.graphics.apply_environment_to_gpu(gpu);
             } else {
                 let reduced = lazy_reduced.get_or_insert_with(|| {
@@ -2553,6 +2599,7 @@ impl QualiaPortal {
                     renderer = BodyRendererBackend::WebGl2;
                     admitted_vertex_count = accum.positions.len();
                     admitted_index_count = accum.indices.len();
+                    webgl2.set_base_organ_index_end(base_organ_index_end);
                 } else {
                     let reduced = lazy_reduced.get_or_insert_with(|| {
                         CpuBodyMesh::decimate(

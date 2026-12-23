@@ -3,9 +3,10 @@
 //! Extended camera state for `PortalGpu`, `QualiaPortal`, and `AnatomyWebGl2`:
 //! - Aspect-adaptive `Hor+` vertical FOV preserving `>= min_horiz_fov_deg` (`52°` default) on
 //!   portrait viewports (`aspect < 1.0`).
-//! - Configurable far plane (`250_000.0 m` default) independent of the internal `ao_depth`
-//!   logarithmic LUT constant.
+//! - Configurable near plane (`[0.01, 100_000.0] m`) and far plane (`250_000.0 m` default)
+//!   independent of `CameraState::clamped()`'s `10.0 m` orbit cap and `ao_depth`'s LUT constant.
 //! - True 6-DOF camera pose `(eye_xyz, quat_xyzw)` with full roll/bank and zero gimbal lock.
+//! - Orthonormal `[eye, forward, up]` 9-float pose vector query for 3D HRTF `AudioListener`.
 //! - Exact inverse `view_projection` screen-to-world ray unprojection (`[ox, oy, oz, dx, dy, dz]`).
 
 use crate::render::camera::{
@@ -17,12 +18,14 @@ use crate::render::telemetry::CameraUniform;
 pub const DEFAULT_CAMERA_FOV_Y_DEG: f32 = 45.0;
 pub const DEFAULT_CAMERA_MIN_HORIZ_FOV_DEG: f32 = 52.0;
 pub const DEFAULT_CAMERA_FAR_PLANE: f32 = 250_000.0;
+pub const MAX_CAMERA_NEAR_PLANE_M: f32 = 100_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ExtendedCameraSettings {
     pub fov_y_deg: f32,
     pub min_horiz_fov_deg: f32,
     pub far_plane: f32,
+    pub near_plane_m: Option<f32>,
     pub pose_6dof: Option<([f32; 3], [f32; 4])>,
 }
 
@@ -32,6 +35,7 @@ impl Default for ExtendedCameraSettings {
             fov_y_deg: DEFAULT_CAMERA_FOV_Y_DEG,
             min_horiz_fov_deg: DEFAULT_CAMERA_MIN_HORIZ_FOV_DEG,
             far_plane: DEFAULT_CAMERA_FAR_PLANE,
+            near_plane_m: None,
             pose_6dof: None,
         }
     }
@@ -50,6 +54,30 @@ impl ExtendedCameraSettings {
         }
         self.fov_y_deg = fov_y_deg.clamp(10.0, 120.0);
         true
+    }
+
+    #[inline]
+    pub fn set_near_plane_m(&mut self, near_m: f32, min_m: f32) -> Option<f32> {
+        if !near_m.is_finite() {
+            return None;
+        }
+        let clamped = near_m.clamp(min_m.max(0.00001), MAX_CAMERA_NEAR_PLANE_M);
+        self.near_plane_m = Some(clamped);
+        Some(clamped)
+    }
+
+    #[inline]
+    pub fn effective_near_plane(&self, camera: &CameraState) -> f32 {
+        if let Some(near) = self.near_plane_m {
+            if near.is_finite() {
+                return near.clamp(0.00001, MAX_CAMERA_NEAR_PLANE_M);
+            }
+        }
+        if camera.near_plane.is_finite() {
+            camera.near_plane.clamp(0.00001, MAX_CAMERA_NEAR_PLANE_M)
+        } else {
+            0.05
+        }
     }
 
     #[inline]
@@ -162,6 +190,26 @@ fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 #[inline]
+fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+#[inline]
+fn normalize3_or(v: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
+    let l2 = dot3(v, v);
+    if l2.is_finite() && l2 > 1.0e-12 {
+        let inv = 1.0 / l2.sqrt();
+        [v[0] * inv, v[1] * inv, v[2] * inv]
+    } else {
+        fallback
+    }
+}
+
+#[inline]
 pub fn quat_view_matrix_rh(eye: [f32; 3], q: [f32; 4]) -> [[f32; 4]; 4] {
     let right = quat_rotate_vec3(q, [1.0, 0.0, 0.0]);
     let up = quat_rotate_vec3(q, [0.0, 1.0, 0.0]);
@@ -174,7 +222,8 @@ pub fn quat_view_matrix_rh(eye: [f32; 3], q: [f32; 4]) -> [[f32; 4]; 4] {
     ]
 }
 
-/// Resolves `(eye, forward, up, target)` from either the active 6-DOF pose or legacy orbit state.
+/// Resolves orthonormal `(eye, forward, up, target)` from either the active 6-DOF pose or
+/// spherical orbit state.
 #[inline]
 pub fn effective_eye_forward_up_target(
     camera: &CameraState,
@@ -182,19 +231,33 @@ pub fn effective_eye_forward_up_target(
 ) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {
     if let Some((eye, q)) = ext.pose_6dof {
         let (_right, up, forward) = quat_basis_rh(q);
-        let target = [
-            eye[0] + forward[0],
-            eye[1] + forward[1],
-            eye[2] + forward[2],
-        ];
-        (eye, forward, up, target)
+        let fwd = normalize3_or(forward, [0.0, 0.0, -1.0]);
+        let ortho_up = normalize3_or(up, [0.0, 1.0, 0.0]);
+        let target = [eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2]];
+        (eye, fwd, ortho_up, target)
     } else {
         let state = camera.clamped();
         let eye = orbit_eye_position_target(state.yaw, state.pitch, state.zoom, state.target);
-        let forward = orbit_forward(state.yaw, state.pitch);
-        let up = [0.0, 1.0, 0.0];
+        let forward = normalize3_or(orbit_forward(state.yaw, state.pitch), [0.0, 0.0, -1.0]);
+        let world_up = if forward[1].abs() > 0.999 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let right = normalize3_or(cross3(forward, world_up), [1.0, 0.0, 0.0]);
+        let up = normalize3_or(cross3(right, forward), [0.0, 1.0, 0.0]);
         (eye, forward, up, state.target)
     }
+}
+
+/// Returns `[eye_x, eye_y, eye_z, fwd_x, fwd_y, fwd_z, up_x, up_y, up_z]` reflecting the active
+/// 6-DOF pose (`pose_6dof`) or spherical orbit pose.
+#[inline]
+pub fn camera_pose_vectors(camera: &CameraState, ext: &ExtendedCameraSettings) -> [f32; 9] {
+    let (eye, fwd, up, _target) = effective_eye_forward_up_target(camera, ext);
+    [
+        eye[0], eye[1], eye[2], fwd[0], fwd[1], fwd[2], up[0], up[1], up[2],
+    ]
 }
 
 #[inline]
@@ -218,12 +281,8 @@ pub fn effective_view_projection(
     aspect: f32,
 ) -> [[f32; 4]; 4] {
     let view = effective_view_matrix(camera, ext);
-    let near = if camera.near_plane.is_finite() {
-        camera.near_plane.clamp(0.00001, 1_000.0)
-    } else {
-        0.05
-    };
-    let far = ext.far_plane.max(near + 1.0);
+    let near = ext.effective_near_plane(camera);
+    let far = ext.far_plane.max(near * 4.0 + 10.0);
     let tan_half_fov = ext.effective_tan_half_fov_y(aspect);
     let proj = perspective_rh_zo(tan_half_fov, aspect.max(0.05), near, far);
     mat4_mul_col(proj, view)
@@ -422,13 +481,20 @@ mod tests {
     }
 
     #[test]
-    fn pose_6dof_and_screen_ray_align_at_viewport_center_and_roll() {
+    fn pose_6dof_camera_pose_vectors_near_plane_and_screen_ray_align() {
         let cam = CameraState::default();
         let mut ext = ExtendedCameraSettings::default();
         let half_roll = 0.5 * 30.0_f32.to_radians();
         let q = [0.0, 0.0, half_roll.sin(), half_roll.cos()];
         ext.set_pose_6dof([10.0, 2.0, -4.0], q, 60.0)
             .expect("valid unit quaternion");
+        assert_eq!(ext.set_near_plane_m(25_000.0, 0.01), Some(25_000.0));
+        assert!((ext.effective_near_plane(&cam) - 25_000.0).abs() < 1.0e-3);
+
+        let vecs = camera_pose_vectors(&cam, &ext);
+        assert_eq!(&vecs[0..3], &[10.0, 2.0, -4.0]);
+        assert!((vecs[5] + 1.0).abs() < 1.0e-5);
+        assert!((vecs[6] + 0.5).abs() < 1.0e-4, "30 deg roll tilts +Y up toward -X: {vecs:?}");
 
         let vp = effective_view_projection(&cam, &ext, 360.0 / 800.0);
         let (eye, fwd, _up, _tgt) = effective_eye_forward_up_target(&cam, &ext);

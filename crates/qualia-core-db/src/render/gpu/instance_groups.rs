@@ -5,10 +5,24 @@ use std::ops::Range;
 
 pub(super) const MAX_INSTANCE_GROUPS: usize = 512;
 
+/// Stowed instance pool sentinel threshold (`scale <= 0.0105` is hidden from both forward draws and CSM shadows).
+pub(super) const STOWED_SENTINEL_MAX_SCALE_SQ: f32 = 0.0105 * 0.0105;
+
+#[inline]
+pub(super) fn instance_record_is_unstowed(rec: &GpuInstanceRecord) -> bool {
+    let m = &rec.world_from_local;
+    let sx2 = m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2];
+    let sy2 = m[1][0] * m[1][0] + m[1][1] * m[1][1] + m[1][2] * m[1][2];
+    let sz2 = m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2];
+    let max_s2 = sx2.max(sy2).max(sz2);
+    max_s2.is_finite() && max_s2 > STOWED_SENTINEL_MAX_SCALE_SQ
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct MeshInstanceGroup {
     pub indices: Range<u32>,
     pub source: Range<u32>,
+    pub shadow: Range<u32>,
     pub visible: Range<u32>,
     pub vertex_min: u32,
     pub vertex_max: u32,
@@ -83,6 +97,7 @@ pub(super) fn compile_groups(
         result.push(MeshInstanceGroup {
             indices: first_index..end_index,
             source: first_instance..end_instance,
+            shadow: first_instance..end_instance,
             visible: first_instance..end_instance,
             vertex_min: vmin,
             vertex_max: vmax,
@@ -150,6 +165,30 @@ pub(super) fn world_bounds(
     (!groups.is_empty()).then_some((min, max))
 }
 
+/// Compacts unstowed (`scale > 0.0105`) shadow-casting instances per group into `output` so
+/// stowed pool sentinels never execute in CSM4 sun shadow or local shadow atlas passes.
+pub(super) fn compact_group_shadow_casters(
+    groups: &mut [MeshInstanceGroup],
+    records: &[GpuInstanceRecord],
+    output: &mut Vec<GpuInstanceRecord>,
+) {
+    output.clear();
+    for group in groups {
+        let start = group.source.start as usize;
+        let end = (group.source.end as usize).min(records.len());
+        let shadow_start = output.len() as u32;
+        if start < end {
+            for rec in &records[start..end] {
+                if instance_record_is_unstowed(rec) {
+                    output.push(*rec);
+                }
+            }
+        }
+        let shadow_end = output.len() as u32;
+        group.shadow = shadow_start..shadow_end;
+    }
+}
+
 pub(super) fn compact_group_visibility(
     groups: &mut [MeshInstanceGroup],
     records: &[GpuInstanceRecord],
@@ -172,7 +211,7 @@ pub(super) fn compact_group_visibility(
         let end = group.source.end as usize;
         let source = &records[start..end];
         let selected = &mut indices[start..end];
-        let count = select_visible_mesh_instances(
+        let raw_count = select_visible_mesh_instances(
             group.bounds_min,
             group.bounds_max,
             model,
@@ -186,6 +225,19 @@ pub(super) fn compact_group_visibility(
             }
             source.len()
         });
+        // Filter out stowed sentinels (`scale <= 0.0105`) while preserving `selected` indices
+        // relative to `group.source` so GPU picking maps back to exact original `semantic_id`s.
+        let mut count = 0usize;
+        for read_idx in 0..raw_count {
+            let local_slot = selected[read_idx];
+            if source
+                .get(local_slot as usize)
+                .is_some_and(instance_record_is_unstowed)
+            {
+                selected[count] = local_slot;
+                count += 1;
+            }
+        }
         compact_visible_records(
             source,
             &selected[..count],
@@ -227,7 +279,7 @@ impl Iterator for DrawRanges<'_> {
     type Item = (Range<u32>, Range<u32>);
     fn next(&mut self) -> Option<Self::Item> {
         if self.groups.is_empty() {
-            if self.next != 0 {
+            if self.next != 0 || self.fallback_count == 0 {
                 return None;
             }
             self.next = 1;
@@ -240,7 +292,7 @@ impl Iterator for DrawRanges<'_> {
             let instances = if self.visible {
                 &group.visible
             } else {
-                &group.source
+                &group.shadow
             };
             if !range.is_empty() && !instances.is_empty() {
                 return Some((range, instances.clone()));

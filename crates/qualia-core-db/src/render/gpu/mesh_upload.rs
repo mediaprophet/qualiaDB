@@ -54,20 +54,50 @@ impl PortalGpu {
         if packed_records.len() % record_size != 0 {
             return Err(MeshInstanceUploadError::InvalidTransform { index: 0 });
         }
-        self.visible_mesh_instances.replace_packed(
+        let parsed_records: Vec<crate::render::instance_culling::GpuInstanceRecord> =
+            if packed_records.is_empty() {
+                Vec::new()
+            } else {
+                packed_records
+                    .chunks_exact(record_size)
+                    .map(bytemuck::pod_read_unaligned)
+                    .collect()
+            };
+        let shadow_filtered: Vec<crate::render::instance_culling::GpuInstanceRecord> =
+            parsed_records
+                .iter()
+                .copied()
+                .filter(super::instance_groups::instance_record_is_unstowed)
+                .collect();
+        let shadow_packed: &[u8] = if packed_records.is_empty() {
+            &[]
+        } else {
+            bytemuck::cast_slice(&shadow_filtered)
+        };
+        self.visible_mesh_instances.replace_culled_packed(
             &self.device,
             &self.queue,
             &self.mesh_instance_layout,
-            packed_records,
+            shadow_packed,
         )?;
-        if let Err(error) = self.mesh_instances.replace_packed(
-            &self.device,
-            &self.queue,
-            &self.mesh_instance_layout,
-            packed_records,
-        ) {
+        let shadow_upload_res = if packed_records.is_empty() {
+            self.mesh_instances.replace_packed(
+                &self.device,
+                &self.queue,
+                &self.mesh_instance_layout,
+                &[],
+            )
+        } else {
+            self.mesh_instances.replace_culled_packed(
+                &self.device,
+                &self.queue,
+                &self.mesh_instance_layout,
+                shadow_packed,
+            )
+        };
+        if let Err(error) = shadow_upload_res {
             let previous = bytemuck::cast_slice(&self.mesh_instance_source);
-            let _ = self.visible_mesh_instances.replace_packed(
+            let _ = self.visible_mesh_instances.replace_culled_packed(
                 &self.device,
                 &self.queue,
                 &self.mesh_instance_layout,
@@ -93,12 +123,7 @@ impl PortalGpu {
                 crate::render::instance_culling::GpuInstanceRecord::new(IDENTITY_MAT4, 0),
             );
         } else {
-            let record_size =
-                std::mem::size_of::<crate::render::instance_culling::GpuInstanceRecord>();
-            for bytes in packed_records.chunks_exact(record_size) {
-                self.mesh_instance_source
-                    .push(bytemuck::pod_read_unaligned(bytes));
-            }
+            self.mesh_instance_source.extend_from_slice(&parsed_records);
         }
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
@@ -503,6 +528,9 @@ impl PortalGpu {
             normal_workspace,
         });
         self.mesh_base_aabb = static_bounds; // for Phase 2 admission
+        if self.ground_cutaway_opacity < 0.99 {
+            self.apply_ground_cutaway_to_resident_mesh();
+        }
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
         self.gi_ddgi.mark_bvh_dirty();

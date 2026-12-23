@@ -363,15 +363,17 @@ impl super::refraction_glass::GlassCameraUniformGpu {
         let (eye, _fwd, _up, _tgt) =
             crate::render::portal_camera_ext::effective_eye_forward_up_target(cam, ext);
         let sun = cam.sun_dir;
+        let eff_near = ext.effective_near_plane(cam);
+        let eff_far = ext.far_plane.max(eff_near * 4.0 + 10.0);
         Self {
             view_projection: vp,
             view,
-            eye_and_near: [eye[0], eye[1], eye[2], cam.near_plane],
+            eye_and_near: [eye[0], eye[1], eye[2], eff_near],
             viewport_and_far: [
                 width as f32,
                 height as f32,
                 1.0 / (width.max(1) as f32),
-                ext.far_plane,
+                eff_far,
             ],
             sun_dir_radiance: [sun[0], sun[1], sun[2], cam.sun_intensity.max(0.5)],
             sky_ambient_mips: [0.35, 0.45, 0.62, 4.0],

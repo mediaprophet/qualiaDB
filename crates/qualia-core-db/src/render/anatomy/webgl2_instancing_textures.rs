@@ -1,7 +1,8 @@
 //! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
 //!
-//! WebGL2 (`#version 300 es`) content-addressed `<= 512px` RGBA8 texture residency and
-//! hardware `drawElementsInstanced` per-instance `mat4` stream helpers for `AnatomyWebGl2`.
+//! WebGL2 (`#version 300 es`) content-addressed `<= 512px` RGBA8 texture residency,
+//! hardware `drawElementsInstanced` per-instance `mat4` stream helpers, and dirty-slice updates
+//! for `AnatomyWebGl2`.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -14,7 +15,7 @@ use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass}
 use crate::render::instance_culling::{GpuInstanceRecord, MAX_GPU_MESH_INSTANCES};
 
 const MAX_WEBGL2_INSTANCE_GROUPS: usize = 512;
-const ACTIVE_INSTANCE_MIN_SCALE_SQ: f32 = 0.0101 * 0.0101;
+const ACTIVE_INSTANCE_MIN_SCALE_SQ: f32 = 0.0105 * 0.0105;
 
 pub(super) struct WebGl2ResidentTexture {
     pub texture: WebGlTexture,
@@ -26,6 +27,7 @@ pub(super) struct WebGl2ResidentTexture {
 #[derive(Clone, Debug)]
 pub(super) struct WebGl2InstanceGroup {
     pub indices: Range<u32>,
+    pub first_source: u32,
     pub source_count: u32,
     pub visible_offset: u32,
     pub visible_count: u32,
@@ -135,36 +137,14 @@ pub(super) fn evict_texture(
     }
 }
 
-pub(super) fn compile_and_upload_instance_groups(
-    gl: &WebGl2RenderingContext,
-    instance_buffer: &WebGlBuffer,
-    mesh_index_count: u32,
-    descriptors: &[u32],
-    packed_records: &[u8],
-) -> Result<(Vec<WebGl2InstanceGroup>, u32, u32), String> {
-    if mesh_index_count == 0 {
-        return Err("instance groups require an admitted mesh".into());
-    }
+fn validate_packed_instance_records(packed_records: &[u8], count: usize) -> Result<Vec<GpuInstanceRecord>, String> {
     let stride = std::mem::size_of::<GpuInstanceRecord>();
-    if packed_records.len() % stride != 0 {
-        return Err("invalid native instance record byte length".into());
-    }
-    let record_count = packed_records.len() / stride;
-    if record_count == 0 || record_count > 10_000 || record_count > MAX_GPU_MESH_INSTANCES {
-        return Err("native prototype record count outside 1..=10000".into());
-    }
-    if descriptors.is_empty()
-        || descriptors.len() % 4 != 0
-        || descriptors.len() / 4 > MAX_WEBGL2_INSTANCE_GROUPS
-    {
-        return Err("instance groups require 1..512 four-word descriptors".into());
-    }
     #[cfg(feature = "gpu-runtime")]
     etalon_render::instance_stream::validate_dirty_ranges_packed(
         packed_records,
         &[etalon_render::instance_stream::DirtyInstanceRange::new(
             0,
-            record_count as u32,
+            count as u32,
         )],
     )
     .map_err(|e| format!("invalid prototype instance: {e:?}"))?;
@@ -174,55 +154,36 @@ pub(super) fn compile_and_upload_instance_groups(
         .map(bytemuck::pod_read_unaligned)
         .collect();
     #[cfg(not(feature = "gpu-runtime"))]
-    if records.iter().any(|r| {
-        r.world_from_local.iter().flatten().any(|v| !v.is_finite())
-            || r.normal_from_local.iter().flatten().any(|v| !v.is_finite())
-            || !r.orientation_sign.is_finite()
-    }) {
+    if records.len() != count
+        || records.iter().any(|r| {
+            r.world_from_local.iter().flatten().any(|v| !v.is_finite())
+                || r.normal_from_local.iter().flatten().any(|v| !v.is_finite())
+                || !r.orientation_sign.is_finite()
+        })
+    {
         return Err("invalid prototype instance: non-finite matrix element".into());
     }
+    Ok(records)
+}
 
-    let mut groups = Vec::with_capacity(descriptors.len() / 4);
-    let mut visible_matrices: Vec<[[f32; 4]; 4]> = Vec::with_capacity(record_count);
-    let (mut next_index, mut next_instance) = (0u32, 0u32);
-
-    for words in descriptors.chunks_exact(4) {
-        let [first_index, index_count, first_instance, count] =
-            [words[0], words[1], words[2], words[3]];
-        let end_index = first_index
-            .checked_add(index_count)
-            .ok_or("group index overflow")?;
-        let end_instance = first_instance
-            .checked_add(count)
-            .ok_or("group instance overflow")?;
-        if first_index != next_index
-            || first_instance != next_instance
-            || index_count == 0
-            || index_count % 3 != 0
-            || count == 0
-            || end_index > mesh_index_count
-            || end_instance as usize > record_count
-        {
-            return Err("instance groups must partition triangles and records exactly once".into());
-        }
+fn rebuild_and_upload_visible_buffer(
+    gl: &WebGl2RenderingContext,
+    instance_buffer: &WebGlBuffer,
+    groups: &mut [WebGl2InstanceGroup],
+    records: &[GpuInstanceRecord],
+) -> Result<u32, String> {
+    let mut visible_matrices: Vec<[[f32; 4]; 4]> = Vec::with_capacity(records.len());
+    for group in groups {
+        let start = group.first_source as usize;
+        let end = start.saturating_add(group.source_count as usize).min(records.len());
         let visible_offset = visible_matrices.len() as u32;
-        for rec in &records[first_instance as usize..end_instance as usize] {
+        for rec in &records[start..end] {
             if instance_matrix_is_active(&rec.world_from_local) {
                 visible_matrices.push(rec.world_from_local);
             }
         }
-        let visible_count = (visible_matrices.len() as u32) - visible_offset;
-        groups.push(WebGl2InstanceGroup {
-            indices: first_index..end_index,
-            source_count: count,
-            visible_offset,
-            visible_count,
-        });
-        next_index = end_index;
-        next_instance = end_instance;
-    }
-    if next_index != mesh_index_count || next_instance as usize != record_count {
-        return Err("instance group partition leaves unowned geometry or records".into());
+        group.visible_offset = visible_offset;
+        group.visible_count = (visible_matrices.len() as u32) - visible_offset;
     }
 
     let _ = gl.get_error();
@@ -248,6 +209,100 @@ pub(super) fn compile_and_upload_instance_groups(
     if gl.get_error() != WebGl2RenderingContext::NO_ERROR {
         return Err("webgl2_instance_buffer_upload_failed".into());
     }
+    Ok(visible_matrices.len() as u32)
+}
 
-    Ok((groups, record_count as u32, visible_matrices.len() as u32))
+pub(super) fn compile_and_upload_instance_groups(
+    gl: &WebGl2RenderingContext,
+    instance_buffer: &WebGlBuffer,
+    mesh_index_count: u32,
+    descriptors: &[u32],
+    packed_records: &[u8],
+) -> Result<(Vec<WebGl2InstanceGroup>, Vec<GpuInstanceRecord>, u32, u32), String> {
+    if mesh_index_count == 0 {
+        return Err("instance groups require an admitted mesh".into());
+    }
+    let stride = std::mem::size_of::<GpuInstanceRecord>();
+    if packed_records.len() % stride != 0 {
+        return Err("invalid native instance record byte length".into());
+    }
+    let record_count = packed_records.len() / stride;
+    if record_count == 0 || record_count > 10_000 || record_count > MAX_GPU_MESH_INSTANCES {
+        return Err("native prototype record count outside 1..=10000".into());
+    }
+    if descriptors.is_empty()
+        || descriptors.len() % 4 != 0
+        || descriptors.len() / 4 > MAX_WEBGL2_INSTANCE_GROUPS
+    {
+        return Err("instance groups require 1..512 four-word descriptors".into());
+    }
+    let records = validate_packed_instance_records(packed_records, record_count)?;
+
+    let mut groups = Vec::with_capacity(descriptors.len() / 4);
+    let (mut next_index, mut next_instance) = (0u32, 0u32);
+
+    for words in descriptors.chunks_exact(4) {
+        let [first_index, index_count, first_instance, count] =
+            [words[0], words[1], words[2], words[3]];
+        let end_index = first_index
+            .checked_add(index_count)
+            .ok_or("group index overflow")?;
+        let end_instance = first_instance
+            .checked_add(count)
+            .ok_or("group instance overflow")?;
+        if first_index != next_index
+            || first_instance != next_instance
+            || index_count == 0
+            || index_count % 3 != 0
+            || count == 0
+            || end_index > mesh_index_count
+            || end_instance as usize > record_count
+        {
+            return Err("instance groups must partition triangles and records exactly once".into());
+        }
+        groups.push(WebGl2InstanceGroup {
+            indices: first_index..end_index,
+            first_source: first_instance,
+            source_count: count,
+            visible_offset: 0,
+            visible_count: 0,
+        });
+        next_index = end_index;
+        next_instance = end_instance;
+    }
+    if next_index != mesh_index_count || next_instance as usize != record_count {
+        return Err("instance group partition leaves unowned geometry or records".into());
+    }
+
+    let visible_count =
+        rebuild_and_upload_visible_buffer(gl, instance_buffer, &mut groups, &records)?;
+    Ok((groups, records, record_count as u32, visible_count))
+}
+
+pub(super) fn update_instance_slice(
+    gl: &WebGl2RenderingContext,
+    instance_buffer: &WebGlBuffer,
+    groups: &mut [WebGl2InstanceGroup],
+    source_records: &mut [GpuInstanceRecord],
+    first_instance: u32,
+    packed_records: &[u8],
+) -> Result<u32, String> {
+    if packed_records.is_empty() {
+        return Ok(groups.iter().map(|g| g.visible_count).sum());
+    }
+    let stride = std::mem::size_of::<GpuInstanceRecord>();
+    if packed_records.len() % stride != 0 {
+        return Err("invalid instance slice byte length".into());
+    }
+    let slice_count = packed_records.len() / stride;
+    let first = first_instance as usize;
+    let end = first
+        .checked_add(slice_count)
+        .ok_or("instance slice range overflow")?;
+    if end > source_records.len() {
+        return Err("instance slice exceeds resident WebGL2 instance count".into());
+    }
+    let updated = validate_packed_instance_records(packed_records, slice_count)?;
+    source_records[first..end].copy_from_slice(&updated);
+    rebuild_and_upload_visible_buffer(gl, instance_buffer, groups, source_records)
 }

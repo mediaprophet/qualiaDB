@@ -49,4 +49,58 @@ impl QualiaPortal {
         )?;
         Ok(receipt.into())
     }
+
+    /// Updates sub-slice `[first_instance .. first_instance + count]` of the resident mesh instance
+    /// stream on WebGPU (`PortalGpu`) or WebGL2 (`AnatomyWebGl2`) without re-sending static
+    /// instances across WASM FFI.
+    pub fn update_mesh_instance_slice(
+        &mut self,
+        first_instance: u32,
+        packed_records: &[u8],
+    ) -> Result<(), JsValue> {
+        if !self.preserve_authored_frame {
+            return Err(JsValue::from_str(
+                "prototype groups require the preserved authored scene frame",
+            ));
+        }
+        self.adopt_pending_gpu();
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.update_mesh_instance_slice(first_instance, packed_records)
+                .map_err(|e| JsValue::from_str(&e))
+        } else if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            webgl2
+                .update_mesh_instance_slice(first_instance, packed_records)
+                .map_err(|e| JsValue::from_str(&e))
+        } else {
+            Err(JsValue::from_str("native GPU instance groups unavailable"))
+        }
+    }
+
+    /// Uploads packed 12-float clustered local/spot lights (`[pos_x, pos_y, pos_z, range_m,
+    /// color_r, color_g, color_b, intensity, dir_x, dir_y, dir_z, cone_cos]`) for `cluster_light.wgsl`.
+    pub fn set_scene_lights_packed(&mut self, lights_f32: &[f32]) {
+        self.adopt_pending_gpu();
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.set_scene_lights_packed(lights_f32);
+        }
+    }
+
+    /// Clears all active clustered local/spot scene lights.
+    pub fn clear_scene_lights(&mut self) {
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.clear_scene_lights();
+        }
+    }
+
+    /// Modulates base terrain organ (`0 .. base_organ_index_end`) opacity (`[0.15, 1.0]`,
+    /// semi-translucent when `< 0.99`) for live Rhizosphere X-Ray ground cutaway on WebGPU & WebGL2.
+    pub fn set_ground_cutaway_opacity(&mut self, opacity: f32) {
+        self.adopt_pending_gpu();
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.set_ground_cutaway_opacity(opacity);
+        }
+        if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            webgl2.set_ground_cutaway_opacity(opacity);
+        }
+    }
 }

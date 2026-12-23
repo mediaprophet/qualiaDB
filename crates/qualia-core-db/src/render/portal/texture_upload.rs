@@ -130,27 +130,41 @@ impl QualiaPortal {
             {
                 return Ok(true);
             }
-            let decoded = match ingest_portal_texture_with_max_dim(
+            let features = gpu.device_features();
+            let requested_srgb = space == TextureColorSpace::Srgb;
+            match crate::render::portal_load_textures::ingest_portal_texture_for_gpu(
                 Some(mime),
                 encoded,
                 self.max_texture_dimension,
                 Some(cpu_semantic),
+                features,
+                requested_srgb,
             )
             .map_err(|error| JsValue::from_str(&format!("Portal texture decode: {error}")))?
             {
-                PortalTextureIngest::Rgba8(decoded) => decoded,
+                PortalTextureIngest::CompressedKtx2(compressed) => {
+                    gpu.upload_resident_texture_compressed_ktx2(space, semantic, &compressed)
+                        .map_err(|error| {
+                            JsValue::from_str(&format!("Portal compressed texture upload: {error}"))
+                        })?;
+                    return Ok(true);
+                }
+                PortalTextureIngest::Rgba8(decoded) => {
+                    gpu.upload_resident_texture_rgba8_with_mips(
+                        identity,
+                        space,
+                        semantic,
+                        decoded.width,
+                        decoded.height,
+                        &decoded.rgba8,
+                    )
+                    .map_err(|error| {
+                        JsValue::from_str(&format!("Portal texture upload: {error}"))
+                    })?;
+                    return Ok(true);
+                }
                 PortalTextureIngest::SkippedTranscode => return Ok(false),
-            };
-            gpu.upload_resident_texture_rgba8_with_mips(
-                identity,
-                space,
-                semantic,
-                decoded.width,
-                decoded.height,
-                &decoded.rgba8,
-            )
-            .map_err(|error| JsValue::from_str(&format!("Portal texture upload: {error}")))?;
-            return Ok(true);
+            }
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -172,7 +186,8 @@ impl QualiaPortal {
                 .map_err(|error| JsValue::from_str(&format!("Portal texture decode: {error}")))?
                 {
                     PortalTextureIngest::Rgba8(decoded) => decoded,
-                    PortalTextureIngest::SkippedTranscode => return Ok(false),
+                    PortalTextureIngest::SkippedTranscode
+                    | PortalTextureIngest::CompressedKtx2(_) => return Ok(false),
                 };
                 webgl2.upload_texture_rgba8(
                     identity,

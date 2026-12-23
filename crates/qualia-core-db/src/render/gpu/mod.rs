@@ -667,6 +667,8 @@ pub struct PortalGpu {
     camera: CameraState,
     camera_ext: crate::render::portal_camera_ext::ExtendedCameraSettings,
     anim_shadow_tick_counter: u32,
+    base_organ_index_end: u32,
+    ground_cutaway_opacity: f32,
     observer: ObserverStandpoint,
     particle_buf: etalon::Buffer,
     _particle_reservation: crate::gpu_context::VramReservation<'static>,
