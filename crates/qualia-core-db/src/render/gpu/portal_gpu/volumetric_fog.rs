@@ -38,7 +38,7 @@ struct FroxelVolumeResources {
 pub(crate) struct VolumetricFogGpu {
     layout: Option<etalon::BindGroupLayout>,
     pipeline: Option<etalon::ComputePipeline>,
-    composite: FroxelCompositeGpu,
+    composite: Option<FroxelCompositeGpu>,
     resources: Option<FroxelVolumeResources>,
     enabled: bool,
     tier: FroxelHardwareTier,
@@ -54,7 +54,6 @@ impl VolumetricFogGpu {
         hdr_format: Option<etalon::TextureFormat>,
     ) -> Self {
         let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0;
-        let composite = FroxelCompositeGpu::new(device, sdr_format, hdr_format);
         let uniform = FroxelFogUniform::sky_synced_default(FroxelHardwareTier::H3)
             .expect("H3 default froxel uniform");
         let sun_cascade = FroxelSunShadowUniform {
@@ -70,7 +69,7 @@ impl VolumetricFogGpu {
             return Self {
                 layout: None,
                 pipeline: None,
-                composite,
+                composite: None,
                 resources: None,
                 enabled: false,
                 tier: FroxelHardwareTier::H3,
@@ -79,6 +78,7 @@ impl VolumetricFogGpu {
                 last_summary: None,
             };
         }
+        let composite = Some(FroxelCompositeGpu::new(device, sdr_format, hdr_format));
         let cs = etalon::ShaderStages::COMPUTE;
         let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
             label: Some("portal-froxel-fog-layout"),
@@ -386,7 +386,10 @@ impl VolumetricFogGpu {
         let Some(res) = self.resources.as_ref() else {
             return 0;
         };
-        let draws = self.composite.record(
+        let Some(composite) = self.composite.as_ref() else {
+            return 0;
+        };
+        let draws = composite.record(
             device,
             encoder,
             &res.uniform_buf,

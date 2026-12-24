@@ -271,10 +271,15 @@ impl IndirectSlabGpu {
             usage: etalon::BufferUsages::VERTEX | etalon::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let indirect_usage = if cull_pipeline.is_some() {
+            etalon::BufferUsages::INDIRECT | etalon::BufferUsages::COPY_DST
+        } else {
+            etalon::BufferUsages::COPY_DST
+        };
         let shadow_draw_cmds_buf = device.create_buffer(&etalon::BufferDescriptor {
             label: Some("portal-slab-shadow-draw-indirect"),
             size: (MAX_SLAB_INSTANCES * std::mem::size_of::<DrawIndexedIndirectCommand>()) as u64,
-            usage: etalon::BufferUsages::INDIRECT | etalon::BufferUsages::COPY_DST,
+            usage: indirect_usage,
             mapped_at_creation: false,
         });
 

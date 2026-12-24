@@ -82,12 +82,17 @@ impl GiReflectionsGpu {
         });
         let surfel_bytes =
             ((RT_SURFEL_BUCKET_COUNT as usize) * std::mem::size_of::<RtSurfelBucketGpu>()) as u64;
+        let surfel_usage = if compute_supported {
+            etalon::BufferUsages::STORAGE
+                | etalon::BufferUsages::COPY_DST
+                | etalon::BufferUsages::COPY_SRC
+        } else {
+            etalon::BufferUsages::COPY_DST | etalon::BufferUsages::COPY_SRC
+        };
         let surfel_buf = device.create_buffer(&etalon::BufferDescriptor {
             label: Some("portal-rt-surfel-cache"),
             size: surfel_bytes,
-            usage: etalon::BufferUsages::STORAGE
-                | etalon::BufferUsages::COPY_DST
-                | etalon::BufferUsages::COPY_SRC,
+            usage: surfel_usage,
             mapped_at_creation: false,
         });
 

@@ -69,8 +69,10 @@ impl DdgiRuntimeGpu {
     pub(in crate::render::gpu) fn new(device: &etalon::Device, queue: &etalon::Queue) -> Self {
         let compute_supported = device.limits().max_compute_workgroups_per_dimension > 0;
         let cfg = DdgiGridConfig::default();
-        let (atlas_a, atlas_a_view) = create_ddgi_atlas(device, &cfg, "portal-ddgi-atlas-a");
-        let (atlas_b, atlas_b_view) = create_ddgi_atlas(device, &cfg, "portal-ddgi-atlas-b");
+        let (atlas_a, atlas_a_view) =
+            create_ddgi_atlas(device, &cfg, compute_supported, "portal-ddgi-atlas-a");
+        let (atlas_b, atlas_b_view) =
+            create_ddgi_atlas(device, &cfg, compute_supported, "portal-ddgi-atlas-b");
         clear_ddgi_atlas_bands01(queue, &cfg, &atlas_a);
         clear_ddgi_atlas_bands01(queue, &cfg, &atlas_b);
         upload_brdf_lut_band2(queue, &cfg, &atlas_a);
@@ -98,21 +100,30 @@ impl DdgiRuntimeGpu {
             usage: etalon::BufferUsages::COPY_SRC | etalon::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let storage_or_copy = if compute_supported {
+            etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST
+        } else {
+            etalon::BufferUsages::COPY_DST
+        };
         let bvh_nodes_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-gi-bvh-nodes"),
             contents: bytemuck::bytes_of(&SceneBvhNodeGpu::zeroed()),
-            usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+            usage: storage_or_copy,
         });
         let bvh_tris_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-gi-bvh-tris"),
             contents: bytemuck::bytes_of(&SceneBvhTriGpu::zeroed()),
-            usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+            usage: storage_or_copy,
         });
         let ray_bytes = (cfg.total_probes() as u64) * (DDGI_RAYS_PER_PROBE as u64) * 16;
         let ray_results_buf = device.create_buffer(&etalon::BufferDescriptor {
             label: Some("portal-ddgi-ray-results"),
             size: ray_bytes.max(64),
-            usage: etalon::BufferUsages::STORAGE,
+            usage: if compute_supported {
+                etalon::BufferUsages::STORAGE
+            } else {
+                etalon::BufferUsages::COPY_DST
+            },
             mapped_at_creation: false,
         });
         let (trace_layout, trace_pipeline, blend_layout, blend_irr_pipeline, blend_vis_pipeline) =

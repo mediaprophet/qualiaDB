@@ -8,9 +8,17 @@ use etalon_render::texture_codec::f32_to_f16_bits;
 pub(super) fn create_ddgi_atlas(
     device: &etalon::Device,
     cfg: &DdgiGridConfig,
+    compute_supported: bool,
     label: &str,
 ) -> (etalon::Texture, etalon::TextureView) {
     let (width, height) = cfg.atlas_dimensions();
+    let usage = if compute_supported {
+        etalon::TextureUsages::TEXTURE_BINDING
+            | etalon::TextureUsages::STORAGE_BINDING
+            | etalon::TextureUsages::COPY_DST
+    } else {
+        etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST
+    };
     let tex = device.create_texture(&etalon::TextureDescriptor {
         label: Some(label),
         size: etalon::Extent3d {
@@ -22,9 +30,7 @@ pub(super) fn create_ddgi_atlas(
         sample_count: 1,
         dimension: etalon::TextureDimension::D2,
         format: etalon::TextureFormat::Rgba16Float,
-        usage: etalon::TextureUsages::TEXTURE_BINDING
-            | etalon::TextureUsages::STORAGE_BINDING
-            | etalon::TextureUsages::COPY_DST,
+        usage,
         view_formats: &[],
     });
     let view = tex.create_view(&etalon::TextureViewDescriptor::default());

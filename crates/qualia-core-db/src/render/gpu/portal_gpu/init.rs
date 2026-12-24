@@ -971,19 +971,6 @@ impl PortalGpu {
             &mesh_frame_layout,
         );
 
-        // Surface otherwise-silent deferred pipeline/shader creation errors. Dawn (WebGPU) is far
-        // stricter than the native backends, so a pipeline that builds on desktop can be invalid in
-        // the browser and silently render nothing; log it instead of leaving a black viewport.
-        //
-        // The selected Etalon wgpu backend normalizes the WebGPU no-error
-        // `null`/`undefined` result to `None` in future_pop_error_scope. Await
-        // the same validation scope on browser and native paths so invalid
-        // pipeline/shader creation is reported instead of silently discarded.
-        let scope_err = error_scope.pop().await;
-        if let Some(err) = scope_err {
-            return Err(format!("renderer pipeline/shader creation failed: {err}"));
-        }
-
         let emf_state = emf_pipeline::EmfState::new(&device, format)?;
 
         let identity_instance =
@@ -1016,6 +1003,13 @@ impl PortalGpu {
             format,
             probe_hdr_format(&device).then_some(HDR_FORMAT),
         );
+
+        // Surface otherwise-silent deferred pipeline/shader creation errors across ALL
+        // core and SOTA passes so no post-scope pipeline can trigger an uncaptured WASM panic.
+        let scope_err = error_scope.pop().await;
+        if let Some(err) = scope_err {
+            return Err(format!("renderer pipeline/shader creation failed: {err}"));
+        }
         Ok(Self {
             pass_timings,
             device,

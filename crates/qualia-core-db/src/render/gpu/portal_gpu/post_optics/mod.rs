@@ -54,6 +54,8 @@ impl PostOpticsRuntimeGpu {
         sdr_format: etalon::TextureFormat,
         _hdr_format: Option<etalon::TextureFormat>,
     ) -> Self {
+        let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
+            && device.limits().max_storage_buffers_per_shader_stage >= 2;
         let ae_uniform = AutoExposureUniform::default();
         let ae_uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-ae-uniform"),
@@ -63,21 +65,26 @@ impl PostOpticsRuntimeGpu {
         let ae_hist_buf = device.create_buffer(&etalon::BufferDescriptor {
             label: Some("portal-ae-histogram-256"),
             size: 256 * 4,
-            usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+            usage: if compute_ok {
+                etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST
+            } else {
+                etalon::BufferUsages::COPY_DST
+            },
             mapped_at_creation: false,
         });
         let ae_summary_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-ae-summary-16b"),
             contents: bytemuck::bytes_of(&AutoExposureSummaryGpu::default()),
-            usage: etalon::BufferUsages::STORAGE
-                | etalon::BufferUsages::COPY_DST
-                | etalon::BufferUsages::COPY_SRC,
+            usage: if compute_ok {
+                etalon::BufferUsages::STORAGE
+                    | etalon::BufferUsages::COPY_DST
+                    | etalon::BufferUsages::COPY_SRC
+            } else {
+                etalon::BufferUsages::COPY_DST | etalon::BufferUsages::COPY_SRC
+            },
         });
 
-        let (ae_layout, ae_build_pipe, ae_reduce_pipe) =
-            if device.limits().max_compute_workgroups_per_dimension > 0
-                && device.limits().max_storage_buffers_per_shader_stage >= 2
-            {
+        let (ae_layout, ae_build_pipe, ae_reduce_pipe) = if compute_ok {
                 let cs = etalon::ShaderStages::COMPUTE;
                 let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
                     label: Some("portal-ae-layout"),

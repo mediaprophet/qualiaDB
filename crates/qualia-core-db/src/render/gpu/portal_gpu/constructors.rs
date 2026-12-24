@@ -2,7 +2,9 @@
 use super::super::native_device;
 use super::super::PortalGpu;
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
-use super::super::{mark_portal_gpu_canvas_claimed, portal_gpu_init_aborted};
+use super::super::{
+    mark_portal_gpu_canvas_claimed, portal_gpu_canvas_claimed, portal_gpu_init_aborted,
+};
 use std::sync::Arc;
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
 use wasm_bindgen::JsCast;
@@ -354,6 +356,12 @@ impl PortalGpu {
                 if portal_gpu_init_aborted() {
                     return Err("aborted".into());
                 }
+                // Once `getContext("webgpu")` has claimed the canvas, `getContext("webgl2")`
+                // on the same DOM element always fails per HTML Canvas spec; return the WebGPU
+                // error directly so the caller replaces the canvas with a fresh clone first.
+                if portal_gpu_canvas_claimed() {
+                    return Err(webgpu_error);
+                }
                 match Self::try_new_gl_instance(canvas, particle_cap).await {
                     Ok(gpu) => Ok(gpu),
                     Err(error) if error == "aborted" => Err(error),
@@ -470,24 +478,18 @@ impl PortalGpu {
         let required_features = adapter.features()
             & (etalon::Features::TIMESTAMP_QUERY
                 | etalon::Features::INDIRECT_FIRST_INSTANCE
-                | etalon::Features::EXPERIMENTAL_RAY_QUERY
                 | etalon::Features::TEXTURE_COMPRESSION_BC
                 | etalon::Features::TEXTURE_COMPRESSION_ETC2
                 | etalon::Features::TEXTURE_COMPRESSION_ASTC);
-        let mut required_limits = if adapter.get_info().backend == etalon::Backend::Gl {
+        let required_limits = if adapter.get_info().backend == etalon::Backend::Gl {
             adapter.limits()
         } else {
-            crate::gpu_context::webgpu_minimum_limits()
+            crate::gpu_context::negotiate_required_limits(&adapter.limits())
         };
-        if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
-            required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
-        }
         adapter
             .request_device(&etalon::DeviceDescriptor {
                 label: Some("qualia-portal-gpu"),
                 required_features,
-                // Request minimum WebGPU limits on WebGPU, or the adapter's advertised
-                // limits on WebGL2 (which pairs with DownlevelFlags::READ_ONLY_STORAGE_EMULATION).
                 required_limits,
                 ..Default::default()
             })
