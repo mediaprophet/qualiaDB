@@ -89,6 +89,10 @@ const VALID_IMPORT_NS: &[&str] = &[
     "memory",
     "simd",
     "channel",
+    "vec",
+    "type",
+    "surface",
+    "scene3d",
 ];
 
 /// Checks program-all.

@@ -99,6 +99,10 @@ pub fn binding_effect(path: &str) -> Effect {
         p if p.starts_with("math.") || p.starts_with("rdf.") => Effect::Pure,
         p if p.starts_with("web.")
             || p.starts_with("ui.")
+            || p.starts_with("vec.")
+            || p.starts_with("type.")
+            || p.starts_with("surface.")
+            || p.starts_with("scene3d.")
             || p.starts_with("form.")
             || p.starts_with("input.")
             || p.starts_with("validate.")

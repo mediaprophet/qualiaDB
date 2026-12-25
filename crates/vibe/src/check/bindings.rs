@@ -343,6 +343,31 @@ pub(super) const BINDING_PATHS: &[&str] = &[
     "memory.layout_soa",
     "simd.validate_boundary",
     "channel.lock_free_spsc",
+    // VibeScript v0.02 Standard Library (UI, Vector, Typography, Surface & Tri-Target 3D)
+    "ui.theme",
+    "ui.box",
+    "ui.row",
+    "ui.col",
+    "ui.grid",
+    "ui.state",
+    "ui.spring",
+    "ui.solve",
+    "vec.circle",
+    "vec.rect",
+    "vec.path",
+    "vec.polygon",
+    "vec.boolean",
+    "vec.gradient",
+    "vec.to_svg",
+    "type.resolve_stack",
+    "type.measure",
+    "surface.shader_fill",
+    "surface.viewport_10d",
+    "surface.diegetic_quad",
+    "scene3d.camera",
+    "scene3d.light",
+    "scene3d.instance_pga",
+    "scene3d.backend_profile",
 ];
 
 #[cfg(test)]
@@ -356,6 +381,22 @@ mod predicate_binding_tests {
             assert!(crate::check_cell(&crate::parse_cell(source).unwrap()).is_ok());
         }
         let unknown = crate::parse_cell("= crypto.unregistered_predicate_operator(42)").unwrap();
+        assert!(crate::check_cell(&unknown).is_err());
+    }
+
+    #[test]
+    fn ui_vec_surface_bindings_typecheck_pure_without_widening_unknown_paths() {
+        let src = r##"
+pure fn ui_theme() -> Record {
+    let tile_svg = vec.to_svg([
+        vec.rect(0.0, 0.0, 80.0, 80.0, 0.0, "#02060d"),
+        vec.path("M 80 0 L 0 0 L 0 80", "none", "rgba(0,229,255,0.24)")
+    ], 80.0, 80.0);
+    return ui.theme({ bg: "#02060d", tile_svg: tile_svg });
+}
+"##;
+        assert!(crate::load_program(src).is_ok());
+        let unknown = crate::parse_cell("= vec.unregistered_op(1)").unwrap();
         assert!(crate::check_cell(&unknown).is_err());
     }
 }
