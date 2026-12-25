@@ -60,11 +60,30 @@ impl QualiaPortal {
                         c[3] *= a;
                     }
                 }
+                let part_positions = &accum.positions[before as usize..];
                 recolor_monochrome_eucalyptus_span(
                     &id,
-                    &accum.positions[before as usize..],
+                    part_positions,
                     &mut accum.colors[before as usize..],
                 );
+                let mut min_p = [f32::INFINITY; 3];
+                let mut max_p = [f32::NEG_INFINITY; 3];
+                for p in part_positions {
+                    for axis in 0..3 {
+                        if p[axis].is_finite() {
+                            min_p[axis] = min_p[axis].min(p[axis]);
+                            max_p[axis] = max_p[axis].max(p[axis]);
+                        }
+                    }
+                }
+                let bounding_radius_m = if min_p[0] <= max_p[0] {
+                    let dx = f64::from(max_p[0] - min_p[0]) * 0.5;
+                    let dy = f64::from(max_p[1] - min_p[1]) * 0.5;
+                    let dz = f64::from(max_p[2] - min_p[2]) * 0.5;
+                    (dx * dx + dy * dy + dz * dz).sqrt().max(0.1)
+                } else {
+                    1.0
+                };
                 let span = js_sys::Object::new();
                 Reflect::set(&span, &JsValue::from_str("id"), &JsValue::from_str(&id))?;
                 Reflect::set(
@@ -86,6 +105,11 @@ impl QualiaPortal {
                     &span,
                     &JsValue::from_str("index_count"),
                     &JsValue::from_f64((accum.indices.len() as u32 - first_index) as f64),
+                )?;
+                Reflect::set(
+                    &span,
+                    &JsValue::from_str("bounding_radius_m"),
+                    &JsValue::from_f64(bounding_radius_m),
                 )?;
                 spans.push(&span);
             }

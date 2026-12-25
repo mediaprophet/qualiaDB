@@ -49,6 +49,7 @@ pub(crate) struct SceneAnimation {
     frames: u64,
     uploaded_vertices: u64,
     failed_uploads: u64,
+    cpu_skin_accum_s: f64,
     timeline: ActivityTimeline,
 }
 
@@ -184,6 +185,19 @@ impl QualiaPortal {
                 .gpu
                 .as_ref()
                 .is_some_and(|gpu| gpu.gpu_skinning_active());
+        let cpu_step_dt = if !gpu_skin_ready && !compact {
+            self.scene_animation.cpu_skin_accum_s += dt;
+            if self.scene_animation.uploaded_vertices > 0
+                && self.scene_animation.cpu_skin_accum_s < 0.085
+            {
+                return Ok(());
+            }
+            let step = self.scene_animation.cpu_skin_accum_s.min(0.25);
+            self.scene_animation.cpu_skin_accum_s = 0.0;
+            step
+        } else {
+            dt
+        };
         let mut dirty_compact = false;
         let mut dirty_gpu_palette = false;
         let actor_count = self.scene_animation.actors.len();
@@ -234,7 +248,7 @@ impl QualiaPortal {
             }
             actor
                 .player
-                .advance(dt, self.scene_animation.reduced_motion)
+                .advance(cpu_step_dt, self.scene_animation.reduced_motion)
                 .map_err(|_| JsValue::from_str("native skeletal frame failed"))?;
             if let Some(body) = self.cpu_body.as_mut() {
                 body.update_authored_span(actor.start, actor.player.positions());

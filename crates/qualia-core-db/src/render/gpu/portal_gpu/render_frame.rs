@@ -226,49 +226,90 @@ impl PortalGpu {
                 .ok_or_else(|| "renderer has no output target".to_string())?
         };
 
+        let emulated_storage_backend = self.device.limits().max_storage_buffer_binding_size == 0;
+        let low_power_wasm_sdr = emulated_storage_backend
+            || (cfg!(target_arch = "wasm32")
+                && self
+                    .sota16
+                    .anvil_knobs
+                    .is_some_and(|k| k.profile.as_u8() <= 1));
+
         self.update_mesh_instance_visibility();
         self.rebind_svt_materials_if_needed()?;
-        let svt_feedback_pass = if self.svt.has_registered_textures() && self.mesh.is_some() {
-            // Flush camera/model uniform belt copies so the GPU feedback pass sees this frame's exact transforms.
-            self.queue.submit(Some(encoder.finish()));
-            let summary = self.run_svt_feedback_pass()?;
-            encoder = self
-                .sota16
-                .encoder_guard
-                .create_command_encoder(&self.device, "portal-viewport-post-svt-encoder")
-                .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
-            summary
-        } else {
+        let svt_feedback_pass =
+            if !low_power_wasm_sdr && self.svt.has_registered_textures() && self.mesh.is_some() {
+                // Flush camera/model uniform belt copies so the GPU feedback pass sees this frame's exact transforms.
+                self.queue.submit(Some(encoder.finish()));
+                let summary = self.run_svt_feedback_pass()?;
+                encoder = self
+                    .sota16
+                    .encoder_guard
+                    .create_command_encoder(&self.device, "portal-viewport-post-svt-encoder")
+                    .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
+                summary
+            } else {
+                None
+            };
+        let wind_field_pass = if low_power_wasm_sdr {
             None
+        } else {
+            self.sota16.wind_field.record_pass(&self.queue, &mut encoder, time)
         };
-        let wind_field_pass = self.sota16.wind_field.record_pass(&self.queue, &mut encoder, time);
-        let cohort_deform_pass = self.cohort_deform.record_pass(
-            &self.queue,
-            &mut encoder,
-            time,
-            self.sota16.wind_field.wind_speed_m_s(),
-            self.mesh_generation,
-        );
+        let cohort_deform_pass = if low_power_wasm_sdr {
+            None
+        } else {
+            self.cohort_deform.record_pass(
+                &self.queue,
+                &mut encoder,
+                time,
+                self.sota16.wind_field.wind_speed_m_s(),
+                self.mesh_generation,
+            )
+        };
         if cohort_deform_pass.is_some() {
             self.shadow_map_dirty = true;
         }
-        let (meshlet_eye, _fwd, _up, _tgt) =
-            crate::render::portal_camera_ext::effective_eye_forward_up_target(
-                &self.camera,
-                &self.camera_ext,
-            );
-        let meshlet_cut_pass = self.meshlet_dag.record_cut_pass(
-            &self.queue,
-            &mut encoder,
-            meshlet_eye,
-            self.height,
-            self.mesh_generation,
-        );
-        let ibl_convolve_dispatches = self.record_ibl_cubemap_pass(&mut encoder);
-        let cluster_light_pass = self.record_cluster_light_pass(&mut encoder);
-        let ddgi_gi_pass = self.record_ddgi_gi_pass(&mut encoder);
-        let hzb_cull_stats = self.record_hzb_indirect_cull_pass(&mut encoder, time);
-        let biome_grass_stats = self.record_biome_grass_compute_pass(&mut encoder, time);
+        let meshlet_cut_pass = if low_power_wasm_sdr {
+            None
+        } else {
+            let (meshlet_eye, _fwd, _up, _tgt) =
+                crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                    &self.camera,
+                    &self.camera_ext,
+                );
+            self.meshlet_dag.record_cut_pass(
+                &self.queue,
+                &mut encoder,
+                meshlet_eye,
+                self.height,
+                self.mesh_generation,
+            )
+        };
+        let ibl_convolve_dispatches = if emulated_storage_backend {
+            None
+        } else {
+            self.record_ibl_cubemap_pass(&mut encoder)
+        };
+        let cluster_light_pass = if low_power_wasm_sdr {
+            None
+        } else {
+            self.record_cluster_light_pass(&mut encoder)
+        };
+        let ddgi_gi_pass = if low_power_wasm_sdr {
+            None
+        } else {
+            self.record_ddgi_gi_pass(&mut encoder)
+        };
+        let hzb_cull_stats = if low_power_wasm_sdr {
+            None
+        } else {
+            self.record_hzb_indirect_cull_pass(&mut encoder, time)
+        };
+        let biome_grass_stats = if low_power_wasm_sdr {
+            None
+        } else {
+            self.record_biome_grass_compute_pass(&mut encoder, time)
+        };
         self.write_ao_uniform(&mut encoder);
         self.pass_timings.marker(&mut encoder, 0);
         let ao_prepass_draws = self.record_ao_pass(&mut encoder);
@@ -299,20 +340,21 @@ impl PortalGpu {
 
         let aov_mode = self.aov_output_mode;
         let aov_bypass = aov_mode != super::super::AovOutputMode::Beauty;
-        let use_bloom = !aov_bypass && self.hdr_exposure_available();
+        let use_bloom = !aov_bypass && !low_power_wasm_sdr && self.hdr_exposure_available();
         let holograph_only = self.holographic.is_some()
             && self.mesh.is_none()
             && !self.terrain.has_geometry()
             && !self.indirect_slab.has_geometry()
             && !self.biome_grass.has_geometry();
         let use_hdr_scene = !aov_bypass
+            && !low_power_wasm_sdr
             && !holograph_only
             && (use_bloom
                 || self
                     .output_chain
                     .as_ref()
                     .is_some_and(output_pass::OutputChain::uses_hdr_scene));
-        let temporal_scene_view = if aov_bypass {
+        let temporal_scene_view = if aov_bypass || low_power_wasm_sdr {
             None
         } else {
             temporal
@@ -582,7 +624,7 @@ impl PortalGpu {
                 }
             }
         } else {
-            let scene_target = if aov_bypass {
+            let scene_target = if aov_bypass || low_power_wasm_sdr {
                 &view
             } else {
                 temporal_scene_view
@@ -772,7 +814,12 @@ impl PortalGpu {
 
                 pass.set_pipeline(&self.ambient_pipeline);
                 pass.set_bind_group(0, &self.ambient_bind_group, &[]);
-                let ambient_draw = ambient_draw_instances(self.particle_count);
+                let raw_ambient = ambient_draw_instances(self.particle_count);
+                let ambient_draw = if low_power_wasm_sdr {
+                    raw_ambient.min(256)
+                } else {
+                    raw_ambient
+                };
                 if self.ambient_enabled && ambient_draw > 0 {
                     pass.draw(0..6, 0..ambient_draw);
                     trace_counts.ambient_particle_draws =
@@ -781,7 +828,12 @@ impl PortalGpu {
             }
         }
 
-        if !use_hdr_scene && !aov_bypass && self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
+        if !low_power_wasm_sdr
+            && !use_hdr_scene
+            && !aov_bypass
+            && self.sota16.refraction_glass.has_glass()
+            && temporal_scene_view.is_none()
+        {
             if let Some(off_tex) = self.offscreen_texture.as_ref() {
                 let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera_ext(
                     &self.camera,
@@ -803,7 +855,7 @@ impl PortalGpu {
                 );
             }
         }
-        if !use_hdr_scene && !aov_bypass && temporal_scene_view.is_none() {
+        if !low_power_wasm_sdr && !use_hdr_scene && !aov_bypass && temporal_scene_view.is_none() {
             let comp_draws = self.sota16.volumetric_fog.record_composite(
                 &self.device,
                 &mut encoder,
@@ -817,7 +869,7 @@ impl PortalGpu {
         }
 
         self.pass_timings.marker(&mut encoder, 4);
-        if !aov_bypass {
+        if !aov_bypass && !low_power_wasm_sdr {
             if let Some((schedule, host_producers)) = temporal {
                 self.record_temporal_producers(&mut encoder);
                 if let Some(producers) = host_producers {
@@ -841,7 +893,7 @@ impl PortalGpu {
         let oa_replaces_bloom =
             !aov_bypass && !temporal_recorded && use_hdr_scene && self.bloom.is_some()
                 && self.sota16.post_optics.output_adapt_active();
-        if !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
+        if !low_power_wasm_sdr && !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
             if use_hdr_scene {
                 if use_bloom {
                     run_bloom_passes(
@@ -863,7 +915,7 @@ impl PortalGpu {
             }
         }
 
-        if !aov_bypass {
+        if !aov_bypass && !low_power_wasm_sdr {
             let ae_dispatches = if let Some(b) = self.bloom.as_ref() {
                 self.sota16.post_optics.record_auto_exposure(
                     &self.device,

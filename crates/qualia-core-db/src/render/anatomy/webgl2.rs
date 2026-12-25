@@ -1104,9 +1104,11 @@ impl AnatomyWebGl2 {
             }
         }
 
-        let error = self.gl.get_error();
-        if error != WebGl2RenderingContext::NO_ERROR {
-            return Err(JsValue::from_str(&format!("webgl2_draw_error_{error:#x}")));
+        if self.frame_count < 4 || self.frame_count % 120 == 0 {
+            let error = self.gl.get_error();
+            if error != WebGl2RenderingContext::NO_ERROR {
+                return Err(JsValue::from_str(&format!("webgl2_draw_error_{error:#x}")));
+            }
         }
         self.frame_count = self.frame_count.saturating_add(1);
         Ok(())

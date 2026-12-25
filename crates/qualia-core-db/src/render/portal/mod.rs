@@ -1019,6 +1019,24 @@ impl QualiaPortal {
             .set_shadows_enabled(enabled, self.gpu.as_mut());
     }
 
+    /// Atomically apply an Anvil `H0..=H6MultiDisplay` (`0..=6`) runtime profile on `PortalGpu`,
+    /// governing SVT atlas budgets, meshlet error thresholds, GI ladder (`H0H1IblOnly` vs `DDGI` vs
+    /// `SurfelBvh`), SSR, CSM shadow cascade count, AO, 3D froxel volumetric fog (`None` on `H0`/`H1`),
+    /// and TAA/CAS. Returns `true` when applied on an active `PortalGpu` backend.
+    pub fn apply_anvil_runtime_tier(&mut self, tier_u8: u8) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let (Some(gpu), Some(profile)) = (
+                self.gpu.as_mut(),
+                etalon_render::AnvilRuntimeProfile::from_u8(tier_u8),
+            ) {
+                return gpu.apply_anvil_profile(profile).is_ok();
+            }
+        }
+        let _ = tier_u8;
+        false
+    }
+
     /// Whether the active backend supports the shadow pass.
     pub fn shadows_available(&self) -> bool {
         PortalGraphicsState::shadows_available(self.gpu.as_ref())
