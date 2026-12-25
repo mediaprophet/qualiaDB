@@ -7,10 +7,11 @@
 
 use super::super::PortalGpu;
 use etalon::util::DeviceExt;
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::ReadbackChannelKind;
 use etalon_render::{
     validate_direction_envelopes, AtmosphereWindExtensionGpu, FluidPressureFieldGpu,
-    InstructiveDirectionEnvelopeGpu, ReadbackChannelKind, MAX_ACTIVE_WIND_ENVELOPES,
-    WIND_FIELD_WGSL,
+    InstructiveDirectionEnvelopeGpu, MAX_ACTIVE_WIND_ENVELOPES, WIND_FIELD_WGSL,
 };
 
 const WORKGROUP_SIZE_X: u32 = 64;
@@ -35,6 +36,7 @@ struct WindFieldBuffers {
     dispatch_buf: etalon::Buffer,
     _envelopes_buf: etalon::Buffer,
     buoyancy_buf: etalon::Buffer,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     wind_grid_buf: etalon::Buffer,
     bind_group: etalon::BindGroup,
     cell_count: u32,
@@ -294,6 +296,7 @@ impl WindFieldGpu {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wind_grid_buffer(&self) -> Option<&etalon::Buffer> {
         self.buffers.as_ref().map(|b| &b.wind_grid_buf)
     }

@@ -10,10 +10,11 @@ mod output_adapt;
 
 use super::super::PortalGpu;
 use etalon::util::DeviceExt;
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::ReadbackChannelKind;
 use etalon_render::{
     cas_sharpness_for_tier, halton_jitter_2_3, AutoExposureSummaryGpu, AutoExposureUniform,
-    ObserverLensMode, ObserverLensUniform, PostOpticsUniform, ReadbackChannelKind,
-    AUTO_EXPOSURE_HISTOGRAM_WGSL,
+    ObserverLensMode, ObserverLensUniform, PostOpticsUniform, AUTO_EXPOSURE_HISTOGRAM_WGSL,
 };
 use output_adapt::OutputAdaptGpu;
 

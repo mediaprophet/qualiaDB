@@ -15,6 +15,7 @@ use etalon::util::DeviceExt;
 pub(in crate::render::gpu) struct MeshSkinningGpu {
     pub(super) skinning_buf: etalon::Buffer,
     pub(super) uniform_cpu: SkinningPaletteUniform,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     parity_gpu: Option<SkinMorphParityGpu>,
     palette_uploads: u64,
     vertex_buffer_reuploads: u64,

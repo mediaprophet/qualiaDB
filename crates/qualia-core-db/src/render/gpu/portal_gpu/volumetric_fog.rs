@@ -6,9 +6,10 @@
 
 use super::super::PortalGpu;
 use etalon::util::DeviceExt;
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::ReadbackChannelKind;
 use etalon_render::{
-    FroxelFogUniform, FroxelHardwareTier, FroxelSunShadowUniform, ReadbackChannelKind,
-    FROXEL_VOLUMETRIC_FOG_WGSL,
+    FroxelFogUniform, FroxelHardwareTier, FroxelSunShadowUniform, FROXEL_VOLUMETRIC_FOG_WGSL,
 };
 
 use super::volumetric_fog_composite::FroxelCompositeGpu;
@@ -27,6 +28,7 @@ struct FroxelVolumeResources {
     dims: [u32; 3],
     uniform_buf: etalon::Buffer,
     sun_cascade_buf: etalon::Buffer,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     froxel_tex: etalon::Texture,
     froxel_storage_view: etalon::TextureView,
     froxel_sampled_view: etalon::TextureView,

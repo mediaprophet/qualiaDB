@@ -9,6 +9,7 @@ use etalon_render::biome_scatter::{
     BiomeWindUniformGpu, EcotopeGpuPatchGpu, GrassBladeInstance, GrassBladeSegmentVertex,
     GrassScatterConfig, GrassScatterUniformGpu,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use etalon_render::indirect_cull::DrawIndexedIndirectCommand;
 use etalon_render::shaders::BIOME_GRASS_WGSL;
 

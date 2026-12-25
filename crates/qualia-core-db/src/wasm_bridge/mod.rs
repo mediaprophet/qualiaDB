@@ -3,15 +3,15 @@
 
 #[cfg(feature = "wasm-scientific")]
 mod bio;
-#[cfg(feature = "wasm-scientific")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm-scientific"))]
 pub use bio::*;
 #[cfg(feature = "wasm-scientific")]
 mod chemistry;
-#[cfg(feature = "wasm-scientific")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm-scientific"))]
 pub use chemistry::*;
 #[cfg(feature = "wasm-scientific")]
 mod medical;
-#[cfg(feature = "wasm-scientific")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm-scientific"))]
 pub use medical::*;
 mod semantic;
 #[allow(unused_imports)]
@@ -25,7 +25,7 @@ pub use dataio::*;
 /// Civics welfare / VaR / simulation receipts — available without GPU scientific stack.
 #[cfg(any(feature = "wasm-scientific", feature = "wasm-webcivics"))]
 mod compute;
-#[cfg(any(feature = "wasm-scientific", feature = "wasm-webcivics"))]
+#[cfg(all(target_arch = "wasm32", any(feature = "wasm-scientific", feature = "wasm-webcivics")))]
 pub use compute::*;
 // Computational-engine exports (linear algebra, CAS, statistics, numerics, exact,
 // units, transforms, graph) — the solver/CAS math surfaced to the full-wasm bundle.
@@ -45,5 +45,5 @@ mod governance;
 pub use governance::*;
 #[cfg(feature = "wasm-scientific")]
 mod geometry;
-#[cfg(feature = "wasm-scientific")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm-scientific"))]
 pub use geometry::*;

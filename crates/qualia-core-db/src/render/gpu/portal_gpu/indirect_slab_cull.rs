@@ -3,9 +3,10 @@
 //!
 //! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
 
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::biome_scatter::SlabCullCountersGpu;
 use etalon_render::biome_scatter::{
-    BiomeWindUniformGpu, SlabCullCountersGpu, SlabCullInputGpu, SlabCullStats, SlabInstanceVertex,
-    SlabShadingMode,
+    BiomeWindUniformGpu, SlabCullInputGpu, SlabCullStats, SlabInstanceVertex, SlabShadingMode,
 };
 use etalon_render::indirect_cull::{
     build_hzb_mip_chain_zero_heap, cull_and_select_lod_indirect_with_viewport_zero_heap,

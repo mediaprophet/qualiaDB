@@ -4,9 +4,9 @@
 //! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
 
 use bytemuck::{Pod, Zeroable};
-use etalon_render::texture_codec::{
-    decode_gpu_feedback_rgba16u, SvtFeedbackRequest, SvtPyramidSpec,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::texture_codec::decode_gpu_feedback_rgba16u;
+use etalon_render::texture_codec::{SvtFeedbackRequest, SvtPyramidSpec};
 
 pub(super) const SVT_FEEDBACK_UNIFORM_STRIDE: u64 = 256;
 pub(super) const SVT_MAX_FEEDBACK_DRAWS: usize = 256;

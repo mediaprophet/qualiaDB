@@ -3,6 +3,7 @@
 use super::super::{
     AovOutputMode, PassTraceEntry, PortalGpu, RenderFallbackCounters, RenderPassTrace,
 };
+#[cfg(not(target_arch = "wasm32"))]
 use crate::render::telemetry::SystemTelemetry;
 
 impl PortalGpu {

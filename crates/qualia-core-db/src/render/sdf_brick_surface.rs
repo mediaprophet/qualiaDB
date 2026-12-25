@@ -30,12 +30,12 @@ const MAX_SEMANTIC_GROUPS: usize = 512;
 const EDGE_SLOTS: usize = 1 << 20;
 const MAX_EDGE_PROBES: usize = 32_000_000;
 
-pub(crate) struct SdfBrickSurface {
+pub struct SdfBrickSurface {
     pub mesh: Mesh,
     pub ranges: Vec<SubmeshRange>,
 }
 
-pub(crate) fn decode_sdfb_mesh(bytes: &[u8]) -> Result<Option<SdfBrickSurface>, String> {
+pub fn decode_sdfb_mesh(bytes: &[u8]) -> Result<Option<SdfBrickSurface>, String> {
     read_container_sdfb(bytes)?.map(extract).transpose()
 }
 

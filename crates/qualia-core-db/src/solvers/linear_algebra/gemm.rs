@@ -278,6 +278,7 @@ pub(crate) fn gemm_cpu_simd(
     gemm_cpu_scalar(transa, transb, m, n, k, alpha, a, b, beta, c)
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[inline(always)]
 fn write_scalar_c(idx: usize, acc: f64, alpha: f64, beta: f64, c: &mut [f64]) {
     c[idx] = if beta == 0.0 {
@@ -287,6 +288,7 @@ fn write_scalar_c(idx: usize, acc: f64, alpha: f64, beta: f64, c: &mut [f64]) {
     };
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[inline]
 fn gemm_scalar_panel_rows(
     transa: Transpose,
@@ -1203,23 +1205,23 @@ pub(crate) fn dot_f64_scalar(a: &[f64], b: &[f64]) -> f64 {
 
 #[inline]
 pub(crate) fn dot_f64_simd(a: &[f64], b: &[f64]) -> f64 {
-    let len = a.len().min(b.len());
+    let _len = a.len().min(b.len());
     #[cfg(target_arch = "x86_64")]
     {
         if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
-            return unsafe { dot_f64_avx2_fma(a, b, len) };
+            return unsafe { dot_f64_avx2_fma(a, b, _len) };
         }
-        return unsafe { dot_f64_sse2(a, b, len) };
+        return unsafe { dot_f64_sse2(a, b, _len) };
     }
     #[cfg(target_arch = "aarch64")]
     {
         if std::arch::is_aarch64_feature_detected!("neon") {
-            return unsafe { dot_f64_neon(a, b, len) };
+            return unsafe { dot_f64_neon(a, b, _len) };
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
     {
-        return dot_f64_wasm(a, b, len);
+        return dot_f64_wasm(a, b, _len);
     }
     #[allow(unreachable_code)]
     dot_f64_scalar(a, b)
@@ -1235,26 +1237,26 @@ pub(crate) fn axpy_f64_scalar(alpha: f64, x: &[f64], y: &mut [f64]) {
 
 #[inline]
 pub(crate) fn axpy_f64_simd(alpha: f64, x: &[f64], y: &mut [f64]) {
-    let len = x.len().min(y.len());
+    let _len = x.len().min(y.len());
     #[cfg(target_arch = "x86_64")]
     {
         if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
-            unsafe { axpy_f64_avx2_fma(alpha, x, y, len) };
+            unsafe { axpy_f64_avx2_fma(alpha, x, y, _len) };
             return;
         }
-        unsafe { axpy_f64_sse2(alpha, x, y, len) };
+        unsafe { axpy_f64_sse2(alpha, x, y, _len) };
         return;
     }
     #[cfg(target_arch = "aarch64")]
     {
         if std::arch::is_aarch64_feature_detected!("neon") {
-            unsafe { axpy_f64_neon(alpha, x, y, len) };
+            unsafe { axpy_f64_neon(alpha, x, y, _len) };
             return;
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
     {
-        axpy_f64_wasm(alpha, x, y, len);
+        axpy_f64_wasm(alpha, x, y, _len);
         return;
     }
     #[allow(unreachable_code)]
@@ -1271,26 +1273,26 @@ pub(crate) fn add_f64_scalar(a: &[f64], b: &[f64], out: &mut [f64]) {
 
 #[inline]
 pub(crate) fn add_f64_simd(a: &[f64], b: &[f64], out: &mut [f64]) {
-    let len = a.len().min(b.len()).min(out.len());
+    let _len = a.len().min(b.len()).min(out.len());
     #[cfg(target_arch = "x86_64")]
     {
         if std::is_x86_feature_detected!("avx2") {
-            unsafe { add_f64_avx2(a, b, out, len) };
+            unsafe { add_f64_avx2(a, b, out, _len) };
             return;
         }
-        unsafe { add_f64_sse2(a, b, out, len) };
+        unsafe { add_f64_sse2(a, b, out, _len) };
         return;
     }
     #[cfg(target_arch = "aarch64")]
     {
         if std::arch::is_aarch64_feature_detected!("neon") {
-            unsafe { add_f64_neon(a, b, out, len) };
+            unsafe { add_f64_neon(a, b, out, _len) };
             return;
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
     {
-        add_f64_wasm(a, b, out, len);
+        add_f64_wasm(a, b, out, _len);
         return;
     }
     #[allow(unreachable_code)]

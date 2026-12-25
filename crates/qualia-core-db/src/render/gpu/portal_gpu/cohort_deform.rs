@@ -234,6 +234,7 @@ impl CohortDeformGpu {
         self.uniform.dynamics[3] = self.dt_s;
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn flutter_energy_buffer(&self) -> Option<&etalon::Buffer> {
         self.buffers.as_ref().map(|b| &b.flutter_energy_buf)
     }

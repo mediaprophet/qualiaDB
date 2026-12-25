@@ -20,6 +20,7 @@ use crate::solvers::grounding::{
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(test)]
 use crate::wal::commit_semantic_mutation;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::wal::{WalHandoffResult, WriteAheadLog};
 use crate::webizen::{SlgArena, SlgOpcode, VmFrame};
 use crate::{q_hash, NQuin};

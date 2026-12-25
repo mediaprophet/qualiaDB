@@ -596,8 +596,9 @@ pub use space_colonization::{
 };
 pub use sparse_voxel_octree::{Svo, SvoError, SvoNode, SvoRayHit, SVO_EMPTY};
 pub use spatial_order::{
-    hilbert_encode_2d, morton_decode_2d, morton_encode_2d, morton_encode_3d, sort_by_hilbert_2d,
-    sort_by_morton_2d, sort_by_morton_3d, SpatialOrderError, SpatialOrderHeader,
+    compact3_21, hilbert_decode_2d, hilbert_encode_2d, morton_decode_2d, morton_decode_3d,
+    morton_encode_2d, morton_encode_3d, sort_by_hilbert_2d, sort_by_morton_2d,
+    sort_by_morton_3d, SpatialOrderError, SpatialOrderHeader,
 };
 pub use statistical_manifold::{
     fisher_distance, fisher_inner_product, kl_bregman_form, kl_divergence, neg_entropy,

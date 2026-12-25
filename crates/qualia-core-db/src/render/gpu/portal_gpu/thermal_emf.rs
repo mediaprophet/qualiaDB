@@ -13,6 +13,7 @@ use etalon_render::spectral::matter64_emf::{
     ThermalEnvUniform, ThermalNodeTopology,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 const WORKGROUP_SIZE_X: u32 = 64;
 
 /// Pass telemetry summary recorded into `RenderPassTrace` for live `thermal_emf_solve` passes.
@@ -23,6 +24,7 @@ pub struct ThermalEmfPassSummary {
     pub node_count: u32,
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct ThermalEmfBuffers {
     env_buf: etalon::Buffer,
     matter_a: etalon::Buffer,
@@ -41,6 +43,7 @@ struct ThermalEmfBuffers {
 /// Resident GPU pipeline and ping-pong buffers for `thermal_emf.wgsl`.
 pub(crate) struct ThermalEmfGpu {
     layout: Option<etalon::BindGroupLayout>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pipeline: Option<etalon::ComputePipeline>,
     buffers: Option<ThermalEmfBuffers>,
     pending_trace: Option<ThermalEmfPassSummary>,
@@ -247,6 +250,7 @@ impl ThermalEmfGpu {
         Ok(())
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn record_steps(
         &mut self,
         queue: &etalon::Queue,

@@ -10,9 +10,10 @@ use super::post_optics::PostOpticsRuntimeGpu;
 use super::refraction_glass::RefractionGlassGpu;
 use super::volumetric_fog::VolumetricFogGpu;
 use super::wind_field::WindFieldGpu;
+#[cfg(not(target_arch = "wasm32"))]
+use etalon_render::ReadbackChannelKind;
 use etalon_render::{
-    FrameEncoderBudgetGuard, ReadbackChannelKind, ReadbackPoolConfig, ReadbackPoolTelemetry,
-    ReadbackStagingPool,
+    FrameEncoderBudgetGuard, ReadbackPoolConfig, ReadbackPoolTelemetry, ReadbackStagingPool,
 };
 
 const BOX_DOWNSAMPLE_WGSL: &str = r#"

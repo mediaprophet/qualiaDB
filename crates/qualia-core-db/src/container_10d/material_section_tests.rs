@@ -349,3 +349,41 @@ fn sampler_cache_indices_cover_every_supported_state_exactly_once() {
     }
     assert!(seen.into_iter().all(|value| value));
 }
+
+#[test]
+fn mat5_mm64_multi_kingdom_presets_preserve_conservation_and_kirchhoff() {
+    use super::super::material_m64_emf::{
+        decode_mat5_matter_emf_sidecar_into, encode_mat5_matter_emf_sidecar,
+        mat5_matter_emf_encoded_len, material_record_from_wave_matter_preset, Mat5MatterEmfBinding,
+        WaveMatterPreset,
+    };
+
+    let presets = [
+        (101u64, "fungal_chitin_sporocarp"),
+        (102u64, "lichen_bryophyte_thallus"),
+        (103u64, "aquatic_kelp_macrophyte"),
+        (104u64, "succulent_hydrenchyma"),
+    ];
+    let mut bindings = Vec::with_capacity(presets.len());
+    for (id, name) in presets {
+        let preset = WaveMatterPreset::by_name(name)
+            .unwrap_or_else(|| panic!("missing WaveMatterPreset {name}"));
+        let mat = material_record_from_wave_matter_preset(id, &preset)
+            .unwrap_or_else(|e| panic!("material mapping failed for {name}: {e:?}"));
+        assert_eq!(mat.id, id);
+        let binding = Mat5MatterEmfBinding::from_preset(id, &preset);
+        binding
+            .validate(0)
+            .unwrap_or_else(|e| panic!("MM64 validation failed for {name}: {e:?}"));
+        bindings.push(binding);
+    }
+
+    let mut encoded = vec![0u8; mat5_matter_emf_encoded_len(bindings.len()).unwrap()];
+    encode_mat5_matter_emf_sidecar(&bindings, &mut encoded).expect("encode multi-kingdom MM64");
+    let mut decoded = vec![bindings[0]; bindings.len()];
+    let count =
+        decode_mat5_matter_emf_sidecar_into(&encoded, &mut decoded).expect("decode MM64");
+    assert_eq!(count, presets.len());
+    assert_eq!(decoded, bindings);
+}
+

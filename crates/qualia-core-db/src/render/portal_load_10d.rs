@@ -12,7 +12,7 @@ use crate::container_10d::{MaterialRecord, SubmeshRange};
 #[path = "sdf_brick_surface.rs"]
 mod sdf_brick_surface;
 #[allow(unused_imports)]
-pub(crate) use sdf_brick_surface::decode_sdfb_mesh;
+pub use sdf_brick_surface::{decode_sdfb_mesh, SdfBrickSurface};
 #[allow(unused_imports)]
 pub(crate) use sdf_brick_surface::decode_registered_cutaway;
 pub use sdf_brick_surface::{
