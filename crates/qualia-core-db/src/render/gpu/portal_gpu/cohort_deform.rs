@@ -311,19 +311,23 @@ impl PortalGpu {
         cohorts: &[CohortDescriptor],
         rest_vertices: &[CohortRestVertexGpu],
     ) -> Result<(), String> {
-        let mesh = self
-            .mesh
-            .as_ref()
-            .ok_or_else(|| "upload a mesh before configuring structural cohorts".to_string())?;
-        self.cohort_deform.configure(
-            &self.device,
-            cohorts,
-            rest_vertices,
-            &mesh.vertex_buf,
-            &mesh.normal_buf,
-            mesh.vertex_count,
-            self.mesh_generation,
-        )
+        if self.mesh.is_none() {
+            return Err("upload a mesh before configuring structural cohorts".to_string());
+        }
+        self.ensure_cohort_deform();
+        let mesh = self.mesh.as_ref().expect("mesh checked");
+        self.cohort_deform
+            .as_mut()
+            .expect("cohort_deform initialized")
+            .configure(
+                &self.device,
+                cohorts,
+                rest_vertices,
+                &mesh.vertex_buf,
+                &mesh.normal_buf,
+                mesh.vertex_count,
+                self.mesh_generation,
+            )
     }
 
     /// Updates wind/tip forcing uniform for `cohort_deform.wgsl` (zero CPU vertex re-uploads).
@@ -335,19 +339,31 @@ impl PortalGpu {
         gust_amp: f32,
         gust_omega: f32,
     ) {
-        self.cohort_deform.set_forcing(
+        self.pending_cohort_forcing = Some((
             wind_load_n_per_m,
             tip_load_n,
             beam_length_m,
             gust_amp,
             gust_omega,
-        );
+        ));
+        if let Some(cd) = self.cohort_deform.as_mut() {
+            cd.set_forcing(
+                wind_load_n_per_m,
+                tip_load_n,
+                beam_length_m,
+                gust_amp,
+                gust_omega,
+            );
+        }
     }
 
     /// Enables/disables CorrelatedWindField downstream phase lag `tau_c` and sets `dt_s` for
     /// foliar flutter kinetic energy reduction into the 64-byte `FlutterEnergyBuffer`.
     pub fn set_cohort_wind_phase_lag(&mut self, enabled: bool, dt_s: f32) {
-        self.cohort_deform.set_wind_phase_lag(enabled, dt_s);
+        self.pending_cohort_phase_lag = Some((enabled, dt_s));
+        if let Some(cd) = self.cohort_deform.as_mut() {
+            cd.set_wind_phase_lag(enabled, dt_s);
+        }
     }
 
     /// Reads back the 64-byte per-cohort foliar flutter kinetic energy reduction (`uJ`) strictly
@@ -356,7 +372,11 @@ impl PortalGpu {
     pub fn readback_flutter_energy(
         &mut self,
     ) -> Result<etalon_render::FlutterEnergyReadbackGpu, String> {
-        let Some(src_buf) = self.cohort_deform.flutter_energy_buffer() else {
+        let Some(src_buf) = self
+            .cohort_deform
+            .as_ref()
+            .and_then(|cd| cd.flutter_energy_buffer())
+        else {
             return Err("structural cohorts are not configured".into());
         };
         let bytes = self.sota16.readback_compact_blocking(
@@ -372,17 +392,21 @@ impl PortalGpu {
 
     /// Clears resident structural cohort deformation state.
     pub fn clear_structural_cohorts(&mut self) {
-        self.cohort_deform.clear();
+        if let Some(cd) = self.cohort_deform.as_mut() {
+            cd.clear();
+        }
     }
 
     /// Returns cumulative CPU vertex re-uploads performed since cohort configuration (always 0).
     pub fn cohort_cpu_vertex_reuploads(&self) -> u64 {
-        self.cohort_deform.cpu_vertex_reuploads()
+        self.cohort_deform
+            .as_ref()
+            .map_or(0, |cd| cd.cpu_vertex_reuploads())
     }
 
     /// Returns the most recent GPU `cohort_deform` pass summary.
     pub fn last_cohort_deform_summary(&self) -> Option<CohortDeformPassSummary> {
-        self.cohort_deform.last_summary()
+        self.cohort_deform.as_ref().and_then(|cd| cd.last_summary())
     }
 
     /// Reads back live GPU-deformed `Float32x3` positions directly from `mesh.vertex_buf`.

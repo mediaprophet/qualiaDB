@@ -418,15 +418,9 @@ impl PortalGpu {
         config: GrassScatterConfig,
         wind: BiomeWindUniformGpu,
     ) -> Result<(), String> {
-        self.biome_grass.configure_scatter(
-            &self.device,
-            &self.queue,
-            terrain_samples,
-            grid_dim,
-            min_xz,
-            max_xz,
-            config,
-            wind,
+        self.ensure_biome_grass();
+        self.biome_grass.as_mut().expect("biome_grass initialized").configure_scatter(
+            &self.device, &self.queue, terrain_samples, grid_dim, min_xz, max_xz, config, wind,
         )
     }
 
@@ -438,18 +432,19 @@ impl PortalGpu {
         _patches: &[EcotopeGpuPatchGpu],
         wind: BiomeWindUniformGpu,
     ) -> Result<(), String> {
-        self.biome_grass
-            .upload_cpu_blades(&self.device, blades, wind)
+        if blades.is_empty() && self.biome_grass.is_none() { return Ok(()); }
+        self.ensure_biome_grass();
+        self.biome_grass.as_mut().expect("biome_grass initialized").upload_cpu_blades(&self.device, blades, wind)
     }
 
     /// Clears all GPU/CPU biome grass scatter state.
     pub fn clear_biome_grass(&mut self) {
-        self.biome_grass.clear();
+        if let Some(bg) = self.biome_grass.as_mut() { bg.clear(); }
     }
 
     /// Returns telemetry from the most recent biome grass compute/render pass.
     pub fn last_biome_grass_stats(&self) -> BiomeGrassStats {
-        self.biome_grass.stats()
+        self.biome_grass.as_ref().map(|bg| bg.stats()).unwrap_or_default()
     }
 
     /// Reads back the real GPU-written `DrawIndexedIndirectCommand::instance_count` and every
@@ -458,10 +453,13 @@ impl PortalGpu {
     pub fn readback_biome_grass_instances(
         &mut self,
     ) -> Result<(u32, Vec<GrassBladeInstance>), String> {
-        let Some(scatter) = self.biome_grass.gpu_scatter.as_ref() else {
+        let Some(bg) = self.biome_grass.as_mut() else {
             return Err("GPU grass scatter pipeline is unavailable on this adapter".to_string());
         };
-        if !self.biome_grass.gpu_scatter_active {
+        let Some(scatter) = bg.gpu_scatter.as_ref() else {
+            return Err("GPU grass scatter pipeline is unavailable on this adapter".to_string());
+        };
+        if !bg.gpu_scatter_active {
             return Ok((0, Vec::new()));
         }
         let cmd_bytes = std::mem::size_of::<DrawIndexedIndirectCommand>() as u64;
@@ -474,7 +472,7 @@ impl PortalGpu {
         )?;
         let cmd: DrawIndexedIndirectCommand = *bytemuck::from_bytes(&cmd_raw);
         let count = cmd.instance_count.min(scatter.max_blades);
-        self.biome_grass.stats.blade_count = count;
+        bg.stats.blade_count = count;
         if count == 0 {
             return Ok((0, Vec::new()));
         }

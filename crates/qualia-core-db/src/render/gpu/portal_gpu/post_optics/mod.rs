@@ -37,7 +37,8 @@ pub(crate) struct PostOpticsRuntimeGpu {
     ae_uniform: AutoExposureUniform,
     ae_enabled: bool,
     po_uniform: PostOpticsUniform,
-    oa: OutputAdaptGpu,
+    oa: Option<OutputAdaptGpu>,
+    anvil_output_mode: u32,
     taa_jitter_enabled: bool,
     taa_jitter_phases: u32,
     taa_frame_counter: u32,
@@ -49,10 +50,10 @@ pub(crate) struct PostOpticsRuntimeGpu {
 impl PostOpticsRuntimeGpu {
     pub(crate) fn new(
         device: &etalon::Device,
-        queue: &etalon::Queue,
+        _queue: &etalon::Queue,
         width: u32,
         height: u32,
-        sdr_format: etalon::TextureFormat,
+        _sdr_format: etalon::TextureFormat,
         _hdr_format: Option<etalon::TextureFormat>,
     ) -> Self {
         let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
@@ -85,94 +86,18 @@ impl PostOpticsRuntimeGpu {
             },
         });
 
-        let (ae_layout, ae_build_pipe, ae_reduce_pipe) = if compute_ok {
-                let cs = etalon::ShaderStages::COMPUTE;
-                let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
-                    label: Some("portal-ae-layout"),
-                    entries: &[
-                        etalon::BindGroupLayoutEntry {
-                            binding: 0,
-                            visibility: cs,
-                            ty: etalon::BindingType::Buffer {
-                                ty: etalon::BufferBindingType::Uniform,
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        etalon::BindGroupLayoutEntry {
-                            binding: 1,
-                            visibility: cs,
-                            ty: etalon::BindingType::Texture {
-                                sample_type: etalon::TextureSampleType::Float { filterable: false },
-                                view_dimension: etalon::TextureViewDimension::D2,
-                                multisampled: false,
-                            },
-                            count: None,
-                        },
-                        etalon::BindGroupLayoutEntry {
-                            binding: 2,
-                            visibility: cs,
-                            ty: etalon::BindingType::Buffer {
-                                ty: etalon::BufferBindingType::Storage { read_only: false },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                        etalon::BindGroupLayoutEntry {
-                            binding: 3,
-                            visibility: cs,
-                            ty: etalon::BindingType::Buffer {
-                                ty: etalon::BufferBindingType::Storage { read_only: false },
-                                has_dynamic_offset: false,
-                                min_binding_size: None,
-                            },
-                            count: None,
-                        },
-                    ],
-                });
-                let pl = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
-                    label: Some("portal-ae-pl"),
-                    bind_group_layouts: &[Some(&layout)],
-                    immediate_size: 0,
-                });
-                let sh = device.create_shader_module(etalon::ShaderModuleDescriptor {
-                    label: Some("portal-ae-shader"),
-                    source: etalon::ShaderSource::Wgsl(AUTO_EXPOSURE_HISTOGRAM_WGSL.into()),
-                });
-                let bp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
-                    label: Some("portal-ae-build"),
-                    layout: Some(&pl),
-                    module: &sh,
-                    entry_point: Some("cs_build_histogram"),
-                    compilation_options: Default::default(),
-                    cache: None,
-                });
-                let rp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
-                    label: Some("portal-ae-reduce"),
-                    layout: Some(&pl),
-                    module: &sh,
-                    entry_point: Some("cs_reduce_exposure"),
-                    compilation_options: Default::default(),
-                    cache: None,
-                });
-                (Some(layout), Some(bp), Some(rp))
-            } else {
-                (None, None, None)
-            };
-
         Self {
-            ae_layout,
-            ae_build_pipe,
-            ae_reduce_pipe,
+            ae_layout: None,
+            ae_build_pipe: None,
+            ae_reduce_pipe: None,
             ae_uniform_buf,
             ae_hist_buf,
             ae_summary_buf,
             ae_uniform,
             ae_enabled: false,
             po_uniform: PostOpticsUniform::default_for_viewport(width, height, 3),
-            oa: OutputAdaptGpu::new(device, queue, width, height, sdr_format),
+            oa: None,
+            anvil_output_mode: 0,
             taa_jitter_enabled: false,
             taa_jitter_phases: 8,
             taa_frame_counter: 0,
@@ -180,6 +105,107 @@ impl PostOpticsRuntimeGpu {
             taa_cas_sharpness: 0.0,
             last_summary: None,
         }
+    }
+
+    fn ensure_ae_pipelines(&mut self, device: &etalon::Device) {
+        if self.ae_build_pipe.is_some() {
+            return;
+        }
+        let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
+            && device.limits().max_storage_buffers_per_shader_stage >= 2;
+        if !compute_ok {
+            return;
+        }
+        let cs = etalon::ShaderStages::COMPUTE;
+        let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
+            label: Some("portal-ae-layout"),
+            entries: &[
+                etalon::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: cs,
+                    ty: etalon::BindingType::Buffer {
+                        ty: etalon::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                etalon::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: cs,
+                    ty: etalon::BindingType::Texture {
+                        sample_type: etalon::TextureSampleType::Float { filterable: false },
+                        view_dimension: etalon::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                etalon::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: cs,
+                    ty: etalon::BindingType::Buffer {
+                        ty: etalon::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                etalon::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: cs,
+                    ty: etalon::BindingType::Buffer {
+                        ty: etalon::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let pl = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
+            label: Some("portal-ae-pl"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let sh = device.create_shader_module(etalon::ShaderModuleDescriptor {
+            label: Some("portal-ae-shader"),
+            source: etalon::ShaderSource::Wgsl(AUTO_EXPOSURE_HISTOGRAM_WGSL.into()),
+        });
+        let bp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
+            label: Some("portal-ae-build"),
+            layout: Some(&pl),
+            module: &sh,
+            entry_point: Some("cs_build_histogram"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let rp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
+            label: Some("portal-ae-reduce"),
+            layout: Some(&pl),
+            module: &sh,
+            entry_point: Some("cs_reduce_exposure"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        self.ae_layout = Some(layout);
+        self.ae_build_pipe = Some(bp);
+        self.ae_reduce_pipe = Some(rp);
+    }
+
+    fn ensure_output_adapt(
+        &mut self,
+        device: &etalon::Device,
+        queue: &etalon::Queue,
+        width: u32,
+        height: u32,
+        sdr_format: etalon::TextureFormat,
+    ) -> &mut OutputAdaptGpu {
+        let anvil_mode = self.anvil_output_mode;
+        self.oa.get_or_insert_with(|| {
+            let mut oa = OutputAdaptGpu::new(device, queue, width, height, sdr_format);
+            oa.params.mode_flags[0] = anvil_mode;
+            oa
+        })
     }
 
     pub(crate) fn current_jitter_px(&self) -> [f32; 2] {
@@ -196,7 +222,10 @@ impl PostOpticsRuntimeGpu {
     }
 
     pub(crate) fn apply_anvil_output_mode(&mut self, output_mode: u32, rig_locked_exposure: bool) {
-        self.oa.params.mode_flags[0] = output_mode;
+        self.anvil_output_mode = output_mode;
+        if let Some(oa) = self.oa.as_mut() {
+            oa.params.mode_flags[0] = output_mode;
+        }
         if rig_locked_exposure {
             self.ae_enabled = false;
         }
@@ -227,7 +256,7 @@ impl PostOpticsRuntimeGpu {
     }
 
     pub(crate) fn output_adapt_active(&self) -> bool {
-        self.oa.is_active()
+        self.oa.as_ref().is_some_and(OutputAdaptGpu::is_active)
     }
 
     pub(crate) fn record_auto_exposure(
@@ -309,22 +338,30 @@ impl PostOpticsRuntimeGpu {
         if !aov_is_beauty {
             return None;
         }
-        let ran_oa = self.oa.record(
-            device,
-            queue,
-            encoder,
-            linear_hdr_src,
-            target_tex,
-            target_view,
-        );
+        let (ran_oa, lens_mode, harding_active) = if let Some(oa) = self.oa.as_mut() {
+            (
+                oa.record(
+                    device,
+                    queue,
+                    encoder,
+                    linear_hdr_src,
+                    target_tex,
+                    target_view,
+                ),
+                oa.lens.mode,
+                oa.harding_enabled,
+            )
+        } else {
+            (false, ObserverLensMode::HumanPhotopic as u32, false)
+        };
         if !ran_oa && ae_dispatches == 0 {
             return None;
         }
         let summary = PostOpticsPassSummary {
             draws: if ran_oa { 1 } else { 0 },
             auto_exposure_dispatches: ae_dispatches,
-            observer_lens_mode: self.oa.lens.mode,
-            harding_active: self.oa.harding_enabled,
+            observer_lens_mode: lens_mode,
+            harding_active,
         };
         self.last_summary = Some(summary);
         Some(summary)
@@ -361,10 +398,20 @@ impl PortalGpu {
     ) -> Result<(), String> {
         lens.validate()
             .map_err(|e| format!("invalid ObserverLensUniform: {e:?}"))?;
-        let oa = &mut self.sota16.post_optics.oa;
-        oa.lens = lens;
-        oa.enabled = lens.mode != ObserverLensMode::HumanPhotopic as u32
+        let enabled = lens.mode != ObserverLensMode::HumanPhotopic as u32
             || lens.stokes_display_params[3] > 1.0e-4;
+        if !enabled && !harding_enabled && self.sota16.post_optics.oa.is_none() {
+            return Ok(());
+        }
+        let oa = self.sota16.post_optics.ensure_output_adapt(
+            &self.device,
+            &self.queue,
+            self.width,
+            self.height,
+            self.color_format,
+        );
+        oa.lens = lens;
+        oa.enabled = enabled;
         oa.harding_enabled = harding_enabled;
         oa.params.harding_and_atlas_params[0] = dt_sec.max(1.0 / 240.0);
         oa.params.harding_and_atlas_params[1] = max_flash_hz.clamp(0.5, 2.95);
@@ -374,7 +421,14 @@ impl PortalGpu {
     /// Uploads packed auxiliary EMF channels (`R=UV, G=LWIR_norm, B=DoLP, A=AoLP_or_aux`) for
     /// GPU `ObserverLensUniform` rendering.
     pub fn upload_observer_lens_aux_rgba8(&mut self, rgba8: &[u8]) -> Result<(), String> {
-        self.sota16.post_optics.oa.upload_aux_emf_rgba8(
+        let oa = self.sota16.post_optics.ensure_output_adapt(
+            &self.device,
+            &self.queue,
+            self.width,
+            self.height,
+            self.color_format,
+        );
+        oa.upload_aux_emf_rgba8(
             &self.device,
             &self.queue,
             self.width,
@@ -386,7 +440,9 @@ impl PortalGpu {
 
     /// Resets the `OUT-05` Harding previous-frame history texture (e.g., on camera cut).
     pub fn reset_harding_history(&mut self) {
-        self.sota16.post_optics.oa.reset_harding_history();
+        if let Some(oa) = self.sota16.post_optics.oa.as_mut() {
+            oa.reset_harding_history();
+        }
     }
 
     /// Enables or disables the 256-bin compute auto-exposure histogram pass.
@@ -398,6 +454,9 @@ impl PortalGpu {
         uniform
             .validate()
             .map_err(|e| format!("invalid AutoExposureUniform: {e:?}"))?;
+        if enabled {
+            self.sota16.post_optics.ensure_ae_pipelines(&self.device);
+        }
         self.sota16.post_optics.ae_enabled = enabled;
         self.sota16.post_optics.ae_uniform = uniform;
         Ok(())

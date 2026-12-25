@@ -218,37 +218,55 @@ pub(super) fn clear_material_svt_uniforms(
 impl PortalGpu {
     /// Set the active Anvil hardware tier budget (`H0..H6`), resizing physical page atlases cleanly.
     pub fn set_svt_tier(&mut self, tier: AnvilSvtTier) {
-        self.svt.set_tier(&self.device, tier);
+        self.svt_tier = tier;
+        if let Some(svt) = self.svt.as_mut() {
+            svt.set_tier(&self.device, tier);
+        }
     }
 
     /// Register an SVT virtual texture source (KTX2 pyramid, 16-bit OpenEXR, or Procedural DAG),
     /// seeding strictly the coarse mip tail into the GPU physical atlas + indirection table.
     pub fn register_svt_texture(&mut self, source: SvtTextureSource) -> Result<u16, String> {
-        self.svt.register_source(&self.device, &self.queue, source)
+        self.ensure_svt();
+        self.svt
+            .as_mut()
+            .expect("svt initialized")
+            .register_source(&self.device, &self.queue, source)
     }
 
     /// Clear all registered SVT sources and reset physical page atlases.
     pub fn clear_svt_textures(&mut self) {
-        self.svt.clear(&self.device);
+        if let Some(svt) = self.svt.as_mut() {
+            svt.clear(&self.device);
+        }
     }
 
     /// Latest per-frame SVT streaming telemetry recorded by `svt_mip_feedback`.
     pub fn last_svt_telemetry(&self) -> SvtStreamTelemetry {
-        self.svt.last_telemetry()
+        self.svt
+            .as_ref()
+            .map(|s| s.last_telemetry())
+            .unwrap_or_default()
     }
 
     /// Deduplicated GPU `Rgba16Uint` feedback requests decoded on the most recent SVT pass.
     pub fn last_svt_feedback_requests(&self) -> &[SvtFeedbackRequest] {
-        self.svt.last_feedback_requests()
+        self.svt
+            .as_ref()
+            .map(|s| s.last_feedback_requests())
+            .unwrap_or(&[])
     }
 
     pub(super) fn rebind_svt_materials_if_needed(&mut self) -> Result<(), String> {
-        if !self.svt.take_needs_material_rebind() {
+        let Some(svt) = self.svt.as_mut() else {
+            return Ok(());
+        };
+        if !svt.take_needs_material_rebind() {
             return Ok(());
         }
         if let Some(mesh) = self.mesh.as_mut() {
             for (mat_idx, mat) in mesh.material_records.iter().enumerate() {
-                let ov = self.svt.slot_override_for_digest(&mat.base_color_texture);
+                let ov = svt.slot_override_for_digest(&mat.base_color_texture);
                 let slots = resolve_material_slots(
                     mat_idx,
                     mat,
@@ -273,13 +291,16 @@ impl PortalGpu {
 
     pub(super) fn run_svt_feedback_pass(&mut self) -> Result<Option<SvtFramePassSummary>, String> {
         self.rebind_svt_materials_if_needed()?;
-        if !self.svt.has_registered_textures() {
+        let Some(svt) = self.svt.as_mut() else {
+            return Ok(None);
+        };
+        if !svt.has_registered_textures() {
             return Ok(None);
         }
         let Some(mesh) = self.mesh.as_ref() else {
             return Ok(None);
         };
-        let summary = self.svt.execute_feedback_and_stream(
+        let summary = svt.execute_feedback_and_stream(
             &self.device,
             &self.queue,
             self.width,

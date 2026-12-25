@@ -406,7 +406,10 @@ impl PortalGpu {
         topology: &[ThermalNodeTopology],
         env: ThermalEnvUniform,
     ) -> Result<(), String> {
+        self.ensure_thermal_emf();
         self.thermal_emf
+            .as_mut()
+            .expect("thermal_emf initialized")
             .configure(&self.device, matter, optical, waves_init, topology, env)
     }
 
@@ -419,16 +422,18 @@ impl PortalGpu {
         dt_s: f32,
     ) -> Result<(Vec<Matter64Record>, Vec<EmfWaveState>), String> {
         self.thermal_emf
+            .as_mut()
+            .ok_or_else(|| "thermal_emf nodes not configured".to_string())?
             .step_and_readback(&self.device, &self.queue, steps, dt_s)
     }
 
     /// Returns the number of configured thermal-EMF nodes currently resident on GPU.
     pub fn thermal_emf_node_count(&self) -> u32 {
-        self.thermal_emf.node_count()
+        self.thermal_emf.as_ref().map_or(0, |t| t.node_count())
     }
 
     /// Returns the pass summary from the most recent GPU `thermal_emf_solve` dispatch.
     pub fn last_thermal_emf_summary(&self) -> Option<ThermalEmfPassSummary> {
-        self.thermal_emf.last_summary()
+        self.thermal_emf.as_ref().and_then(|t| t.last_summary())
     }
 }

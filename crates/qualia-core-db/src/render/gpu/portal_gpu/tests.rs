@@ -10,7 +10,7 @@ use crate::tensor::Tensor10D;
 
 #[test]
 fn portal_fixed_buffer_residency_covers_all_persistent_uniforms() {
-    assert_eq!(portal_fixed_buffer_bytes(), Some(640));
+    assert_eq!(portal_fixed_buffer_bytes(), Some(9936));
 }
 
 #[test]

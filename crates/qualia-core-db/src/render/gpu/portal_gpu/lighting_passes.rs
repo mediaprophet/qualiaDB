@@ -56,8 +56,8 @@ impl PortalGpu {
             .mesh
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
-        let has_terrain = self.terrain.has_geometry();
-        let has_slab = self.indirect_slab.has_geometry();
+        let has_terrain = self.terrain.as_ref().is_some_and(|t| t.has_geometry());
+        let has_slab = self.indirect_slab.as_ref().is_some_and(|s| s.has_geometry());
         if !self.shadow_enabled
             || (!has_mesh && !has_terrain && !has_slab)
             || self.camera.sun_intensity <= 0.0
@@ -121,20 +121,23 @@ impl PortalGpu {
                     }
                 }
                 if has_terrain {
-                    total_draws = total_draws.saturating_add(self.terrain.record_shadow_cascade(
-                        cascade,
-                        pass,
-                        &self.shadow_uniform_bind,
-                        &self.mesh_model_bind,
-                    ));
+                    if let Some(terrain) = self.terrain.as_ref() {
+                        total_draws = total_draws.saturating_add(terrain.record_shadow_cascade(
+                            cascade,
+                            pass,
+                            &self.shadow_uniform_bind,
+                            &self.mesh_model_bind,
+                        ));
+                    }
                 }
                 if has_slab {
-                    total_draws =
-                        total_draws.saturating_add(self.indirect_slab.record_shadow_cascade(
+                    if let Some(slab) = self.indirect_slab.as_ref() {
+                        total_draws = total_draws.saturating_add(slab.record_shadow_cascade(
                             cascade,
                             pass,
                             &self.shadow_uniform_bind,
                         ));
+                    }
                 }
             },
         );
@@ -153,8 +156,8 @@ impl PortalGpu {
             .mesh
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
-        let has_terrain = self.terrain.has_geometry();
-        let has_slab = self.indirect_slab.has_geometry();
+        let has_terrain = self.terrain.as_ref().is_some_and(|t| t.has_geometry());
+        let has_slab = self.indirect_slab.as_ref().is_some_and(|s| s.has_geometry());
         let slot_count = (self.local_shadow_atlas_uniform_cpu.atlas_params[0].round() as usize)
             .min(shadows::MAX_LOCAL_SHADOW_SLOTS);
         if !self.shadow_enabled || (!has_mesh && !has_terrain && !has_slab) || slot_count == 0 {
@@ -246,20 +249,23 @@ impl PortalGpu {
                     }
                 }
                 if has_terrain {
-                    total_draws = total_draws.saturating_add(self.terrain.record_local_shadow(
-                        &mut pass,
-                        &self.local_shadow_pass_bind,
-                        dyn_offset,
-                        &self.mesh_model_bind,
-                    ));
+                    if let Some(terrain) = self.terrain.as_ref() {
+                        total_draws = total_draws.saturating_add(terrain.record_local_shadow(
+                            &mut pass,
+                            &self.local_shadow_pass_bind,
+                            dyn_offset,
+                            &self.mesh_model_bind,
+                        ));
+                    }
                 }
                 if has_slab {
-                    total_draws =
-                        total_draws.saturating_add(self.indirect_slab.record_local_shadow(
+                    if let Some(slab) = self.indirect_slab.as_ref() {
+                        total_draws = total_draws.saturating_add(slab.record_local_shadow(
                             &mut pass,
                             &self.local_shadow_pass_bind,
                             dyn_offset,
                         ));
+                    }
                 }
             }
         }
@@ -413,7 +419,7 @@ impl PortalGpu {
             &self.camera,
             &self.camera_ext,
         );
-        self.indirect_slab.run_cull(
+        self.indirect_slab.as_mut()?.run_cull(
             &self.device,
             &self.queue,
             encoder,
@@ -439,7 +445,7 @@ impl PortalGpu {
                 &self.camera,
                 &self.camera_ext,
             );
-        self.biome_grass.dispatch_compute(
+        self.biome_grass.as_mut()?.dispatch_compute(
             &self.queue,
             encoder,
             eye,
@@ -459,19 +465,22 @@ impl PortalGpu {
                 &self.camera,
                 &self.camera_ext,
             );
-        let has_scene_geom =
-            self.mesh.is_some() || self.terrain.has_geometry() || self.indirect_slab.has_geometry();
+        let has_scene_geom = self.mesh.is_some()
+            || self.terrain.as_ref().is_some_and(|t| t.has_geometry())
+            || self.indirect_slab.as_ref().is_some_and(|s| s.has_geometry());
         let enabled = self.ao_enabled && self.ao_targets.is_some() && has_scene_geom;
         let geom_generation = self
             .mesh_generation
             .wrapping_add(
                 self.terrain
-                    .generation()
+                    .as_ref()
+                    .map_or(0, |t| t.generation())
                     .wrapping_mul(0x9E37_79B9_7F4A_7C15),
             )
             .wrapping_add(
                 self.indirect_slab
-                    .generation()
+                    .as_ref()
+                    .map_or(0, |s| s.generation())
                     .wrapping_mul(0xBF58_476D_1CE4_E5B9),
             );
         let mesh_changed = self.ao_mesh_generation != geom_generation;
@@ -527,15 +536,15 @@ impl PortalGpu {
     /// `record_ao_pass`.
     pub(super) fn record_ao_pass(&self, encoder: &mut etalon::CommandEncoder) -> Option<u64> {
         if self.ao_enabled {
-            let has_terrain = self.terrain.has_geometry();
-            let has_slab = self.indirect_slab.has_geometry();
+            let terrain_opt = self.terrain.as_deref().filter(|t| t.has_geometry());
+            let slab_opt = self.indirect_slab.as_deref().filter(|s| s.has_geometry());
             if let Some(targets) = self.ao_targets.as_ref() {
-                if self.mesh.is_some() || has_terrain || has_slab {
+                if self.mesh.is_some() || terrain_opt.is_some() || slab_opt.is_some() {
                     return Some(targets.record(
                         encoder,
                         self.mesh.as_ref(),
-                        has_terrain.then_some(&self.terrain),
-                        has_slab.then_some(&*self.indirect_slab),
+                        terrain_opt,
+                        slab_opt,
                         &self.ao_prepass_camera_bind,
                         &self.mesh_model_bind,
                         self.visible_mesh_instances.bind_group(),

@@ -198,7 +198,9 @@ impl PortalGpu {
                 self._frame_target_reservation = frame_target_reservation;
                 self.temporal_reset_pending = true;
                 self.rebuild_ao_resources();
-                self.gi_reflections.resize(&self.device, fw, fh);
+                if let Some(gi_refl) = self.gi_reflections.as_mut() {
+                    gi_refl.resize(&self.device, fw, fh);
+                }
                 self.sync_bloom_targets();
                 self.write_camera_uniform(&mut encoder, time);
             }
@@ -236,35 +238,47 @@ impl PortalGpu {
 
         self.update_mesh_instance_visibility();
         self.rebind_svt_materials_if_needed()?;
-        let svt_feedback_pass =
-            if !low_power_wasm_sdr && self.svt.has_registered_textures() && self.mesh.is_some() {
-                // Flush camera/model uniform belt copies so the GPU feedback pass sees this frame's exact transforms.
-                self.queue.submit(Some(encoder.finish()));
-                let summary = self.run_svt_feedback_pass()?;
-                encoder = self
-                    .sota16
-                    .encoder_guard
-                    .create_command_encoder(&self.device, "portal-viewport-post-svt-encoder")
-                    .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
-                summary
-            } else {
-                None
-            };
+        let svt_feedback_pass = if !low_power_wasm_sdr
+            && self.svt.as_ref().is_some_and(|s| s.has_registered_textures())
+            && self.mesh.is_some()
+        {
+            // Flush camera/model uniform belt copies so the GPU feedback pass sees this frame's exact transforms.
+            self.queue.submit(Some(encoder.finish()));
+            let summary = self.run_svt_feedback_pass()?;
+            encoder = self
+                .sota16
+                .encoder_guard
+                .create_command_encoder(&self.device, "portal-viewport-post-svt-encoder")
+                .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
+            summary
+        } else {
+            None
+        };
         let wind_field_pass = if low_power_wasm_sdr {
             None
         } else {
-            self.sota16.wind_field.record_pass(&self.queue, &mut encoder, time)
+            self.sota16
+                .wind_field
+                .as_mut()
+                .and_then(|wf| wf.record_pass(&self.queue, &mut encoder, time))
         };
         let cohort_deform_pass = if low_power_wasm_sdr {
             None
         } else {
-            self.cohort_deform.record_pass(
-                &self.queue,
-                &mut encoder,
-                time,
-                self.sota16.wind_field.wind_speed_m_s(),
-                self.mesh_generation,
-            )
+            let wind_speed = self
+                .sota16
+                .wind_field
+                .as_ref()
+                .map_or(0.0, |wf| wf.wind_speed_m_s());
+            self.cohort_deform.as_mut().and_then(|cd| {
+                cd.record_pass(
+                    &self.queue,
+                    &mut encoder,
+                    time,
+                    wind_speed,
+                    self.mesh_generation,
+                )
+            })
         };
         if cohort_deform_pass.is_some() {
             self.shadow_map_dirty = true;
@@ -277,13 +291,15 @@ impl PortalGpu {
                     &self.camera,
                     &self.camera_ext,
                 );
-            self.meshlet_dag.record_cut_pass(
-                &self.queue,
-                &mut encoder,
-                meshlet_eye,
-                self.height,
-                self.mesh_generation,
-            )
+            self.meshlet_dag.as_mut().and_then(|md| {
+                md.record_cut_pass(
+                    &self.queue,
+                    &mut encoder,
+                    meshlet_eye,
+                    self.height,
+                    self.mesh_generation,
+                )
+            })
         };
         let ibl_convolve_dispatches = if emulated_storage_backend {
             None
@@ -326,14 +342,16 @@ impl PortalGpu {
         } else {
             None
         };
-        let volumetric_fog_pass = self.sota16.volumetric_fog.record_pass(
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            shadow_view_for_fog,
-            &self.shadow_sampler,
-            live_csm0_vp,
-        );
+        let volumetric_fog_pass = self.sota16.volumetric_fog.as_mut().and_then(|vf| {
+            vf.record_pass(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                shadow_view_for_fog,
+                &self.shadow_sampler,
+                live_csm0_vp,
+            )
+        });
         self.pass_timings.marker(&mut encoder, 2);
         let picking_draws = self.record_picking_pass(&mut encoder);
         self.pass_timings.marker(&mut encoder, 3);
@@ -343,9 +361,9 @@ impl PortalGpu {
         let use_bloom = !aov_bypass && !low_power_wasm_sdr && self.hdr_exposure_available();
         let holograph_only = self.holographic.is_some()
             && self.mesh.is_none()
-            && !self.terrain.has_geometry()
-            && !self.indirect_slab.has_geometry()
-            && !self.biome_grass.has_geometry();
+            && !self.terrain.as_ref().is_some_and(|t| t.has_geometry())
+            && !self.indirect_slab.as_ref().is_some_and(|s| s.has_geometry())
+            && !self.biome_grass.as_ref().is_some_and(|b| b.has_geometry());
         let use_hdr_scene = !aov_bypass
             && !low_power_wasm_sdr
             && !holograph_only
@@ -362,7 +380,10 @@ impl PortalGpu {
                 .and_then(|_| self.temporal_scene_color_view().cloned())
         };
         let mut temporal_recorded = false;
-        let thermal_emf_pass = self.thermal_emf.take_pending_trace();
+        let thermal_emf_pass = self
+            .thermal_emf
+            .as_mut()
+            .and_then(|t| t.take_pending_trace());
         let mut trace_counts = super::verification::FramePassCounts {
             aov_mode,
             hdr_active: use_hdr_scene,
@@ -441,34 +462,31 @@ impl PortalGpu {
                     trace_counts.sky_drew = true;
                 }
 
-                trace_counts.terrain_draws =
-                    trace_counts
-                        .terrain_draws
-                        .saturating_add(self.terrain.record(
-                            &mut pass,
-                            &self.mesh_frame_bind,
-                            &self.mesh_model_bind,
-                            true,
-                        ));
-                let (slab_op, slab_al) =
-                    self.indirect_slab
-                        .record(&mut pass, &self.mesh_frame_bind, true);
-                trace_counts.slab_opaque_draws =
-                    trace_counts.slab_opaque_draws.saturating_add(slab_op);
-                trace_counts.slab_alpha_draws =
-                    trace_counts.slab_alpha_draws.saturating_add(slab_al);
-                trace_counts.biome_grass_draws =
-                    trace_counts
+                if let Some(terrain) = self.terrain.as_ref() {
+                    trace_counts.terrain_draws = trace_counts.terrain_draws.saturating_add(
+                        terrain.record(&mut pass, &self.mesh_frame_bind, &self.mesh_model_bind, true),
+                    );
+                }
+                if let Some(slab) = self.indirect_slab.as_ref() {
+                    let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, true);
+                    trace_counts.slab_opaque_draws =
+                        trace_counts.slab_opaque_draws.saturating_add(slab_op);
+                    trace_counts.slab_alpha_draws =
+                        trace_counts.slab_alpha_draws.saturating_add(slab_al);
+                }
+                if let Some(bg) = self.biome_grass.as_ref() {
+                    trace_counts.biome_grass_draws = trace_counts
                         .biome_grass_draws
-                        .saturating_add(self.biome_grass.record(
-                            &mut pass,
-                            &self.mesh_frame_bind,
-                            true,
-                        ));
+                        .saturating_add(bg.record(&mut pass, &self.mesh_frame_bind, true));
+                }
 
                 if let (Some(mesh), Some(mesh_pipe)) = (self.mesh.as_ref(), mesh_hdr) {
-                    if self.meshlet_dag.is_active_for(self.mesh_generation) {
-                        let m_draws = self.meshlet_dag.record_draws(
+                    if let Some(md) = self
+                        .meshlet_dag
+                        .as_ref()
+                        .filter(|md| md.is_active_for(self.mesh_generation))
+                    {
+                        let m_draws = md.record_draws(
                             &mut pass,
                             &self.mesh_frame_bind,
                             &self.mesh_model_bind,
@@ -589,7 +607,13 @@ impl PortalGpu {
                 }
             }
             trace_counts.gi_reflections_pass = self.record_gi_reflections_pass(&mut encoder);
-            if self.sota16.refraction_glass.has_glass() && temporal_scene_view.is_none() {
+            if self
+                .sota16
+                .refraction_glass
+                .as_ref()
+                .is_some_and(|r| r.has_glass())
+                && temporal_scene_view.is_none()
+            {
                 if let Some(bloom) = self.bloom.as_ref() {
                     let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera_ext(
                         &self.camera,
@@ -597,30 +621,40 @@ impl PortalGpu {
                         self.width,
                         self.height,
                     );
-                    trace_counts.refraction_pass = self.sota16.refraction_glass.record_pass(
-                        &self.device,
-                        &self.queue,
-                        &mut encoder,
-                        &self.sota16.mip_downsample,
-                        &bloom.hdr_texture,
-                        &bloom.hdr_view,
-                        self.scene_depth.view(),
-                        &self.ibl_cubemap.brdf_lut_view,
-                        cam_u,
-                        true,
-                    );
+                    let mip_cache = self.sota16.ensure_mip_downsample(&self.device);
+                    let _ = mip_cache;
+                    if let (Some(rg), Some(mc)) = (
+                        self.sota16.refraction_glass.as_mut(),
+                        self.sota16.mip_downsample.as_ref(),
+                    ) {
+                        trace_counts.refraction_pass = rg.record_pass(
+                            &self.device,
+                            &self.queue,
+                            &mut encoder,
+                            mc,
+                            &bloom.hdr_texture,
+                            &bloom.hdr_view,
+                            self.scene_depth.view(),
+                            &self.ibl_cubemap.brdf_lut_view,
+                            cam_u,
+                            true,
+                        );
+                    }
                 }
             }
-            if let Some(bloom) = self.bloom.as_ref() {
-                let comp_draws = self.sota16.volumetric_fog.record_composite(
+            if let (Some(bloom), Some(vf)) = (
+                self.bloom.as_ref(),
+                self.sota16.volumetric_fog.as_mut(),
+            ) {
+                let comp_draws = vf.record_composite(
                     &self.device,
                     &mut encoder,
                     self.scene_depth.view(),
                     &bloom.hdr_view,
                     true,
                 );
-                if let Some(vf) = trace_counts.volumetric_fog_pass.as_mut() {
-                    vf.composite_draws = comp_draws;
+                if let Some(vf_trace) = trace_counts.volumetric_fog_pass.as_mut() {
+                    vf_trace.composite_draws = comp_draws;
                 }
             }
         } else {
@@ -677,32 +711,36 @@ impl PortalGpu {
                 trace_counts.sky_drew = true;
             }
 
-            trace_counts.terrain_draws =
-                trace_counts
-                    .terrain_draws
-                    .saturating_add(self.terrain.record(
+            if let Some(terrain) = self.terrain.as_ref() {
+                trace_counts.terrain_draws = trace_counts.terrain_draws.saturating_add(
+                    terrain.record(
                         &mut pass,
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
                         false,
-                    ));
-            let (slab_op, slab_al) =
-                self.indirect_slab
-                    .record(&mut pass, &self.mesh_frame_bind, false);
-            trace_counts.slab_opaque_draws = trace_counts.slab_opaque_draws.saturating_add(slab_op);
-            trace_counts.slab_alpha_draws = trace_counts.slab_alpha_draws.saturating_add(slab_al);
-            trace_counts.biome_grass_draws =
-                trace_counts
+                    ),
+                );
+            }
+            if let Some(slab) = self.indirect_slab.as_ref() {
+                let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, false);
+                trace_counts.slab_opaque_draws =
+                    trace_counts.slab_opaque_draws.saturating_add(slab_op);
+                trace_counts.slab_alpha_draws =
+                    trace_counts.slab_alpha_draws.saturating_add(slab_al);
+            }
+            if let Some(bg) = self.biome_grass.as_ref() {
+                trace_counts.biome_grass_draws = trace_counts
                     .biome_grass_draws
-                    .saturating_add(self.biome_grass.record(
-                        &mut pass,
-                        &self.mesh_frame_bind,
-                        false,
-                    ));
+                    .saturating_add(bg.record(&mut pass, &self.mesh_frame_bind, false));
+            }
 
             if let Some(mesh) = self.mesh.as_ref() {
-                if self.meshlet_dag.is_active_for(self.mesh_generation) {
-                    let m_draws = self.meshlet_dag.record_draws(
+                if let Some(md) = self
+                    .meshlet_dag
+                    .as_ref()
+                    .filter(|md| md.is_active_for(self.mesh_generation))
+                {
+                    let m_draws = md.record_draws(
                         &mut pass,
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
@@ -831,7 +869,11 @@ impl PortalGpu {
         if !low_power_wasm_sdr
             && !use_hdr_scene
             && !aov_bypass
-            && self.sota16.refraction_glass.has_glass()
+            && self
+                .sota16
+                .refraction_glass
+                .as_ref()
+                .is_some_and(|r| r.has_glass())
             && temporal_scene_view.is_none()
         {
             if let Some(off_tex) = self.offscreen_texture.as_ref() {
@@ -841,30 +883,38 @@ impl PortalGpu {
                     self.width,
                     self.height,
                 );
-                trace_counts.refraction_pass = self.sota16.refraction_glass.record_pass(
-                    &self.device,
-                    &self.queue,
-                    &mut encoder,
-                    &self.sota16.mip_downsample,
-                    off_tex,
-                    &view,
-                    self.scene_depth.view(),
-                    &self.ibl_cubemap.brdf_lut_view,
-                    cam_u,
-                    false,
-                );
+                let _ = self.sota16.ensure_mip_downsample(&self.device);
+                if let (Some(rg), Some(mc)) = (
+                    self.sota16.refraction_glass.as_mut(),
+                    self.sota16.mip_downsample.as_ref(),
+                ) {
+                    trace_counts.refraction_pass = rg.record_pass(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        mc,
+                        off_tex,
+                        &view,
+                        self.scene_depth.view(),
+                        &self.ibl_cubemap.brdf_lut_view,
+                        cam_u,
+                        false,
+                    );
+                }
             }
         }
         if !low_power_wasm_sdr && !use_hdr_scene && !aov_bypass && temporal_scene_view.is_none() {
-            let comp_draws = self.sota16.volumetric_fog.record_composite(
-                &self.device,
-                &mut encoder,
-                self.scene_depth.view(),
-                &view,
-                false,
-            );
-            if let Some(vf) = trace_counts.volumetric_fog_pass.as_mut() {
-                vf.composite_draws = comp_draws;
+            if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
+                let comp_draws = vf.record_composite(
+                    &self.device,
+                    &mut encoder,
+                    self.scene_depth.view(),
+                    &view,
+                    false,
+                );
+                if let Some(vf_trace) = trace_counts.volumetric_fog_pass.as_mut() {
+                    vf_trace.composite_draws = comp_draws;
+                }
             }
         }
 

@@ -632,13 +632,20 @@ pub struct PortalGpu {
     mesh_generation: u64,
     source_motion: crate::render::source_frame::SourceFrameState,
     water: water::WaterGpu,
-    terrain: portal_gpu::terrain::TerrainGpu,
-    indirect_slab: Box<portal_gpu::indirect_slab::IndirectSlabGpu>,
-    biome_grass: portal_gpu::biome_scatter::BiomeGrassGpu,
+    terrain: Option<Box<portal_gpu::terrain::TerrainGpu>>,
+    indirect_slab: Option<Box<portal_gpu::indirect_slab::IndirectSlabGpu>>,
+    biome_grass: Option<Box<portal_gpu::biome_scatter::BiomeGrassGpu>>,
     model_buf: etalon::Buffer,
     mesh_model_bind: etalon::BindGroup,
     skinning: portal_gpu::skinning::MeshSkinningGpu,
-    svt: portal_gpu::svt::SvtRuntimeGpu,
+    svt: Option<Box<portal_gpu::svt::SvtRuntimeGpu>>,
+    svt_tier: etalon_render::texture_codec::AnvilSvtTier,
+    slab_hzb_occluders: Option<(Vec<[f32; 3]>, Vec<u32>)>,
+    gi_ssr_enabled: bool,
+    gi_multi_display_seam_safe: bool,
+    meshlet_error_threshold_px: f32,
+    pending_cohort_forcing: Option<([f32; 3], [f32; 3], f32, f32, f32)>,
+    pending_cohort_phase_lag: Option<(bool, f32)>,
     artefact_joint: Option<Joint>,
     /// Sim-time at which the current joint was engaged; the joint is driven by *elapsed* time
     /// (`time − artefact_t0`), not absolute sim-time, so a slide/spin always starts from rest when
@@ -705,10 +712,10 @@ pub struct PortalGpu {
     scene_lights: Vec<SceneLightGpu>,
     cluster_lights_dirty: bool,
     gi_ddgi: portal_gpu::gi_ddgi::DdgiRuntimeGpu,
-    gi_reflections: portal_gpu::gi_reflections::GiReflectionsGpu,
-    thermal_emf: portal_gpu::thermal_emf::ThermalEmfGpu,
-    cohort_deform: portal_gpu::cohort_deform::CohortDeformGpu,
-    meshlet_dag: portal_gpu::meshlet_dag_gpu::MeshletDagGpu,
+    gi_reflections: Option<Box<portal_gpu::gi_reflections::GiReflectionsGpu>>,
+    thermal_emf: Option<Box<portal_gpu::thermal_emf::ThermalEmfGpu>>,
+    cohort_deform: Option<Box<portal_gpu::cohort_deform::CohortDeformGpu>>,
+    meshlet_dag: Option<Box<portal_gpu::meshlet_dag_gpu::MeshletDagGpu>>,
     sota16: portal_gpu::sota16_bundle::Sota16PassesGpu,
     atmosphere_preset: crate::render::atmosphere::AtmospherePreset,
     fallback_counters: RenderFallbackCounters,
@@ -824,9 +831,171 @@ impl PortalGpu {
         self.temporal_reset_pending = true;
         self.previous_camera_view_projection = None;
         self.rebuild_ao_resources();
-        self.gi_reflections.resize(&self.device, width, height);
+        if let Some(gi_refl) = self.gi_reflections.as_mut() {
+            gi_refl.resize(&self.device, width, height);
+        }
         self.sync_bloom_targets();
         Ok((width, height))
+    }
+
+    pub(in crate::render::gpu) fn ensure_terrain(&mut self) -> &mut portal_gpu::terrain::TerrainGpu {
+        if self.terrain.is_none() {
+            let hdr_scene = self.ambient_pipeline_hdr.is_some()
+                && self.projector_pipeline_hdr.is_some()
+                && self.sky_pipeline_hdr.is_some()
+                && self.mesh_pipeline_hdr.is_some();
+            self.terrain = Some(Box::new(portal_gpu::terrain::TerrainGpu::new(
+                &self.device,
+                self.color_format,
+                hdr_scene,
+                &self.mesh_frame_layout,
+                &self.mesh_model_layout,
+                &self.shadow_uniform_layout(),
+                &self.local_shadow_pass_layout(),
+                &self.ao_prepass_camera_layout,
+            )));
+        }
+        self.terrain.as_mut().expect("terrain initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_indirect_slab(
+        &mut self,
+    ) -> &mut portal_gpu::indirect_slab::IndirectSlabGpu {
+        if self.indirect_slab.is_none() {
+            let hdr_scene = self.ambient_pipeline_hdr.is_some()
+                && self.projector_pipeline_hdr.is_some()
+                && self.sky_pipeline_hdr.is_some()
+                && self.mesh_pipeline_hdr.is_some();
+            let mut slab = Box::new(portal_gpu::indirect_slab::IndirectSlabGpu::new(
+                &self.device,
+                &self.queue,
+                self.color_format,
+                hdr_scene,
+                &self.mesh_frame_layout,
+                &self.shadow_uniform_layout(),
+                &self.local_shadow_pass_layout(),
+                &self.ao_prepass_camera_layout,
+            ));
+            if let Some((ref pos, ref idx)) = self.slab_hzb_occluders {
+                slab.set_hzb_occluders(pos, idx);
+            }
+            self.indirect_slab = Some(slab);
+        }
+        self.indirect_slab
+            .as_mut()
+            .expect("indirect_slab initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_biome_grass(
+        &mut self,
+    ) -> &mut portal_gpu::biome_scatter::BiomeGrassGpu {
+        if self.biome_grass.is_none() {
+            let hdr_scene = self.ambient_pipeline_hdr.is_some()
+                && self.projector_pipeline_hdr.is_some()
+                && self.sky_pipeline_hdr.is_some()
+                && self.mesh_pipeline_hdr.is_some();
+            self.biome_grass = Some(Box::new(portal_gpu::biome_scatter::BiomeGrassGpu::new(
+                &self.device,
+                self.color_format,
+                hdr_scene,
+                &self.mesh_frame_layout,
+            )));
+        }
+        self.biome_grass
+            .as_mut()
+            .expect("biome_grass initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_svt(&mut self) -> &mut portal_gpu::svt::SvtRuntimeGpu {
+        if self.svt.is_none() {
+            let mut svt = Box::new(portal_gpu::svt::SvtRuntimeGpu::new(
+                &self.device,
+                &self.camera_buf,
+                &self.model_buf,
+                &self.mesh_instance_layout,
+                self.width,
+                self.height,
+            ));
+            svt.set_tier(&self.device, self.svt_tier);
+            self.svt = Some(svt);
+        }
+        self.svt.as_mut().expect("svt initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_gi_reflections(
+        &mut self,
+    ) -> &mut portal_gpu::gi_reflections::GiReflectionsGpu {
+        if self.gi_reflections.is_none() {
+            let mut gi = Box::new(portal_gpu::gi_reflections::GiReflectionsGpu::new(
+                &self.device,
+                self.width,
+                self.height,
+                &self.mesh_frame_layout,
+                &self.mesh_model_layout,
+                &self.mesh_material_layout,
+                &self.mesh_instance_layout,
+            ));
+            gi.set_ssr_enabled(self.gi_ssr_enabled);
+            gi.set_multi_display_seam_safe(self.gi_multi_display_seam_safe);
+            self.gi_reflections = Some(gi);
+        }
+        self.gi_reflections
+            .as_mut()
+            .expect("gi_reflections initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_thermal_emf(
+        &mut self,
+    ) -> &mut portal_gpu::thermal_emf::ThermalEmfGpu {
+        if self.thermal_emf.is_none() {
+            self.thermal_emf = Some(Box::new(portal_gpu::thermal_emf::ThermalEmfGpu::new(
+                &self.device,
+            )));
+        }
+        self.thermal_emf
+            .as_mut()
+            .expect("thermal_emf initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_cohort_deform(
+        &mut self,
+    ) -> &mut portal_gpu::cohort_deform::CohortDeformGpu {
+        if self.cohort_deform.is_none() {
+            let mut cd = Box::new(portal_gpu::cohort_deform::CohortDeformGpu::new(
+                &self.device,
+            ));
+            if let Some((wl, tl, bl, ga, go)) = self.pending_cohort_forcing {
+                cd.set_forcing(wl, tl, bl, ga, go);
+            }
+            if let Some((en, dt)) = self.pending_cohort_phase_lag {
+                cd.set_wind_phase_lag(en, dt);
+            }
+            self.cohort_deform = Some(cd);
+        }
+        self.cohort_deform
+            .as_mut()
+            .expect("cohort_deform initialized")
+    }
+
+    pub(in crate::render::gpu) fn ensure_meshlet_dag(
+        &mut self,
+    ) -> &mut portal_gpu::meshlet_dag_gpu::MeshletDagGpu {
+        if self.meshlet_dag.is_none() {
+            self.meshlet_dag = Some(Box::new(portal_gpu::meshlet_dag_gpu::MeshletDagGpu::new(
+                &self.device,
+            )));
+        }
+        self.meshlet_dag
+            .as_mut()
+            .expect("meshlet_dag initialized")
+    }
+
+    fn shadow_uniform_layout(&self) -> etalon::BindGroupLayout {
+        shadows::matrix_layout(&self.device)
+    }
+
+    fn local_shadow_pass_layout(&self) -> etalon::BindGroupLayout {
+        shadows::local_shadow_matrix_layout(&self.device)
     }
 
     /// Reconcile the HDR bloom or portable SDR output chain with current budgets and policy.

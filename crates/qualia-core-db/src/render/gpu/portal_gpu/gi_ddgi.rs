@@ -5,7 +5,7 @@
 //! `128x128` GGX split-sum BRDF LUT (Band 2) into a single ping-pong `Rgba16Float` 2D atlas
 //! bound on `@group(0) @binding(12)` so `mesh.wgsl` stays strictly within `14/14` WebGL2 TUs.
 
-use super::super::{motor_to_mat4_col, MeshGpu, PortalGpu};
+use super::super::MeshGpu;
 use super::gi_ddgi_atlas::{
     clear_ddgi_atlas_bands01, create_ddgi_atlas, extract_mesh_bvh_tris, upload_brdf_lut_band2,
 };
@@ -32,15 +32,19 @@ pub(in crate::render::gpu) struct DdgiPassSummary {
     pub bvh_nodes: u32,
 }
 
+struct DdgiAtlases {
+    atlas_a: etalon::Texture,
+    atlas_a_view: etalon::TextureView,
+    atlas_b: etalon::Texture,
+    atlas_b_view: etalon::TextureView,
+}
+
 /// GPU owner for the 3D DDGI probe volume and flat SAH Scene Triangle BVH.
 pub(in crate::render::gpu) struct DdgiRuntimeGpu {
     compute_supported: bool,
     tier: GiQualityTier,
     cfg: DdgiGridConfig,
-    atlas_a: etalon::Texture,
-    atlas_a_view: etalon::TextureView,
-    atlas_b: etalon::Texture,
-    atlas_b_view: etalon::TextureView,
+    atlases: Option<DdgiAtlases>,
     atlas_parity: usize,
     ddgi_volume_buf: etalon::Buffer,
     trace_params_buf: etalon::Buffer,
@@ -55,7 +59,7 @@ pub(in crate::render::gpu) struct DdgiRuntimeGpu {
     bvh_dirty: bool,
     scene_min: [f32; 3],
     scene_max: [f32; 3],
-    ray_results_buf: etalon::Buffer,
+    ray_results_buf: Option<etalon::Buffer>,
     trace_layout: Option<etalon::BindGroupLayout>,
     trace_pipeline: Option<etalon::ComputePipeline>,
     blend_layout: Option<etalon::BindGroupLayout>,
@@ -66,17 +70,9 @@ pub(in crate::render::gpu) struct DdgiRuntimeGpu {
 }
 
 impl DdgiRuntimeGpu {
-    pub(in crate::render::gpu) fn new(device: &etalon::Device, queue: &etalon::Queue) -> Self {
+    pub(in crate::render::gpu) fn new(device: &etalon::Device, _queue: &etalon::Queue) -> Self {
         let compute_supported = device.limits().max_compute_workgroups_per_dimension > 0;
         let cfg = DdgiGridConfig::default();
-        let (atlas_a, atlas_a_view) =
-            create_ddgi_atlas(device, &cfg, compute_supported, "portal-ddgi-atlas-a");
-        let (atlas_b, atlas_b_view) =
-            create_ddgi_atlas(device, &cfg, compute_supported, "portal-ddgi-atlas-b");
-        clear_ddgi_atlas_bands01(queue, &cfg, &atlas_a);
-        clear_ddgi_atlas_bands01(queue, &cfg, &atlas_b);
-        upload_brdf_lut_band2(queue, &cfg, &atlas_a);
-        upload_brdf_lut_band2(queue, &cfg, &atlas_b);
 
         let ddgi_volume_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-ddgi-volume-uniform"),
@@ -115,34 +111,12 @@ impl DdgiRuntimeGpu {
             contents: bytemuck::bytes_of(&SceneBvhTriGpu::zeroed()),
             usage: storage_or_copy,
         });
-        let ray_bytes = (cfg.total_probes() as u64) * (DDGI_RAYS_PER_PROBE as u64) * 16;
-        let ray_results_buf = device.create_buffer(&etalon::BufferDescriptor {
-            label: Some("portal-ddgi-ray-results"),
-            size: ray_bytes.max(64),
-            usage: if compute_supported {
-                etalon::BufferUsages::STORAGE
-            } else {
-                etalon::BufferUsages::COPY_DST
-            },
-            mapped_at_creation: false,
-        });
-        let (trace_layout, trace_pipeline, blend_layout, blend_irr_pipeline, blend_vis_pipeline) =
-            if compute_supported {
-                let (tl, tp) = build_trace_pipeline(device);
-                let (bl, bip, bvp) = build_blend_pipelines(device);
-                (Some(tl), Some(tp), Some(bl), Some(bip), Some(bvp))
-            } else {
-                (None, None, None, None, None)
-            };
 
         Self {
             compute_supported,
             tier: GiQualityTier::H0H1IblOnly,
             cfg,
-            atlas_a,
-            atlas_a_view,
-            atlas_b,
-            atlas_b_view,
+            atlases: None,
             atlas_parity: 0,
             ddgi_volume_buf,
             trace_params_buf,
@@ -157,14 +131,54 @@ impl DdgiRuntimeGpu {
             bvh_dirty: true,
             scene_min: [-2.0, -2.0, -2.0],
             scene_max: [2.0, 2.0, 2.0],
-            ray_results_buf,
-            trace_layout,
-            trace_pipeline,
-            blend_layout,
-            blend_irr_pipeline,
-            blend_vis_pipeline,
+            ray_results_buf: None,
+            trace_layout: None,
+            trace_pipeline: None,
+            blend_layout: None,
+            blend_irr_pipeline: None,
+            blend_vis_pipeline: None,
             frame_index: 0,
             probes_frozen: false,
+        }
+    }
+
+    fn ensure_resources(&mut self, device: &etalon::Device, queue: &etalon::Queue) {
+        if !self.compute_supported {
+            return;
+        }
+        if self.atlases.is_none() {
+            let (atlas_a, atlas_a_view) =
+                create_ddgi_atlas(device, &self.cfg, true, "portal-ddgi-atlas-a");
+            let (atlas_b, atlas_b_view) =
+                create_ddgi_atlas(device, &self.cfg, true, "portal-ddgi-atlas-b");
+            clear_ddgi_atlas_bands01(queue, &self.cfg, &atlas_a);
+            clear_ddgi_atlas_bands01(queue, &self.cfg, &atlas_b);
+            upload_brdf_lut_band2(queue, &self.cfg, &atlas_a);
+            upload_brdf_lut_band2(queue, &self.cfg, &atlas_b);
+            self.atlases = Some(DdgiAtlases {
+                atlas_a,
+                atlas_a_view,
+                atlas_b,
+                atlas_b_view,
+            });
+        }
+        if self.ray_results_buf.is_none() {
+            let ray_bytes = (self.cfg.total_probes() as u64) * (DDGI_RAYS_PER_PROBE as u64) * 16;
+            self.ray_results_buf = Some(device.create_buffer(&etalon::BufferDescriptor {
+                label: Some("portal-ddgi-ray-results"),
+                size: ray_bytes.max(64),
+                usage: etalon::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            }));
+        }
+        if self.trace_pipeline.is_none() {
+            let (tl, tp) = build_trace_pipeline(device);
+            let (bl, bip, bvp) = build_blend_pipelines(device);
+            self.trace_layout = Some(tl);
+            self.trace_pipeline = Some(tp);
+            self.blend_layout = Some(bl);
+            self.blend_irr_pipeline = Some(bip);
+            self.blend_vis_pipeline = Some(bvp);
         }
     }
 
@@ -172,12 +186,22 @@ impl DdgiRuntimeGpu {
         self.tier
     }
 
-    pub(in crate::render::gpu) fn set_tier(&mut self, queue: &etalon::Queue, tier: GiQualityTier) {
+    pub(in crate::render::gpu) fn set_tier(
+        &mut self,
+        device: &etalon::Device,
+        queue: &etalon::Queue,
+        tier: GiQualityTier,
+    ) {
         if self.tier != tier {
             self.tier = tier;
             self.frame_index = 0;
-            clear_ddgi_atlas_bands01(queue, &self.cfg, &self.atlas_a);
-            clear_ddgi_atlas_bands01(queue, &self.cfg, &self.atlas_b);
+            if tier.uses_ddgi() || tier.uses_rt_gi() {
+                self.ensure_resources(device, queue);
+            }
+            if let Some(ref a) = self.atlases {
+                clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_a);
+                clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_b);
+            }
             if !tier.uses_ddgi() {
                 let off = DdgiVolumeUniform::disabled(self.cfg);
                 queue.write_buffer(&self.ddgi_volume_buf, 0, bytemuck::bytes_of(&off));
@@ -215,7 +239,11 @@ impl DdgiRuntimeGpu {
     }
 
     pub(in crate::render::gpu) fn is_ddgi_active(&self) -> bool {
-        self.compute_supported && self.tier.uses_ddgi() && self.bvh_tri_count > 0
+        self.compute_supported
+            && self.tier.uses_ddgi()
+            && self.bvh_tri_count > 0
+            && self.atlases.is_some()
+            && self.trace_pipeline.is_some()
     }
 
     /// Returns the packed DDGI+BRDF atlas view when DDGI is active, otherwise the standalone BRDF LUT.
@@ -224,14 +252,15 @@ impl DdgiRuntimeGpu {
         ibl_brdf_lut_view: &'a etalon::TextureView,
     ) -> &'a etalon::TextureView {
         if self.is_ddgi_active() {
-            if self.atlas_parity == 0 {
-                &self.atlas_a_view
-            } else {
-                &self.atlas_b_view
+            if let Some(ref a) = self.atlases {
+                return if self.atlas_parity == 0 {
+                    &a.atlas_a_view
+                } else {
+                    &a.atlas_b_view
+                };
             }
-        } else {
-            ibl_brdf_lut_view
         }
+        ibl_brdf_lut_view
     }
 
     pub(in crate::render::gpu) fn ensure_bvh_updated(
@@ -246,8 +275,9 @@ impl DdgiRuntimeGpu {
             return;
         }
         self.bvh_dirty = false;
-        clear_ddgi_atlas_bands01(queue, &self.cfg, &self.atlas_a);
-        clear_ddgi_atlas_bands01(queue, &self.cfg, &self.atlas_b);
+        let Some(ref a) = self.atlases else { return; };
+        clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_a);
+        clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_b);
         let Some(mesh) = mesh else {
             self.bvh_node_count = 0;
             self.bvh_tri_count = 0;
@@ -307,12 +337,14 @@ impl DdgiRuntimeGpu {
                 bvh_nodes: self.bvh_node_count,
             });
         }
-        let (Some(tl), Some(tp), Some(bl), Some(bip), Some(bvp)) = (
+        let (Some(tl), Some(tp), Some(bl), Some(bip), Some(bvp), Some(atlases), Some(ray_buf)) = (
             self.trace_layout.as_ref(),
             self.trace_pipeline.as_ref(),
             self.blend_layout.as_ref(),
             self.blend_irr_pipeline.as_ref(),
             self.blend_vis_pipeline.as_ref(),
+            self.atlases.as_ref(),
+            self.ray_results_buf.as_ref(),
         ) else {
             return None;
         };
@@ -363,9 +395,9 @@ impl DdgiRuntimeGpu {
                 tr_sz,
             );
             let (prev_view, out_view) = if self.atlas_parity == 0 {
-                (&self.atlas_a_view, &self.atlas_b_view)
+                (&atlases.atlas_a_view, &atlases.atlas_b_view)
             } else {
-                (&self.atlas_b_view, &self.atlas_a_view)
+                (&atlases.atlas_b_view, &atlases.atlas_a_view)
             };
             let trace_bg = create_ddgi_trace_bg(
                 device,
@@ -378,7 +410,7 @@ impl DdgiRuntimeGpu {
                 ibl_irradiance_view,
                 ibl_sampler,
                 scene_lights_buf,
-                &self.ray_results_buf,
+                ray_buf,
             );
             {
                 let mut cp = encoder.begin_compute_pass(&etalon::ComputePassDescriptor {
@@ -395,7 +427,7 @@ impl DdgiRuntimeGpu {
                 bl,
                 &self.ddgi_volume_buf,
                 &self.trace_params_buf,
-                &self.ray_results_buf,
+                ray_buf,
                 prev_view,
                 out_view,
             );
@@ -423,81 +455,8 @@ impl DdgiRuntimeGpu {
             bvh_nodes: self.bvh_node_count,
         })
     }
-}
 
-impl PortalGpu {
-    /// Selects the Anvil scalable GI & reflections tier (`H0H1IblOnly`, `H2H3DdgiSsr`,
-    /// `H4H5RtSurfelBvh`, or `H4H5HardwareRayQuery`).
-    pub fn set_gi_quality_tier(&mut self, tier: GiQualityTier) {
-        self.gi_ddgi.set_tier(&self.queue, tier);
-        self.gi_reflections.set_tier(tier);
-        self.refresh_mesh_frame_bind_for_gi();
-    }
-
-    /// Returns the active GI & reflections tier.
-    pub fn gi_quality_tier(&self) -> GiQualityTier {
-        self.gi_ddgi.tier()
-    }
-
-    /// Enables or disables Hi-Z Screen-Space Reflections on `H2`–`H3` tiers.
-    pub fn set_ssr_enabled(&mut self, enabled: bool) {
-        self.gi_reflections.set_ssr_enabled(enabled);
-    }
-
-    /// Enables or disables `H6MultiDisplay` seam-safe mode (automatically disables screen-space SSR
-    /// so multi-frustum tiled walls remain `< 1 LSB` seam-free).
-    pub fn set_multi_display_seam_safe(&mut self, enabled: bool) {
-        self.gi_reflections.set_multi_display_seam_safe(enabled);
-    }
-
-    /// Freezes converged DDGI probes across multi-display tile passes of the same frame so every
-    /// frustum samples the exact same world-space irradiance snapshot (`WP-SOTA-21/22`).
-    pub fn set_ddgi_probes_frozen(&mut self, frozen: bool) {
-        self.gi_ddgi.probes_frozen = frozen;
-    }
-
-    /// Returns `true` when the active GPU device exposes hardware `EXPERIMENTAL_RAY_QUERY`.
-    pub fn hardware_ray_query_supported(&self) -> bool {
-        self.gi_reflections.hardware_ray_query_supported()
-    }
-
-    /// Returns the number of world-space scene triangles indexed in the GPU GI SAH BVH.
-    pub fn gi_bvh_triangle_count(&self) -> usize {
-        self.gi_ddgi.bvh_counts().1 as usize
-    }
-
-    pub(super) fn record_ddgi_gi_pass(
-        &mut self,
-        encoder: &mut etalon::CommandEncoder,
-    ) -> Option<DdgiPassSummary> {
-        let tier = self.gi_ddgi.tier();
-        if !tier.uses_ddgi() && !tier.uses_rt_gi() {
-            return None;
-        }
-        let model = motor_to_mat4_col(self.last_admitted);
-        self.gi_ddgi.ensure_bvh_updated(
-            &self.device,
-            &self.queue,
-            self.mesh.as_ref(),
-            model,
-            &self.mesh_instance_source,
-        );
-        let summary = self.gi_ddgi.record_ddgi_pass(
-            &self.device,
-            &self.queue,
-            encoder,
-            &self.ibl_cubemap.irradiance_cubemap_view,
-            &self.ibl_cubemap.sampler,
-            &self.cluster_lights.scene_lights_buf,
-            self.scene_lights.len() as u32,
-            self.camera.sun_dir,
-            self.camera.sun_intensity,
-            self.camera.ambient_intensity,
-            self.sky_enabled,
-        );
-        if summary.is_some() {
-            self.refresh_mesh_frame_bind_for_gi();
-        }
-        summary
+    pub(super) fn set_probes_frozen(&mut self, frozen: bool) {
+        self.probes_frozen = frozen;
     }
 }

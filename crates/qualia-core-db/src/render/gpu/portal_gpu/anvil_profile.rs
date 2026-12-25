@@ -125,9 +125,14 @@ impl PortalGpu {
         }
 
         // 6. Tier-adaptive froxel volumetric fog (`None` on H0/H1 disables cleanly).
-        self.sota16
-            .volumetric_fog
-            .apply_tier(&self.device, map_froxel_tier(actual.profile));
+        let froxel_tier = map_froxel_tier(actual.profile);
+        if froxel_tier.froxel_dimensions().is_some() {
+            self.sota16
+                .ensure_volumetric_fog(&self.device)
+                .apply_tier(&self.device, froxel_tier);
+        } else if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
+            vf.apply_tier(&self.device, froxel_tier);
+        }
 
         // 7. TAA Halton phase count + single-pass AMD CAS (0.0 on H6 seam-safe; disable unsynced jitter).
         let tier_u8 = actual.profile.as_u8();

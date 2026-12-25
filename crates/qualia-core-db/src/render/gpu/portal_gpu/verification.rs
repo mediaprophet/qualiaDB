@@ -515,7 +515,7 @@ impl PortalGpu {
                     "terrain_normal_array".into(),
                     "terrain_orm_array".into(),
                     "terrain_splat_map".into(),
-                    format!("decals:{}", self.terrain.decal_count()),
+                    format!("decals:{}", self.terrain.as_ref().map_or(0, |t| t.decal_count())),
                 ],
             );
         }

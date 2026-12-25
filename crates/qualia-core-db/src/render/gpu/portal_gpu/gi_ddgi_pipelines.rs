@@ -3,9 +3,13 @@
 use etalon_render::lighting::{DdgiGridConfig, DdgiTraceParamsGpu, DdgiVolumeUniform};
 use etalon_render::shaders::{DDGI_BLEND_WGSL, DDGI_TRACE_WGSL};
 
-/// 8 rotated 128-ray Fibonacci hemisphere passes (1,024 rays/probe) on scene warmup so flat walls
-/// converge glass-smooth with zero angular variance blotching.
+/// 8 rotated 128-ray Fibonacci hemisphere passes (1,024 rays/probe) on native warmup so flat walls
+/// converge glass-smooth with zero angular variance blotching. On `wasm32`, run 1 pass per frame
+/// to converge progressively without stalling single-threaded browser frame budgets.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) const DDGI_WARMUP_ITERS: usize = 8;
+#[cfg(target_arch = "wasm32")]
+pub(super) const DDGI_WARMUP_ITERS: usize = 1;
 
 pub(super) fn build_trace_pipeline(
     device: &etalon::Device,

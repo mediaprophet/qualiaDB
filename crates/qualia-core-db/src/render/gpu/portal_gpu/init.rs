@@ -10,6 +10,40 @@ use crate::shaders::viewport::{AMBIENT_WGSL, MESH_WGSL, PROJECTOR_WGSL};
 use etalon::util::DeviceExt;
 use std::sync::Arc;
 
+#[cfg(all(target_arch = "wasm32", feature = "portal"))]
+async fn wasm_yield_init() {
+    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        let resolve_cb = resolve.clone();
+        let cb = Closure::once(move || {
+            let _ = resolve_cb.call0(&JsValue::NULL);
+        });
+        if let Some(win) = web_sys::window() {
+            let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                0,
+            );
+            cb.forget();
+        } else {
+            let _ = resolve.call0(&JsValue::NULL);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "portal")))]
+async fn wasm_yield_init() {}
+
+#[cfg(all(target_arch = "wasm32", feature = "portal"))]
+fn init_aborted() -> bool {
+    super::super::portal_gpu_init_aborted()
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "portal")))]
+fn init_aborted() -> bool {
+    false
+}
+
 impl PortalGpu {
     /// Builds from `device`.
     pub(super) async fn from_device(
@@ -22,6 +56,8 @@ impl PortalGpu {
         config: Option<etalon::SurfaceConfiguration>,
         particle_cap: usize,
     ) -> Result<Self, String> {
+        let is_wasm_emulated_gl = cfg!(target_arch = "wasm32")
+            && device.limits().max_storage_buffer_binding_size == 0;
         let particle_bytes_per_instance = std::mem::size_of::<ParticleInstance>() as u64;
         let particle_device_limit = super::effective_readonly_storage_binding_size(&device)
             .min(device.limits().max_buffer_size);
@@ -75,18 +111,23 @@ impl PortalGpu {
         let error_scope = device.push_error_scope(etalon::ErrorFilter::Validation);
 
         let scene_depth = scene_depth::SceneDepthOwner::new(&device, width, height);
-        let temporal_scene_format = if probe_hdr_format(&device) {
+        let hdr_supported = !is_wasm_emulated_gl && probe_hdr_format(&device);
+        let temporal_scene_format = if hdr_supported {
             HDR_FORMAT
         } else {
             format
         };
-        let temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
-            &device,
-            width,
-            height,
-            temporal_scene_format,
-            format,
-        );
+        let temporal_resolve = if is_wasm_emulated_gl {
+            None
+        } else {
+            temporal_resolve_gpu::TemporalResolveGpu::try_new(
+                &device,
+                width,
+                height,
+                temporal_scene_format,
+                format,
+            )
+        };
         let temporal_producers = temporal_resolve.as_ref().and_then(|_| {
             temporal_producers_gpu::TemporalProducersGpu::try_new(
                 &device,
@@ -450,17 +491,21 @@ impl PortalGpu {
         );
         let material_texture_defaults = material_textures::create_defaults(&device, &queue)?;
         let mip_generator = texture_mips::MipGenerator::new(&device);
-        let ao_targets = ao::AoTargets::try_new(
-            &device,
-            width,
-            height,
-            &ao_prepass_camera_layout,
-            &mesh_model_layout,
-            &mesh_instance_layout,
-            &mesh_material_layout,
-            &mesh_texture_layout,
-            &ao_uniform_buf,
-        );
+        let ao_targets = if is_wasm_emulated_gl {
+            None
+        } else {
+            ao::AoTargets::try_new(
+                &device,
+                width,
+                height,
+                &ao_prepass_camera_layout,
+                &mesh_model_layout,
+                &mesh_instance_layout,
+                &mesh_material_layout,
+                &mesh_texture_layout,
+                &ao_uniform_buf,
+            )
+        };
         let (ao_view, ao_packed_surface_view) = ao_targets
             .as_ref()
             .map(|targets| (targets.ao_view(), targets.normal_view()))
@@ -476,15 +521,11 @@ impl PortalGpu {
             super::super::MAX_SCENE_LIGHTS as u32,
         );
         let gi_ddgi = super::gi_ddgi::DdgiRuntimeGpu::new(&device, &queue);
-        let gi_reflections = super::gi_reflections::GiReflectionsGpu::new(
-            &device,
-            width,
-            height,
-            &mesh_frame_layout,
-            &mesh_model_layout,
-            &mesh_material_layout,
-            &mesh_instance_layout,
-        );
+        wasm_yield_init().await;
+        if init_aborted() {
+            let _ = error_scope.pop().await;
+            return Err("aborted".into());
+        }
         let csm_array_view = shadow_target
             .as_ref()
             .map(|target| &target.array_view)
@@ -534,7 +575,7 @@ impl PortalGpu {
             &mesh_frame_layout,
             &mesh_model_layout,
             format,
-            probe_hdr_format(&device),
+            hdr_supported,
         );
         let mesh_vertex_layout = etalon::VertexBufferLayout {
             array_stride: 12,
@@ -788,8 +829,13 @@ impl PortalGpu {
             mapped_at_creation: false,
         });
 
-        let hdr_pipeline_wanted = probe_hdr_format(&device);
+        let hdr_pipeline_wanted = hdr_supported;
         let bloom_wanted = portal_bloom_enabled() && hdr_pipeline_wanted;
+        wasm_yield_init().await;
+        if init_aborted() {
+            let _ = error_scope.pop().await;
+            return Err("aborted".into());
+        }
         let (
             ambient_pipeline_hdr,
             projector_pipeline_hdr,
@@ -944,33 +990,6 @@ impl PortalGpu {
             None
         };
 
-        let terrain = super::terrain::TerrainGpu::new(
-            &device,
-            format,
-            hdr_scene,
-            &mesh_frame_layout,
-            &mesh_model_layout,
-            &shadow_matrix_layout,
-            &local_shadow_matrix_layout,
-            &ao_prepass_camera_layout,
-        );
-        let indirect_slab = Box::new(super::indirect_slab::IndirectSlabGpu::new(
-            &device,
-            &queue,
-            format,
-            hdr_scene,
-            &mesh_frame_layout,
-            &shadow_matrix_layout,
-            &local_shadow_matrix_layout,
-            &ao_prepass_camera_layout,
-        ));
-        let biome_grass = super::biome_scatter::BiomeGrassGpu::new(
-            &device,
-            format,
-            hdr_scene,
-            &mesh_frame_layout,
-        );
-
         let emf_state = emf_pipeline::EmfState::new(&device, format)?;
 
         let identity_instance =
@@ -984,28 +1003,17 @@ impl PortalGpu {
             vec![identity_instance; crate::render::instance_culling::MAX_GPU_MESH_INSTANCES];
 
         let pass_timings = gpu_timing::PassTimings::new(&device, &queue);
-        let svt = super::svt::SvtRuntimeGpu::new(
-            &device,
-            &camera_buf,
-            &model_buf,
-            &mesh_instance_layout,
-            width,
-            height,
-        );
-        let thermal_emf = super::thermal_emf::ThermalEmfGpu::new(&device);
-        let cohort_deform = super::cohort_deform::CohortDeformGpu::new(&device);
-        let meshlet_dag = super::meshlet_dag_gpu::MeshletDagGpu::new(&device);
         let sota16 = super::sota16_bundle::Sota16PassesGpu::new(
             &device,
             &queue,
             width,
             height,
             format,
-            probe_hdr_format(&device).then_some(HDR_FORMAT),
+            hdr_supported.then_some(HDR_FORMAT),
         );
 
         // Surface otherwise-silent deferred pipeline/shader creation errors across ALL
-        // core and SOTA passes so no post-scope pipeline can trigger an uncaptured WASM panic.
+        // core pipelines so no deferred error can trigger an uncaptured WASM panic.
         let scope_err = error_scope.pop().await;
         if let Some(err) = scope_err {
             return Err(format!("renderer pipeline/shader creation failed: {err}"));
@@ -1107,13 +1115,20 @@ impl PortalGpu {
             mesh_generation: 0,
             source_motion: Default::default(),
             water,
-            terrain,
-            indirect_slab,
-            biome_grass,
+            terrain: None,
+            indirect_slab: None,
+            biome_grass: None,
             model_buf,
             mesh_model_bind,
             skinning,
-            svt,
+            svt: None,
+            svt_tier: etalon_render::texture_codec::AnvilSvtTier::H3,
+            slab_hzb_occluders: None,
+            gi_ssr_enabled: true,
+            gi_multi_display_seam_safe: false,
+            meshlet_error_threshold_px: etalon_render::meshlet_error_threshold_px_for_tier(3),
+            pending_cohort_forcing: None,
+            pending_cohort_phase_lag: None,
             artefact_joint: None,
             artefact_t0: None,
             mesh_base_aabb: None,
@@ -1163,10 +1178,10 @@ impl PortalGpu {
             scene_lights: Vec::new(),
             cluster_lights_dirty: false,
             gi_ddgi,
-            gi_reflections,
-            thermal_emf,
-            cohort_deform,
-            meshlet_dag,
+            gi_reflections: None,
+            thermal_emf: None,
+            cohort_deform: None,
+            meshlet_dag: None,
             sota16,
             atmosphere_preset: atmosphere_profile,
             fallback_counters: super::super::RenderFallbackCounters::default(),

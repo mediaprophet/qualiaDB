@@ -29,7 +29,12 @@ impl PortalGpu {
 
     /// Writes the 96-byte `AtmosphereUniform` with live `CorrelatedWindField` extension.
     pub(super) fn sync_atmosphere_wind(&mut self, time: f32) {
-        let wind_ext = self.sota16.wind_field.atmosphere_extension(time);
+        let wind_ext = self
+            .sota16
+            .wind_field
+            .as_ref()
+            .map(|wf| wf.atmosphere_extension(time))
+            .unwrap_or_default();
         let atmo = super::super::atmosphere::AtmosphereUniform::from_profile(self.atmosphere_preset)
             .with_wind(wind_ext);
         self.queue
@@ -98,8 +103,8 @@ impl PortalGpu {
             .mesh
             .as_ref()
             .is_some_and(|mesh| mesh.receives_shadows && !mesh.shadow_draws.is_empty());
-        let has_terrain_casters = self.terrain.has_geometry();
-        let has_slab_casters = self.indirect_slab.has_geometry();
+        let has_terrain_casters = self.terrain.as_ref().is_some_and(|t| t.has_geometry());
+        let has_slab_casters = self.indirect_slab.as_ref().is_some_and(|s| s.has_geometry());
         let active = self.shadow_enabled
             && self.shadow_target.is_some()
             && self.camera.sun_intensity > 0.0
@@ -111,7 +116,7 @@ impl PortalGpu {
         let mut world_bounds = self
             .mesh_base_aabb
             .map(|bounds| bounds.transformed(self.last_admitted, [1.0; 3]));
-        if let Some((tmin, tmax)) = self.terrain.bounds() {
+        if let Some((tmin, tmax)) = self.terrain.as_ref().and_then(|t| t.bounds()) {
             let t_aabb = crate::render::physics::Aabb::new(tmin, tmax)
                 .transformed(self.last_admitted, [1.0; 3]);
             world_bounds = Some(match world_bounds {
@@ -130,7 +135,7 @@ impl PortalGpu {
                 None => t_aabb,
             });
         }
-        if let Some((smin, smax)) = self.indirect_slab.bounds() {
+        if let Some((smin, smax)) = self.indirect_slab.as_ref().and_then(|s| s.bounds()) {
             let s_aabb = crate::render::physics::Aabb::new(smin, smax);
             world_bounds = Some(match world_bounds {
                 Some(b) => crate::render::physics::Aabb::new(
@@ -253,7 +258,12 @@ impl PortalGpu {
             }
         }
         let pcss_enabled = if resolution >= 1024 {
-            if self.gi_reflections.is_multi_display_seam_safe() {
+            if self
+                .gi_reflections
+                .as_ref()
+                .is_some_and(|g| g.is_multi_display_seam_safe())
+                || self.gi_multi_display_seam_safe
+            {
                 2.0
             } else {
                 1.0

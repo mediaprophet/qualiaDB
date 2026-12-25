@@ -128,7 +128,9 @@ impl PortalGpu {
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
         self.gi_ddgi.mark_bvh_dirty();
-        self.gi_reflections.clear_surfel_cache(&self.queue);
+        if let Some(gi_refl) = self.gi_reflections.as_ref() {
+            gi_refl.clear_surfel_cache(&self.queue);
+        }
         self.pick_readback.invalidate(true);
         self.pick_semantic_result = None;
         self.source_motion.retire();
@@ -275,7 +277,9 @@ impl PortalGpu {
             self.mesh = None;
             self.shadow_map_dirty = true;
             self.gi_ddgi.mark_bvh_dirty();
-            self.gi_reflections.clear_surfel_cache(&self.queue);
+            if let Some(gi_refl) = self.gi_reflections.as_ref() {
+                gi_refl.clear_surfel_cache(&self.queue);
+            }
             self.mesh_generation = generation;
             self.source_motion = Default::default();
             return Ok(0);
@@ -391,7 +395,11 @@ impl PortalGpu {
         };
         let svt_overrides: Vec<_> = materials
             .iter()
-            .map(|m| self.svt.slot_override_for_digest(&m.base_color_texture))
+            .map(|m| {
+                self.svt
+                    .as_ref()
+                    .and_then(|s| s.slot_override_for_digest(&m.base_color_texture))
+            })
             .collect();
         let material_gpu = create_material_gpu_with_svt(
             &self.device,
@@ -534,7 +542,9 @@ impl PortalGpu {
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
         self.gi_ddgi.mark_bvh_dirty();
-        self.gi_reflections.clear_surfel_cache(&self.queue);
+        if let Some(gi_refl) = self.gi_reflections.as_ref() {
+            gi_refl.clear_surfel_cache(&self.queue);
+        }
         self.last_admitted = Motor::identity();
         self.last_refused = false;
         self.mesh_generation = generation;
@@ -580,7 +590,9 @@ impl PortalGpu {
         self.last_visibility_key = None;
         self.shadow_map_dirty = true;
         self.gi_ddgi.mark_bvh_dirty();
-        self.gi_reflections.clear_surfel_cache(&self.queue);
+        if let Some(gi_refl) = self.gi_reflections.as_ref() {
+            gi_refl.clear_surfel_cache(&self.queue);
+        }
         mesh.normal_workspace
             .update_positions_prevalidated(&mesh.cpu_positions, start_us, end);
         self.pick_readback.invalidate(true);

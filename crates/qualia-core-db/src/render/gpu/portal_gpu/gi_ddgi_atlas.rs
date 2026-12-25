@@ -167,7 +167,10 @@ fn mul_mat4(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
     out
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_BVH_TRIANGLES: usize = 65_536;
+#[cfg(target_arch = "wasm32")]
+const MAX_BVH_TRIANGLES: usize = 4_096;
 
 pub(super) fn extract_mesh_bvh_tris(
     mesh: &super::super::MeshGpu,
@@ -264,5 +267,99 @@ impl super::super::PortalGpu {
             &self.cluster_lights,
             self.gi_ddgi.volume_buffer(),
         );
+    }
+
+    /// Selects the Anvil scalable GI & reflections tier (`H0H1IblOnly`, `H2H3DdgiSsr`,
+    /// `H4H5RtSurfelBvh`, or `H4H5HardwareRayQuery`).
+    pub fn set_gi_quality_tier(&mut self, tier: etalon_render::lighting::GiQualityTier) {
+        self.gi_ddgi.set_tier(&self.device, &self.queue, tier);
+        if tier.uses_ssr() || tier.uses_rt_gi() {
+            let ssr = self.gi_ssr_enabled;
+            let seam = self.gi_multi_display_seam_safe;
+            let gi_refl = self.ensure_gi_reflections();
+            gi_refl.set_tier(tier);
+            gi_refl.set_ssr_enabled(ssr);
+            gi_refl.set_multi_display_seam_safe(seam);
+        } else if let Some(gi_refl) = self.gi_reflections.as_mut() {
+            gi_refl.set_tier(tier);
+        }
+        self.refresh_mesh_frame_bind_for_gi();
+    }
+
+    /// Returns the active GI & reflections tier.
+    pub fn gi_quality_tier(&self) -> etalon_render::lighting::GiQualityTier {
+        self.gi_ddgi.tier()
+    }
+
+    /// Enables or disables Hi-Z Screen-Space Reflections on `H2`–`H3` tiers.
+    pub fn set_ssr_enabled(&mut self, enabled: bool) {
+        self.gi_ssr_enabled = enabled;
+        if let Some(gi_refl) = self.gi_reflections.as_mut() {
+            gi_refl.set_ssr_enabled(enabled);
+        }
+    }
+
+    /// Enables or disables `H6MultiDisplay` seam-safe mode (automatically disables screen-space SSR
+    /// so multi-frustum tiled walls remain `< 1 LSB` seam-free).
+    pub fn set_multi_display_seam_safe(&mut self, enabled: bool) {
+        self.gi_multi_display_seam_safe = enabled;
+        if let Some(gi_refl) = self.gi_reflections.as_mut() {
+            gi_refl.set_multi_display_seam_safe(enabled);
+        }
+    }
+
+    /// Freezes converged DDGI probes across multi-display tile passes of the same frame so every
+    /// frustum samples the exact same world-space irradiance snapshot (`WP-SOTA-21/22`).
+    pub fn set_ddgi_probes_frozen(&mut self, frozen: bool) {
+        self.gi_ddgi.set_probes_frozen(frozen);
+    }
+
+    /// Returns `true` when the active GPU device exposes hardware `EXPERIMENTAL_RAY_QUERY`.
+    pub fn hardware_ray_query_supported(&self) -> bool {
+        self.device.limits().max_compute_workgroups_per_dimension > 0
+            && self
+                .device
+                .features()
+                .contains(etalon::Features::EXPERIMENTAL_RAY_QUERY)
+    }
+
+    /// Returns the number of world-space scene triangles indexed in the GPU GI SAH BVH.
+    pub fn gi_bvh_triangle_count(&self) -> usize {
+        self.gi_ddgi.bvh_counts().1 as usize
+    }
+
+    pub(super) fn record_ddgi_gi_pass(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+    ) -> Option<super::gi_ddgi::DdgiPassSummary> {
+        let tier = self.gi_ddgi.tier();
+        if !tier.uses_ddgi() && !tier.uses_rt_gi() {
+            return None;
+        }
+        let model = super::super::motor_to_mat4_col(self.last_admitted);
+        self.gi_ddgi.ensure_bvh_updated(
+            &self.device,
+            &self.queue,
+            self.mesh.as_ref(),
+            model,
+            &self.mesh_instance_source,
+        );
+        let summary = self.gi_ddgi.record_ddgi_pass(
+            &self.device,
+            &self.queue,
+            encoder,
+            &self.ibl_cubemap.irradiance_cubemap_view,
+            &self.ibl_cubemap.sampler,
+            &self.cluster_lights.scene_lights_buf,
+            self.scene_lights.len() as u32,
+            self.camera.sun_dir,
+            self.camera.sun_intensity,
+            self.camera.ambient_intensity,
+            self.sky_enabled,
+        );
+        if summary.is_some() {
+            self.refresh_mesh_frame_bind_for_gi();
+        }
+        summary
     }
 }

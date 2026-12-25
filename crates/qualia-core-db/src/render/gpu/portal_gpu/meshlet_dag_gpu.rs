@@ -404,28 +404,42 @@ impl PortalGpu {
         if self.mesh.is_none() {
             return Err("upload the Master mesh before configuring its MSHL v2 DAG".into());
         }
-        self.meshlet_dag.configure(
-            &self.device,
-            &self.mesh_instance_layout,
-            dag,
-            tier,
-            self.mesh_generation,
-        )
+        self.ensure_meshlet_dag();
+        self.meshlet_dag
+            .as_mut()
+            .expect("meshlet_dag initialized")
+            .configure(
+                &self.device,
+                &self.mesh_instance_layout,
+                dag,
+                tier,
+                self.mesh_generation,
+            )
     }
 
     /// Sets the Anvil hardware tier screen-space geometric error threshold (`H0/H1=4px`, `H3=1px`, `H5=0.5px`).
     pub fn set_meshlet_error_tier(&mut self, tier: u32) {
-        self.meshlet_dag.error_threshold_px = meshlet_error_threshold_px_for_tier(tier);
+        let px = meshlet_error_threshold_px_for_tier(tier);
+        self.meshlet_error_threshold_px = px;
+        if let Some(md) = self.meshlet_dag.as_mut() {
+            md.error_threshold_px = px;
+        }
     }
 
     /// Sets an explicit screen-space geometric error threshold in pixels.
     pub fn set_meshlet_error_threshold_px(&mut self, px: f32) {
-        self.meshlet_dag.error_threshold_px = px.max(0.0);
+        let clamped = px.max(0.0);
+        self.meshlet_error_threshold_px = clamped;
+        if let Some(md) = self.meshlet_dag.as_mut() {
+            md.error_threshold_px = clamped;
+        }
     }
 
     /// Clears resident meshlet DAG GPU buffers, restoring flat mesh drawing.
     pub fn clear_meshlet_dag(&mut self) {
-        self.meshlet_dag.clear();
+        if let Some(md) = self.meshlet_dag.as_mut() {
+            md.clear();
+        }
     }
 
     /// Reads back GPU-computed cut counters and exact selected cluster indices from the last
@@ -436,52 +450,25 @@ impl PortalGpu {
     ) -> Result<(MeshletCutCountersGpu, Vec<usize>), String> {
         let bufs = self
             .meshlet_dag
-            .buffers
             .as_ref()
+            .and_then(|md| md.buffers.as_ref())
             .ok_or_else(|| "meshlet DAG is not configured".to_string())?;
         let cnt_bytes = std::mem::size_of::<MeshletCutCountersGpu>() as u64;
         let cmd_bytes = u64::from(bufs.cluster_count) * INDIRECT_CMD_BYTES;
-        let cnt_stage = self.device.create_buffer(&etalon::BufferDescriptor {
-            label: Some("portal-meshlet-cnt-readback"),
-            size: cnt_bytes,
-            usage: etalon::BufferUsages::COPY_DST | etalon::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let cmd_stage = self.device.create_buffer(&etalon::BufferDescriptor {
-            label: Some("portal-meshlet-cmd-readback"),
-            size: cmd_bytes,
-            usage: etalon::BufferUsages::COPY_DST | etalon::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&etalon::CommandEncoderDescriptor {
-                label: Some("portal-meshlet-readback-copy"),
-            });
-        encoder.copy_buffer_to_buffer(&bufs.counters_buf, 0, &cnt_stage, 0, cnt_bytes);
-        encoder.copy_buffer_to_buffer(&bufs.draw_cmds_buf, 0, &cmd_stage, 0, cmd_bytes);
-        self.queue.submit(Some(encoder.finish()));
-
-        let read_buf = |buf: &etalon::Buffer| -> Result<Vec<u8>, String> {
-            let s = buf.slice(..);
-            let (tx, rx) = std::sync::mpsc::channel();
-            s.map_async(etalon::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
-            let _ = self.device.poll(etalon::PollType::wait_indefinitely());
-            rx.recv()
-                .map_err(|e| format!("meshlet readback channel closed: {e}"))?
-                .map_err(|e| format!("meshlet readback map error: {e:?}"))?;
-            let view = s
-                .get_mapped_range()
-                .map_err(|e| format!("meshlet readback range error: {e:?}"))?;
-            let bytes = view.to_vec();
-            drop(view);
-            buf.unmap();
-            Ok(bytes)
-        };
-        let cnt_raw = read_buf(&cnt_stage)?;
-        let cmd_raw = read_buf(&cmd_stage)?;
+        let cnt_raw = super::indirect_slab_pipelines::readback_gpu_bytes(
+            &self.device,
+            &self.queue,
+            &bufs.counters_buf,
+            cnt_bytes,
+            "portal-meshlet-cnt-readback",
+        )?;
+        let cmd_raw = super::indirect_slab_pipelines::readback_gpu_bytes(
+            &self.device,
+            &self.queue,
+            &bufs.draw_cmds_buf,
+            cmd_bytes,
+            "portal-meshlet-cmd-readback",
+        )?;
         let counters: MeshletCutCountersGpu = bytemuck::pod_read_unaligned(&cnt_raw);
         let selected: Vec<usize> = cmd_raw
             .chunks_exact(INDIRECT_CMD_BYTES as usize)

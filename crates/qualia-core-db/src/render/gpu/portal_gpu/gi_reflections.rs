@@ -31,7 +31,6 @@ pub(in crate::render::gpu) struct GiReflectionsSummary {
 /// GPU owner for opaque G-buffer, HZB pyramid, Hi-Z SSR, and RT Reflections/Soft Shadows/Surfel GI.
 pub(in crate::render::gpu) struct GiReflectionsGpu {
     compute_supported: bool,
-    hw_ray_query_supported: bool,
     tier: GiQualityTier,
     ssr_enabled: bool,
     multi_display_seam_safe: bool,
@@ -69,7 +68,6 @@ impl GiReflectionsGpu {
         } else {
             None
         };
-        let hw_ray_query_supported = hw_ray_query.is_some();
         let ssr_uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-ssr-hiz-uniform"),
             contents: bytemuck::bytes_of(&SsrUniformGpu::zeroed()),
@@ -130,7 +128,6 @@ impl GiReflectionsGpu {
 
         Self {
             compute_supported,
-            hw_ray_query_supported,
             tier: GiQualityTier::H0H1IblOnly,
             ssr_enabled: true,
             multi_display_seam_safe: false,
@@ -179,10 +176,6 @@ impl GiReflectionsGpu {
         self.multi_display_seam_safe
     }
 
-    pub(in crate::render::gpu) fn hardware_ray_query_supported(&self) -> bool {
-        self.hw_ray_query_supported
-    }
-
     pub(in crate::render::gpu) fn clear_surfel_cache(&self, queue: &etalon::Queue) {
         if self.compute_supported {
             let zeros = vec![
@@ -200,10 +193,14 @@ impl PortalGpu {
     /// populated world-space surfel buckets (`tag != 0 && sample_count > 0`).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn readback_rt_surfel_occupied_buckets(&self) -> Result<usize, String> {
+        let gi_refl = self
+            .gi_reflections
+            .as_ref()
+            .ok_or_else(|| "gi reflections not initialized".to_string())?;
         super::gi_reflections_dispatch::readback_occupied_surfel_buckets(
             &self.device,
             &self.queue,
-            &self.gi_reflections.surfel_buf,
+            &gi_refl.surfel_buf,
         )
     }
     /// Executes opaque G-buffer, HZB depth pyramid, and Hi-Z SSR (`H2`–`H3`) or BVH/RT GI (`H4`–`H5`)
@@ -212,17 +209,19 @@ impl PortalGpu {
         &mut self,
         encoder: &mut etalon::CommandEncoder,
     ) -> Option<GiReflectionsSummary> {
-        let tier = self.gi_reflections.tier;
-        if !self.gi_reflections.compute_supported || (!tier.uses_ssr() && !tier.uses_rt_gi()) {
+        let cam_u = self.active_camera_uniform(false);
+        let gi_refl = self.gi_reflections.as_mut()?;
+        let tier = gi_refl.tier;
+        if !gi_refl.compute_supported || (!tier.uses_ssr() && !tier.uses_rt_gi()) {
             return None;
         }
         let run_ssr = tier.uses_ssr()
-            && self.gi_reflections.ssr_enabled
-            && !self.gi_reflections.multi_display_seam_safe;
+            && gi_refl.ssr_enabled
+            && !gi_refl.multi_display_seam_safe;
         let run_rt = tier.uses_rt_gi() && self.gi_ddgi.bvh_counts().1 > 0;
         let seam_suppressed = tier.uses_ssr()
-            && self.gi_reflections.ssr_enabled
-            && self.gi_reflections.multi_display_seam_safe;
+            && gi_refl.ssr_enabled
+            && gi_refl.multi_display_seam_safe;
         if !run_ssr && !run_rt {
             return seam_suppressed.then_some(GiReflectionsSummary {
                 seam_safe_ssr_suppressed: true,
@@ -231,13 +230,13 @@ impl PortalGpu {
         }
         let bloom = self.bloom.as_ref()?;
         let mesh = self.mesh.as_ref()?;
-        let targets = self.gi_reflections.targets.as_ref()?;
+        let targets = gi_refl.targets.as_ref()?;
         if targets.width != self.width || targets.height != self.height {
             return None;
         }
 
         let mut gbuf_draws = 0u64;
-        if let Some(gp) = self.gi_reflections.gbuf_pipeline.as_ref() {
+        if let Some(gp) = gi_refl.gbuf_pipeline.as_ref() {
             let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
                 label: Some("portal-gi-gbuf-pass"),
                 color_attachments: &[Some(etalon::RenderPassColorAttachment {
@@ -295,10 +294,10 @@ impl PortalGpu {
         let mut hzb_dispatches = 0u64;
         let hzb_mips = targets.hzb_mip_views.len() as u32;
         if let (Some(hcl), Some(hcp), Some(hdl), Some(hdp)) = (
-            self.gi_reflections.hzb_copy_layout.as_ref(),
-            self.gi_reflections.hzb_copy_pipeline.as_ref(),
-            self.gi_reflections.hzb_down_layout.as_ref(),
-            self.gi_reflections.hzb_down_pipeline.as_ref(),
+            gi_refl.hzb_copy_layout.as_ref(),
+            gi_refl.hzb_copy_pipeline.as_ref(),
+            gi_refl.hzb_down_layout.as_ref(),
+            gi_refl.hzb_down_pipeline.as_ref(),
         ) {
             let copy_bg = self.device.create_bind_group(&etalon::BindGroupDescriptor {
                 label: Some("portal-hzb-copy-bg"),
@@ -367,7 +366,6 @@ impl PortalGpu {
             copy_extent,
         );
 
-        let cam_u = self.active_camera_uniform(false);
         let (eye, _fwd, _up, _tgt) =
             crate::render::portal_camera_ext::effective_eye_forward_up_target(
                 &self.camera,
@@ -380,8 +378,8 @@ impl PortalGpu {
 
         if run_ssr {
             if let (Some(sl), Some(sp)) = (
-                self.gi_reflections.ssr_layout.as_ref(),
-                self.gi_reflections.ssr_pipeline.as_ref(),
+                gi_refl.ssr_layout.as_ref(),
+                gi_refl.ssr_pipeline.as_ref(),
             ) {
                 let ibl_spec_gain = (self.camera.ambient_intensity.max(0.0) * 2.5
                     + self.camera.sun_intensity.max(0.0) * 0.25)
@@ -392,7 +390,7 @@ impl PortalGpu {
                     encoder,
                     sl,
                     sp,
-                    &self.gi_reflections.ssr_uniform_buf,
+                    &gi_refl.ssr_uniform_buf,
                     targets,
                     &bloom.hdr_texture,
                     &self.ibl_cubemap.specular_cubemap_view,
@@ -409,18 +407,18 @@ impl PortalGpu {
             }
         } else if run_rt {
             let try_hw = tier == GiQualityTier::H4H5HardwareRayQuery
-                && self.gi_reflections.hw_ray_query.is_some();
+                && gi_refl.hw_ray_query.is_some();
             if try_hw {
                 let bvh_tris = self.gi_ddgi.bvh_tris_cpu();
                 let bvh_gen = self.gi_ddgi.bvh_generation();
-                if let Some(hw) = self.gi_reflections.hw_ray_query.as_mut() {
+                if let Some(hw) = gi_refl.hw_ray_query.as_mut() {
                     if hw.sync_accel_structures(&self.device, encoder, bvh_tris, bvh_gen) {
                         rt_dispatches = hw.dispatch(
                             &self.device,
                             &self.queue,
                             encoder,
-                            &self.gi_reflections.rt_uniform_buf,
-                            &self.gi_reflections.surfel_buf,
+                            &gi_refl.rt_uniform_buf,
+                            &gi_refl.surfel_buf,
                             targets,
                             &bloom.hdr_texture,
                             self.gi_ddgi.bvh_tris_buffer(),
@@ -431,7 +429,7 @@ impl PortalGpu {
                             cam_u.view_projection,
                             inv_vp,
                             eye,
-                            self.gi_reflections.frame_index,
+                            gi_refl.frame_index,
                             self.camera.sun_dir,
                             self.camera.sun_intensity,
                             self.camera.ambient_intensity,
@@ -445,8 +443,8 @@ impl PortalGpu {
             }
             if !used_hardware_ray_query {
                 if let (Some(rl), Some(rp)) = (
-                    self.gi_reflections.rt_layout.as_ref(),
-                    self.gi_reflections.rt_pipeline.as_ref(),
+                    gi_refl.rt_layout.as_ref(),
+                    gi_refl.rt_pipeline.as_ref(),
                 ) {
                     rt_dispatches = dispatch_rt_bvh_gi(
                         &self.device,
@@ -454,8 +452,8 @@ impl PortalGpu {
                         encoder,
                         rl,
                         rp,
-                        &self.gi_reflections.rt_uniform_buf,
-                        &self.gi_reflections.surfel_buf,
+                        &gi_refl.rt_uniform_buf,
+                        &gi_refl.surfel_buf,
                         targets,
                         &bloom.hdr_texture,
                         self.gi_ddgi.bvh_nodes_buffer(),
@@ -468,8 +466,8 @@ impl PortalGpu {
                         cam_u.view_projection,
                         inv_vp,
                         eye,
-                        self.gi_reflections.frame_index,
-                        self.gi_reflections.multi_display_seam_safe,
+                        gi_refl.frame_index,
+                        gi_refl.multi_display_seam_safe,
                         self.camera.sun_dir,
                         self.camera.sun_intensity,
                         self.camera.ambient_intensity,
@@ -480,7 +478,7 @@ impl PortalGpu {
                 }
             }
         }
-        self.gi_reflections.frame_index = self.gi_reflections.frame_index.wrapping_add(1);
+        gi_refl.frame_index = gi_refl.frame_index.wrapping_add(1);
         Some(GiReflectionsSummary {
             gbuf_draws,
             hzb_dispatches,

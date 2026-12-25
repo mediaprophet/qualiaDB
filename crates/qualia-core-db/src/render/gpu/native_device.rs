@@ -164,16 +164,36 @@ pub(super) fn request_offscreen_device() -> Result<(Arc<Device>, Arc<Queue>), St
         };
 
         let info = adapter.get_info();
+        let allow_experimental = std::env::var("QUALIA_WGPU_EXPERIMENTAL_FEATURES")
+            .ok()
+            .as_deref()
+            != Some("0");
+        let mut feature_mask = etalon::Features::TIMESTAMP_QUERY
+            | etalon::Features::INDIRECT_FIRST_INSTANCE
+            | etalon::Features::TEXTURE_COMPRESSION_BC
+            | etalon::Features::TEXTURE_COMPRESSION_ETC2
+            | etalon::Features::TEXTURE_COMPRESSION_ASTC;
+        if allow_experimental {
+            feature_mask |= etalon::Features::EXPERIMENTAL_RAY_QUERY;
+        }
+        let required_features = adapter.features() & feature_mask;
+        let experimental_features =
+            if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
+                // Safety: trusted native QualiaDB host path; opt out via
+                // QUALIA_WGPU_EXPERIMENTAL_FEATURES=0. Intersected with adapter features.
+                unsafe { etalon::ExperimentalFeatures::enabled() }
+            } else {
+                etalon::ExperimentalFeatures::disabled()
+            };
+        let mut required_limits = adapter.limits();
+        if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
+            required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
+        }
         match pollster::block_on(adapter.request_device(&etalon::DeviceDescriptor {
             label: Some("Qualia native render device"),
-            required_features: adapter.features()
-                & (etalon::Features::TIMESTAMP_QUERY
-                    | etalon::Features::INDIRECT_FIRST_INSTANCE
-                    | etalon::Features::EXPERIMENTAL_RAY_QUERY
-                    | etalon::Features::TEXTURE_COMPRESSION_BC
-                    | etalon::Features::TEXTURE_COMPRESSION_ETC2
-                    | etalon::Features::TEXTURE_COMPRESSION_ASTC),
-            required_limits: adapter.limits(),
+            required_features,
+            required_limits,
+            experimental_features,
             ..Default::default()
         })) {
             Ok((device, queue)) => {

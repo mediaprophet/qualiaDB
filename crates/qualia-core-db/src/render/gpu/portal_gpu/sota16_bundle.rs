@@ -175,10 +175,12 @@ impl MipDownsampleCache {
 }
 
 pub(crate) struct Sota16PassesGpu {
-    pub(crate) wind_field: WindFieldGpu,
-    pub(crate) volumetric_fog: VolumetricFogGpu,
-    pub(crate) refraction_glass: RefractionGlassGpu,
-    pub(crate) mip_downsample: MipDownsampleCache,
+    pub(crate) sdr_format: etalon::TextureFormat,
+    pub(crate) hdr_format: Option<etalon::TextureFormat>,
+    pub(crate) wind_field: Option<WindFieldGpu>,
+    pub(crate) volumetric_fog: Option<VolumetricFogGpu>,
+    pub(crate) refraction_glass: Option<RefractionGlassGpu>,
+    pub(crate) mip_downsample: Option<MipDownsampleCache>,
     pub(crate) post_optics: PostOpticsRuntimeGpu,
     pub(crate) readback_pool: ReadbackStagingPool,
     pub(crate) encoder_guard: FrameEncoderBudgetGuard,
@@ -207,10 +209,12 @@ impl Sota16PassesGpu {
         )
         .expect("60 KiB 3-slot ReadbackStagingPool must fit under 64 KiB ceiling");
         Self {
-            wind_field: WindFieldGpu::new(device),
-            volumetric_fog: VolumetricFogGpu::new(device, sdr_format, hdr_format),
-            refraction_glass: RefractionGlassGpu::new(device, queue, sdr_format, hdr_format),
-            mip_downsample: MipDownsampleCache::new(device, sdr_format, hdr_format),
+            sdr_format,
+            hdr_format,
+            wind_field: None,
+            volumetric_fog: None,
+            refraction_glass: None,
+            mip_downsample: None,
             post_optics: PostOpticsRuntimeGpu::new(
                 device, queue, width, height, sdr_format, hdr_format,
             ),
@@ -222,6 +226,42 @@ impl Sota16PassesGpu {
             off_axis_frustum: None,
             cluster_sync_telemetry: None,
         }
+    }
+
+    pub(crate) fn ensure_wind_field(&mut self, device: &etalon::Device) -> &mut WindFieldGpu {
+        self.wind_field
+            .get_or_insert_with(|| WindFieldGpu::new(device))
+    }
+
+    pub(crate) fn ensure_volumetric_fog(
+        &mut self,
+        device: &etalon::Device,
+    ) -> &mut VolumetricFogGpu {
+        let sdr = self.sdr_format;
+        let hdr = self.hdr_format;
+        self.volumetric_fog
+            .get_or_insert_with(|| VolumetricFogGpu::new(device, sdr, hdr))
+    }
+
+    pub(crate) fn ensure_refraction_glass(
+        &mut self,
+        device: &etalon::Device,
+        queue: &etalon::Queue,
+    ) -> &mut RefractionGlassGpu {
+        let sdr = self.sdr_format;
+        let hdr = self.hdr_format;
+        self.refraction_glass
+            .get_or_insert_with(|| RefractionGlassGpu::new(device, queue, sdr, hdr))
+    }
+
+    pub(crate) fn ensure_mip_downsample(
+        &mut self,
+        device: &etalon::Device,
+    ) -> &mut MipDownsampleCache {
+        let sdr = self.sdr_format;
+        let hdr = self.hdr_format;
+        self.mip_downsample
+            .get_or_insert_with(|| MipDownsampleCache::new(device, sdr, hdr))
     }
 
     pub(crate) fn begin_frame(&mut self) {
@@ -267,14 +307,17 @@ impl Sota16PassesGpu {
         x: u32,
         y: u32,
     ) -> Result<Vec<[f32; 4]>, String> {
-        self.volumetric_fog.readback_column(
-            device,
-            queue,
-            &mut self.readback_pool,
-            self.frame_index,
-            x,
-            y,
-        )
+        self.volumetric_fog
+            .as_ref()
+            .ok_or_else(|| "froxel volumetric fog not allocated".to_string())?
+            .readback_column(
+                device,
+                queue,
+                &mut self.readback_pool,
+                self.frame_index,
+                x,
+                y,
+            )
     }
 }
 

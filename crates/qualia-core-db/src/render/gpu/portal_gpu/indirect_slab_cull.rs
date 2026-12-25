@@ -259,6 +259,7 @@ impl PortalGpu {
         width: u32,
         height: u32,
     ) -> Result<(), String> {
+        self.ensure_indirect_slab();
         let (albedo_tex, albedo_view) = upload_slab_array_texture(
             &self.device,
             &self.queue,
@@ -277,37 +278,39 @@ impl PortalGpu {
             etalon::TextureFormat::Rgba8Unorm,
             "portal-slab-normal-array",
         )?;
-        self.indirect_slab.material_bind =
-            self.device.create_bind_group(&etalon::BindGroupDescriptor {
-                label: Some("portal-slab-material-bind"),
-                layout: &self.indirect_slab.material_layout,
-                entries: &[
-                    etalon::BindGroupEntry {
-                        binding: 0,
-                        resource: self.indirect_slab.wind_buf.as_entire_binding(),
-                    },
-                    etalon::BindGroupEntry {
-                        binding: 1,
-                        resource: etalon::BindingResource::TextureView(&albedo_view),
-                    },
-                    etalon::BindGroupEntry {
-                        binding: 2,
-                        resource: etalon::BindingResource::TextureView(&normal_view),
-                    },
-                    etalon::BindGroupEntry {
-                        binding: 3,
-                        resource: etalon::BindingResource::Sampler(&self.indirect_slab.sampler),
-                    },
-                ],
-            });
-        self.indirect_slab._albedo_tex = albedo_tex;
-        self.indirect_slab._normal_tex = normal_tex;
+        let slab = self.indirect_slab.as_mut().expect("slab initialized");
+        slab.material_bind = self.device.create_bind_group(&etalon::BindGroupDescriptor {
+            label: Some("portal-slab-material-bind"),
+            layout: &slab.material_layout,
+            entries: &[
+                etalon::BindGroupEntry {
+                    binding: 0,
+                    resource: slab.wind_buf.as_entire_binding(),
+                },
+                etalon::BindGroupEntry {
+                    binding: 1,
+                    resource: etalon::BindingResource::TextureView(&albedo_view),
+                },
+                etalon::BindGroupEntry {
+                    binding: 2,
+                    resource: etalon::BindingResource::TextureView(&normal_view),
+                },
+                etalon::BindGroupEntry {
+                    binding: 3,
+                    resource: etalon::BindingResource::Sampler(&slab.sampler),
+                },
+            ],
+        });
+        slab._albedo_tex = albedo_tex;
+        slab._normal_tex = normal_tex;
         Ok(())
     }
 
     /// Registers a multi-LOD mesh asset into `MeshSlabArenaGpu` and returns its slab asset slot.
     pub fn upload_slab_mesh(&mut self, asset: &SlabAssetInput) -> Result<u32, String> {
-        if self.indirect_slab.arena.is_none() {
+        self.ensure_indirect_slab();
+        let slab = self.indirect_slab.as_mut().expect("slab initialized");
+        if slab.arena.is_none() {
             let desc = MeshSlabArenaDescriptor {
                 max_vertices: 131_072,
                 max_indices: 393_216,
@@ -315,12 +318,12 @@ impl PortalGpu {
                 max_proc_headers: 64,
                 max_indirect_commands: MAX_SLAB_INSTANCES as u32,
             };
-            self.indirect_slab.arena = Some(Box::new(
+            slab.arena = Some(Box::new(
                 MeshSlabArenaGpu::try_new(&self.device, desc)
                     .ok_or_else(|| "VRAM budget refused MeshSlabArenaGpu allocation".to_string())?,
             ));
         }
-        let arena = self.indirect_slab.arena.as_mut().expect("arena");
+        let arena = slab.arena.as_mut().expect("arena");
         let lod_refs: [&[u32]; 4] = [
             &asset.lod_indices[0],
             &asset.lod_indices[1],
@@ -340,7 +343,7 @@ impl PortalGpu {
                 0xFFFF,
             )
             .ok_or_else(|| "MeshSlabArenaGpu capacity exhausted".to_string())?;
-        self.indirect_slab.generation = self.indirect_slab.generation.wrapping_add(1);
+        slab.generation = slab.generation.wrapping_add(1);
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         Ok(slot)
@@ -348,19 +351,22 @@ impl PortalGpu {
 
     /// Uploads the instance set evaluated by `SlabIndirectCullGpu` on the GPU each frame.
     pub fn set_slab_instances(&mut self, instances: &[SlabInstanceInput]) {
+        if instances.is_empty() && self.indirect_slab.is_none() {
+            return;
+        }
+        self.ensure_indirect_slab();
+        let slab = self.indirect_slab.as_mut().expect("slab initialized");
         let count = instances.len().min(MAX_SLAB_INSTANCES);
-        self.indirect_slab.instances.clear();
-        self.indirect_slab
-            .instances
-            .extend_from_slice(&instances[..count]);
-        self.indirect_slab.cull_descriptors.clear();
-        self.indirect_slab.cull_inputs.clear();
+        slab.instances.clear();
+        slab.instances.extend_from_slice(&instances[..count]);
+        slab.cull_descriptors.clear();
+        slab.cull_inputs.clear();
         let mut min_p = [f32::INFINITY; 3];
         let mut max_p = [f32::NEG_INFINITY; 3];
         let mut shadow_rows: Vec<(u32, u8, SlabInstanceVertex)> = Vec::with_capacity(count);
         let mut has_alpha = false;
-        let arena_ref = self.indirect_slab.arena.as_ref();
-        for inp in &self.indirect_slab.instances {
+        let arena_ref = slab.arena.as_ref();
+        for inp in &slab.instances {
             let pos = inp.transform.translation();
             let scale = inp.transform.scale();
             let r = (inp.local_bounding_radius * scale[0].max(scale[1]).max(scale[2])).max(0.05);
@@ -377,106 +383,94 @@ impl PortalGpu {
             if inp.alpha_tested
                 || inp.rep_policy == RepresentationPolicy::OctahedralImpostor
                 || arena_ref.is_some_and(|a| {
-                    a.assets
-                        .get(inp.asset_slot as usize)
-                        .is_some_and(|entry| {
-                            entry
-                                .lod_slices
-                                .iter()
-                                .any(|s| s.rep_kind == REP_KIND_OCTAHEDRAL_IMPOSTOR)
-                        })
+                    a.assets.get(inp.asset_slot as usize).is_some_and(|e| {
+                        e.lod_slices.iter().any(|s| s.rep_kind == REP_KIND_OCTAHEDRAL_IMPOSTOR)
+                    })
                 })
             {
                 has_alpha = true;
             }
-            self.indirect_slab.cull_inputs.push(
+            slab.cull_inputs.push(
                 SlabCullInputGpu::from_desc_and_vertex(&desc, inp.transform, inp.alpha_tested),
             );
-            self.indirect_slab.cull_descriptors.push(desc);
+            slab.cull_descriptors.push(desc);
             shadow_rows.push((inp.asset_slot, 0, inp.transform));
         }
-        self.indirect_slab.gpu_has_alpha_candidates = has_alpha;
-        self.indirect_slab.bounds =
-            (!self.indirect_slab.instances.is_empty()).then_some((min_p, max_p));
-        self.indirect_slab.shadow_batches.clear();
-        if let Some(arena) = self.indirect_slab.arena.as_ref() {
+        slab.gpu_has_alpha_candidates = has_alpha;
+        slab.bounds = (!slab.instances.is_empty()).then_some((min_p, max_p));
+        slab.shadow_batches.clear();
+        if let Some(arena) = slab.arena.as_ref() {
             shadow_rows.sort_by_key(|&(slot, lod, _)| (slot, lod));
             let mut packed = Vec::with_capacity(shadow_rows.len());
-            pack_batches(
-                arena,
-                &shadow_rows,
-                &mut packed,
-                &mut self.indirect_slab.shadow_batches,
-            );
+            pack_batches(arena, &shadow_rows, &mut packed, &mut slab.shadow_batches);
             if !packed.is_empty() {
-                self.queue.write_buffer(
-                    &self.indirect_slab.shadow_instance_buf,
-                    0,
-                    bytemuck::cast_slice(&packed),
-                );
-                let cmds: Vec<DrawIndexedIndirectCommand> = self
-                    .indirect_slab
-                    .shadow_batches
-                    .iter()
-                    .map(|b| DrawIndexedIndirectCommand {
-                        index_count: b.index_count,
-                        instance_count: b.instance_count,
-                        first_index: b.first_index,
-                        base_vertex: b.base_vertex,
-                        first_instance: b.first_instance,
-                    })
-                    .collect();
-                self.queue.write_buffer(
-                    &self.indirect_slab.shadow_draw_cmds_buf,
-                    0,
-                    bytemuck::cast_slice(&cmds),
-                );
+                self.queue.write_buffer(&slab.shadow_instance_buf, 0, bytemuck::cast_slice(&packed));
+                let cmds: Vec<DrawIndexedIndirectCommand> = slab.shadow_batches.iter().map(|b| DrawIndexedIndirectCommand {
+                    index_count: b.index_count,
+                    instance_count: b.instance_count,
+                    first_index: b.first_index,
+                    base_vertex: b.base_vertex,
+                    first_instance: b.first_instance,
+                }).collect();
+                self.queue.write_buffer(&slab.shadow_draw_cmds_buf, 0, bytemuck::cast_slice(&cmds));
             }
         }
-        self.indirect_slab.generation = self.indirect_slab.generation.wrapping_add(1);
+        slab.generation = slab.generation.wrapping_add(1);
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
     }
 
     pub fn set_slab_wind(&mut self, wind: BiomeWindUniformGpu) {
-        self.indirect_slab.wind_uniform = wind;
+        self.ensure_indirect_slab().wind_uniform = wind;
     }
 
     pub fn set_slab_lod_thresholds_px(&mut self, thresholds: [f32; 3]) {
-        self.indirect_slab.lod_thresholds_px = thresholds;
+        self.ensure_indirect_slab().lod_thresholds_px = thresholds;
     }
 
     pub fn set_slab_hzb_occluder_triangles(&mut self, positions: &[[f32; 3]], indices: &[u32]) {
-        self.indirect_slab.set_hzb_occluders(positions, indices);
+        if let Some(slab) = self.indirect_slab.as_mut() {
+            slab.set_hzb_occluders(positions, indices);
+        } else {
+            self.slab_hzb_occluders = Some((positions.to_vec(), indices.to_vec()));
+        }
     }
 
     pub fn clear_slab(&mut self) {
-        self.indirect_slab.arena = None;
-        self.indirect_slab.instances.clear();
-        self.indirect_slab.cull_inputs.clear();
-        self.indirect_slab.cull_descriptors.clear();
-        self.indirect_slab.visible_opaque.clear();
-        self.indirect_slab.visible_alpha.clear();
-        self.indirect_slab.shadow_batches.clear();
-        self.indirect_slab.gpu_active_slots = 0;
-        self.indirect_slab.gpu_has_alpha_candidates = false;
-        self.indirect_slab.bounds = None;
-        self.indirect_slab.last_stats = SlabCullStats::default();
-        self.indirect_slab.generation = self.indirect_slab.generation.wrapping_add(1);
+        if let Some(slab) = self.indirect_slab.as_mut() {
+            slab.arena = None;
+            slab.instances.clear();
+            slab.cull_inputs.clear();
+            slab.cull_descriptors.clear();
+            slab.visible_opaque.clear();
+            slab.visible_alpha.clear();
+            slab.shadow_batches.clear();
+            slab.gpu_active_slots = 0;
+            slab.gpu_has_alpha_candidates = false;
+            slab.bounds = None;
+            slab.last_stats = SlabCullStats::default();
+            slab.generation = slab.generation.wrapping_add(1);
+        }
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
     }
 
     /// Returns telemetry counters from the most recent HZB & frustum indirect cull pass.
     pub fn last_slab_cull_stats(&self) -> SlabCullStats {
-        self.indirect_slab.last_stats()
+        self.indirect_slab
+            .as_ref()
+            .map(|s| s.last_stats())
+            .unwrap_or_default()
     }
 
     /// Reads back the real GPU-written `SlabCullCountersGpu` buffer from the last submitted frame.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn readback_slab_cull_stats(&mut self) -> Result<SlabCullStats, String> {
-        let Some(cull) = self.indirect_slab.cull_pipeline.as_ref() else {
-            return Ok(self.indirect_slab.last_stats());
+        let Some(slab) = self.indirect_slab.as_mut() else {
+            return Ok(SlabCullStats::default());
+        };
+        let Some(cull) = slab.cull_pipeline.as_ref() else {
+            return Ok(slab.last_stats());
         };
         let byte_len = std::mem::size_of::<SlabCullCountersGpu>() as u64;
         let bytes = readback_gpu_bytes(
@@ -487,11 +481,8 @@ impl PortalGpu {
             "portal-slab-cull-counters-readback",
         )?;
         let counters: SlabCullCountersGpu = *bytemuck::from_bytes(&bytes);
-        let stats = counters.to_stats(
-            self.indirect_slab.gpu_active_slots,
-            self.indirect_slab.last_stats.gpu_dispatches,
-        );
-        self.indirect_slab.last_stats = stats;
+        let stats = counters.to_stats(slab.gpu_active_slots, slab.last_stats.gpu_dispatches);
+        slab.last_stats = stats;
         Ok(stats)
     }
 }

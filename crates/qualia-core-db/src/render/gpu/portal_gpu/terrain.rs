@@ -395,83 +395,98 @@ impl PortalGpu {
                 usage: etalon::BufferUsages::INDEX,
             });
 
-        let material_bind = self.device.create_bind_group(&etalon::BindGroupDescriptor {
-            label: Some("portal-terrain-material-bind"),
-            layout: &self.terrain.material_layout,
-            entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: self.terrain.uniform_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: etalon::BindingResource::TextureView(&albedo_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 2,
-                    resource: etalon::BindingResource::TextureView(&normal_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 3,
-                    resource: etalon::BindingResource::TextureView(&orm_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 4,
-                    resource: etalon::BindingResource::TextureView(&splat_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 5,
-                    resource: etalon::BindingResource::Sampler(&self.terrain.repeat_sampler),
-                },
-                etalon::BindGroupEntry {
-                    binding: 6,
-                    resource: etalon::BindingResource::Sampler(&self.terrain.splat_sampler),
-                },
-            ],
-        });
+        self.ensure_terrain();
+        let material_bind = {
+            let terrain = self.terrain.as_ref().expect("terrain initialized");
+            self.device.create_bind_group(&etalon::BindGroupDescriptor {
+                label: Some("portal-terrain-material-bind"),
+                layout: &terrain.material_layout,
+                entries: &[
+                    etalon::BindGroupEntry {
+                        binding: 0,
+                        resource: terrain.uniform_buf.as_entire_binding(),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 1,
+                        resource: etalon::BindingResource::TextureView(&albedo_view),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 2,
+                        resource: etalon::BindingResource::TextureView(&normal_view),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 3,
+                        resource: etalon::BindingResource::TextureView(&orm_view),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 4,
+                        resource: etalon::BindingResource::TextureView(&splat_view),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 5,
+                        resource: etalon::BindingResource::Sampler(&terrain.repeat_sampler),
+                    },
+                    etalon::BindGroupEntry {
+                        binding: 6,
+                        resource: etalon::BindingResource::Sampler(&terrain.splat_sampler),
+                    },
+                ],
+            })
+        };
 
         let mut cfg = config.clone();
         cfg.layer_count = layer_count;
-        self.terrain.config = cfg;
-        self.terrain.bounds = mesh.bounds();
-        self.terrain._albedo_tex = Some(albedo_tex);
-        self.terrain._normal_tex = Some(normal_tex);
-        self.terrain._orm_tex = Some(orm_tex);
-        self.terrain._splat_tex = Some(splat_tex);
-        self.terrain.material_bind = Some(material_bind);
-        self.terrain.vertex_buf = Some(vertex_buf);
-        self.terrain.index_buf = Some(index_buf);
-        self.terrain.index_count = mesh.indices.len() as u32;
-        self.terrain.generation = self.terrain.generation.wrapping_add(1);
-        self.terrain.flush_uniform(&self.queue);
+        let index_count = {
+            let terrain = self.terrain.as_mut().expect("terrain initialized");
+            terrain.config = cfg;
+            terrain.bounds = mesh.bounds();
+            terrain._albedo_tex = Some(albedo_tex);
+            terrain._normal_tex = Some(normal_tex);
+            terrain._orm_tex = Some(orm_tex);
+            terrain._splat_tex = Some(splat_tex);
+            terrain.material_bind = Some(material_bind);
+            terrain.vertex_buf = Some(vertex_buf);
+            terrain.index_buf = Some(index_buf);
+            terrain.index_count = mesh.indices.len() as u32;
+            terrain.generation = terrain.generation.wrapping_add(1);
+            terrain.flush_uniform(&self.queue);
+            terrain.index_count
+        };
         let occluder_positions: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| v.position).collect();
-        self.indirect_slab
-            .set_hzb_occluders(&occluder_positions, &mesh.indices);
+        if let Some(slab) = self.indirect_slab.as_mut() {
+            slab.set_hzb_occluders(&occluder_positions, &mesh.indices);
+        } else {
+            self.slab_hzb_occluders = Some((occluder_positions, mesh.indices.clone()));
+        }
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
-        Ok(self.terrain.index_count / 3)
+        Ok(index_count / 3)
     }
 
     /// Updates projected world-space terrain decals (up to `MAX_TERRAIN_DECALS = 16`).
     pub fn set_terrain_decals(&mut self, decals: &[TerrainDecalGpu]) {
-        self.terrain.decals = decals.iter().copied().take(MAX_TERRAIN_DECALS).collect();
-        self.terrain.flush_uniform(&self.queue);
+        if let Some(terrain) = self.terrain.as_mut() {
+            terrain.decals = decals.iter().copied().take(MAX_TERRAIN_DECALS).collect();
+            terrain.flush_uniform(&self.queue);
+        }
     }
 
     /// Clears any resident terrain mesh, textures, and decals from this viewport.
     pub fn clear_terrain(&mut self) {
-        self.terrain.vertex_buf = None;
-        self.terrain.index_buf = None;
-        self.terrain.index_count = 0;
-        self.terrain.material_bind = None;
-        self.terrain._albedo_tex = None;
-        self.terrain._normal_tex = None;
-        self.terrain._orm_tex = None;
-        self.terrain._splat_tex = None;
-        self.terrain.bounds = None;
-        self.terrain.decals.clear();
-        self.terrain.generation = self.terrain.generation.wrapping_add(1);
+        if let Some(terrain) = self.terrain.as_mut() {
+            terrain.vertex_buf = None;
+            terrain.index_buf = None;
+            terrain.index_count = 0;
+            terrain.material_bind = None;
+            terrain._albedo_tex = None;
+            terrain._normal_tex = None;
+            terrain._orm_tex = None;
+            terrain._splat_tex = None;
+            terrain.bounds = None;
+            terrain.decals.clear();
+            terrain.generation = terrain.generation.wrapping_add(1);
+        }
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
@@ -479,6 +494,6 @@ impl PortalGpu {
 
     /// Returns `true` when multi-layer terrain geometry is uploaded and active.
     pub fn has_terrain(&self) -> bool {
-        self.terrain.has_geometry()
+        self.terrain.as_ref().is_some_and(|t| t.has_geometry())
     }
 }

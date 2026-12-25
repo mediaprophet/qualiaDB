@@ -319,23 +319,24 @@ impl PortalGpu {
         envelopes: &[InstructiveDirectionEnvelopeGpu],
         buoyancy_delta_t: &[f32],
     ) -> Result<(), String> {
-        self.sota16
-            .wind_field
-            .configure(&self.device, field, envelopes, buoyancy_delta_t)?;
+        let wf = self.sota16.ensure_wind_field(&self.device);
+        wf.configure(&self.device, field, envelopes, buoyancy_delta_t)?;
         self.sync_atmosphere_wind(0.0);
         Ok(())
     }
 
     /// Updates thermal buoyancy `T_s - T_a` (K) cell feedback into the active wind grid.
     pub fn set_wind_thermal_buoyancy(&mut self, delta_t: &[f32]) {
-        self.sota16
-            .wind_field
-            .update_buoyancy_delta_t(&self.queue, delta_t);
+        if let Some(wf) = self.sota16.wind_field.as_ref() {
+            wf.update_buoyancy_delta_t(&self.queue, delta_t);
+        }
     }
 
     /// Clears the active `CorrelatedWindField` back to calm defaults.
     pub fn clear_correlated_wind(&mut self) {
-        self.sota16.wind_field.clear();
+        if let Some(wf) = self.sota16.wind_field.as_mut() {
+            wf.clear();
+        }
         self.sync_atmosphere_wind(0.0);
     }
 
@@ -349,7 +350,12 @@ impl PortalGpu {
     ) -> Result<Vec<[f32; 4]>, String> {
         let byte_len = u64::from(count) * 16;
         let src_offset = u64::from(start_cell) * 16;
-        let Some(src_buf) = self.sota16.wind_field.wind_grid_buffer() else {
+        let Some(src_buf) = self
+            .sota16
+            .wind_field
+            .as_ref()
+            .and_then(|wf| wf.wind_grid_buffer())
+        else {
             return Err("wind_field is not configured".into());
         };
         let bytes = super::sota16_bundle::readback_compact_via_pool(

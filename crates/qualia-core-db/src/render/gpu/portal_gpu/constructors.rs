@@ -209,13 +209,27 @@ impl PortalGpu {
             .find(|f| f.has_srgb_suffix())
             .unwrap_or(caps.formats[0]);
 
-        let required_features = adapter.features()
-            & (etalon::Features::TIMESTAMP_QUERY
-                | etalon::Features::INDIRECT_FIRST_INSTANCE
-                | etalon::Features::EXPERIMENTAL_RAY_QUERY
-                | etalon::Features::TEXTURE_COMPRESSION_BC
-                | etalon::Features::TEXTURE_COMPRESSION_ETC2
-                | etalon::Features::TEXTURE_COMPRESSION_ASTC);
+        let allow_experimental = std::env::var("QUALIA_WGPU_EXPERIMENTAL_FEATURES")
+            .ok()
+            .as_deref()
+            != Some("0");
+        let mut feature_mask = etalon::Features::TIMESTAMP_QUERY
+            | etalon::Features::INDIRECT_FIRST_INSTANCE
+            | etalon::Features::TEXTURE_COMPRESSION_BC
+            | etalon::Features::TEXTURE_COMPRESSION_ETC2
+            | etalon::Features::TEXTURE_COMPRESSION_ASTC;
+        if allow_experimental {
+            feature_mask |= etalon::Features::EXPERIMENTAL_RAY_QUERY;
+        }
+        let required_features = adapter.features() & feature_mask;
+        let experimental_features =
+            if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
+                // Safety: trusted native QualiaDB host path; opt out via
+                // QUALIA_WGPU_EXPERIMENTAL_FEATURES=0. Intersected with adapter features.
+                unsafe { etalon::ExperimentalFeatures::enabled() }
+            } else {
+                etalon::ExperimentalFeatures::disabled()
+            };
         let mut required_limits = etalon::Limits::downlevel_defaults();
         if required_features.contains(etalon::Features::EXPERIMENTAL_RAY_QUERY) {
             required_limits = required_limits.using_acceleration_structure_values(adapter.limits());
@@ -225,6 +239,7 @@ impl PortalGpu {
                 label: Some("Webizen GPU Surface"),
                 required_features,
                 required_limits,
+                experimental_features,
                 memory_hints: etalon::MemoryHints::default(),
                 ..Default::default()
             }))

@@ -449,13 +449,16 @@ impl PortalGpu {
         material: Mat5GlassUniformGpu,
         model: [[f32; 4]; 4],
     ) -> Result<(), String> {
-        self.sota16
-            .refraction_glass
-            .set_mesh(&self.device, vertices, indices, material, model)
+        let rg = self
+            .sota16
+            .ensure_refraction_glass(&self.device, &self.queue);
+        rg.set_mesh(&self.device, vertices, indices, material, model)
     }
 
     /// Clears the active `MAT5` refractive glass mesh.
     pub fn clear_refractive_glass(&mut self) {
-        self.sota16.refraction_glass.clear();
+        if let Some(rg) = self.sota16.refraction_glass.as_mut() {
+            rg.clear();
+        }
     }
 }

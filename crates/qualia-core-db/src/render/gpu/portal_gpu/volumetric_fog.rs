@@ -418,10 +418,7 @@ impl VolumetricFogGpu {
         x: u32,
         y: u32,
     ) -> Result<Vec<[f32; 4]>, String> {
-        let res = self
-            .resources
-            .as_ref()
-            .ok_or_else(|| "froxel volumetric fog not allocated".to_string())?;
+        let res = self.resources.as_ref().ok_or_else(|| "froxel volumetric fog not allocated".to_string())?;
         let [nx, ny, nz] = res.dims;
         if x >= nx || y >= ny {
             return Err(format!("froxel column ({x},{y}) out of ({nx},{ny})"));
@@ -431,38 +428,14 @@ impl VolumetricFogGpu {
         let total_bytes = u64::from(bytes_per_row) * u64::from(nz);
         let slot = pool
             .ring_mut()
-            .acquire_write_slot(
-                frame_index,
-                total_bytes,
-                ReadbackChannelKind::CompactReduction,
-            )
+            .acquire_write_slot(frame_index, total_bytes, ReadbackChannelKind::CompactReduction)
             .map_err(|e| format!("froxel readback slot error: {e:?}"))?;
-        let dst = pool
-            .slot_buffer(slot)
-            .map_err(|e| format!("froxel slot buffer error: {e:?}"))?;
-        let mut enc = device.create_command_encoder(&etalon::CommandEncoderDescriptor {
-            label: Some("portal-froxel-col-readback"),
-        });
+        let dst = pool.slot_buffer(slot).map_err(|e| format!("froxel slot buffer error: {e:?}"))?;
+        let mut enc = device.create_command_encoder(&etalon::CommandEncoderDescriptor { label: Some("portal-froxel-col-readback") });
         enc.copy_texture_to_buffer(
-            etalon::TexelCopyTextureInfo {
-                texture: &res.froxel_tex,
-                mip_level: 0,
-                origin: etalon::Origin3d { x, y, z: 0 },
-                aspect: etalon::TextureAspect::All,
-            },
-            etalon::TexelCopyBufferInfo {
-                buffer: dst,
-                layout: etalon::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(1),
-                },
-            },
-            etalon::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: nz,
-            },
+            etalon::TexelCopyTextureInfo { texture: &res.froxel_tex, mip_level: 0, origin: etalon::Origin3d { x, y, z: 0 }, aspect: etalon::TextureAspect::All },
+            etalon::TexelCopyBufferInfo { buffer: dst, layout: etalon::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(1) } },
+            etalon::Extent3d { width: 1, height: 1, depth_or_array_layers: nz },
         );
         queue.submit(Some(enc.finish()));
         let raw = super::sota16_bundle::finish_pool_slot_blocking(device, pool, slot, total_bytes)?;
@@ -486,9 +459,14 @@ impl PortalGpu {
         uniform: FroxelFogUniform,
         sun_cascade: FroxelSunShadowUniform,
     ) -> Result<(), String> {
-        self.sota16
-            .volumetric_fog
-            .configure(&self.device, tier, uniform, sun_cascade)
+        if tier.froxel_dimensions().is_none() {
+            if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
+                vf.apply_tier(&self.device, tier);
+            }
+            return Ok(());
+        }
+        let vf = self.sota16.ensure_volumetric_fog(&self.device);
+        vf.configure(&self.device, tier, uniform, sun_cascade)
     }
 
     /// Reads back one `(x, y)` column `[scatter.rgb, transmittance]` from the GPU 3D froxel volume.
