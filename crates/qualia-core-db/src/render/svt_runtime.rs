@@ -129,7 +129,7 @@ impl SvtTextureSource {
         }
     }
 
-    pub(crate) fn fetch_tile_with_gutter(
+    pub fn fetch_tile_with_gutter(
         &self,
         mip: u8,
         tile_x: u32,

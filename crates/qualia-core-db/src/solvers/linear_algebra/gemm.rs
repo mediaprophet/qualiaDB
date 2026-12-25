@@ -278,7 +278,11 @@ pub(crate) fn gemm_cpu_simd(
     gemm_cpu_scalar(transa, transb, m, n, k, alpha, a, b, beta, c)
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
 #[inline(always)]
 fn write_scalar_c(idx: usize, acc: f64, alpha: f64, beta: f64, c: &mut [f64]) {
     c[idx] = if beta == 0.0 {
@@ -288,7 +292,11 @@ fn write_scalar_c(idx: usize, acc: f64, alpha: f64, beta: f64, c: &mut [f64]) {
     };
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
 #[inline]
 fn gemm_scalar_panel_rows(
     transa: Transpose,
