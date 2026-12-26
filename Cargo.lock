@@ -12263,6 +12263,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-p64-remuneration"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-license",
+ "qualia-tax",
+ "qualia-thermodynamics",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-p64-runtime"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
 name = "qualia-peer"
 version = "0.0.41"
 dependencies = [
@@ -14783,6 +14806,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "synth-transpile"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "qualia-vault",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,22 @@
+[package]
+name = "qualia-p64-remuneration"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] P64 specialist cartridge ICESCR Art. 15 remuneration, 4-class contribution pool split, compute-normalized U_p64+U_q42 metering, capped recoupment with incremental host re-forge accounting, and ML-DSA-65 zero-prompt receipts"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-license = { workspace = true }
+qualia-tax = { workspace = true }
+qualia-thermodynamics = { workspace = true }
+qualia-vault = { workspace = true }

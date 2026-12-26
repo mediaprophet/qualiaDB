@@ -1,0 +1,20 @@
+[package]
+name = "qualia-p64-runtime"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] P64 cartridge manifest verification, symbolic cross-host bus, and ethology mob scheduler"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+anvil-core = { workspace = true }
+blake3 = { workspace = true }
+hmc-kit = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-vault = { workspace = true }
