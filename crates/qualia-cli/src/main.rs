@@ -249,11 +249,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?;
         }
         Commands::ScoreRollout {
+            stdin_json,
             trunk_rules,
             domain_rules,
             input,
         } => {
-            handlers::p64_rollout::handle_score_rollout(trunk_rules, domain_rules, input)?;
+            if *stdin_json {
+                handlers::p64_rollout::handle_score_rollout_stdin_json()?;
+            } else {
+                let (tr, dr, inp) = match (trunk_rules.as_deref(), domain_rules.as_deref(), input.as_deref()) {
+                    (Some(tr), Some(dr), Some(inp)) => (tr, dr, inp),
+                    _ => return Err("score-rollout requires --stdin-json or all of --trunk-rules, --domain-rules, --input".into()),
+                };
+                handlers::p64_rollout::handle_score_rollout(tr, dr, inp)?;
+            }
         }
         Commands::PackP64 {
             input,
@@ -262,9 +271,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             host_arch,
             modality,
             host_sha256_hex,
+            knowledge_q42_sha256_hex,
+            rules_q42_sha256_hex,
+            forge_energy_mwh,
             seed_hex,
         } => {
-            handlers::p64_rollout::handle_pack_p64(
+            let meta = handlers::p64_rollout::PackP64Metadata {
+                knowledge_q42_sha256_hex: knowledge_q42_sha256_hex.as_deref(),
+                rules_q42_sha256_hex: rules_q42_sha256_hex.as_deref(),
+                forge_energy_mwh: *forge_energy_mwh,
+            };
+            handlers::p64_rollout::handle_pack_p64_with_metadata(
                 input,
                 output,
                 matryoshka_lods,
@@ -272,6 +289,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 modality,
                 host_sha256_hex.as_deref(),
                 seed_hex.as_deref(),
+                meta,
             )?;
         }
     }

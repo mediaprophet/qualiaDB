@@ -12268,19 +12268,24 @@ dependencies = [
 name = "qualia-p64-remuneration"
 version = "0.0.41"
 dependencies = [
+ "anvil-core",
  "blake3",
  "ml-dsa",
  "qualia-license",
+ "qualia-p64-runtime",
+ "qualia-p64-scorer",
+ "qualia-p64-trunks",
  "qualia-tax",
+ "qualia-tax-vault",
  "qualia-thermodynamics",
  "qualia-vault",
+ "synth-transpile",
 ]
 
 [[package]]
 name = "qualia-p64-runtime"
 version = "0.0.41"
 dependencies = [
- "anvil-core",
  "blake3",
  "hmc-kit",
  "ml-dsa",

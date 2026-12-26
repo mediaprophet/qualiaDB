@@ -44,7 +44,6 @@ const LEGACY_NS: &[u8] = b"owl";
 const LEGACY_SEP: u8 = b':';
 const LEGACY_IRI_TAIL: &[u8] = b"/2002/07/ow";
 const LEGACY_IRI_HASH: &[u8] = b"l#";
-const LEGACY_TERMS: [&[u8]; 3] = [b"thing", b"class", b"sameas"];
 
 pub const REASON_JS_LEAK: u32 = 1 << 0;
 pub const REASON_FORBIDDEN_OWL_TYPING: u32 = 1 << 1;
@@ -203,14 +202,38 @@ fn needs_word_start(tok: &str) -> bool {
     matches!(tok, "var " | "function " | "function(" | "three." | "window." | "document.")
 }
 
-fn matches_legacy_suffix(rest: &[u8]) -> bool {
-    for term in LEGACY_TERMS {
-        if rest.len() >= term.len()
-            && eq_ignore_ascii_case(&rest[..term.len()], term)
-            && (rest.len() == term.len() || !is_ident_byte(rest[term.len()]))
-        {
-            return true;
+#[inline]
+const fn is_js_ws_punct(b: u8) -> bool { matches!(b, b'.' | b'/' | b'(' | b'=' | b'[') }
+
+fn matches_ws_collapsed_ci(hay: &[u8], mut hi: usize, needle: &[u8]) -> bool {
+    let (mut ni, mut prev_punct) = (0usize, false);
+    while ni < needle.len() {
+        let nb = needle[ni];
+        if nb.is_ascii_whitespace() {
+            while ni < needle.len() && needle[ni].is_ascii_whitespace() { ni += 1; }
+            let ws_start = hi;
+            while hi < hay.len() && hay[hi].is_ascii_whitespace() { hi += 1; }
+            if hi == ws_start && !prev_punct { return false; }
+            prev_punct = false;
+            continue;
         }
+        if is_js_ws_punct(nb) || prev_punct {
+            while hi < hay.len() && hay[hi].is_ascii_whitespace() { hi += 1; }
+        }
+        if hi >= hay.len() || hay[hi].to_ascii_lowercase() != nb.to_ascii_lowercase() { return false; }
+        hi += 1; ni += 1; prev_punct = is_js_ws_punct(nb);
+    }
+    true
+}
+
+fn contains_ws_ci(hay: &[u8], needle: &[u8], word_start: bool) -> bool {
+    if needle.is_empty() || hay.is_empty() { return false; }
+    let first = needle[0].to_ascii_lowercase();
+    let check_first = !first.is_ascii_whitespace() && !is_js_ws_punct(first);
+    for i in 0..hay.len() {
+        if (word_start && i > 0 && is_ident_byte(hay[i - 1]))
+            || (check_first && hay[i].to_ascii_lowercase() != first) { continue; }
+        if matches_ws_collapsed_ci(hay, i, needle) { return true; }
     }
     false
 }
@@ -219,27 +242,49 @@ fn contains_legacy_artifact_typing(bytes: &[u8]) -> bool {
     let pfx_len = LEGACY_IRI_TAIL.len() + LEGACY_IRI_HASH.len();
     for i in 0..bytes.len() {
         if (i == 0 || !is_ident_byte(bytes[i - 1]))
-            && i + LEGACY_NS.len() + 1 <= bytes.len()
+            && i + LEGACY_NS.len() <= bytes.len()
             && eq_ignore_ascii_case(&bytes[i..i + LEGACY_NS.len()], LEGACY_NS)
-            && bytes[i + LEGACY_NS.len()] == LEGACY_SEP
-            && matches_legacy_suffix(&bytes[i + LEGACY_NS.len() + 1..])
         {
-            return true;
+            let mut j = i + LEGACY_NS.len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() { j += 1; }
+            if j < bytes.len() && bytes[j] == LEGACY_SEP { return true; }
         }
         if i + pfx_len <= bytes.len()
             && eq_ignore_ascii_case(&bytes[i..i + LEGACY_IRI_TAIL.len()], LEGACY_IRI_TAIL)
             && eq_ignore_ascii_case(&bytes[i + LEGACY_IRI_TAIL.len()..i + pfx_len], LEGACY_IRI_HASH)
-            && matches_legacy_suffix(&bytes[i + pfx_len..])
-        {
-            return true;
-        }
+        { return true; }
     }
     false
 }
 
 fn detect_js_leak(bytes: &[u8], extra_forbidden: &[&str]) -> bool {
     DEFAULT_FORBIDDEN_TOKENS.iter().copied().chain(extra_forbidden.iter().copied())
-        .any(|tok| !tok.is_empty() && contains_ci(bytes, tok.as_bytes(), needs_word_start(tok)))
+        .any(|tok| !tok.is_empty() && contains_ws_ci(bytes, tok.as_bytes(), needs_word_start(tok)))
+}
+
+fn has_token_outside_comments(bytes: &[u8], token: &[u8]) -> bool {
+    let (mut in_str, mut esc, mut in_cmt, mut in_iri, mut i) = (false, false, false, false, 0usize);
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_cmt { if b == b'\n' { in_cmt = false; } i += 1; continue; }
+        if in_str {
+            if esc { esc = false; } else if b == b'\\' { esc = true; } else if b == b'"' { in_str = false; }
+        } else {
+            if in_iri && (b == b'>' || b.is_ascii_whitespace()) { in_iri = false; }
+            if b == b'#' && !in_iri { in_cmt = true; i += 1; continue; }
+            if b == b'/' && !in_iri && (i == 0 || bytes[i - 1] != b':') && bytes.get(i + 1) == Some(&b'/') {
+                in_cmt = true; i += 2; continue;
+            }
+            if b == b'"' { in_str = true; i += 1; continue; }
+            if b == b'<' { in_iri = true; }
+        }
+        if !token.is_empty() && i + token.len() <= bytes.len() && &bytes[i..i + token.len()] == token
+            && (i == 0 || !is_ident_byte(bytes[i - 1]))
+            && (i + token.len() == bytes.len() || !is_ident_byte(bytes[i + token.len()]))
+        { return true; }
+        i += 1;
+    }
+    false
 }
 
 struct SyntaxScan { balanced: bool, has_vibe_block: bool, has_prefix: bool }
@@ -373,7 +418,9 @@ pub fn score_rollout(trunk: &TrunkRuleSet<'_>, domain: &DomainRuleSet<'_>, input
 
     let abstention_bps = match domain.out_of_evidence {
         0 => WEIGHT_ABSTENTION_BPS,
-        1 if input.text.contains(ABSTENTION_TOKEN) => WEIGHT_ABSTENTION_BPS,
+        1 if has_token_outside_comments(bytes, ABSTENTION_TOKEN.as_bytes())
+            && !has_token_outside_comments(bytes, b"env:HumanAttested")
+            && !has_token_outside_comments(bytes, b"env:ComputedVerified") => WEIGHT_ABSTENTION_BPS,
         1 => { reason_flags |= REASON_MISSING_ABSTENTION; 0 }
         _ => { reason_flags |= REASON_INVALID_EVIDENCE_FLAG; 0 }
     };
@@ -400,3 +447,38 @@ pub fn score_rollout(trunk: &TrunkRuleSet<'_>, domain: &DomainRuleSet<'_>, input
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod remediation_tests {
+    use super::*;
+    const BASE: &str = "@prefix env: <https://ns.webcivics.net/env#> .\naura S { dcterms:title \"x\" ; prov:wasAttributedTo \"a\" ; env:maturityLevel env:DraftScaffold ; lic:usageFramework \"cc\" ; }\n";
+    fn dom(ooe: u8) -> DomainRuleSet<'static> {
+        DomainRuleSet { required_botanical_traits: &[], required_bio_class_tokens: &[], required_mother_tongue_tags: &[], forbidden_substitution_tokens: &[], out_of_evidence: ooe, biomech_range: BiomechRange { max_posture_id: 1, max_speed_q16: 1 } }
+    }
+    fn run(text: &str, ooe: u8) -> RolloutScoreReport {
+        score_rollout(&TrunkRuleSet::canonical_default(50), &dom(ooe), &RolloutInput { text, aabb_min_y_mm: 0, terrain_y_mm: 0, emf_samples: &[], cue: None })
+    }
+    fn cat<'a>(buf: &'a mut [u8; 256], a: &[u8], b: &[u8]) -> &'a str {
+        buf[..a.len()].copy_from_slice(a); buf[a.len()..a.len() + b.len()].copy_from_slice(b);
+        core::str::from_utf8(&buf[..a.len() + b.len()]).unwrap()
+    }
+    #[test]
+    fn bypasses_are_rejected() {
+        for leak in ["function\tfoo(){}", "THREE . Mesh()", "window . location", "document\t.\tbody", "vertices\t=\n[0]", "console . log(1)", "var\tx = 1"] {
+            assert!(run(leak, 0).js_leak_rejected, "{leak}");
+        }
+        assert!(!run("aura Functional { dcterms:title \"variant\" ; }", 0).js_leak_rejected);
+        let mut buf = [0u8; 256];
+        for (a, b) in [(b"@prefix o: <http://www.w3.org/2002/07/ow".as_slice(), b"l#> .".as_slice()), (b"a ow", b"l : Thing .")] {
+            assert_ne!(run(cat(&mut buf, a, b), 0).reason_flags & REASON_FORBIDDEN_OWL_TYPING, 0);
+        }
+        assert_eq!(run("a howl:call .", 0).reason_flags & REASON_FORBIDDEN_OWL_TYPING, 0);
+        assert_ne!(run("@prefix env: <https://ns.webcivics.net/env#> .\naura S { dcterms:title \"x\" ; prov:wasAttributedTo \"a\" ; env:maturityLevel env:FieldObserved ; lic:usageFramework \"cc\" ; # env:DraftScaffold\n}\n", 1).reason_flags & REASON_MISSING_ABSTENTION, 0);
+        assert_ne!(run("@prefix env: <https://ns.webcivics.net/env#> .\naura S { dcterms:title \"x\" ; prov:wasAttributedTo \"a\" ; env:maturityLevel env:FieldObserved ; lic:usageFramework \"cc\" ; } a < b # env:DraftScaffold\n", 1).reason_flags & REASON_MISSING_ABSTENTION, 0);
+        assert!(run(BASE, 1).passed);
+        for claimed in [b"env:HumanAttested".as_slice(), b"env:ComputedVerified".as_slice()] {
+            assert_ne!(run(cat(&mut buf, BASE.as_bytes(), claimed), 1).reason_flags & REASON_MISSING_ABSTENTION, 0);
+        }
+        assert!(run(cat(&mut buf, BASE.as_bytes(), b"# not env:HumanAttested\n"), 1).passed);
+    }
+}

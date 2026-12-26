@@ -317,15 +317,18 @@ pub enum Commands {
     },
     /// Score a VibeScript/Turtle rollout deterministically in basis points (0..=10,000).
     ScoreRollout {
+        /// Read a JSON request envelope (`synth-p64-forge` or explicit rule envelope) from stdin.
+        #[arg(long, conflicts_with_all = ["trunk_rules", "domain_rules", "input"])]
+        stdin_json: bool,
         /// Path to trunk rule set file (JSON or key=value text).
-        #[arg(long)]
-        trunk_rules: PathBuf,
+        #[arg(long, required_unless_present = "stdin_json")]
+        trunk_rules: Option<PathBuf>,
         /// Path to domain rule set file (JSON or key=value text).
-        #[arg(long)]
-        domain_rules: PathBuf,
+        #[arg(long, required_unless_present = "stdin_json")]
+        domain_rules: Option<PathBuf>,
         /// Path to rollout input file (JSON envelope or raw `.vibe`/Turtle text).
-        #[arg(long)]
-        input: PathBuf,
+        #[arg(long, required_unless_present = "stdin_json")]
+        input: Option<PathBuf>,
     },
     /// Pack raw weights into a signed v5 `.p64` cartridge (`224B` header + `3,309B` ML-DSA-65 sig + weights).
     PackP64 {
@@ -347,6 +350,15 @@ pub enum Commands {
         /// Optional 32-byte hex host backbone SHA-256 digest (required for `host-lora-stack`).
         #[arg(long)]
         host_sha256_hex: Option<String>,
+        /// Optional 32-byte hex knowledge `.q42` SHA-256 digest.
+        #[arg(long)]
+        knowledge_q42_sha256_hex: Option<String>,
+        /// Optional 32-byte hex rules `.q42` SHA-256 digest.
+        #[arg(long)]
+        rules_q42_sha256_hex: Option<String>,
+        /// Optional forge energy expenditure in milliwatt-hours.
+        #[arg(long)]
+        forge_energy_mwh: Option<u64>,
         /// Optional 32-byte hex-encoded ML-DSA-65 seed (64 hex chars); uses OS entropy if omitted.
         #[arg(long)]
         seed_hex: Option<String>,

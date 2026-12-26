@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
 use alloc::format;
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -215,6 +214,7 @@ pub fn run_4_view_parity_gate(reference: &SceneIrDocument, candidate: &SceneIrDo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::String;
     use crate::scene_ir::{normalize_scene_ir, validate_anti_substitution, EpistemicMaturity, ScaffoldSourceKind, SceneIrCohort, SceneIrLight, SceneIrPulseRule};
 
     fn make_ref_scene(idx: usize) -> SceneIrDocument {

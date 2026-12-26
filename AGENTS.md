@@ -1638,3 +1638,36 @@ Implemented across branch `feat/v25-bio-pouw-guilds` (zero `Co-authored-by` trai
 - Reconcile duplicate `QdnfCarriageMicroTick` definitions (`qualia-qdnf` vs `qualia-carriage`) and distinct 76B `QL42` anchor bodies (`qualia-utxo` vs `qualia-tax-vault`) before external wire deployment.
 - Wire persistent distributed key generation (DKG) & external pinned keys for `qualia-utxo` `FROST` / `SettlementRail` modes 1–4 before production L1 clearing.
 - Reconcile `wellfare-core/src/fiscal_assistant.rs` Jan 1 2027 OECD CARF boundary alongside existing July 1 2027 DCRR switchover.
+
+---
+
+## Multi-Host `.p64` Specialist Runtime v5.0 (`P64-WP-1`–`P64-WP-8`) Handoff Inventory (2026-12-26)
+
+Implemented across branch `feat/v25-bio-pouw-guilds` (zero `Co-authored-by` trailers, CC BY-NC-ND 4.0 headers, `#![no_std]`/`#![forbid(unsafe_code)]` core crates passing `wasm32-unknown-unknown --no-default-features`, zero IEEE-754 floats in consensus/remuneration/scorer math, zero `ring`/`pqcrypto`/`oqs`, and all 19 pinned `etalon-*`/`naga` `rev = "057545fc14bc1202a167b9a76a8f82e246c1738f"` entries preserved in `Cargo.toml`).
+
+### Cross-Repository Wave P64-0 / P64-1 Checkpoints (`origin/feat/v25-bio-pouw-guilds`)
+- `mediaprophet/anvil` (`12ef97e` + P64-A remediation): `crates/anvil-core/src/p64_residency.rs` (`HostResidencySlot` 64B/a8, `MatryoshkaPrefetchPlan` 32B/a8, `AnvilP64ResidencyScheduler`).
+- `mediaprophet/etalon` (`a266443` + P64-A remediation): `crates/etalon-inference-kernel/src/p64_multi_host.rs` (`EtalonToVitHandoff` 72B/a8), `crates/etalon-wgsl-forge/src/p64_operator_wgsl.rs`.
+- `mediaprophet/license` (`7ba1141`): `ontology/rights-instrument-model.ttl` (`qlic:P64SpecialistRemunerationPolicy` + 4 contribution classes, `26/26` python unittest).
+- `mediaprophet/synth` (`3fc54ad`, `4f3f2e2` + P64-C remediation): `scripts/scaffold/{extract_scene_ir.js, extract_bpy_scene_ir.py}`, `vendor/colab/{synth_forge_train.py, test_synth_forge_train.py}`, standalone `crates/synth-p64-forge`, `src/cli.rs` (`scaffold`/`forge`/`arena`), `examples/p64_pilots/{monaro_flora, dense_ontology_gemma4, macropus_ethology}`.
+- `mediaprophet/poet` (`4b6e9bd` + P64-C remediation): `qualia-ui/ontologies/p64_specialist_flywheel.n3`, `qualia-ui/src/p64_attestation_flywheel.rs` (`8/8` + `wasm32`).
+- `mediaprophet/qualiaDB` (`54be996`, `b213a80` + P64-B remediation + Wave P64-2): `core-ontologies/p64-fundamentals-rules.n3`, `crates/{qualia-p64-runtime, qualia-p64-remuneration, qualia-p64-scorer, qualia-p64-trunks, synth-transpile}`, `crates/qualia-cli/src/handlers/p64_rollout.rs`, `crates/qualia-p64-remuneration/tests/master_p64_v5_pipeline.rs`.
+
+### Security & Conformance Remediations Completed (Post-Wave P64-2 Audit)
+- `anvil-core`: Phase 3 → Phase 2 downgrade guard (`InvalidPhaseTransition`) and Phase 1 `MICRO_MODEL_MAX_BYTES` cap enforcement.
+- `etalon-wgsl-forge`: unclosed `/*` rejection, strict `for (var <v>: u32 = 0u; <v> < <1..=256>u; <v> = <v> + 1u | += 1u)` + induction-var body-mutation rejection, loop nesting cap `<= 3`, per-`@compute` `@workgroup_size` + `compute_count > 0`, `Capabilities::empty()` under `naga-validate`, and 4B-packed byte unpacking matching `EtalonToVitHandoff`.
+- `etalon-inference-kernel`: `checked_mul`/`checked_add` overflow guards, active-channel `norm_inv_std_q16 > 0`, `width_px`/`height_px` `patch_size_px` divisibility.
+- `qualia-p64-runtime`: removed unused `anvil-core` dep; rejected `(QualiaMicroP64, HostLoRaStack)`.
+- `qualia-p64-remuneration`: `apply_host_reforge_delta` recomputes `base_resource_floor_units` via `qualia-thermodynamics`, enforces exact floor equality, and rejects replayed `microledger_id`; added `to_settlement_tax_plan_verified` (pinned `ML-DSA-65`).
+- `qualia-p64-scorer`: ASCII whitespace-collapsed JS checks, unconditional `/2002/07/owl#` + `owl:` blocking, comment-stripped abstention checks, and `env:HumanAttested`/`env:ComputedVerified` rejection when `out_of_evidence == 1`.
+- `synth-transpile`: gated `from_blender` Z-up rotation strictly on `coordinate_system == "z_up_blender"`, case-folded JS checks, widened conifer markers (`pinaceae`, `pine`, `spruce`, `fir`, `cypress`, `cedar`), removed unused `String` import in `parity_gate.rs`.
+- `qualia-cli`: `pack-p64` validates `!weights.is_empty()`, `lods[3] <= weights.len()`, rejects `(QualiaMicroP64, HostLoRaStack)`, accepts optional `--knowledge-q42-sha256-hex`/`--rules-q42-sha256-hex`/`--forge-energy-mwh`; `score-rollout --stdin-json` wired (`qualia.p64.rollout_score/v1` with `#[serde(default)]` optional fields for Colab Python adapter).
+- `synth`: removed hardcoded `[0x42u8; 32]` seed in `synth arena` (requires `--seed-hex-env` or `--seed-file`); fixed `cartridge_sha256_hex` double-hash in `arena.rs`; rejected identical backbone digest in `retarget_bundle`; included `shacl_valid` in Python `_deterministic_rollout_check`.
+- `poet/qualia-ui`: added `#![forbid(unsafe_code)]`, capped `verification_weight_bps <= 10_000`, required `reuse_count == 0` on ingest, rejected zero `prompt_digest`/`pre_edit_state_root`/`attested_state_root`, deduplicated `(pre_edit_state_root, attested_state_root, etalon_4view_hash)`, and documented host-boundary `ML-DSA-65` verification obligation.
+
+### Known Non-Blocking Follow-Ups (Outside Current Scope)
+- `synth/Cargo.toml` retains a pre-existing stale `[patch]` for `etalon-prism-bridge`; `crates/synth-p64-forge` remains a standalone sub-workspace tested via `--manifest-path`.
+- `synth forge` CLI still uses placeholder backbone digests (`[0x40; 32]` / `[0x44; 32]`), and `arena.rs` leaves `issuer_pk_digest_hex`/`signing_digest_hex` double-hashed through `blake3_hex`.
+- Cryptographic `ML-DSA-65` signature verification on `poet/qualia-ui` flywheel ingest stays a host-boundary obligation until lightweight crypto crates are wired there.
+- `qualia-thermodynamics::verify_resource_floor` itself does not yet recompute the floor directly (enforced in `qualia-p64-remuneration/src/ledger.rs`).
+

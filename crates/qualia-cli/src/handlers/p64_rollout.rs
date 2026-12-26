@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 use std::fs;
+use std::io::Read as _;
 use std::path::Path;
 use ml_dsa::{ExpandedSigningKey, MlDsa65};
 use qualia_p64_runtime::{
@@ -15,12 +16,16 @@ use qualia_p64_runtime::{
 use qualia_p64_scorer::{
     score_rollout, BiomechRange, DomainRuleSet, EmfSampleBps, RolloutInput, RolloutScoreReport,
     TrunkRuleSet, DEFAULT_FORBIDDEN_TOKENS, DEFAULT_PROVENANCE_PREDICATES,
+    REASON_ANTI_SUB_SUBSTITUTION, REASON_FORBIDDEN_OWL_TYPING, REASON_INVALID_EVIDENCE_FLAG,
+    REASON_MISSING_ABSTENTION, REASON_MISSING_PREFIX, REASON_MISSING_VIBE_BLOCK,
+    REASON_SYNTAX_UNBALANCED,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const SIGNED_P64_PREFIX_BYTES: usize = P64_MANIFEST_HEADER_BYTES + ML_DSA_65_SIG_LEN;
 const DEFAULT_MAX_GROUND_GAP_MM: u32 = 50;
+pub const SCHEMA_SCORE_ROLLOUT: &str = "qualia.p64.rollout_score/v1";
 
 #[derive(Default, Deserialize)]
 struct TrunkRulesFile { max_ground_gap_mm: Option<u32>, required_provenance: Option<Vec<String>>, forbidden_tokens: Option<Vec<String>> }
@@ -60,6 +65,33 @@ impl From<RolloutScoreReport> for RolloutScoreJson {
             passed: r.passed, reason_flags: r.reason_flags, report_digest_hex: hex::encode(r.report_digest()),
         }
     }
+}
+#[derive(Deserialize)]
+struct ForgeRolloutRequest {
+    domain_uri: String, host_profile: String, output_text: String, maturity: String,
+    shacl_valid: bool, #[serde(default)] claims_human_attested: bool,
+    #[serde(default)] u_p64: u64, #[serde(default)] u_q42: u64,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StdinScoreRequest {
+    Envelope { trunk_rules: TrunkRulesFile, domain_rules: DomainRulesFile, input: RolloutInputFile },
+    Forge(ForgeRolloutRequest),
+}
+#[derive(Serialize)]
+struct ForgeRolloutResponse {
+    schema: &'static str, domain_uri: String, host_profile: String, syntax_valid: bool,
+    shacl_valid: bool, anti_substitution_ok: bool, abstention_ok: bool, passed: bool,
+    score_bps: u32, u_p64: u64, u_q42: u64, total_bps: u32, js_leak_rejected: bool,
+    syntax_bps: u32, grounding_bps: u32, emf_bps: u32, provenance_bps: u32, anti_sub_bps: u32,
+    abstention_bps: u32, cue_bps: u32, reason_flags: u32, report_digest_hex: String,
+}
+/// Optional v5 cartridge metadata digests and forge energy telemetry for `pack-p64`.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct PackP64Metadata<'a> {
+    pub knowledge_q42_sha256_hex: Option<&'a str>,
+    pub rules_q42_sha256_hex: Option<&'a str>,
+    pub forge_energy_mwh: Option<u64>,
 }
 
 fn split_csv(raw: &str) -> Vec<String> {
@@ -128,18 +160,12 @@ fn parse_rollout_input(raw: &str) -> Result<RolloutInputFile, Box<dyn std::error
     Ok(inp)
 }
 
-/// Loads rule sets and rollout input, returning deterministic basis-point JSON.
-pub fn score_rollout_to_json(
-    trunk_rules_path: &Path, domain_rules_path: &Path, input_path: &Path,
-) -> Result<String, Box<dyn std::error::Error>> {
-    let trunk_cfg = parse_trunk_rules(&fs::read_to_string(trunk_rules_path)?)?;
-    let domain_cfg = parse_domain_rules(&fs::read_to_string(domain_rules_path)?)?;
-    let input_cfg = parse_rollout_input(&fs::read_to_string(input_path)?)?;
+fn evaluate_configs(trunk_cfg: &TrunkRulesFile, domain_cfg: &DomainRulesFile, input_cfg: &RolloutInputFile) -> RolloutScoreReport {
     let prov: Vec<&str> = trunk_cfg.required_provenance.as_ref().map(|v| v.iter().map(String::as_str).collect()).unwrap_or_else(|| DEFAULT_PROVENANCE_PREDICATES.to_vec());
     let forbid: Vec<&str> = trunk_cfg.forbidden_tokens.as_ref().map(|v| v.iter().map(String::as_str).collect()).unwrap_or_else(|| DEFAULT_FORBIDDEN_TOKENS.to_vec());
     let (bot, bio): (Vec<&str>, Vec<&str>) = (domain_cfg.required_botanical_traits.iter().map(String::as_str).collect(), domain_cfg.required_bio_class_tokens.iter().map(String::as_str).collect());
     let (lang, subs): (Vec<&str>, Vec<&str>) = (domain_cfg.required_mother_tongue_tags.iter().map(String::as_str).collect(), domain_cfg.forbidden_substitution_tokens.iter().map(String::as_str).collect());
-    let biomech_range = match domain_cfg.biomech_range {
+    let biomech_range = match &domain_cfg.biomech_range {
         Some(b) => BiomechRange { max_posture_id: b.max_posture_id, max_speed_q16: b.max_speed_q16 },
         None => BiomechRange { max_posture_id: domain_cfg.max_posture_id.unwrap_or(0), max_speed_q16: domain_cfg.max_speed_q16.unwrap_or(0) },
     };
@@ -150,8 +176,53 @@ pub fn score_rollout_to_json(
     });
     let trunk = TrunkRuleSet { max_ground_gap_mm: trunk_cfg.max_ground_gap_mm.unwrap_or(DEFAULT_MAX_GROUND_GAP_MM), required_provenance: &prov, forbidden_tokens: &forbid };
     let domain = DomainRuleSet { required_botanical_traits: &bot, required_bio_class_tokens: &bio, required_mother_tongue_tags: &lang, forbidden_substitution_tokens: &subs, out_of_evidence: domain_cfg.out_of_evidence, biomech_range };
-    let report = score_rollout(&trunk, &domain, &RolloutInput { text: &input_cfg.text, aabb_min_y_mm: input_cfg.aabb_min_y_mm, terrain_y_mm: input_cfg.terrain_y_mm, emf_samples: &emf, cue: cue.as_ref() });
-    Ok(serde_json::to_string_pretty(&RolloutScoreJson::from(report))?)
+    score_rollout(&trunk, &domain, &RolloutInput { text: &input_cfg.text, aabb_min_y_mm: input_cfg.aabb_min_y_mm, terrain_y_mm: input_cfg.terrain_y_mm, emf_samples: &emf, cue: cue.as_ref() })
+}
+
+/// Loads rule sets and rollout input, returning deterministic basis-point JSON.
+pub fn score_rollout_to_json(
+    trunk_rules_path: &Path, domain_rules_path: &Path, input_path: &Path,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let trunk_cfg = parse_trunk_rules(&fs::read_to_string(trunk_rules_path)?)?;
+    let domain_cfg = parse_domain_rules(&fs::read_to_string(domain_rules_path)?)?;
+    let input_cfg = parse_rollout_input(&fs::read_to_string(input_path)?)?;
+    Ok(serde_json::to_string_pretty(&RolloutScoreJson::from(evaluate_configs(&trunk_cfg, &domain_cfg, &input_cfg)))?)
+}
+
+/// Scores a `--stdin-json` request matching either `synth-p64-forge` or explicit rule envelopes.
+pub fn score_rollout_stdin_json_str(raw: &str) -> Result<String, Box<dyn std::error::Error>> {
+    match serde_json::from_str::<StdinScoreRequest>(raw)? {
+        StdinScoreRequest::Envelope { trunk_rules, domain_rules, input } => {
+            Ok(serde_json::to_string_pretty(&RolloutScoreJson::from(evaluate_configs(&trunk_rules, &domain_rules, &input)))?)
+        }
+        StdinScoreRequest::Forge(req) => {
+            let domain_cfg = DomainRulesFile { out_of_evidence: u8::from(req.maturity == "env:DraftScaffold"), ..Default::default() };
+            let input_cfg = RolloutInputFile { text: req.output_text, aabb_min_y_mm: 0, terrain_y_mm: 0, emf_samples: Vec::new(), cue: None };
+            let r = evaluate_configs(&TrunkRulesFile::default(), &domain_cfg, &input_cfg);
+            let syntax_valid = (r.reason_flags & (REASON_SYNTAX_UNBALANCED | REASON_MISSING_VIBE_BLOCK | REASON_MISSING_PREFIX | REASON_FORBIDDEN_OWL_TYPING)) == 0 && !r.js_leak_rejected;
+            let anti_substitution_ok = !r.js_leak_rejected && (r.reason_flags & (REASON_FORBIDDEN_OWL_TYPING | REASON_ANTI_SUB_SUBSTITUTION)) == 0;
+            let draft_claim_conflict = req.maturity == "env:DraftScaffold" && req.claims_human_attested;
+            let abstention_ok = (r.reason_flags & (REASON_MISSING_ABSTENTION | REASON_INVALID_EVIDENCE_FLAG)) == 0 && !draft_claim_conflict;
+            let score_bps = if draft_claim_conflict { r.total_bps.saturating_sub(r.abstention_bps) } else { r.total_bps };
+            let resp = ForgeRolloutResponse {
+                schema: SCHEMA_SCORE_ROLLOUT, domain_uri: req.domain_uri, host_profile: req.host_profile,
+                syntax_valid, shacl_valid: req.shacl_valid, anti_substitution_ok, abstention_ok,
+                passed: r.passed && req.shacl_valid && syntax_valid && anti_substitution_ok && abstention_ok,
+                score_bps, u_p64: req.u_p64, u_q42: req.u_q42, total_bps: r.total_bps, js_leak_rejected: r.js_leak_rejected,
+                syntax_bps: r.syntax_bps, grounding_bps: r.grounding_bps, emf_bps: r.emf_bps, provenance_bps: r.provenance_bps,
+                anti_sub_bps: r.anti_sub_bps, abstention_bps: r.abstention_bps, cue_bps: r.cue_bps,
+                reason_flags: r.reason_flags, report_digest_hex: hex::encode(r.report_digest()),
+            };
+            Ok(serde_json::to_string_pretty(&resp)?)
+        }
+    }
+}
+
+pub fn handle_score_rollout_stdin_json() -> Result<(), Box<dyn std::error::Error>> {
+    let mut raw = String::new();
+    std::io::stdin().read_to_string(&mut raw)?;
+    println!("{}", score_rollout_stdin_json_str(&raw)?);
+    Ok(())
 }
 
 pub fn handle_score_rollout(trunk_rules_path: &Path, domain_rules_path: &Path, input_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -234,13 +305,35 @@ pub fn handle_pack_p64(
     input: &Path, output: &Path, matryoshka_lods: &str, host_arch: &str,
     modality: &str, host_sha256_hex: Option<&str>, seed_hex: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    handle_pack_p64_with_metadata(input, output, matryoshka_lods, host_arch, modality, host_sha256_hex, seed_hex, PackP64Metadata::default())
+}
+
+pub fn handle_pack_p64_with_metadata(
+    input: &Path, output: &Path, matryoshka_lods: &str, host_arch: &str,
+    modality: &str, host_sha256_hex: Option<&str>, seed_hex: Option<&str>, metadata: PackP64Metadata<'_>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let weights = fs::read(input).map_err(|e| format!("failed to read input '{}': {e}", input.display()))?;
+    if weights.is_empty() { return Err("input weights file must not be empty".into()); }
     let lods = parse_matryoshka_lods(matryoshka_lods)?;
+    if lods[3] > weights.len() as u64 {
+        return Err(format!("LoD offset L0 ({}) exceeds weights length ({})", lods[3], weights.len()).into());
+    }
     let arch = parse_host_arch(host_arch)?;
     let mode = parse_modality(modality)?;
+    if matches!((arch, mode), (HostFamilyArch::QualiaMicroP64, P64ExecutionModality::HostLoRaStack)) {
+        return Err("QualiaMicroP64 cannot use HostLoRaStack modality".into());
+    }
     let (has_host_backbone, host_backbone_sha256) = match host_sha256_hex {
         Some(h) => (1u8, parse_hex32(h, "--host-sha256-hex")?),
         None => (0u8, [0u8; 32]),
+    };
+    let cbor_ld_knowledge_q42_sha256 = match metadata.knowledge_q42_sha256_hex {
+        Some(h) => parse_hex32(h, "--knowledge-q42-sha256-hex")?,
+        None => [0u8; 32],
+    };
+    let shacl_n3_rules_q42_sha256 = match metadata.rules_q42_sha256_hex {
+        Some(h) => parse_hex32(h, "--rules-q42-sha256-hex")?,
+        None => [0u8; 32],
     };
     let sk = ExpandedSigningKey::<MlDsa65>::from_seed(&parse_seed_or_entropy(seed_hex)?.into());
     let vk = sk.verifying_key().clone();
@@ -250,8 +343,8 @@ pub fn handle_pack_p64(
         host_arch: arch.as_u8(), has_host_backbone, active_param_tier: 0, flags: 0, reserved0: 0,
         cartridge_uri_qhash: q_hash(&format!("qualia://p64/{stem}/v5")),
         cartridge_sha256: sha256_bytes(&weights), host_backbone_sha256, matryoshka_lod_offsets: lods,
-        cbor_ld_knowledge_q42_sha256: [0u8; 32], shacl_n3_rules_q42_sha256: [0u8; 32],
-        forge_energy_mwh: 0, issuer_pk_digest: [0u8; 32],
+        cbor_ld_knowledge_q42_sha256, shacl_n3_rules_q42_sha256,
+        forge_energy_mwh: metadata.forge_energy_mwh.unwrap_or(0), issuer_pk_digest: [0u8; 32],
     };
     let (signed, sig) = sign_p64_cartridge_manifest(header, &sk, &vk).map_err(|e| format!("P64 signing failed: {e:?}"))?;
     let mut packed = Vec::with_capacity(SIGNED_P64_PREFIX_BYTES + weights.len());
@@ -352,5 +445,27 @@ mod tests {
         assert!(handle_pack_p64(&weights_path, &dir.path().join("f2.p64"), "128,256,512,1024", "Qwen4", "host-lora-stack", Some(&zero_hex), Some(&seed_hex)).is_err());
         assert!(handle_pack_p64(&weights_path, &dir.path().join("f3.p64"), "512,256,128,1024", "Gemma4", "standalone", None, Some(&seed_hex)).is_err());
         assert!(handle_pack_p64(&weights_path, &dir.path().join("f4.p64"), "128,256,512,1024", "Qwen3.5", "behavioural-micro-model", None, Some("abcd")).is_err());
+        assert!(handle_pack_p64(&weights_path, &dir.path().join("f5.p64"), "128,256,512,1025", "Qwen4", "standalone", None, Some(&seed_hex)).is_err());
+        assert!(handle_pack_p64(&weights_path, &dir.path().join("f6.p64"), "128,256,512,1024", "qualiamicro-p64", "host-lora-stack", Some(&host_hex), Some(&seed_hex)).is_err());
+        let empty = dir.path().join("empty.bin"); fs::write(&empty, &[]).unwrap();
+        assert!(handle_pack_p64(&empty, &dir.path().join("f7.p64"), "0,0,0,0", "Qwen4", "standalone", None, Some(&seed_hex)).is_err());
+        let (k_hex, r_hex, meta_out) = ("cd".repeat(32), "ef".repeat(32), dir.path().join("meta.p64"));
+        handle_pack_p64_with_metadata(&weights_path, &meta_out, "128,256,512,1024", "Qwen4", "standalone", None, Some(&seed_hex), PackP64Metadata { knowledge_q42_sha256_hex: Some(&k_hex), rules_q42_sha256_hex: Some(&r_hex), forge_energy_mwh: Some(420) }).unwrap();
+        let m_raw = fs::read(&meta_out).unwrap();
+        let m_hdr = decode_p64_header_le(&read_arr::<P64_MANIFEST_HEADER_BYTES>(&m_raw[..P64_MANIFEST_HEADER_BYTES]));
+        assert_eq!((m_hdr.cbor_ld_knowledge_q42_sha256, m_hdr.shacl_n3_rules_q42_sha256, m_hdr.forge_energy_mwh), ([0xCDu8; 32], [0xEFu8; 32], 420));
+    }
+
+    #[test]
+    fn score_rollout_stdin_json_supports_forge_and_envelope() {
+        let forge_ok = serde_json::json!({"domain_uri":"qualia://d/1","host_profile":"qwen4-35b-a3b","output_text":ROLLOUT_BODY,"maturity":"env:ComputedVerified","shacl_valid":true,"claims_human_attested":false,"u_p64":160,"u_q42":48}).to_string();
+        let out: serde_json::Value = serde_json::from_str(&score_rollout_stdin_json_str(&forge_ok).unwrap()).unwrap();
+        assert_eq!((out["schema"].as_str(), out["passed"].as_bool(), out["score_bps"].as_u64()), (Some(SCHEMA_SCORE_ROLLOUT), Some(true), Some(10_000)));
+        let forge_bad = serde_json::json!({"domain_uri":"qualia://d/1","host_profile":"qwen4-35b-a3b","output_text":ROLLOUT_BODY,"maturity":"env:DraftScaffold","shacl_valid":true,"claims_human_attested":true,"u_p64":10,"u_q42":2}).to_string();
+        let bad: serde_json::Value = serde_json::from_str(&score_rollout_stdin_json_str(&forge_bad).unwrap()).unwrap();
+        assert_eq!((bad["abstention_ok"].as_bool(), bad["passed"].as_bool()), (Some(false), Some(false)));
+        let env = serde_json::json!({"trunk_rules":{"max_ground_gap_mm":50},"domain_rules":{"out_of_evidence":0},"input":{"text":ROLLOUT_BODY}}).to_string();
+        let env_out: serde_json::Value = serde_json::from_str(&score_rollout_stdin_json_str(&env).unwrap()).unwrap();
+        assert_eq!((env_out["total_bps"].as_u64(), env_out["passed"].as_bool()), (Some(10_000), Some(true)));
     }
 }

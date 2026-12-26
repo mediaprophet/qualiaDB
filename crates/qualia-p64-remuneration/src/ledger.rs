@@ -2,7 +2,10 @@
 
 //! Two-phase finite recoupment ledger, replay protection, and incremental host re-forge accounting.
 
-use qualia_thermodynamics::{compute_microledger_id, verify_resource_floor, TransactionMicroLedger};
+use qualia_thermodynamics::{
+    compute_base_resource_floor_units, compute_microledger_id, verify_resource_floor,
+    EnergySourceClass, TransactionMicroLedger,
+};
 use qualia_vault::{ct_eq_32, LeU128};
 
 use crate::{RemunerationError, RECEIPT_FLAG_CAP_STRADDLED};
@@ -264,11 +267,30 @@ impl<const MAX_SESSIONS: usize, const MAX_REFORGES: usize>
         if self.reforge_count >= MAX_REFORGES {
             return Err(RemunerationError::ReforgeCapacityFull);
         }
+        let Some(source_class) = EnergySourceClass::from_u8(energy_receipt.energy_source_class) else {
+            return Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt);
+        };
+        let Ok(expected_floor) = compute_base_resource_floor_units(
+            energy_receipt.expended_millijoules,
+            energy_receipt.exergy_recovered_bps,
+            source_class,
+            0,
+            0,
+        ) else {
+            return Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt);
+        };
+        let receipt_floor = energy_receipt.base_resource_floor_units.to_u128();
         if reforge_energy_units == 0
+            || receipt_floor == 0
+            || receipt_floor != expected_floor
+            || (reforge_energy_units as u128) != receipt_floor
             || energy_receipt.expended_millijoules == 0
             || energy_receipt.granular_cert_blake3 == [0u8; 32]
             || !ct_eq_32(&energy_receipt.microledger_id, &compute_microledger_id(energy_receipt))
             || verify_resource_floor(energy_receipt, reforge_energy_units as u128).is_err()
+            || self.reforges[..self.reforge_count]
+                .iter()
+                .any(|r| ct_eq_32(&r.energy_microledger_id, &energy_receipt.microledger_id))
         {
             return Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt);
         }
@@ -296,9 +318,7 @@ impl<const MAX_SESSIONS: usize, const MAX_REFORGES: usize>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qualia_thermodynamics::{
-        compute_base_resource_floor_units, EnergySourceClass, MILLIJOULES_PER_KWH,
-    };
+    use qualia_thermodynamics::MILLIJOULES_PER_KWH;
 
     fn make_energy_receipt(kwh: u64, cert: [u8; 32]) -> (TransactionMicroLedger, u128) {
         let mj = kwh * MILLIJOULES_PER_KWH;
@@ -393,19 +413,31 @@ mod tests {
         let (zero_cert, _) = make_energy_receipt(10, [0u8; 32]);
         assert_eq!(ledger.apply_host_reforge_delta(gemma4, floor as u64, 100, 1, &zero_cert), Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt));
 
-        // Valid Qwen4 -> Gemma 4 incremental delta: adds ONLY 4_000 + 500 = 4_500 (never resets 100_000)
-        let rec = ledger.apply_host_reforge_delta(gemma4, 4_000, 500, 1, &receipt).unwrap();
+        // Forged inflated floor (even with recomputed microledger_id) must be rejected.
+        let mut forged = receipt;
+        forged.base_resource_floor_units = LeU128::from_u128(floor + 1_000);
+        forged.microledger_id = compute_microledger_id(&forged);
+        assert_eq!(ledger.apply_host_reforge_delta(gemma4, (floor + 1_000) as u64, 100, 1, &forged), Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt));
+        // Mismatched reforge_energy_units != base_resource_floor_units must be rejected.
+        assert_eq!(ledger.apply_host_reforge_delta(gemma4, floor as u64 + 1, 100, 1, &receipt), Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt));
+
+        // Valid Qwen4 -> Gemma 4 incremental delta: adds ONLY 3_850 + 500 = 4_350 (never resets 100_000)
+        let rec = ledger.apply_host_reforge_delta(gemma4, floor as u64, 500, 1, &receipt).unwrap();
         assert_eq!((rec.prev_host_backbone_sha256, rec.new_host_backbone_sha256), (qwen4, gemma4));
-        assert_eq!((ledger.recoupment_cap_units(), ledger.cumulative_recouped_units(), ledger.remaining_cap_units()), (104_500, 100_000, 4_500));
+        assert_eq!((ledger.recoupment_cap_units(), ledger.cumulative_recouped_units(), ledger.remaining_cap_units()), (104_350, 100_000, 4_350));
         assert_eq!(ledger.phase(), RecoupmentPhase::ActiveRecoupment);
 
-        assert_eq!(ledger.apply_host_reforge_delta(next_host, 4_000, 1, 1, &receipt), Err(RemunerationError::NonMonotonicReforgeNonce { prev: 1, next: 1 }));
+        assert_eq!(ledger.apply_host_reforge_delta(next_host, floor as u64, 1, 1, &receipt), Err(RemunerationError::NonMonotonicReforgeNonce { prev: 1, next: 1 }));
+        // Replaying the same energy_receipt microledger_id with a higher nonce must be rejected.
+        assert_eq!(ledger.apply_host_reforge_delta(next_host, floor as u64, 0, 2, &receipt), Err(RemunerationError::ZeroOrUnverifiedEnergyReceipt));
         let r_after = ledger.record_commercial_invocation([9u8; 32], 2, 5_000, 0, LeU128::from_u64(10)).unwrap();
-        assert_eq!((r_after.phase1_units, r_after.phase2_units, r_after.total_fee.to_u128()), (4_500, 500, 45_000));
+        assert_eq!((r_after.phase1_units, r_after.phase2_units, r_after.total_fee.to_u128()), (4_350, 650, 43_500));
         assert_eq!(r_after.phase_after, RecoupmentPhase::CommonsMaintenance);
         assert_eq!(r_after.receipt_flags, RECEIPT_FLAG_CAP_STRADDLED);
 
-        let _ = ledger.apply_host_reforge_delta(next_host, 4_000, 0, 2, &receipt).unwrap();
-        assert_eq!(ledger.apply_host_reforge_delta([0x50u8; 32], 4_000, 0, 3, &receipt), Err(RemunerationError::ReforgeCapacityFull));
+        let (receipt2, floor2) = make_energy_receipt(10, [0xE2u8; 32]);
+        let _ = ledger.apply_host_reforge_delta(next_host, floor2 as u64, 0, 2, &receipt2).unwrap();
+        let (receipt3, floor3) = make_energy_receipt(10, [0xE3u8; 32]);
+        assert_eq!(ledger.apply_host_reforge_delta([0x50u8; 32], floor3 as u64, 0, 3, &receipt3), Err(RemunerationError::ReforgeCapacityFull));
     }
 }

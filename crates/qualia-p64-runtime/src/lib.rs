@@ -276,7 +276,10 @@ fn validate_manifest_header(header: &P64CartridgeManifestHeader) -> Result<(), P
     if header.version != P64_MANIFEST_VERSION { return Err(P64Error::UnsupportedVersion); }
     if header.reserved0 != 0 { return Err(P64Error::NonZeroPadding); }
     let modality = P64ExecutionModality::from_u8(header.modality).ok_or(P64Error::InvalidModality(header.modality))?;
-    HostFamilyArch::from_u8(header.host_arch).ok_or(P64Error::InvalidHostArch(header.host_arch))?;
+    let arch = HostFamilyArch::from_u8(header.host_arch).ok_or(P64Error::InvalidHostArch(header.host_arch))?;
+    if matches!((arch, modality), (HostFamilyArch::QualiaMicroP64, P64ExecutionModality::HostLoRaStack)) {
+        return Err(P64Error::InvalidModality(header.modality));
+    }
     if header.has_host_backbone > 1 { return Err(P64Error::InvalidHostBackboneFlag(header.has_host_backbone)); }
     let digest_is_zero = ct_eq_32(&header.host_backbone_sha256, &[0u8; 32]);
     match modality {
@@ -418,3 +421,32 @@ const _: () = {
     assert!(offset_of!(SymbolicBusFrame, nquin_bytes) == 0 && offset_of!(SymbolicBusFrame, vibe_ast_diff_digest) == 48 && offset_of!(SymbolicBusFrame, cue_bytes) == 80);
     assert!(offset_of!(SymbolicBusFrame, source_host_arch) == 144 && offset_of!(SymbolicBusFrame, target_host_arch) == 145 && offset_of!(SymbolicBusFrame, frame_kind) == 146 && offset_of!(SymbolicBusFrame, reserved_pad) == 147);
 };
+
+#[cfg(test)]
+mod manifest_policy_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_qualia_micro_p64_with_host_lora_stack() {
+        let header = P64CartridgeManifestHeader {
+            magic: P64_MANIFEST_MAGIC, version: P64_MANIFEST_VERSION,
+            modality: P64ExecutionModality::HostLoRaStack.as_u8(),
+            host_arch: HostFamilyArch::QualiaMicroP64.as_u8(),
+            has_host_backbone: 1, active_param_tier: 3, flags: 0, reserved0: 0,
+            cartridge_uri_qhash: q_hash("qualia://p64/invalid-combo/v5"),
+            cartridge_sha256: [0x11; 32], host_backbone_sha256: [0x22; 32],
+            matryoshka_lod_offsets: [16, 32, 64, 128],
+            cbor_ld_knowledge_q42_sha256: [0x33; 32], shacl_n3_rules_q42_sha256: [0x44; 32],
+            forge_energy_mwh: 100, issuer_pk_digest: [0; 32],
+        };
+        assert_eq!(
+            validate_manifest_header(&header),
+            Err(P64Error::InvalidModality(P64ExecutionModality::HostLoRaStack.as_u8()))
+        );
+        let standalone = P64CartridgeManifestHeader {
+            modality: P64ExecutionModality::StandaloneOntology.as_u8(),
+            has_host_backbone: 0, host_backbone_sha256: [0; 32], ..header
+        };
+        assert_eq!(validate_manifest_header(&standalone), Ok(()));
+    }
+}

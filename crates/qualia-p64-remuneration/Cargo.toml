@@ -20,3 +20,11 @@ qualia-license = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-thermodynamics = { workspace = true }
 qualia-vault = { workspace = true }
+
+[dev-dependencies]
+anvil-core = { workspace = true }
+qualia-p64-runtime = { workspace = true }
+qualia-p64-scorer = { workspace = true }
+qualia-p64-trunks = { workspace = true }
+qualia-tax-vault = { workspace = true }
+synth-transpile = { workspace = true }

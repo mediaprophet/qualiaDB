@@ -191,6 +191,9 @@ pub fn verify_invocation_receipt_pinned(
 
 /// Bridges a [`P64InvocationReceipt`] into a `qualia-tax` settlement plan, isolating IP recoupment
 /// shares (`pool_splits[0..3]`) from the non-royalty compute forge share (`pool_splits[3]`).
+///
+/// Note: this helper does not verify the receipt's `ML-DSA-65` signature; callers handling
+/// untrusted receipts should use [`to_settlement_tax_plan_verified`].
 pub fn to_settlement_tax_plan(
     receipt: &P64InvocationReceipt,
     dta: &DoubleTaxAgreementRate,
@@ -218,6 +221,19 @@ pub fn to_settlement_tax_plan(
         receipt.cartridge_sha256,
         receipt.epoch,
     ))
+}
+
+/// Verifies `receipt` against a caller-pinned `(vk, pk_digest)` with `ML-DSA-65` before bridging
+/// into a `qualia-tax` settlement plan.
+pub fn to_settlement_tax_plan_verified(
+    receipt: &P64InvocationReceipt,
+    pinned_issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
+    pinned_issuer_pk_digest: &[u8; 32],
+    dta: &DoubleTaxAgreementRate,
+    b2b_reverse_charge: bool,
+) -> Result<SemanticInstrumentSettlementPlan, RemunerationError> {
+    verify_invocation_receipt_pinned(receipt, pinned_issuer_vk, pinned_issuer_pk_digest)?;
+    to_settlement_tax_plan(receipt, dta, b2b_reverse_charge)
 }
 
 const _: () = {
@@ -341,5 +357,30 @@ mod tests {
             (JurisdictionalVerdict::Permitted, 67_500, 25_000, 7_500, 10_000));
         assert_eq!(b2c.net_principal_micro_units.checked_add(b2c.non_royalty_carriage_units).unwrap().checked_add(b2c.tax_escrow_withholding_units).unwrap(), comm_receipt.obligation_due);
         assert_eq!(to_settlement_tax_plan(&comm_receipt, &dta, true).unwrap().tax_escrow_indirect_units, LeU128::ZERO);
+    }
+
+    #[test]
+    fn verified_tax_plan_checks_mldsa65_and_issuer_pin() {
+        let (sk, vk) = VaultMasterSeed::from_bytes([0x61u8; 32])
+            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 3, b"p64-tax");
+        let pin = issuer_pk_digest_of(&vk);
+        let (_, rogue_vk) = VaultMasterSeed::from_bytes([0x62u8; 32])
+            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 3, b"rogue-tax");
+        let rogue_pin = issuer_pk_digest_of(&rogue_vk);
+        let dta = DoubleTaxAgreementRate {
+            source_iso3166: 36, residence_iso3166: 840, royalty_cap_bps: 1_000,
+            non_royalty_rwt_bps: 0, indirect_tax_b2c_bps: 1_000, has_treaty: true,
+        };
+        let receipt = sign_invocation_receipt(&test_draft(100_000, [40_000, 20_000, 15_000, 25_000], 0), &sk).unwrap();
+        let verified = to_settlement_tax_plan_verified(&receipt, &vk, &pin, &dta, false).unwrap();
+        assert_eq!(verified, to_settlement_tax_plan(&receipt, &dta, false).unwrap());
+        assert_eq!(to_settlement_tax_plan_verified(&receipt, &rogue_vk, &rogue_pin, &dta, false), Err(RemunerationError::UntrustedReceiptIssuer));
+        assert_eq!(to_settlement_tax_plan_verified(&receipt, &vk, &rogue_pin, &dta, false), Err(RemunerationError::UntrustedReceiptIssuer));
+        let mut forged = receipt; forged.mldsa_sig[0] ^= 0x80;
+        assert_eq!(to_settlement_tax_plan_verified(&forged, &vk, &pin, &dta, false), Err(RemunerationError::InvalidMlDsaSignature));
+        let mut rebalanced = receipt;
+        rebalanced.pool_splits[0] = LeU128::from_u64(39_000);
+        rebalanced.pool_splits[3] = LeU128::from_u64(26_000);
+        assert_eq!(to_settlement_tax_plan_verified(&rebalanced, &vk, &pin, &dta, false), Err(RemunerationError::InvalidMlDsaSignature));
     }
 }

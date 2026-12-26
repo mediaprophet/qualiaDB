@@ -13,7 +13,6 @@ alloc = []
 std = ["alloc"]
 
 [dependencies]
-anvil-core = { workspace = true }
 blake3 = { workspace = true }
 hmc-kit = { workspace = true }
 ml-dsa = { workspace = true }

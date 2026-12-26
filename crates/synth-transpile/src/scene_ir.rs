@@ -197,8 +197,7 @@ pub fn validate_emf_tensor(id: &str, emf: &[f64; 8]) -> Result<(), TranspileErro
 }
 
 pub fn normalize_scene_ir(doc: &mut SceneIrDocument) -> Result<(), TranspileError> {
-    let from_blender = doc.source_kind == ScaffoldSourceKind::BlenderHeadlessBpy
-        || doc.coordinate_system == "z_up_blender";
+    let from_blender = doc.coordinate_system == "z_up_blender";
     for node in &mut doc.nodes {
         let spatial = node.position.iter().chain(&node.scale).chain(&node.aabb_min).chain(&node.aabb_max);
         if spatial.copied().any(|v| !v.is_finite()) {
@@ -264,16 +263,39 @@ pub fn normalize_scene_ir(doc: &mut SceneIrDocument) -> Result<(), TranspileErro
     Ok(())
 }
 
+fn contains_marker_word(text: &str, word: &str) -> bool {
+    let (tb, wb) = (text.as_bytes(), word.as_bytes());
+    if wb.len() > tb.len() { return false; }
+    for i in 0..=(tb.len() - wb.len()) {
+        if !tb[i..i + wb.len()].eq_ignore_ascii_case(wb) { continue; }
+        let start_ok = i == 0 || !tb[i - 1].is_ascii_alphanumeric()
+            || (tb[i - 1].is_ascii_lowercase() && tb[i].is_ascii_uppercase());
+        let end = i + wb.len();
+        let end_ok = end == tb.len() || !tb[end].is_ascii_alphanumeric()
+            || (tb[end - 1].is_ascii_lowercase() && tb[end].is_ascii_uppercase());
+        if start_ok && end_ok { return true; }
+    }
+    false
+}
+
 fn has_conifer_marker(text: &str) -> bool {
     let l = text.to_ascii_lowercase();
-    l.contains("conifer") || l.contains("cone_tree") || l.contains("cone-tree") || l.contains("pinus")
+    l.contains("conifer") || l.contains("cone_tree") || l.contains("cone-tree")
+        || l.contains("pinus") || l.contains("pinaceae") || l.contains("spruce")
+        || l.contains("cypress") || l.contains("cedar")
+        || contains_marker_word(text, "pine") || contains_marker_word(text, "pines")
+        || contains_marker_word(text, "fir")
 }
 
 pub fn validate_anti_substitution(doc: &SceneIrDocument) -> Result<(), TranspileError> {
-    const JS_TOKENS: &[&str] = &["THREE.", "WebGLRenderer", "document.", "window.", "requestAnimationFrame"];
+    const JS_TOKENS: &[(&str, &str)] = &[
+        ("THREE.", "three."), ("WebGLRenderer", "webglrenderer"), ("document.", "document."),
+        ("window.", "window."), ("requestAnimationFrame", "requestanimationframe"),
+    ];
     let check_js = |field: &str, val: &str| -> Result<(), TranspileError> {
-        for &tok in JS_TOKENS {
-            if val.contains(tok) {
+        let lower = val.to_ascii_lowercase();
+        for &(tok, tok_l) in JS_TOKENS {
+            if lower.contains(tok_l) {
                 return Err(TranspileError::ForbiddenJsWebGlToken { field: field.to_string(), token: tok });
             }
         }
@@ -354,4 +376,62 @@ pub fn validate_anti_substitution(doc: &SceneIrDocument) -> Result<(), Transpile
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    fn sample_doc(coord: &str) -> SceneIrDocument {
+        SceneIrDocument {
+            schema_version: "qualia.scene_ir/v1".into(), scene_id: "alpine_ridge".into(),
+            source_kind: ScaffoldSourceKind::BlenderHeadlessBpy, maturity: EpistemicMaturity::ComputedVerified,
+            author_id: "did:qualia:a:1".into(), source_uri: "qualia://s/1.json".into(),
+            license_uri: "https://github.com/mediaprophet/license".into(), coordinate_system: coord.into(),
+            behavioural_model_uri: "https://qualia.org/m#p64".into(), lod_policy: "env:MatryoshkaProgressiveLoD".into(),
+            teacher_cot: None, requested_eucalyptus_cohort: true, requested_biological_classes: vec![],
+            nodes: vec![SceneIrNode {
+                id: "alpine_fire_scar_euca".into(), position: [1.0, 2.0, 3.0], euler_xyz: None,
+                quat_xyzw: [0.0, 0.0, 0.0, 1.0], scale: [1.0, 1.0, 1.0],
+                aabb_min: [0.0, 1.0, 2.0], aabb_max: [2.0, 3.0, 4.0],
+                emf_tensor: [0.2, 0.7, 0.9, 0.02, 1400.0, 0.1, 4.0, 293.0],
+                asset_uri: "qualia://a/euca.m64".into(), ontology_uri: "http://purl.obolibrary.org/obo/NCBITaxon_13401".into(),
+                inline_vertex_count: 0, normal_sign: None, biological_class: None, taxon_or_species: Some("Eucalyptus".into()),
+                morphology_traits: vec![
+                    "PendulousFalcateLanceolate".into(), "DoubleSidedAlphaCutoutTranslucency".into(), "SmoothRibboningMottled".into(),
+                ],
+                rdf_types: vec![], joint_limits: vec![],
+            }],
+            cohorts: vec![], lights: vec![], pulse_rules: vec![],
+        }
+    }
+
+    #[test]
+    fn blender_already_normalized_is_not_double_rotated() {
+        let mut doc = sample_doc("z_up_blender");
+        normalize_scene_ir(&mut doc).unwrap();
+        let once = doc.nodes[0].clone();
+        assert_eq!(once.position, [1.0, 3.0, -2.0]);
+        normalize_scene_ir(&mut doc).unwrap();
+        assert_eq!(doc.nodes[0], once);
+        let mut pre = sample_doc("y_up_etalon");
+        normalize_scene_ir(&mut pre).unwrap();
+        assert_eq!(pre.nodes[0].position, [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn case_folded_js_and_widened_conifer_markers() {
+        for bad in ["three.mesh", "wEbGlReNdErEr", "DOCUMENT.body", "WINDOW.x", "requestanimationframe"] {
+            let mut d = sample_doc("y_up_etalon");
+            d.scene_id = bad.into();
+            assert!(matches!(validate_anti_substitution(&d), Err(TranspileError::ForbiddenJsWebGlToken { .. })), "{bad}");
+        }
+        assert!(validate_anti_substitution(&sample_doc("y_up_etalon")).is_ok());
+        for m in ["pinaceae", "pine_cohort", "WhitePine", "DouglasFir", "spruce", "cypress", "cedar"] {
+            let mut d = sample_doc("y_up_etalon");
+            d.nodes[0].id = m.into();
+            assert!(matches!(validate_anti_substitution(&d), Err(TranspileError::ConiferSubstitutionRejected(_))), "{m}");
+        }
+    }
 }
