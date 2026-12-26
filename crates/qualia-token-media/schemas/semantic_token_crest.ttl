@@ -1,0 +1,144 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix qtok: <https://ns.civics.au/qualiadb/tokens#> .
+@prefix qfmt: <https://ns.civics.au/qualiadb/formats#> .
+
+# ==============================================================================
+# RDFS + SHACL Vocabulary (Strict Closed-World Profile)
+# ==============================================================================
+qtok:SemanticTokenClass a rdfs:Class ;
+    rdfs:label "Semantic Token Class" .
+
+qtok:AnimatedTokenCrest a rdfs:Class ;
+    rdfs:label "Animated .10d v2 / .hmc v1.1 Token Crest" .
+
+qtok:DaCustodyReceipt a rdfs:Class ;
+    rdfs:label "3-of-N Data-Availability Custody Receipt" .
+
+qtok:Anchor128Seal a rdfs:Class ;
+    rdfs:label "QR-Free GF(256) Reed-Solomon Anchor128 Optical Seal" .
+
+qtok:CrestPreset a rdfs:Class ;
+    rdfs:label "Deterministic Animated Token Crest Preset" .
+
+qtok:SoftwareRecoupmentMedallion a qtok:CrestPreset .
+qtok:EsgContributionCrystal a qtok:CrestPreset .
+qtok:BioregionalStewardshipRipple a qtok:CrestPreset .
+qtok:FiscalEscrowSeal a qtok:CrestPreset .
+qtok:OpenMedicineHelix a qtok:CrestPreset .
+qtok:GuildPatronageEmblem a qtok:CrestPreset .
+
+qfmt:ContainerFormat a rdfs:Class .
+qfmt:Container10dV2 a qfmt:ContainerFormat .
+qfmt:ContainerHmcV1_1 a qfmt:ContainerFormat .
+
+qtok:hasAnimatedCrest a rdf:Property ;
+    rdfs:domain qtok:SemanticTokenClass ;
+    rdfs:range qtok:AnimatedTokenCrest .
+
+qtok:hasDaCustodyReceipt a rdf:Property ;
+    rdfs:domain qtok:SemanticTokenClass ;
+    rdfs:range qtok:DaCustodyReceipt .
+
+qtok:supportsCalmReducedMotion a rdf:Property ;
+    rdfs:domain qtok:AnimatedTokenCrest ;
+    rdfs:range xsd:boolean .
+
+qtok:maxWgslEvalSteps a rdf:Property ;
+    rdfs:domain qtok:AnimatedTokenCrest ;
+    rdfs:range xsd:unsignedShort .
+
+qtok:sdfLipschitzBound a rdf:Property ;
+    rdfs:domain qtok:AnimatedTokenCrest ;
+    rdfs:range xsd:decimal .
+
+# ==============================================================================
+# SHACL Shapes: Animated Crest Integrity, Fuel Bounds & DA Custody Gates
+# ==============================================================================
+qtok:SemanticTokenClassShape a sh:NodeShape ;
+    sh:targetClass qtok:SemanticTokenClass ;
+    sh:property [
+        sh:path qudt:hasUnit ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every semantic token class must bind a formal QUDT unit." ;
+    ] ;
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:minCount 1 ;
+        sh:message "Every semantic token class must declare PROV-O attribution." ;
+    ] ;
+    sh:property [
+        sh:path qtok:hasAnimatedCrest ;
+        sh:node qtok:AnimatedTokenCrestShape ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qtok:hasDaCustodyReceipt ;
+        sh:node qtok:DaCustodyReceiptShape ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+qtok:AnimatedTokenCrestShape a sh:NodeShape ;
+    sh:targetClass qtok:AnimatedTokenCrest ;
+    sh:property [
+        sh:path qfmt:containerFormat ;
+        sh:in ( qfmt:Container10dV2 qfmt:ContainerHmcV1_1 ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qfmt:payloadByteLength ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minExclusive 0 ;
+        sh:maxInclusive 65536 ;
+        sh:message "Animated micro-crest container must remain within the 64 KiB budget." ;
+    ] ;
+    sh:property [
+        sh:path qfmt:blake3MerkleRoot ;
+        sh:datatype xsd:hexBinary ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
+    ] ;
+    sh:property [
+        sh:path qtok:supportsCalmReducedMotion ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "Crest must support calm reduced-motion oscillation damping." ;
+    ] ;
+    sh:property [
+        sh:path qtok:maxWgslEvalSteps ;
+        sh:datatype xsd:unsignedShort ;
+        sh:maxInclusive 128 ;
+        sh:message "Static WGSL evaluation step cap must not exceed 128 steps." ;
+    ] ;
+    sh:property [
+        sh:path qtok:sdfLipschitzBound ;
+        sh:datatype xsd:decimal ;
+        sh:maxInclusive 1.0 ;
+        sh:message "SDF field Lipschitz constant K must satisfy K <= 1.0." ;
+    ] .
+
+qtok:DaCustodyReceiptShape a sh:NodeShape ;
+    sh:targetClass qtok:DaCustodyReceipt ;
+    sh:property [
+        sh:path qtok:rsThresholdK ;
+        sh:datatype xsd:unsignedByte ;
+        sh:minInclusive 3 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Data-availability custody requires at least k >= 3 independent mirrors." ;
+    ] ;
+    sh:property [
+        sh:path qtok:mirrorAttestation ;
+        sh:minCount 3 ;
+        sh:message "At least 3 distinct mirror attestations are required." ;
+    ] .

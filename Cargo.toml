@@ -31,6 +31,11 @@ members = [
     "crates/qualia-geospatial",
     "crates/qualia-mcp",
     "crates/qualia-seal-10d",
+    "crates/qualia-vault",
+    "crates/qualia-thermodynamics",
+    "crates/hmc-kit",
+    "crates/qualia-token-media",
+    "crates/qualia-juris",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -55,6 +60,24 @@ qualia-audio = { path = "crates/qualia-audio" }
 qualia-sim = { path = "crates/qualia-sim" }
 qualia-geospatial = { path = "crates/qualia-geospatial" }
 qualia-mcp = { path = "crates/qualia-mcp" }
+qualia-vault = { path = "crates/qualia-vault", default-features = false }
+qualia-thermodynamics = { path = "crates/qualia-thermodynamics", default-features = false }
+hmc-kit = { path = "crates/hmc-kit", default-features = false }
+qualia-token-media = { path = "crates/qualia-token-media", default-features = false }
+qualia-juris = { path = "crates/qualia-juris", default-features = false }
+anvil-core = { path = "../anvil/crates/anvil-core", default-features = false }
+
+# v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
+ml-dsa = { version = "0.1.3", default-features = false, features = ["zeroize"] }
+ml-kem = { version = "0.3.4", default-features = false, features = ["zeroize"] }
+k256 = { version = "0.13.4", default-features = false, features = ["schnorr", "arithmetic"] }
+frost-secp256k1-tr = { version = "3.0.0", default-features = false }
+ctutils = { version = "0.4.7", default-features = false }
+p3-mersenne-31 = { version = "0.8.0", default-features = false }
+p3-fri = { version = "0.8.0", default-features = false }
+p3-uni-stark = { version = "0.8.0", default-features = false }
+quinn-proto = { version = "0.11.19", default-features = false }
+shake = { version = "0.1", default-features = false }
 
 # External crates harmonised across the workspace
 anyhow = "1.0.104"

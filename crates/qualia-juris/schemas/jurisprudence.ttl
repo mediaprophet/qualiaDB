@@ -1,0 +1,239 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:       <http://www.w3.org/ns/shacl#> .
+@prefix odrl:     <http://www.w3.org/ns/odrl/2/> .
+@prefix dcterms:  <http://purl.org/dc/terms/> .
+@prefix prov:     <http://www.w3.org/ns/prov#> .
+@prefix time:     <http://www.w3.org/2006/time#> .
+@prefix qjur:     <https://ns.civics.au/qualiadb/jurisprudence#> .
+@prefix qinst:    <https://ns.civics.au/qualiadb/instruments#> .
+@prefix qlic:     <https://ns.civics.au/qualiadb/license#> .
+@prefix qbio:     <https://schema.qualiadb.org/bio/v1#> .
+@prefix wellfair: <https://schema.qualiadb.org/wellfair/v1#> .
+
+# ==============================================================================
+# 1. FOUR-WAY ENTITY FIREWALL (Pure RDFS + SHACL; living humans are never things)
+# ==============================================================================
+
+qjur:EntityActor a rdfs:Class ;
+    rdfs:label "Entity Actor" ;
+    rdfs:comment "Abstract RDFS root for enumerated legal and computational actors." .
+
+qjur:NaturalPerson a rdfs:Class ;
+    rdfs:subClassOf qjur:EntityActor ;
+    rdfs:label "Natural Person" ;
+    rdfs:comment "Inalienable living human being recognized before the law (UDHR Art. 6, ICCPR Art. 16)." .
+
+qjur:PersonaFicta a rdfs:Class ;
+    rdfs:subClassOf qjur:EntityActor ;
+    rdfs:label "Persona Ficta" ;
+    rdfs:comment "Juridical construct requiring acyclic BODS v0.4 resolution to NaturalPerson UBOs and officers." .
+
+qjur:PersonaFictaCommercial a rdfs:Class ;
+    rdfs:subClassOf qjur:PersonaFicta ;
+    rdfs:label "Persona Ficta (Commercial)" ;
+    rdfs:comment "Commercial enterprise, corporation, or partnership subject to commercial licensing and export nexus." .
+
+qjur:PersonaFictaFiduciary a rdfs:Class ;
+    rdfs:subClassOf qjur:PersonaFicta ;
+    rdfs:label "Persona Ficta (Fiduciary)" ;
+    rdfs:comment "Public-health, university, hospital IBC, humanitarian coordinator, or fiduciary commons trust." .
+
+qjur:AutomatedAgent a rdfs:Class ;
+    rdfs:subClassOf qjur:EntityActor ;
+    rdfs:label "Automated Agent" ;
+    rdfs:comment "Revocable instrumental software or AI branch strictly bound to an accountable NaturalPerson or PersonaFicta." .
+
+qjur:ProtectedHumanitarianSubject a rdfs:Class ;
+    rdfs:subClassOf qjur:NaturalPerson ;
+    rdfs:label "Protected Humanitarian Subject" ;
+    rdfs:comment "UDHR Art. 15 and 1954 Statelessness Convention safeguard for displaced or stateless persons lacking state tax IDs." .
+
+qjur:NaturalPersonShape a sh:NodeShape ;
+    sh:targetClass qjur:NaturalPerson ;
+    sh:not [ sh:class qjur:PersonaFictaCommercial ] ;
+    sh:not [ sh:class qjur:PersonaFictaFiduciary ] ;
+    sh:not [ sh:class qjur:AutomatedAgent ] ;
+    sh:message "NaturalPerson is strictly disjoint from PersonaFictaCommercial, PersonaFictaFiduciary, and AutomatedAgent." .
+
+qjur:PersonaFictaCommercialShape a sh:NodeShape ;
+    sh:targetClass qjur:PersonaFictaCommercial ;
+    sh:not [ sh:class qjur:NaturalPerson ] ;
+    sh:not [ sh:class qjur:PersonaFictaFiduciary ] ;
+    sh:not [ sh:class qjur:AutomatedAgent ] ;
+    sh:property [
+        sh:path qjur:uboRootNaturalPerson ;
+        sh:class qjur:NaturalPerson ;
+        sh:minCount 1 ;
+        sh:message "Every PersonaFictaCommercial must resolve acyclically to at least one NaturalPerson UBO/officer." ;
+    ] ;
+    sh:property [
+        sh:path qjur:uboSanctionsExclusionVerified ;
+        sh:datatype xsd:boolean ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+    ] .
+
+qjur:PersonaFictaFiduciaryShape a sh:NodeShape ;
+    sh:targetClass qjur:PersonaFictaFiduciary ;
+    sh:not [ sh:class qjur:NaturalPerson ] ;
+    sh:not [ sh:class qjur:PersonaFictaCommercial ] ;
+    sh:not [ sh:class qjur:AutomatedAgent ] ;
+    sh:property [
+        sh:path qjur:uboRootNaturalPerson ;
+        sh:class qjur:NaturalPerson ;
+        sh:minCount 1 ;
+        sh:message "Every PersonaFictaFiduciary must resolve acyclically to at least one accountable NaturalPerson steward." ;
+    ] .
+
+qjur:AutomatedAgentShape a sh:NodeShape ;
+    sh:targetClass qjur:AutomatedAgent ;
+    sh:not [ sh:class qjur:NaturalPerson ] ;
+    sh:not [ sh:class qjur:PersonaFicta ] ;
+    sh:property [
+        sh:path qjur:accountablePrincipal ;
+        sh:minCount 1 ;
+        sh:message "AutomatedAgent must carry a revocable binding to an accountable NaturalPerson or PersonaFicta principal." ;
+    ] .
+
+qjur:ProtectedHumanitarianSubjectShape a sh:NodeShape ;
+    sh:targetClass qjur:ProtectedHumanitarianSubject ;
+    sh:property [
+        sh:path qjur:humanitarianFiduciaryEndorsement ;
+        sh:class qjur:PersonaFictaFiduciary ;
+        sh:minCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qjur:failSafeSanctuaryAccess ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "ProtectedHumanitarianSubject vaults never fail closed on personal Wellfair custody due to absent state tax IDs." ;
+    ] .
+
+# ==============================================================================
+# 2. FOUR-CLASS INTERNATIONAL RESTRICTION ONTOLOGY + PATCH-VOL4 BIOSECURITY
+# ==============================================================================
+
+qjur:JurisdictionalRegime a rdfs:Class ;
+    rdfs:label "Jurisdictional Regime" .
+
+qjur:MultilateralSanctionsRegime a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalRegime ;
+    rdfs:label "Multilateral Sanctions Regime" ;
+    rdfs:comment "UNSC Consolidated Lists and Chapter VII resolutions with standing UNSCR 2664/2761 humanitarian carve-out." .
+
+qjur:AutonomousDomesticSanctions a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalRegime ;
+    rdfs:label "Autonomous Domestic Sanctions" ;
+    rdfs:comment "National or regional sanctions frameworks (e.g., Autonomous Sanctions Act 2011) modeling explicit statutory permit divergence." .
+
+qjur:DualUseAndComputeControl a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalRegime ;
+    rdfs:label "Dual-Use and Compute Control" ;
+    rdfs:comment "Wassenaar and domestic export schedules preserving fundamental scientific research, open-source, and medical exemptions." .
+
+qjur:CustodialAndResidencyBoundary a rdfs:Class ;
+    rdfs:subClassOf qjur:JurisdictionalRegime ;
+    rdfs:label "Custodial and Residency Boundary" ;
+    rdfs:comment "UNDRIP Art. 31, Local Contexts TK/BC Labels, and Sphere::Selfhood local-vault data residency boundaries." .
+
+qjur:BiosecurityAndToxinExclusionRegime a rdfs:Class ;
+    rdfs:subClassOf qjur:DualUseAndComputeControl ;
+    rdfs:label "Biosecurity and Toxin Exclusion Regime (PATCH-VOL4)" ;
+    rdfs:comment "Mandatory >= 2 accredited IBC ML-DSA-65 clearances, IGSC/WHO/SSBA toxin-motif Merkle exclusion, and zero-PHI firewall." .
+
+# ==============================================================================
+# 3. IBC ATTESTATION & SHACL GATES (WP-15 + PATCH-VOL4)
+# ==============================================================================
+
+qjur:IbcClearanceAttestation a rdfs:Class ;
+    rdfs:label "IBC Clearance Attestation" ;
+    rdfs:comment "ML-DSA-65 biosafety clearance issued by an accredited Institutional Biosafety Committee PersonaFictaFiduciary." .
+
+qjur:IbcClearanceAttestationShape a sh:NodeShape ;
+    sh:targetClass qjur:IbcClearanceAttestation ;
+    sh:property [
+        sh:path qjur:accreditedBodyId ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qjur:ibcPublicKeyBytes ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qjur:mlDsa65SignatureBytes ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qjur:expiryEpoch ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+qjur:BiosecurityClearanceShape a sh:NodeShape ;
+    sh:targetClass qbio:BioPouwJobDescriptor ;
+    sh:property [
+        sh:path qjur:accreditedIbcAttestation ;
+        sh:class qjur:IbcClearanceAttestation ;
+        sh:minCount 2 ;
+        sh:message "BioPouwJobDescriptor requires >= 2 distinct, unexpired accredited IBC ML-DSA-65 clearances." ;
+    ] ;
+    sh:property [
+        sh:path qjur:toxinExclusionRoot ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Committed non-zero IGSC/WHO/SSBA regulated toxin-motif Merkle exclusion root is mandatory." ;
+    ] ;
+    sh:property [
+        sh:path qjur:toxinTrieIntersectionEmpty ;
+        sh:datatype xsd:boolean ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "Target sequence/motif must pass sorted BLAKE3 Merkle non-membership against IGSC/WHO/SSBA toxin root." ;
+    ] ;
+    sh:property [
+        sh:path wellfair:zeroHumanPhiVerified ;
+        sh:datatype xsd:boolean ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "Zero-PHI sanctuary firewall: public PoUW workloads must not contain human patient or biometric identifiers." ;
+    ] .
+
+qjur:JurisdictionalEvaluationShape a sh:NodeShape ;
+    sh:targetClass qinst:SemanticInstrument ;
+    sh:property [
+        sh:path dcterms:identifier ;
+        sh:minCount 1 ;
+    ] ;
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:class qjur:PersonaFictaFiduciary ;
+        sh:minCount 1 ;
+    ] ;
+    sh:property [
+        sh:path time:hasEffectiveInterval ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+qjur:UnscrHumanitarianCarveOutPolicy a odrl:Set ;
+    odrl:permission [
+        odrl:action odrl:use ;
+        odrl:assignee [ a qjur:PersonaFictaFiduciary ] ;
+        odrl:constraint [
+            odrl:leftOperand qjur:purposeCategory ;
+            odrl:operator odrl:eq ;
+            odrl:rightOperand qjur:BasicHumanNeedsDelivery ;
+        ] ;
+    ] .
