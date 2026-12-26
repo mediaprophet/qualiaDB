@@ -1,31 +1,44 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
-//! Zero-prompt `3,496`-byte `ML-DSA-65` invocation receipts and `qualia-tax` settlement bridge.
+//! Zero-prompt `3,496`-byte `ML-DSA-65` invocation receipts, sunset threshold-certificate
+//! enforcement, live ledger binding, and verified `qualia-tax` settlement bridge.
 
 use core::mem::{align_of, offset_of, size_of};
 use ml_dsa::{
     EncodedSignature, ExpandedSigningKey, MlDsa65, Signature as MlDsaSignature,
     VerifyingKey as MlDsaVerifyingKey,
 };
+use qualia_license::{
+    sunset_subject_digest, verify_threshold_certificate, ThresholdRecoupmentCertificate,
+};
 use qualia_tax::{
     evaluate_tr_2026_2_settlement, DoubleTaxAgreementRate, SemanticInstrumentSettlementPlan,
 };
 use qualia_vault::{ct_eq_32, encode_mldsa65_vk, LeU128, ML_DSA_65_SIG_LEN};
 
-use crate::{ComputeWeightTier, RecoupmentPhase, RemunerationError};
+use crate::{
+    split_four_class_pool, CartridgeRecoupmentLedger, ComputeWeightTier, ContributionPoolWeights,
+    InvocationAccountingResult, RecoupmentPhase, RemunerationError,
+};
 
 /// Fixed FIPS 204 context string bound to every [`P64InvocationReceipt`] `ML-DSA-65` signature.
 pub const P64_RECEIPT_MLDSA_CTX: &[u8] = b"qualia-p64-remuneration/invocation-receipt/v1";
 
 /// Marks an invocation executed at zero monetary fee under an exempt credential.
 pub const RECEIPT_FLAG_EXEMPT_ZERO_FEE: u16 = 1 << 0;
+/// Alias matching the humanitarian zero-fee receipt flag name.
+pub const RECEIPT_FLAG_HUMANITARIAN_ZERO_FEE: u16 = RECEIPT_FLAG_EXEMPT_ZERO_FEE;
 /// Marks a commercial invocation that straddled the Phase 1 -> Phase 2 recoupment boundary.
 pub const RECEIPT_FLAG_CAP_STRADDLED: u16 = 1 << 1;
 /// Marks a non-commercial civic, research, or educational exempt invocation.
 pub const RECEIPT_FLAG_NON_COMMERCIAL_CIVIC: u16 = 1 << 2;
+/// Marks a receipt claiming permanent recoupment sunset (requires verified `ThresholdRecoupmentCertificate`).
+pub const RECEIPT_FLAG_RECOUPED_SUNSET: u16 = 1 << 3;
 /// Bitmask of all defined receipt flags; unknown bits fail closed during sign/verify.
-pub const RECEIPT_FLAG_KNOWN_MASK: u16 =
-    RECEIPT_FLAG_EXEMPT_ZERO_FEE | RECEIPT_FLAG_CAP_STRADDLED | RECEIPT_FLAG_NON_COMMERCIAL_CIVIC;
+pub const RECEIPT_FLAG_KNOWN_MASK: u16 = RECEIPT_FLAG_EXEMPT_ZERO_FEE
+    | RECEIPT_FLAG_CAP_STRADDLED
+    | RECEIPT_FLAG_NON_COMMERCIAL_CIVIC
+    | RECEIPT_FLAG_RECOUPED_SUNSET;
 
 /// Unsigned input fields used to construct and sign a [`P64InvocationReceipt`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -90,22 +103,33 @@ pub fn issuer_pk_digest_of(vk: &MlDsaVerifyingKey<MlDsa65>) -> [u8; 32] {
     *blake3::hash(&encode_mldsa65_vk(vk)).as_bytes()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_receipt_invariants(
+    cartridge_sha256: &[u8; 32],
+    nonce: u64,
+    u_p64: u64,
+    u_q42: u64,
     obligation_due: LeU128,
     pool_splits: &[LeU128; 4],
     host_tier_id: u8,
     recoupment_phase: u8,
     flags: u16,
+    allow_sunset_flag: bool,
 ) -> Result<(), RemunerationError> {
+    if *cartridge_sha256 == [0u8; 32] {
+        return Err(RemunerationError::InvalidCartridgeDigest);
+    }
+    if nonce == 0 {
+        return Err(RemunerationError::ZeroNonce);
+    }
     if (flags & !RECEIPT_FLAG_KNOWN_MASK) != 0 {
         return Err(RemunerationError::InvalidReceiptFlags);
     }
     if ComputeWeightTier::from_u8(host_tier_id).is_none() {
         return Err(RemunerationError::InvalidComputeTier);
     }
-    if RecoupmentPhase::from_u8(recoupment_phase).is_none() {
-        return Err(RemunerationError::InvalidRecoupmentPhase);
-    }
+    let phase = RecoupmentPhase::from_u8(recoupment_phase)
+        .ok_or(RemunerationError::InvalidRecoupmentPhase)?;
     let mut sum = LeU128::ZERO;
     for s in pool_splits {
         sum = sum.checked_add(*s).ok_or(RemunerationError::ArithmeticOverflow)?;
@@ -119,21 +143,58 @@ fn validate_receipt_invariants(
     {
         return Err(RemunerationError::ExemptFeeViolation);
     }
+    if (flags & RECEIPT_FLAG_NON_COMMERCIAL_CIVIC) != 0
+        && (flags & RECEIPT_FLAG_EXEMPT_ZERO_FEE) == 0
+    {
+        return Err(RemunerationError::InvalidReceiptFlags);
+    }
+    if (flags & RECEIPT_FLAG_CAP_STRADDLED) != 0
+        && ((flags & exempt_mask) != 0
+            || phase != RecoupmentPhase::CommonsMaintenance
+            || (u_p64 == 0 && u_q42 == 0))
+    {
+        return Err(RemunerationError::InvalidReceiptFlags);
+    }
+    if (flags & RECEIPT_FLAG_RECOUPED_SUNSET) != 0 {
+        if phase != RecoupmentPhase::CommonsMaintenance {
+            return Err(RemunerationError::InvalidReceiptFlags);
+        }
+        if !allow_sunset_flag {
+            return Err(RemunerationError::MissingThresholdCertificate);
+        }
+    }
     Ok(())
 }
 
-/// Deterministically signs a zero-prompt [`P64InvocationReceipt`] with FIPS 204 `ML-DSA-65`.
-pub fn sign_invocation_receipt(
+fn verify_sunset_cert_for_receipt(
+    cartridge_sha256: &[u8; 32],
+    sunset_cert: &ThresholdRecoupmentCertificate<'_>,
+    expected_cap_micro_units: LeU128,
+    min_finality_epoch: u64,
+    max_finality_epoch: u64,
+    trusted_quorum_pk_digests: &[[u8; 32]],
+) -> Result<(), RemunerationError> {
+    let expected_subject = sunset_subject_digest(
+        cartridge_sha256,
+        expected_cap_micro_units,
+        &sunset_cert.final_vertex_id,
+    );
+    verify_threshold_certificate(
+        sunset_cert,
+        cartridge_sha256,
+        &expected_subject,
+        min_finality_epoch,
+        max_finality_epoch,
+        trusted_quorum_pk_digests,
+    )
+    .map(|_| ())
+    .map_err(|_| RemunerationError::InvalidThresholdCertificate)
+}
+
+fn sign_validated_draft(
     draft: &InvocationReceiptDraft,
     issuer_sk: &ExpandedSigningKey<MlDsa65>,
 ) -> Result<P64InvocationReceipt, RemunerationError> {
-    validate_receipt_invariants(
-        draft.obligation_due,
-        &draft.pool_splits,
-        draft.host_tier_id,
-        draft.recoupment_phase,
-        draft.flags,
-    )?;
     let mut receipt = P64InvocationReceipt {
         cartridge_sha256: draft.cartridge_sha256,
         issuer_pk_digest: issuer_pk_digest_of(&issuer_sk.verifying_key()),
@@ -157,27 +218,119 @@ pub fn sign_invocation_receipt(
     Ok(receipt)
 }
 
-/// Verifies padding, pinned issuer identity, pool conservation, zero-fee invariant, and `ML-DSA-65`.
-pub fn verify_invocation_receipt_pinned(
+/// Deterministically signs a zero-prompt [`P64InvocationReceipt`] with FIPS 204 `ML-DSA-65`.
+/// Rejects `RECEIPT_FLAG_RECOUPED_SUNSET` without a verified `ThresholdRecoupmentCertificate`.
+pub fn sign_invocation_receipt(
+    draft: &InvocationReceiptDraft,
+    issuer_sk: &ExpandedSigningKey<MlDsa65>,
+) -> Result<P64InvocationReceipt, RemunerationError> {
+    validate_receipt_invariants(
+        &draft.cartridge_sha256, draft.nonce, draft.u_p64, draft.u_q42, draft.obligation_due,
+        &draft.pool_splits, draft.host_tier_id, draft.recoupment_phase, draft.flags, false,
+    )?;
+    sign_validated_draft(draft, issuer_sk)
+}
+
+/// Signs a receipt after verifying a `qualia-snow` `ThresholdRecoupmentCertificate` when
+/// `RECEIPT_FLAG_RECOUPED_SUNSET` is set.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_invocation_receipt_with_sunset(
+    draft: &InvocationReceiptDraft,
+    issuer_sk: &ExpandedSigningKey<MlDsa65>,
+    sunset_cert: &ThresholdRecoupmentCertificate<'_>,
+    expected_cap_micro_units: LeU128,
+    min_finality_epoch: u64,
+    max_finality_epoch: u64,
+    trusted_quorum_pk_digests: &[[u8; 32]],
+) -> Result<P64InvocationReceipt, RemunerationError> {
+    validate_receipt_invariants(
+        &draft.cartridge_sha256, draft.nonce, draft.u_p64, draft.u_q42, draft.obligation_due,
+        &draft.pool_splits, draft.host_tier_id, draft.recoupment_phase, draft.flags, true,
+    )?;
+    if (draft.flags & RECEIPT_FLAG_RECOUPED_SUNSET) != 0 {
+        verify_sunset_cert_for_receipt(
+            &draft.cartridge_sha256, sunset_cert, expected_cap_micro_units,
+            min_finality_epoch, max_finality_epoch, trusted_quorum_pk_digests,
+        )?;
+    }
+    sign_validated_draft(draft, issuer_sk)
+}
+
+/// Binds every signed receipt field directly to live [`CartridgeRecoupmentLedger`] state.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_invocation_receipt_from_ledger<const MAX_SESSIONS: usize, const MAX_REFORGES: usize>(
+    ledger: &CartridgeRecoupmentLedger<MAX_SESSIONS, MAX_REFORGES>,
+    accounting: &InvocationAccountingResult,
+    pool_weights: &ContributionPoolWeights,
+    session_id: [u8; 32],
+    u_p64: u64,
+    u_q42: u64,
+    epoch: u64,
+    host_tier: ComputeWeightTier,
+    issuer_sk: &ExpandedSigningKey<MlDsa65>,
+) -> Result<P64InvocationReceipt, RemunerationError> {
+    let last = ledger.last_invocation().ok_or(RemunerationError::LedgerStateMismatch)?;
+    let recorded_nonce = ledger.session_nonce(&session_id).ok_or(RemunerationError::UnknownSession)?;
+    if recorded_nonce == 0 {
+        return Err(RemunerationError::ZeroNonce);
+    }
+    let pw = ledger.pool_weights_bps();
+    if pool_weights.knowledge_custodianship_bps != u32::from(pw[0])
+        || pool_weights.empirical_field_sensor_bps != u32::from(pw[1])
+        || pool_weights.vital_epistemic_attestation_bps != u32::from(pw[2])
+        || pool_weights.thermodynamic_compute_forge_bps != u32::from(pw[3])
+        || host_tier != ledger.host_tier()
+    {
+        return Err(RemunerationError::CharterMismatch);
+    }
+    if epoch < ledger.active_epoch() {
+        return Err(RemunerationError::NonMonotonicEpoch);
+    }
+    if !ct_eq_32(&last.session_id, &session_id)
+        || last.sequence_nonce != recorded_nonce
+        || last.u_p64 != u_p64
+        || last.u_q42 != u_q42
+        || last.accounting != *accounting
+        || ledger.phase() != accounting.phase_after
+    {
+        return Err(RemunerationError::LedgerStateMismatch);
+    }
+    let splits = split_four_class_pool(accounting.total_fee, pool_weights)?;
+    let draft = InvocationReceiptDraft {
+        cartridge_sha256: *ledger.cartridge_sha256(),
+        obligation_due: accounting.total_fee,
+        pool_splits: splits,
+        u_p64,
+        u_q42,
+        epoch,
+        nonce: recorded_nonce,
+        host_tier_id: host_tier.as_u8(),
+        recoupment_phase: ledger.phase().as_u8(),
+        flags: accounting.receipt_flags,
+    };
+    sign_invocation_receipt(&draft, issuer_sk)
+}
+
+fn verify_receipt_inner(
     receipt: &P64InvocationReceipt,
     pinned_issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
     pinned_issuer_pk_digest: &[u8; 32],
+    allow_sunset_flag: bool,
 ) -> Result<(), RemunerationError> {
     if receipt.reserved_pad != [0u8; 4] || receipt.trailing_pad != [0u8; 3] {
         return Err(RemunerationError::NonZeroPadding);
     }
     let vk_digest = issuer_pk_digest_of(pinned_issuer_vk);
-    if !ct_eq_32(&vk_digest, pinned_issuer_pk_digest)
+    if ct_eq_32(pinned_issuer_pk_digest, &[0u8; 32])
+        || !ct_eq_32(&vk_digest, pinned_issuer_pk_digest)
         || !ct_eq_32(&receipt.issuer_pk_digest, pinned_issuer_pk_digest)
     {
         return Err(RemunerationError::UntrustedReceiptIssuer);
     }
     validate_receipt_invariants(
-        receipt.obligation_due,
-        &receipt.pool_splits,
-        receipt.host_tier_id,
-        receipt.recoupment_phase,
-        receipt.flags,
+        &receipt.cartridge_sha256, receipt.nonce, receipt.u_p64, receipt.u_q42,
+        receipt.obligation_due, &receipt.pool_splits, receipt.host_tier_id,
+        receipt.recoupment_phase, receipt.flags, allow_sunset_flag,
     )?;
     let enc_sig = EncodedSignature::<MlDsa65>::try_from(receipt.mldsa_sig.as_slice())
         .map_err(|_| RemunerationError::InvalidMlDsaSignature)?;
@@ -189,12 +342,41 @@ pub fn verify_invocation_receipt_pinned(
     Ok(())
 }
 
-/// Bridges a [`P64InvocationReceipt`] into a `qualia-tax` settlement plan, isolating IP recoupment
-/// shares (`pool_splits[0..3]`) from the non-royalty compute forge share (`pool_splits[3]`).
-///
-/// Note: this helper does not verify the receipt's `ML-DSA-65` signature; callers handling
-/// untrusted receipts should use [`to_settlement_tax_plan_verified`].
-pub fn to_settlement_tax_plan(
+/// Verifies padding, pinned issuer identity, invariants, and `ML-DSA-65` signature.
+pub fn verify_invocation_receipt_pinned(
+    receipt: &P64InvocationReceipt,
+    pinned_issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
+    pinned_issuer_pk_digest: &[u8; 32],
+) -> Result<(), RemunerationError> {
+    verify_receipt_inner(receipt, pinned_issuer_vk, pinned_issuer_pk_digest, false)
+}
+
+/// Verifies a pinned receipt including `ThresholdRecoupmentCertificate` proof when
+/// `RECEIPT_FLAG_RECOUPED_SUNSET` is set.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_invocation_receipt_pinned_with_sunset(
+    receipt: &P64InvocationReceipt,
+    pinned_issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
+    pinned_issuer_pk_digest: &[u8; 32],
+    sunset_cert: &ThresholdRecoupmentCertificate<'_>,
+    expected_cap_micro_units: LeU128,
+    min_finality_epoch: u64,
+    max_finality_epoch: u64,
+    trusted_quorum_pk_digests: &[[u8; 32]],
+) -> Result<(), RemunerationError> {
+    verify_receipt_inner(receipt, pinned_issuer_vk, pinned_issuer_pk_digest, true)?;
+    if (receipt.flags & RECEIPT_FLAG_RECOUPED_SUNSET) != 0 {
+        verify_sunset_cert_for_receipt(
+            &receipt.cartridge_sha256, sunset_cert, expected_cap_micro_units,
+            min_finality_epoch, max_finality_epoch, trusted_quorum_pk_digests,
+        )?;
+    }
+    Ok(())
+}
+
+/// Bridges a verified [`P64InvocationReceipt`] into a `qualia-tax` settlement plan, isolating
+/// IP recoupment shares (`pool_splits[0..3]`) from the non-royalty compute forge share (`pool_splits[3]`).
+fn build_settlement_tax_plan_inner(
     receipt: &P64InvocationReceipt,
     dta: &DoubleTaxAgreementRate,
     b2b_reverse_charge: bool,
@@ -203,37 +385,40 @@ pub fn to_settlement_tax_plan(
         return Err(RemunerationError::NonZeroPadding);
     }
     validate_receipt_invariants(
-        receipt.obligation_due,
-        &receipt.pool_splits,
-        receipt.host_tier_id,
-        receipt.recoupment_phase,
-        receipt.flags,
+        &receipt.cartridge_sha256, receipt.nonce, receipt.u_p64, receipt.u_q42,
+        receipt.obligation_due, &receipt.pool_splits, receipt.host_tier_id,
+        receipt.recoupment_phase, receipt.flags, false,
     )?;
     let ip_recoupment = receipt.pool_splits[0]
         .checked_add(receipt.pool_splits[1])
         .and_then(|v| v.checked_add(receipt.pool_splits[2]))
         .ok_or(RemunerationError::ArithmeticOverflow)?;
-    Ok(evaluate_tr_2026_2_settlement(
-        ip_recoupment,
-        receipt.pool_splits[3],
-        dta,
-        b2b_reverse_charge,
-        receipt.cartridge_sha256,
-        receipt.epoch,
-    ))
+    evaluate_tr_2026_2_settlement(
+        ip_recoupment, receipt.pool_splits[3], dta, b2b_reverse_charge,
+        receipt.cartridge_sha256, receipt.epoch,
+    )
+    .map_err(RemunerationError::TaxEvaluation)
 }
 
-/// Verifies `receipt` against a caller-pinned `(vk, pk_digest)` with `ML-DSA-65` before bridging
-/// into a `qualia-tax` settlement plan.
+/// Verifies `receipt` against `pinned_issuer_vk` and non-empty `trusted_issuer_pk_digests`
+/// with `ML-DSA-65` before bridging into a `qualia-tax` settlement plan.
 pub fn to_settlement_tax_plan_verified(
     receipt: &P64InvocationReceipt,
     pinned_issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
-    pinned_issuer_pk_digest: &[u8; 32],
+    trusted_issuer_pk_digests: &[[u8; 32]],
     dta: &DoubleTaxAgreementRate,
     b2b_reverse_charge: bool,
 ) -> Result<SemanticInstrumentSettlementPlan, RemunerationError> {
-    verify_invocation_receipt_pinned(receipt, pinned_issuer_vk, pinned_issuer_pk_digest)?;
-    to_settlement_tax_plan(receipt, dta, b2b_reverse_charge)
+    let vk_digest = issuer_pk_digest_of(pinned_issuer_vk);
+    let mut trusted = false;
+    for p in trusted_issuer_pk_digests {
+        trusted |= !ct_eq_32(p, &[0u8; 32]) && ct_eq_32(&vk_digest, p);
+    }
+    if trusted_issuer_pk_digests.is_empty() || !trusted {
+        return Err(RemunerationError::UntrustedReceiptIssuer);
+    }
+    verify_invocation_receipt_pinned(receipt, pinned_issuer_vk, &vk_digest)?;
+    build_settlement_tax_plan_inner(receipt, dta, b2b_reverse_charge)
 }
 
 const _: () = {
@@ -255,132 +440,5 @@ const _: () = {
 };
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        compute_u_p64, compute_u_q42, evaluate_agent_obligation, split_four_class_pool,
-        CartridgeLedgerConfig, CartridgeRecoupmentLedger, ContributionPoolWeights,
-        P64AgentObligationClass, Q42LineageUsage, Q42LineageWeights, SpecialistActivationSpan,
-    };
-    use qualia_license::{BlindedHumanitarianCredential, LicenseCallerClass};
-    use qualia_tax::JurisdictionalVerdict;
-    use qualia_vault::{VaultBranch, VaultMasterSeed};
-
-    fn test_draft(obligation: u64, splits: [u64; 4], flags: u16) -> InvocationReceiptDraft {
-        InvocationReceiptDraft {
-            cartridge_sha256: [0xA1u8; 32], obligation_due: LeU128::from_u64(obligation),
-            pool_splits: splits.map(LeU128::from_u64), u_p64: 320, u_q42: 80,
-            epoch: 1_800_000_000, nonce: 7, host_tier_id: ComputeWeightTier::Mid4b12b.as_u8(),
-            recoupment_phase: RecoupmentPhase::ActiveRecoupment.as_u8(), flags,
-        }
-    }
-
-    #[test]
-    fn receipt_pinned_verification_and_tamper_rejections() {
-        let (sk, vk) = VaultMasterSeed::from_bytes([0x21u8; 32])
-            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 1, b"p64");
-        let pin = issuer_pk_digest_of(&vk);
-        let (_, rogue_vk) = VaultMasterSeed::from_bytes([0x99u8; 32])
-            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 0, b"rogue");
-        let rogue_pin = issuer_pk_digest_of(&rogue_vk);
-
-        let receipt = sign_invocation_receipt(&test_draft(100_000, [40_000, 20_000, 15_000, 25_000], 0), &sk).unwrap();
-        verify_invocation_receipt_pinned(&receipt, &vk, &pin).unwrap();
-        assert_eq!(verify_invocation_receipt_pinned(&receipt, &rogue_vk, &rogue_pin), Err(RemunerationError::UntrustedReceiptIssuer));
-        assert_eq!(verify_invocation_receipt_pinned(&receipt, &rogue_vk, &pin), Err(RemunerationError::UntrustedReceiptIssuer));
-        assert_eq!(verify_invocation_receipt_pinned(&receipt, &vk, &rogue_pin), Err(RemunerationError::UntrustedReceiptIssuer));
-
-        let mut bad_pad = receipt; bad_pad.reserved_pad[0] = 1;
-        assert_eq!(verify_invocation_receipt_pinned(&bad_pad, &vk, &pin), Err(RemunerationError::NonZeroPadding));
-        let mut bad_tail = receipt; bad_tail.trailing_pad[2] = 1;
-        assert_eq!(verify_invocation_receipt_pinned(&bad_tail, &vk, &pin), Err(RemunerationError::NonZeroPadding));
-        let mut bad_flags = receipt; bad_flags.flags = 1 << 15;
-        assert_eq!(verify_invocation_receipt_pinned(&bad_flags, &vk, &pin), Err(RemunerationError::InvalidReceiptFlags));
-        let mut bad_sum = receipt; bad_sum.obligation_due = LeU128::from_u64(100_001);
-        assert_eq!(verify_invocation_receipt_pinned(&bad_sum, &vk, &pin), Err(RemunerationError::PoolConservationMismatch));
-        let mut bad_bal = receipt; bad_bal.obligation_due = LeU128::from_u64(100_001); bad_bal.pool_splits[0] = LeU128::from_u64(40_001);
-        assert_eq!(verify_invocation_receipt_pinned(&bad_bal, &vk, &pin), Err(RemunerationError::InvalidMlDsaSignature));
-        let mut bad_sig = receipt; bad_sig.mldsa_sig[12] ^= 0x40;
-        assert_eq!(verify_invocation_receipt_pinned(&bad_sig, &vk, &pin), Err(RemunerationError::InvalidMlDsaSignature));
-        assert_eq!(sign_invocation_receipt(&test_draft(10, [10, 0, 0, 0], RECEIPT_FLAG_EXEMPT_ZERO_FEE), &sk), Err(RemunerationError::ExemptFeeViolation));
-        assert_eq!(sign_invocation_receipt(&test_draft(10, [10, 0, 0, 0], RECEIPT_FLAG_NON_COMMERCIAL_CIVIC), &sk), Err(RemunerationError::ExemptFeeViolation));
-    }
-
-    #[test]
-    fn tax_bridge_isolates_ip_vs_compute_and_end_to_end_flow() {
-        let (sk, vk) = VaultMasterSeed::from_bytes([0x33u8; 32])
-            .derive_mldsa65_keypair(VaultBranch::EsgsAndCommons, 2, b"p64");
-        let pin = issuer_pk_digest_of(&vk);
-        let cred = BlindedHumanitarianCredential::sign(
-            LicenseCallerClass::HumanitarianCommons, [0x44u8; 32], 100, 2_000_000_000, [0x55u8; 32], &sk,
-        ).unwrap();
-        let ex_dec = evaluate_agent_obligation(
-            P64AgentObligationClass::NonCommercialCivicResearchEdu, Some(&cred), &[pin], 1_800_000_000, LeU128::from_u64(99_999),
-        ).unwrap();
-        let ex_receipt = sign_invocation_receipt(&test_draft(0, [0, 0, 0, 0], ex_dec.receipt_flags), &sk).unwrap();
-        verify_invocation_receipt_pinned(&ex_receipt, &vk, &pin).unwrap();
-
-        let dta = DoubleTaxAgreementRate {
-            source_iso3166: 36, residence_iso3166: 840, royalty_cap_bps: 1_000,
-            non_royalty_rwt_bps: 0, indirect_tax_b2c_bps: 1_000, has_treaty: true,
-        };
-        let ex_plan = to_settlement_tax_plan(&ex_receipt, &dta, false).unwrap();
-        assert_eq!((ex_plan.verdict, ex_plan.net_principal_micro_units, ex_plan.non_royalty_carriage_units, ex_plan.tax_escrow_withholding_units),
-            (JurisdictionalVerdict::Permitted, LeU128::ZERO, LeU128::ZERO, LeU128::ZERO));
-
-        let u_p64 = compute_u_p64(&[SpecialistActivationSpan { tokens_or_cues: 50, alpha_bps: 10_000, tier: ComputeWeightTier::Mid4b12b }]).unwrap();
-        let u_q42 = compute_u_q42(
-            &Q42LineageUsage { nquins_resolved: 100, n3_rules_fired: 50, hmc_media_uris_cited: 0 },
-            &Q42LineageWeights { nquin_weight: 1, n3_rule_weight: 2, hmc_media_uri_weight: 5 },
-        ).unwrap();
-        assert_eq!((u_p64, u_q42), (800, 200));
-
-        let mut ledger: CartridgeRecoupmentLedger<4, 2> = CartridgeRecoupmentLedger::new(CartridgeLedgerConfig {
-            cartridge_sha256: [0xA1u8; 32], initial_host_backbone_sha256: [0x10u8; 32], recoupment_cap_units: 5_000,
-            thermodynamic_and_effort_floor_per_unit: LeU128::from_u64(100), commons_maintenance_rate_per_unit: LeU128::from_u64(10),
-        }).unwrap();
-        let acct = ledger.record_commercial_invocation([0xB1u8; 32], 1, u_p64, u_q42, LeU128::from_u64(100)).unwrap();
-        let weights = ContributionPoolWeights::new(4_000, 2_000, 1_500, 2_500).unwrap();
-        let splits = split_four_class_pool(acct.total_fee, &weights).unwrap();
-        assert_eq!(splits.map(LeU128::to_u128), [40_000, 20_000, 15_000, 25_000]);
-
-        let comm_receipt = sign_invocation_receipt(&InvocationReceiptDraft {
-            cartridge_sha256: [0xA1u8; 32], obligation_due: acct.total_fee, pool_splits: splits,
-            u_p64, u_q42, epoch: 1_800_000_000, nonce: 1, host_tier_id: ComputeWeightTier::Mid4b12b.as_u8(),
-            recoupment_phase: acct.phase_after.as_u8(), flags: acct.receipt_flags,
-        }, &sk).unwrap();
-        verify_invocation_receipt_pinned(&comm_receipt, &vk, &pin).unwrap();
-
-        let b2c = to_settlement_tax_plan(&comm_receipt, &dta, false).unwrap();
-        assert_eq!((b2c.verdict, b2c.net_principal_micro_units.to_u128(), b2c.non_royalty_carriage_units.to_u128(),
-                    b2c.tax_escrow_withholding_units.to_u128(), b2c.tax_escrow_indirect_units.to_u128()),
-            (JurisdictionalVerdict::Permitted, 67_500, 25_000, 7_500, 10_000));
-        assert_eq!(b2c.net_principal_micro_units.checked_add(b2c.non_royalty_carriage_units).unwrap().checked_add(b2c.tax_escrow_withholding_units).unwrap(), comm_receipt.obligation_due);
-        assert_eq!(to_settlement_tax_plan(&comm_receipt, &dta, true).unwrap().tax_escrow_indirect_units, LeU128::ZERO);
-    }
-
-    #[test]
-    fn verified_tax_plan_checks_mldsa65_and_issuer_pin() {
-        let (sk, vk) = VaultMasterSeed::from_bytes([0x61u8; 32])
-            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 3, b"p64-tax");
-        let pin = issuer_pk_digest_of(&vk);
-        let (_, rogue_vk) = VaultMasterSeed::from_bytes([0x62u8; 32])
-            .derive_mldsa65_keypair(VaultBranch::CommercialContracts, 3, b"rogue-tax");
-        let rogue_pin = issuer_pk_digest_of(&rogue_vk);
-        let dta = DoubleTaxAgreementRate {
-            source_iso3166: 36, residence_iso3166: 840, royalty_cap_bps: 1_000,
-            non_royalty_rwt_bps: 0, indirect_tax_b2c_bps: 1_000, has_treaty: true,
-        };
-        let receipt = sign_invocation_receipt(&test_draft(100_000, [40_000, 20_000, 15_000, 25_000], 0), &sk).unwrap();
-        let verified = to_settlement_tax_plan_verified(&receipt, &vk, &pin, &dta, false).unwrap();
-        assert_eq!(verified, to_settlement_tax_plan(&receipt, &dta, false).unwrap());
-        assert_eq!(to_settlement_tax_plan_verified(&receipt, &rogue_vk, &rogue_pin, &dta, false), Err(RemunerationError::UntrustedReceiptIssuer));
-        assert_eq!(to_settlement_tax_plan_verified(&receipt, &vk, &rogue_pin, &dta, false), Err(RemunerationError::UntrustedReceiptIssuer));
-        let mut forged = receipt; forged.mldsa_sig[0] ^= 0x80;
-        assert_eq!(to_settlement_tax_plan_verified(&forged, &vk, &pin, &dta, false), Err(RemunerationError::InvalidMlDsaSignature));
-        let mut rebalanced = receipt;
-        rebalanced.pool_splits[0] = LeU128::from_u64(39_000);
-        rebalanced.pool_splits[3] = LeU128::from_u64(26_000);
-        assert_eq!(to_settlement_tax_plan_verified(&rebalanced, &vk, &pin, &dta, false), Err(RemunerationError::InvalidMlDsaSignature));
-    }
-}
+#[path = "receipt_tests.rs"]
+mod tests;

@@ -3,21 +3,24 @@ name = "qualia-qdnf"
 version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
-description = "QualiaDB #![no_std] QDNF four-realm URI router, CB-USRI locality buckets, ML-KEM-768 session framing, radix sync, 128-byte carriage micro-ticks, and sans-IO QUIC transport config"
+description = "QualiaDB #![no_std] QDNF four-realm URI router, DID resolver, CB-USRI big-endian locality tags, mutual-auth ML-KEM-768 + ML-DSA-65 sessions, 256-bit compact radix sync, canonical 128-byte carriage micro-ticks, and sans-IO QUIC pulse framing"
 license-file = "../../LICENSE"
 publish = false
 
 [features]
 default = []
 alloc = []
-std = ["alloc"]
+std = ["alloc", "dep:lz4_flex"]
 quic-proto = ["std", "dep:quinn-proto"]
 
 [dependencies]
 blake3 = { workspace = true }
 hmc-kit = { workspace = true }
+ml-dsa = { workspace = true }
 ml-kem = { workspace = true }
 qualia-vault = { workspace = true }
+lz4_flex = { workspace = true, optional = true }
+zeroize = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 quinn-proto = { workspace = true, optional = true }

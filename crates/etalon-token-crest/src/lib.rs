@@ -6,11 +6,21 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "naga-validate")]
+mod ir_guard;
+pub mod shaders;
+
+pub use shaders::{
+    wgsl_template_for_preset, ALL_CREST_WGSL_TEMPLATES, WGSL_CREST_BIOREGIONAL_RIPPLE,
+    WGSL_CREST_ESG_CRYSTAL, WGSL_CREST_FISCAL_ESCROW, WGSL_CREST_GUILD_PATRONAGE,
+    WGSL_CREST_OPEN_MEDICINE_HELIX, WGSL_CREST_SOFTWARE_RECOUPMENT,
+};
+
 use anvil_core::AnvilHwProfile;
 use hmc_kit::TIER_B_HMC_CREST_MAX_BYTES;
 use qualia_token_media::{
-    CrestPreset, SemanticTokenCrestRef, MAX_LIPSCHITZ_Q8_8, MAX_WGSL_STEPS_H0,
-    MAX_WGSL_STEPS_H1_H3, MAX_WGSL_STEPS_H4_H5,
+    SemanticTokenCrestRef, MAX_LIPSCHITZ_Q8_8, MAX_WGSL_STEPS_H0, MAX_WGSL_STEPS_H1,
+    MAX_WGSL_STEPS_H2, MAX_WGSL_STEPS_H3_H5,
 };
 
 pub const PORTFOLIO_MAX_CRESTS: usize = 64;
@@ -20,12 +30,30 @@ pub const PER_CREST_GPU_SCRATCH_BYTES: u32 = 32_768;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CrestWgslError {
-    EmptySource, ForbiddenKeyword, LoopDetectedInIr,
-    MissingEntryPoint, WgslParseFailed, WgslValidationFailed,
+    EmptySource,
+    ForbiddenKeyword,
+    LoopDetectedInIr,
+    MissingEntryPoint,
+    WgslParseFailed,
+    WgslValidationFailed,
+    ValidationBackendUnavailable,
+    CallGraphCycleOrRecursion,
+    TooManyFunctions,
+    ExpandedOpBudgetExceeded,
+    CallDepthExceeded,
+    LipschitzBoundExceeded,
+    UnsupportedSdfExpression,
 }
 
+/// Aligned with `etalon/crates/etalon-render/src/token_crest.rs::CrestRenderTier`.
+#[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum CrestRenderTier { Compact2D = 0, StandardParallax = 1, ExtendedVolumetric = 2 }
+pub enum CrestRenderTier {
+    MatteInlineThumb = 0,
+    Compact2D = 1,
+    StandardParallax = 2,
+    ExtendedVolumetric = 3,
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CrestWgslProfile {
@@ -55,93 +83,78 @@ pub struct MatteStaticThumbFallback {
     pub watchdog_triggered: bool,
 }
 
-pub const WGSL_CREST_SOFTWARE_RECOUPMENT: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.15*fract(t))*cos(select(1.8,0.8,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let d=abs(length(p)-0.60)-0.09;let m=1.0-smoothstep(-0.02,0.02,d);let matte=select(1.0,0.2,u.branch_q>=2u);",
-    "let col=vec3<f32>(0.18,0.44,0.62)+emf(atan2(p.y,p.x)*2.0+o+u.tilt_x+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.4;return vec4<f32>(col*m,m);}"
-);
-
-pub const WGSL_CREST_ESG_CRYSTAL: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.18*fract(t))*cos(select(1.5,0.6,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let d=(abs(p.x)+abs(p.y))*0.7071-0.58;let m=1.0-smoothstep(-0.02,0.02,d);let matte=select(1.0,0.12,u.branch_q>=2u);",
-    "let col=vec3<f32>(0.15,0.55,0.42)+emf((p.x-p.y)*3.0+o+u.tilt_y+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.45;return vec4<f32>(col*m,m);}"
-);
-
-pub const WGSL_CREST_BIOREGIONAL_RIPPLE: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.12*fract(t))*cos(select(1.2,0.5,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let r=length(p);let d=min(abs(r-0.36)-0.04,abs(r-0.66)-0.04);let m=1.0-smoothstep(-0.02,0.02,d);let matte=select(1.0,0.18,u.branch_q>=2u);",
-    "let col=vec3<f32>(0.12,0.48,0.52)+emf(r*6.0+o+u.tilt_x+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.4;return vec4<f32>(col*m,m);}"
-);
-
-pub const WGSL_CREST_FISCAL_ESCROW: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.20*fract(t))*cos(select(1.1,0.4,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let d=abs(max(abs(p.x)-0.52,abs(p.y)-0.52))-0.05;let m=1.0-smoothstep(-0.02,0.02,d);let matte=select(1.0,0.15,u.branch_q>=2u);",
-    "let col=vec3<f32>(0.46,0.38,0.18)+emf((p.x+p.y)*2.5+o+u.tilt_y+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.35;return vec4<f32>(col*m,m);}"
-);
-
-/// `PATCH-VOL3` SDG-3 Open-Medicine double-helix SDF crest with `Q42EMF64` sheen and `Anchor128` ring.
-pub const WGSL_CREST_OPEN_MEDICINE_HELIX: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.15*fract(t))*cos(select(1.6,0.75,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let sx=0.16*sin(p.y*4.5+o);let helix=max(min(abs(p.x-sx)*0.78-0.05,abs(p.x+sx)*0.78-0.05),abs(p.y)-0.62);let ring=abs(length(p)-0.78)-0.04;",
-    "let m=1.0-smoothstep(-0.02,0.02,min(helix,ring));let matte=select(1.0,0.12,u.branch_q>=2u);",
-    "let col=vec3<f32>(0.10,0.52,0.68)+emf(p.y*3.2+o+u.tilt_x+u.tilt_y+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.48;return vec4<f32>(col*m,m);}"
-);
-
-/// `WP-22` Multi-Guild PoUW patronage crest with six-sector harmonic ring and `Q42EMF64` sheen.
-pub const WGSL_CREST_GUILD_PATRONAGE: &str = concat!(
-    "struct CrestUniforms{time_sec:f32,branch_q:u32,calm_reduced_motion:u32,max_steps:u32,iridescence_weight:f32,tilt_x:f32,tilt_y:f32,anchor_seed:u32};",
-    "@group(0)@binding(0)var<uniform> u:CrestUniforms;",
-    "fn emf(ph:f32)->vec3<f32>{return vec3<f32>(0.5)+vec3<f32>(0.5)*cos(vec3<f32>(ph)+vec3<f32>(0.0,2.0944,4.1888));}",
-    "fn osc(t:f32,q:u32,c:u32)->f32{if(c!=0u){return 0.0;}return exp(-0.14*fract(t))*cos(select(1.4,0.65,q>0u)*t);}",
-    "@fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{let p=uv*2.0-vec2<f32>(1.0,1.0);let o=osc(u.time_sec,u.branch_q,u.calm_reduced_motion);",
-    "let hex=max(abs(p.x)*0.866+abs(p.y)*0.5,abs(p.y))-0.64;let d=min(abs(hex)-0.045,abs(length(p)-0.28)-0.04);let m=1.0-smoothstep(-0.02,0.02,d);",
-    "let matte=select(1.0,0.16,u.branch_q>=2u);let col=vec3<f32>(0.24,0.46,0.54)+emf(atan2(p.y,p.x)*6.0+o+u.tilt_x+f32(u.anchor_seed&15u)*0.02)*u.iridescence_weight*matte*0.42;",
-    "return vec4<f32>(col*m,m);}"
-);
-
-pub const ALL_CREST_WGSL_TEMPLATES: [(CrestPreset, &str); 6] = [
-    (CrestPreset::SoftwareRecoupmentMedallion, WGSL_CREST_SOFTWARE_RECOUPMENT),
-    (CrestPreset::EsgContributionCrystal, WGSL_CREST_ESG_CRYSTAL),
-    (CrestPreset::BioregionalStewardshipRipple, WGSL_CREST_BIOREGIONAL_RIPPLE),
-    (CrestPreset::FiscalEscrowSeal, WGSL_CREST_FISCAL_ESCROW),
-    (CrestPreset::OpenMedicineHelix, WGSL_CREST_OPEN_MEDICINE_HELIX),
-    (CrestPreset::GuildPatronageEmblem, WGSL_CREST_GUILD_PATRONAGE),
-];
-
-#[inline]
-pub const fn wgsl_template_for_preset(preset: CrestPreset) -> &'static str {
-    match preset {
-        CrestPreset::SoftwareRecoupmentMedallion => WGSL_CREST_SOFTWARE_RECOUPMENT,
-        CrestPreset::EsgContributionCrystal => WGSL_CREST_ESG_CRYSTAL,
-        CrestPreset::BioregionalStewardshipRipple => WGSL_CREST_BIOREGIONAL_RIPPLE,
-        CrestPreset::FiscalEscrowSeal => WGSL_CREST_FISCAL_ESCROW,
-        CrestPreset::OpenMedicineHelix => WGSL_CREST_OPEN_MEDICINE_HELIX,
-        CrestPreset::GuildPatronageEmblem => WGSL_CREST_GUILD_PATRONAGE,
-    }
+fn parse_ident_slice(b: &[u8], mut i: usize) -> Option<(&[u8], usize)> {
+    while i < b.len() && b[i].is_ascii_whitespace() { i += 1; }
+    let start = i;
+    if i >= b.len() || !(b[i].is_ascii_alphabetic() || b[i] == b'_') { return None; }
+    i += 1;
+    while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') { i += 1; }
+    Some((&b[start..i], i))
 }
 
-/// ASCII identifier token scanner skipping `//` and `/* ... */` comments,
-/// rejecting `for`, `while`, `loop`, `continuing`, and `discard`.
+fn parse_u32_lit_bytes(raw: &[u8]) -> Option<u32> {
+    let mut s = raw;
+    while let Some(&first) = s.first() { if first.is_ascii_whitespace() { s = &s[1..]; } else { break; } }
+    while let Some(&last) = s.last() { if last.is_ascii_whitespace() { s = &s[..s.len() - 1]; } else { break; } }
+    let digits = s.strip_suffix(b"u")?;
+    if digits.is_empty() || !digits.iter().all(|c| c.is_ascii_digit()) { return None; }
+    let mut acc = 0u32;
+    for &d in digits {
+        acc = acc.checked_mul(10)?.checked_add(u32::from(d - b'0'))?;
+    }
+    Some(acc)
+}
+
+fn is_bounded_sphere_trace_for(b: &[u8], after_for: usize) -> Option<usize> {
+    let mut j = after_for;
+    while j < b.len() && b[j].is_ascii_whitespace() { j += 1; }
+    if j >= b.len() || b[j] != b'(' { return None; }
+    let open = j;
+    let (mut depth, mut close) = (0usize, None);
+    while j < b.len() {
+        if b[j] == b'(' { depth += 1; }
+        else if b[j] == b')' { depth -= 1; if depth == 0 { close = Some(j); break; } }
+        j += 1;
+    }
+    let close = close?;
+    let header = &b[open + 1..close];
+    let mut parts = header.split(|&c| c == b';');
+    let (init, cond, step, None) = (parts.next()?, parts.next()?, parts.next()?, parts.next()) else { return None; };
+    let (kw, p) = parse_ident_slice(init, 0)?;
+    if kw != b"var" { return None; }
+    let (var_name, mut p) = parse_ident_slice(init, p)?;
+    while p < init.len() && init[p].is_ascii_whitespace() { p += 1; }
+    if init.get(p) != Some(&b':') { return None; }
+    let (ty, mut p) = parse_ident_slice(init, p + 1)?;
+    if ty != b"u32" { return None; }
+    while p < init.len() && init[p].is_ascii_whitespace() { p += 1; }
+    if init.get(p) != Some(&b'=') || parse_u32_lit_bytes(&init[p + 1..]) != Some(0) { return None; }
+    let (cv, mut p) = parse_ident_slice(cond, 0)?;
+    if cv != var_name { return None; }
+    while p < cond.len() && cond[p].is_ascii_whitespace() { p += 1; }
+    if cond.get(p) != Some(&b'<') { return None; }
+    let bound = parse_u32_lit_bytes(&cond[p + 1..])?;
+    if bound == 0 || bound > 128 { return None; }
+    let (sv, mut p) = parse_ident_slice(step, 0)?;
+    if sv != var_name { return None; }
+    while p < step.len() && step[p].is_ascii_whitespace() { p += 1; }
+    if step.get(p..p + 2) == Some(b"+=") {
+        if parse_u32_lit_bytes(&step[p + 2..]) != Some(1) { return None; }
+    } else if step.get(p) == Some(&b'=') {
+        let (rv, mut p) = parse_ident_slice(step, p + 1)?;
+        if rv != var_name { return None; }
+        while p < step.len() && step[p].is_ascii_whitespace() { p += 1; }
+        if step.get(p) != Some(&b'+') || parse_u32_lit_bytes(&step[p + 1..]) != Some(1) { return None; }
+    } else { return None; }
+    let mut k = close + 1;
+    while k < b.len() && b[k].is_ascii_whitespace() { k += 1; }
+    if b.get(k) != Some(&b'{') { return None; }
+    Some(close + 1)
+}
+
+/// ASCII identifier token scanner skipping `//` and nested `/* ... */` comments, rejecting
+/// `while`, `loop`, `continuing`, `discard`, and any `for` header that is not strictly bounded
+/// to `0u..N` (`1 <= N <= 128`, step `+ 1u`).
 pub fn contains_forbidden_wgsl_keyword(src: &str) -> bool {
     let b = src.as_bytes();
     let (len, mut i, mut block_depth) = (b.len(), 0usize, 0usize);
@@ -159,29 +172,27 @@ pub fn contains_forbidden_wgsl_keyword(src: &str) -> bool {
             let start = i;
             i += 1;
             while i < len && (b[i].is_ascii_alphanumeric() || b[i] == b'_') { i += 1; }
-            if matches!(&b[start..i], b"for" | b"while" | b"loop" | b"continuing" | b"discard") { return true; }
+            match &b[start..i] {
+                b"while" | b"loop" | b"continuing" | b"discard" => return true,
+                b"for" => match is_bounded_sphere_trace_for(b, i) {
+                    Some(next) => i = next,
+                    None => return true,
+                },
+                _ => {}
+            }
         } else if b[i].is_ascii_alphanumeric() {
             while i < len && (b[i].is_ascii_alphanumeric() || b[i] == b'_') { i += 1; }
-        } else { i += 1; }
+        } else {
+            i += 1;
+        }
     }
-    false
+    block_depth != 0
 }
 
-#[cfg(feature = "naga-validate")]
-fn block_has_loop(block: &naga::Block) -> bool {
-    for stmt in block.iter() {
-        let hit = match stmt {
-            naga::Statement::Loop { .. } => true,
-            naga::Statement::Block(inner) => block_has_loop(inner),
-            naga::Statement::If { accept, reject, .. } => block_has_loop(accept) || block_has_loop(reject),
-            naga::Statement::Switch { cases, .. } => cases.iter().any(|c| block_has_loop(&c.body)),
-            _ => false,
-        };
-        if hit { return true; }
-    }
-    false
-}
-
+/// Validates a bounded token-crest WGSL shader.
+///
+/// Uses `naga::valid::Capabilities::empty()`, enforces acyclic call-graph / expanded-op budget
+/// and static Lipschitz `K <= 1.0`, and **fails closed** if `naga-validate` is disabled.
 pub fn validate_bounded_crest_wgsl(src: &str) -> Result<(), CrestWgslError> {
     if src.trim().is_empty() {
         return Err(CrestWgslError::EmptySource);
@@ -196,61 +207,75 @@ pub fn validate_bounded_crest_wgsl(src: &str) -> Result<(), CrestWgslError> {
         if module.entry_points.is_empty() {
             return Err(CrestWgslError::MissingEntryPoint);
         }
-        if module.functions.iter().any(|(_, f)| block_has_loop(&f.body))
-            || module.entry_points.iter().any(|ep| block_has_loop(&ep.function.body))
-        {
-            return Err(CrestWgslError::LoopDetectedInIr);
-        }
+        ir_guard::verify_naga_ir_invariants(&module)?;
         let mut validator = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
+            naga::valid::Capabilities::empty(),
         );
         validator.validate(&module).map_err(|_| CrestWgslError::WgslValidationFailed)?;
+        Ok(())
     }
-    Ok(())
+    #[cfg(not(feature = "naga-validate"))]
+    {
+        Err(CrestWgslError::ValidationBackendUnavailable)
+    }
 }
 
 #[inline]
 pub const fn select_wgsl_profile_for_hw(profile: AnvilHwProfile) -> CrestWgslProfile {
     match profile {
-        AnvilHwProfile::H0 | AnvilHwProfile::H1 => CrestWgslProfile {
-            hw_profile: profile, tier: CrestRenderTier::Compact2D,
+        AnvilHwProfile::H0 => CrestWgslProfile {
+            hw_profile: profile, tier: CrestRenderTier::MatteInlineThumb,
             max_wgsl_steps: MAX_WGSL_STEPS_H0, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
             enable_volumetric_emf: false, enable_subsurface_m64: false, per_crest_gpu_budget_bytes: 32_768,
         },
-        AnvilHwProfile::H2 | AnvilHwProfile::H3 => CrestWgslProfile {
+        AnvilHwProfile::H1 => CrestWgslProfile {
+            hw_profile: profile, tier: CrestRenderTier::Compact2D,
+            max_wgsl_steps: MAX_WGSL_STEPS_H1, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
+            enable_volumetric_emf: false, enable_subsurface_m64: false, per_crest_gpu_budget_bytes: 32_768,
+        },
+        AnvilHwProfile::H2 => CrestWgslProfile {
             hw_profile: profile, tier: CrestRenderTier::StandardParallax,
-            max_wgsl_steps: MAX_WGSL_STEPS_H1_H3, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
+            max_wgsl_steps: MAX_WGSL_STEPS_H2, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
             enable_volumetric_emf: true, enable_subsurface_m64: false, per_crest_gpu_budget_bytes: 65_536,
         },
-        AnvilHwProfile::H4 | AnvilHwProfile::H5 => CrestWgslProfile {
+        AnvilHwProfile::H3 | AnvilHwProfile::H4 | AnvilHwProfile::H5 => CrestWgslProfile {
             hw_profile: profile, tier: CrestRenderTier::ExtendedVolumetric,
-            max_wgsl_steps: MAX_WGSL_STEPS_H4_H5, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
-            enable_volumetric_emf: true, enable_subsurface_m64: true, per_crest_gpu_budget_bytes: 98_304,
+            max_wgsl_steps: MAX_WGSL_STEPS_H3_H5, max_lipschitz_q8_8: MAX_LIPSCHITZ_Q8_8,
+            enable_volumetric_emf: true,
+            enable_subsurface_m64: matches!(profile, AnvilHwProfile::H4 | AnvilHwProfile::H5),
+            per_crest_gpu_budget_bytes: 98_304,
         },
     }
 }
 
+/// Estimates portfolio GPU memory honestly without clamping oversized containers (`> 65_536 B`).
+/// Any container above `TIER_B_HMC_CREST_MAX_BYTES` forces `within_8mib_budget = false`.
 pub fn estimate_portfolio_gpu_bytes(
     profile: AnvilHwProfile,
     crest_refs: &[SemanticTokenCrestRef],
 ) -> CrestPortfolioBudget {
-    let hw = select_wgsl_profile_for_hw(profile);
+    let _hw = select_wgsl_profile_for_hw(profile);
     let max_tier_bytes = TIER_B_HMC_CREST_MAX_BYTES as u32;
-    let slot_cap = hw.per_crest_gpu_budget_bytes.saturating_add(PER_CREST_GPU_SCRATCH_BYTES);
-    let (mut total, mut i) = (0u32, 0usize);
+    let mut total: u64 = 0;
+    let mut any_over_tier_b = false;
+    let mut i = 0usize;
     while i < crest_refs.len() {
-        let clamped = crest_refs[i].container_byte_len.min(max_tier_bytes);
-        let slot_bytes = clamped.saturating_add(PER_CREST_GPU_SCRATCH_BYTES).min(slot_cap);
+        let len = crest_refs[i].container_byte_len;
+        if len > max_tier_bytes {
+            any_over_tier_b = true;
+        }
+        let slot_bytes = u64::from(len).saturating_add(u64::from(PER_CREST_GPU_SCRATCH_BYTES));
         total = total.saturating_add(slot_bytes);
         i += 1;
     }
     let count = crest_refs.len().min(u16::MAX as usize) as u16;
     CrestPortfolioBudget {
         crest_count: count,
-        total_gpu_bytes: total,
-        within_8mib_budget: crest_refs.len() <= PORTFOLIO_MAX_CRESTS
-            && total <= PORTFOLIO_GPU_MEMORY_BUDGET_BYTES,
+        total_gpu_bytes: total.min(u64::from(u32::MAX)) as u32,
+        within_8mib_budget: !any_over_tier_b
+            && crest_refs.len() <= PORTFOLIO_MAX_CRESTS
+            && total <= u64::from(PORTFOLIO_GPU_MEMORY_BUDGET_BYTES),
     }
 }
 
@@ -277,50 +302,112 @@ pub const fn evaluate_watchdog_fallback(
 mod tests {
     use super::*;
     use qualia_token_media::{
-        derive_inline_sdf_thumb, ACCESS_FLAG_CALM_REDUCED_MOTION, CONTAINER_FORMAT_HMC_V1_1,
+        derive_inline_sdf_thumb, CrestPreset, ACCESS_FLAG_CALM_REDUCED_MOTION,
+        CONTAINER_FORMAT_HMC_V1_1,
     };
 
     #[test]
-    fn all_crest_wgsl_templates_validate_loop_free() {
+    fn all_crest_wgsl_templates_validate_loop_free_and_tier_discriminants_aligned() {
+        assert_eq!(CrestRenderTier::MatteInlineThumb as u8, 0);
+        assert_eq!(CrestRenderTier::Compact2D as u8, 1);
+        assert_eq!(CrestRenderTier::StandardParallax as u8, 2);
+        assert_eq!(CrestRenderTier::ExtendedVolumetric as u8, 3);
         for (preset, src) in ALL_CREST_WGSL_TEMPLATES {
             assert_eq!(wgsl_template_for_preset(preset), src);
             assert!(!contains_forbidden_wgsl_keyword(src));
+            #[cfg(feature = "naga-validate")]
             assert_eq!(validate_bounded_crest_wgsl(src), Ok(()));
+            #[cfg(not(feature = "naga-validate"))]
+            assert_eq!(
+                validate_bounded_crest_wgsl(src),
+                Err(CrestWgslError::ValidationBackendUnavailable)
+            );
         }
     }
 
     #[test]
-    fn rejects_forbidden_wgsl_loops_and_discard() {
+    fn rejects_forbidden_loops_recursion_and_steep_lipschitz() {
         assert_eq!(validate_bounded_crest_wgsl("for(var i=0;i<9;i++){}"), Err(CrestWgslError::ForbiddenKeyword));
         assert_eq!(validate_bounded_crest_wgsl("loop\n{}"), Err(CrestWgslError::ForbiddenKeyword));
         assert_eq!(validate_bounded_crest_wgsl("discard;"), Err(CrestWgslError::ForbiddenKeyword));
         assert!(!contains_forbidden_wgsl_keyword("// for loop while continuing discard\nlet for_each = 1u;"));
+        #[cfg(feature = "naga-validate")]
+        {
+            let rec = "fn a(x:f32)->f32{return a(x);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(a(uv.x));}";
+            assert!(matches!(
+                validate_bounded_crest_wgsl(rec),
+                Err(CrestWgslError::WgslParseFailed | CrestWgslError::CallGraphCycleOrRecursion)
+            ));
+            let base = "fn b(x:f32)->f32{return x;} fn a(x:f32)->f32{return b(x);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(a(uv.x));}";
+            let mut module = naga::front::wgsl::parse_str(base).expect("parse base");
+            let a_handle = module
+                .functions
+                .iter()
+                .find(|(_, f)| f.name.as_deref() == Some("a"))
+                .map(|(h, _)| h)
+                .expect("fn a");
+            for stmt in module.functions[a_handle].body.iter_mut() {
+                if let naga::Statement::Call { function, .. } = stmt {
+                    *function = a_handle;
+                }
+            }
+            assert_eq!(
+                ir_guard::verify_naga_ir_invariants(&module),
+                Err(CrestWgslError::CallGraphCycleOrRecursion)
+            );
+            let steep = "fn sdf_bad(p:vec3<f32>)->f32{return abs(p.x)*2.5-0.5;} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(sdf_bad(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(steep), Err(CrestWgslError::LipschitzBoundExceeded));
+            let l1_steep = "fn sdf_l1(p:vec3<f32>)->f32{return abs(p.x)+abs(p.y)-0.5;} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(sdf_l1(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(l1_steep), Err(CrestWgslError::LipschitzBoundExceeded));
+            // Red-team bypasses: rename, Compose, Mix varying t, Swizzle p.xxxx, Splat, Select, unknown expr.
+            let renamed = "fn dist(p:vec3<f32>)->f32{return abs(p.x)*2.5-0.5;} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(renamed), Err(CrestWgslError::LipschitzBoundExceeded));
+            let compose = "fn dist(p:vec3<f32>)->f32{return length(vec3<f32>(p.x*100.0,0.0,0.0));} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(compose), Err(CrestWgslError::LipschitzBoundExceeded));
+            let mix_var = "fn dist(p:vec3<f32>)->f32{return mix(0.0,100.0,p.x);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(mix_var), Err(CrestWgslError::LipschitzBoundExceeded));
+            let swiz = "fn dist(p:vec3<f32>)->f32{return length(p.xxxx);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(swiz), Err(CrestWgslError::LipschitzBoundExceeded));
+            let splat_b = "fn dist(p:vec3<f32>)->f32{return length(vec3<f32>(p.x));} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(splat_b), Err(CrestWgslError::LipschitzBoundExceeded));
+            let sel_var = "fn dist(p:vec3<f32>)->f32{return select(0.0,100.0,p.x>0.0);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(sel_var), Err(CrestWgslError::LipschitzBoundExceeded));
+            let unsup = "fn dist(p:vec3<f32>)->f32{return fract(p.x);} @fragment fn fs_main(@location(0) uv:vec2<f32>)->@location(0) vec4<f32>{return vec4<f32>(dist(vec3<f32>(uv,0.0)));}";
+            assert_eq!(validate_bounded_crest_wgsl(unsup), Err(CrestWgslError::UnsupportedSdfExpression));
+        }
+        assert!(contains_forbidden_wgsl_keyword("for (var i: u32 = 0u; i < 129u; i = i + 1u) {}"));
+        assert!(!contains_forbidden_wgsl_keyword("for (var i: u32 = 0u; i < 128u; i = i + 1u) {}"));
     }
 
     #[test]
-    fn hw_step_caps_portfolio_budget_and_watchdog_fallback() {
-        assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H0).max_wgsl_steps, 24);
+    fn hw_step_caps_honest_budget_and_watchdog_fallback() {
+        assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H0).max_wgsl_steps, 1);
+        assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H1).max_wgsl_steps, 24);
         assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H2).max_wgsl_steps, 64);
+        assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H3).max_wgsl_steps, 128);
         assert_eq!(select_wgsl_profile_for_hw(AnvilHwProfile::H5).max_wgsl_steps, 128);
         let qhash = CrestPreset::OpenMedicineHelix.ontology_qhash();
         let sample = SemanticTokenCrestRef {
             token_ontology_qhash: qhash, crest_container_blake3: [0x22; 32],
             inline_sdf_thumb_64: derive_inline_sdf_thumb(CrestPreset::OpenMedicineHelix, qhash, 0),
             container_byte_len: 65_536, container_format: CONTAINER_FORMAT_HMC_V1_1,
-            active_branch_q: 0, hardware_min_profile: 0,
+            active_branch_q: 0, hardware_min_profile: 2,
             accessibility_flags: ACCESS_FLAG_CALM_REDUCED_MOTION, qdnf_locator_hint: 5, reserved_pad: 0,
         };
         let portfolio = [sample; PORTFOLIO_MAX_CRESTS];
         for hw in [AnvilHwProfile::H0, AnvilHwProfile::H2, AnvilHwProfile::H5] {
             let est = estimate_portfolio_gpu_bytes(hw, &portfolio);
             assert_eq!(est.crest_count, 64);
-            assert!(est.total_gpu_bytes < PORTFOLIO_GPU_MEMORY_BUDGET_BYTES);
+            assert_eq!(est.total_gpu_bytes, 64 * (65_536 + PER_CREST_GPU_SCRATCH_BYTES));
             assert!(est.within_8mib_budget);
         }
+        let oversized = SemanticTokenCrestRef { container_byte_len: 65_537, ..sample };
+        let honest = estimate_portfolio_gpu_bytes(AnvilHwProfile::H0, &[oversized]);
+        assert!(!honest.within_8mib_budget);
+        assert_eq!(honest.total_gpu_bytes, 65_537 + PER_CREST_GPU_SCRATCH_BYTES);
         assert!(evaluate_watchdog_fallback(&sample, 1_900).is_none());
         let fb = evaluate_watchdog_fallback(&sample, 2_150).expect("watchdog fallback");
         assert!(fb.watchdog_triggered && fb.calm_static_only && fb.matte_relief_only);
-        assert_eq!(fb.inline_sdf_thumb_64, sample.inline_sdf_thumb_64);
         assert_eq!(fb.preset_id, CrestPreset::OpenMedicineHelix.as_u8());
     }
 }

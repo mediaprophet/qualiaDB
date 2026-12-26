@@ -12,9 +12,14 @@ use ml_dsa::{
 };
 
 use crate::abi::{
-    HybridChannelVoucher, LeU128, M31_PRIME, ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN,
+    HybridChannelVoucher, LeU128, ScopedVelocityEnvelope, M31_PRIME, ML_DSA_65_PK_LEN,
+    ML_DSA_65_SIG_LEN,
 };
-use crate::rln::{digest_to_m31_x, evaluate_rln_share, RlnShare};
+use crate::rln::{
+    derive_slot_slope, digest_to_m31_x, evaluate_rln_share, is_same_slot_double_spend,
+    rln_poly_commitment, try_derive_voucher_rln_slot, RlnShare,
+};
+use crate::rln_zk::{verify_rln_zk_proof, verify_rln_zk_proof_for_session, RlnZkLinearProof};
 
 /// Fixed FIPS 204 context string bound to every `HybridChannelVoucher` `ML-DSA-65` signature.
 pub const VOUCHER_MLDSA_CTX: &[u8] = b"qualia-vault/hybrid-voucher/v1";
@@ -26,6 +31,12 @@ pub enum VoucherError {
     NonZeroPadding,
     /// Embedded RLN `y` coordinate was not strictly less than `M31_PRIME`.
     InvalidRlnFieldElement,
+    /// Supplied `rln_slash_key` was outside `1..M31_PRIME`.
+    InvalidRlnSlashKey,
+    /// Embedded RLN `epoch_slot` failed `try_derive_voucher_rln_slot(channel_id, sequence_nonce)`.
+    InvalidRlnSlot,
+    /// RLN polynomial commitment opening failed verification against the voucher share.
+    InvalidRlnCommitment,
     /// Hybrid signature generation failed.
     SigningFailed,
     /// `secp256k1` BIP-340 Schnorr signature decoding or verification failed.
@@ -36,6 +47,19 @@ pub enum VoucherError {
     InvalidVerifyingKey,
     /// Next voucher belonged to a different `channel_id`.
     ChannelMismatch,
+    /// Next voucher changed `envelope_or_policy_hash` mid-channel.
+    PolicyMismatch,
+    /// Voucher policy hash did not match the governing `ScopedVelocityEnvelope.envelope_id`.
+    EnvelopeMismatch,
+    /// Voucher `cumulative_units` exceeded `ScopedVelocityEnvelope.max_units_per_24h`.
+    EnvelopeLimitExceeded {
+        /// Maximum cumulative units authorized by the envelope.
+        max_units: LeU128,
+        /// Observed cumulative units in the voucher.
+        cumulative: LeU128,
+    },
+    /// Two vouchers collided on the same RLN slot with distinct message digests (slashable).
+    SameSlotDoubleSpend,
     /// Next voucher `sequence_nonce` was not strictly greater than the previous nonce.
     NonMonotonicNonce {
         /// Previous voucher sequence nonce.
@@ -107,19 +131,24 @@ pub fn extract_rln_share(voucher: &HybridChannelVoucher) -> RlnShare {
     }
 }
 
-/// Deterministically signs a `HybridChannelVoucher` with BIP-340 Schnorr, `ML-DSA-65`, and RLN.
+/// Deterministically signs a `HybridChannelVoucher` deriving the RLN slot strictly from
+/// `(channel_id, sequence_nonce)` so honest sequential updates never self-slash.
 #[allow(clippy::too_many_arguments)]
-pub fn sign_hybrid_voucher(
+pub fn sign_channel_voucher(
     channel_id: [u8; 32],
     envelope_or_policy_hash: [u8; 32],
     cumulative_units: LeU128,
     sequence_nonce: u64,
-    epoch_slot: u32,
     rln_slash_key: u32,
     epoch_anchor: [u8; 32],
     schnorr_sk: &SchnorrSigningKey,
     mldsa_sk: &ExpandedSigningKey<MlDsa65>,
 ) -> Result<HybridChannelVoucher, VoucherError> {
+    if rln_slash_key == 0 || rln_slash_key >= M31_PRIME {
+        return Err(VoucherError::InvalidRlnSlashKey);
+    }
+    let epoch_slot = try_derive_voucher_rln_slot(&channel_id, sequence_nonce)
+        .ok_or(VoucherError::InvalidRlnSlot)?;
     let rln_msg = voucher_rln_message_digest(
         &channel_id,
         &envelope_or_policy_hash,
@@ -155,19 +184,77 @@ pub fn sign_hybrid_voucher(
     let schnorr_sig = schnorr_sk
         .sign_raw(&digest, &aux_rand)
         .map_err(|_| VoucherError::SigningFailed)?;
-    let schnorr_bytes = schnorr_sig.to_bytes();
-    voucher.schnorr_sig_64.copy_from_slice(schnorr_bytes.as_slice());
+    voucher
+        .schnorr_sig_64
+        .copy_from_slice(schnorr_sig.to_bytes().as_slice());
 
     let mldsa_sig = mldsa_sk
         .sign_deterministic(&digest, VOUCHER_MLDSA_CTX)
         .map_err(|_| VoucherError::SigningFailed)?;
-    let mldsa_bytes = mldsa_sig.encode();
-    voucher.ml_dsa_65_sig.copy_from_slice(mldsa_bytes.as_slice());
+    voucher
+        .ml_dsa_65_sig
+        .copy_from_slice(mldsa_sig.encode().as_slice());
 
     Ok(voucher)
 }
 
-/// Verifies trailing-padding zeroization, RLN field range, Schnorr signature, and `ML-DSA-65` signature.
+/// Signs a `HybridChannelVoucher` and returns its binding RLN polynomial commitment.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_channel_voucher_with_commitment(
+    channel_id: [u8; 32],
+    envelope_or_policy_hash: [u8; 32],
+    cumulative_units: LeU128,
+    sequence_nonce: u64,
+    rln_slash_key: u32,
+    commitment_salt: &[u8; 32],
+    epoch_anchor: [u8; 32],
+    schnorr_sk: &SchnorrSigningKey,
+    mldsa_sk: &ExpandedSigningKey<MlDsa65>,
+) -> Result<(HybridChannelVoucher, [u8; 32]), VoucherError> {
+    let voucher = sign_channel_voucher(
+        channel_id,
+        envelope_or_policy_hash,
+        cumulative_units,
+        sequence_nonce,
+        rln_slash_key,
+        epoch_anchor,
+        schnorr_sk,
+        mldsa_sk,
+    )?;
+    let a1 = derive_slot_slope(rln_slash_key, voucher.rln_slot());
+    let commit = rln_poly_commitment(rln_slash_key, a1, commitment_salt);
+    Ok((voucher, commit))
+}
+
+/// Compatibility wrapper deriving the RLN slot strictly from `(channel_id, sequence_nonce)`.
+///
+/// The caller-supplied `_legacy_epoch_slot` argument is ignored so sequential honest updates never
+/// self-slash and forked same-nonce spends cannot choose distinct slots to evade recovery.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_hybrid_voucher(
+    channel_id: [u8; 32],
+    envelope_or_policy_hash: [u8; 32],
+    cumulative_units: LeU128,
+    sequence_nonce: u64,
+    _legacy_epoch_slot: u32,
+    rln_slash_key: u32,
+    epoch_anchor: [u8; 32],
+    schnorr_sk: &SchnorrSigningKey,
+    mldsa_sk: &ExpandedSigningKey<MlDsa65>,
+) -> Result<HybridChannelVoucher, VoucherError> {
+    sign_channel_voucher(
+        channel_id,
+        envelope_or_policy_hash,
+        cumulative_units,
+        sequence_nonce,
+        rln_slash_key,
+        epoch_anchor,
+        schnorr_sk,
+        mldsa_sk,
+    )
+}
+
+/// Verifies zero padding, RLN field range, derived slot binding, Schnorr signature, and `ML-DSA-65` signature.
 pub fn verify_hybrid_voucher(
     voucher: &HybridChannelVoucher,
     schnorr_vk: &SchnorrVerifyingKey,
@@ -178,6 +265,11 @@ pub fn verify_hybrid_voucher(
     }
     if voucher.rln_y_m31() >= M31_PRIME {
         return Err(VoucherError::InvalidRlnFieldElement);
+    }
+    let expected_slot = try_derive_voucher_rln_slot(&voucher.channel_id, voucher.sequence_nonce)
+        .ok_or(VoucherError::InvalidRlnSlot)?;
+    if voucher.rln_slot() != expected_slot {
+        return Err(VoucherError::InvalidRlnSlot);
     }
 
     let digest = voucher.signing_digest();
@@ -198,7 +290,42 @@ pub fn verify_hybrid_voucher(
     Ok(())
 }
 
-/// Enforces channel consistency, strictly increasing `sequence_nonce`, and monotonic `cumulative_units`.
+/// Verifies a `HybridChannelVoucher` and its post-quantum ZKBoo `RlnZkLinearProof` against
+/// `expected_c0_anchor` using the default session context (`[0u8; 32]`).
+pub fn verify_hybrid_voucher_with_rln_zk_proof(
+    voucher: &HybridChannelVoucher,
+    schnorr_vk: &SchnorrVerifyingKey,
+    mldsa_vk: &MlDsaVerifyingKey<MlDsa65>,
+    zk_proof: &RlnZkLinearProof,
+    expected_c0_anchor: &[u8; 32],
+) -> Result<(), VoucherError> {
+    verify_hybrid_voucher(voucher, schnorr_vk, mldsa_vk)?;
+    let share = extract_rln_share(voucher);
+    if !verify_rln_zk_proof(zk_proof, &share, expected_c0_anchor) {
+        return Err(VoucherError::InvalidRlnCommitment);
+    }
+    Ok(())
+}
+
+/// Verifies a `HybridChannelVoucher` and its session-bound post-quantum ZKBoo `RlnZkLinearProof`.
+pub fn verify_hybrid_voucher_with_rln_zk_proof_for_session(
+    voucher: &HybridChannelVoucher,
+    schnorr_vk: &SchnorrVerifyingKey,
+    mldsa_vk: &MlDsaVerifyingKey<MlDsa65>,
+    zk_proof: &RlnZkLinearProof,
+    expected_c0_anchor: &[u8; 32],
+    session_context: &[u8; 32],
+) -> Result<(), VoucherError> {
+    verify_hybrid_voucher(voucher, schnorr_vk, mldsa_vk)?;
+    let share = extract_rln_share(voucher);
+    if !verify_rln_zk_proof_for_session(zk_proof, &share, expected_c0_anchor, session_context) {
+        return Err(VoucherError::InvalidRlnCommitment);
+    }
+    Ok(())
+}
+
+/// Enforces channel consistency, policy hash lock, slot integrity, conflict rejection, monotonic
+/// `sequence_nonce`, and non-decreasing `cumulative_units`.
 pub fn check_voucher_progression(
     prev: &HybridChannelVoucher,
     next: &HybridChannelVoucher,
@@ -211,6 +338,19 @@ pub fn check_voucher_progression(
     }
     if !crate::ct_eq_32(&prev.channel_id, &next.channel_id) {
         return Err(VoucherError::ChannelMismatch);
+    }
+    if !crate::ct_eq_32(&prev.envelope_or_policy_hash, &next.envelope_or_policy_hash) {
+        return Err(VoucherError::PolicyMismatch);
+    }
+    let prev_slot = try_derive_voucher_rln_slot(&prev.channel_id, prev.sequence_nonce)
+        .ok_or(VoucherError::InvalidRlnSlot)?;
+    let next_slot = try_derive_voucher_rln_slot(&next.channel_id, next.sequence_nonce)
+        .ok_or(VoucherError::InvalidRlnSlot)?;
+    if prev.rln_slot() != prev_slot || next.rln_slot() != next_slot {
+        return Err(VoucherError::InvalidRlnSlot);
+    }
+    if is_same_slot_double_spend(&extract_rln_share(prev), &extract_rln_share(next)) {
+        return Err(VoucherError::SameSlotDoubleSpend);
     }
     if next.sequence_nonce <= prev.sequence_nonce {
         return Err(VoucherError::NonMonotonicNonce {
@@ -225,4 +365,24 @@ pub fn check_voucher_progression(
         });
     }
     Ok(())
+}
+
+/// Validates voucher progression and enforces the governing `ScopedVelocityEnvelope` policy and ceiling.
+pub fn check_voucher_progression_with_envelope(
+    prev: &HybridChannelVoucher,
+    next: &HybridChannelVoucher,
+    envelope: &ScopedVelocityEnvelope,
+) -> Result<(), VoucherError> {
+    if !crate::ct_eq_32(&prev.envelope_or_policy_hash, &envelope.envelope_id)
+        || !crate::ct_eq_32(&next.envelope_or_policy_hash, &envelope.envelope_id)
+    {
+        return Err(VoucherError::EnvelopeMismatch);
+    }
+    if next.cumulative_units.gt(envelope.max_units_per_24h) {
+        return Err(VoucherError::EnvelopeLimitExceeded {
+            max_units: envelope.max_units_per_24h,
+            cumulative: next.cumulative_units,
+        });
+    }
+    check_voucher_progression(prev, next)
 }

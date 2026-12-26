@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
 //! `#![no_std]` vital-work semantic currency validation, 24h physiological dignity bounds,
-//! pinned `ML-DSA-65` co-attestation, trust-graph max-flow redemption gating, and surplus demurrage.
+//! pinned `ML-DSA-65` worker + co-attestation, consensus-rooted `.hmc` / history verification,
+//! trust-graph max-flow redemption gating, and surplus demurrage.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -10,14 +11,27 @@
 extern crate alloc;
 
 pub mod max_flow;
+pub mod validation;
+
+#[cfg(test)]
+mod tests;
 
 pub use max_flow::{edmonds_karp_max_flow, TrustEdge, MAX_TRUST_EDGES, MAX_TRUST_NODES};
 pub use qualia_vault::{
     ct_eq_32, decode_mldsa65_vk, encode_mldsa65_vk, LeU128, BASIS_POINTS_ONE_HUNDRED_PCT,
     ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN,
 };
-
-use ml_dsa::{EncodedSignature, MlDsa65, Signature as MlDsaSignature};
+pub use validation::{
+    compute_consensus_leaf, compute_trust_graph_root, compute_window_history_root,
+    hash_consensus_pair, history_signing_digest, verify_consensus_receipt_proof,
+    AuthenticatedWindowHistory, EndorsementReplayGuard, CTX_VITAL_WORK_WORKER,
+    CTX_WINDOW_HISTORY, MAX_ENDORSEMENT_HISTORY, MAX_HISTORY_STALENESS_SECS, MAX_TRACKED_ANCHORS,
+    MAX_TRACKED_WORKERS,
+};
+use validation::{
+    is_pinned_digest, verify_authenticated_history, verify_hmc_container_binding,
+    verify_mldsa65_sig,
+};
 
 /// Rolling 24-hour window duration in Unix seconds.
 pub const WINDOW_24H_SECONDS: u64 = 86_400;
@@ -49,6 +63,39 @@ impl VitalWorkDomain {
             3 => Some(Self::CommunityInfrastructure),
             4 => Some(Self::EpistemicAndCulturalCommons),
             _ => None,
+        }
+    }
+
+    /// Domain-specific ceiling on mintable micro-units per attested minute.
+    #[inline]
+    pub const fn max_units_per_minute(self) -> u64 {
+        match self {
+            Self::DirectHumanCare => 6_000,
+            Self::EcologicalStewardship => 5_000,
+            Self::RegionalResilienceDuty => 6_500,
+            Self::CommunityInfrastructure => 5_500,
+            Self::EpistemicAndCulturalCommons => 4_500,
+        }
+    }
+
+    /// Strict domain <-> witness mode compatibility policy.
+    #[inline]
+    pub const fn allows_witness_mode(self, mode: WitnessMode) -> bool {
+        match self {
+            Self::DirectHumanCare => matches!(
+                mode,
+                WitnessMode::BilateralBeneficiaryCoSign | WitnessMode::AnchorFiduciaryEndorsement
+            ),
+            Self::EcologicalStewardship
+            | Self::RegionalResilienceDuty
+            | Self::CommunityInfrastructure => matches!(
+                mode,
+                WitnessMode::SiteStewardQuorumHmc | WitnessMode::AnchorFiduciaryEndorsement
+            ),
+            Self::EpistemicAndCulturalCommons => matches!(
+                mode,
+                WitnessMode::PeerEpistemicMerge | WitnessMode::AnchorFiduciaryEndorsement
+            ),
         }
     }
 }
@@ -91,7 +138,14 @@ impl WitnessMode {
 pub enum CurrencyError {
     ZeroDurationOrAmount,
     Physiological24hCapExceeded { window_minutes: u32 },
+    RateCapExceeded { minted: u64, max_allowed: u64 },
+    DomainWitnessModeMismatch,
     InvalidWindowTimestamp,
+    UntrustedLedgerHistoryKey,
+    InvalidLedgerHistoryRoot,
+    StaleWindowHistory,
+    UntrustedConsensusRoot,
+    InvalidConsensusProof,
     SelfMintingForbidden,
     InsufficientCoSigners,
     DuplicateCoSigner,
@@ -100,6 +154,11 @@ pub enum CurrencyError {
     MissingHmcSiteProof,
     UntrustedAnchorKey,
     ExpiredAnchorEndorsement,
+    ClusterRootMismatch,
+    NodeIdentityBindingMismatch,
+    EndorsementAlreadyRedeemed,
+    ReplayedEndorsementNonce,
+    ReplayGuardCapacityFull,
     CrossDomainConversionForbidden,
     FiatConversionForbidden,
     InvalidBasisPoints,
@@ -127,6 +186,8 @@ pub struct CoSignerAttestation {
 #[derive(Copy, Clone, Debug)]
 pub struct VitalWorkIssuanceRequest<'a> {
     pub worker_id: [u8; 32],
+    pub worker_pk: [u8; ML_DSA_65_PK_LEN],
+    pub worker_signature: [u8; ML_DSA_65_SIG_LEN],
     pub domain: VitalWorkDomain,
     pub tranche: CurrencyTranche,
     pub witness_mode: WitnessMode,
@@ -134,7 +195,14 @@ pub struct VitalWorkIssuanceRequest<'a> {
     pub minted_units: u64,
     pub issued_at_epoch: u64,
     pub hmc_site_proof_digest: Option<[u8; 32]>,
+    pub hmc_container_bytes: Option<&'a [u8]>,
+    pub hmc_issuer_pk: Option<&'a [u8; ML_DSA_65_PK_LEN]>,
+    pub consensus_root: [u8; 32],
+    pub consensus_proof_branch: &'a [[u8; 32]],
+    pub trusted_consensus_roots: &'a [[u8; 32]],
     pub prior_window_entries: &'a [PriorWindowEntry],
+    pub authenticated_history: &'a AuthenticatedWindowHistory,
+    pub trusted_ledger_pk_digests: &'a [[u8; 32]],
     pub co_signers: &'a [CoSignerAttestation],
     pub trusted_peer_pk_digests: &'a [[u8; 32]],
 }
@@ -159,6 +227,7 @@ pub struct AnchorFiduciaryEndorsement {
     pub signature: [u8; ML_DSA_65_SIG_LEN],
     pub cluster_root: [u8; 32],
     pub endorsed_cap_units: u64,
+    pub nonce: u64,
     pub expiry_epoch: u64,
 }
 
@@ -178,40 +247,19 @@ pub struct DemurrageOutcome {
     pub protected_respite_units: LeU128,
 }
 
-fn is_pinned_digest(digest: &[u8; 32], trusted: &[[u8; 32]]) -> bool {
-    let mut found = false;
-    for candidate in trusted {
-        found |= ct_eq_32(digest, candidate);
-    }
-    found
-}
-
-fn verify_mldsa65_sig(
-    pk_bytes: &[u8; ML_DSA_65_PK_LEN],
-    sig_bytes: &[u8; ML_DSA_65_SIG_LEN],
-    msg: &[u8; 32],
-    ctx: &[u8],
-) -> Result<(), CurrencyError> {
-    let vk = decode_mldsa65_vk(pk_bytes).map_err(|_| CurrencyError::InvalidMlDsaKeyOrSignature)?;
-    let enc_sig = EncodedSignature::<MlDsa65>::try_from(sig_bytes.as_slice())
-        .map_err(|_| CurrencyError::InvalidMlDsaKeyOrSignature)?;
-    let sig =
-        MlDsaSignature::<MlDsa65>::decode(&enc_sig).ok_or(CurrencyError::InvalidMlDsaKeyOrSignature)?;
-    if !vk.verify_with_context(msg, ctx, &sig) {
-        return Err(CurrencyError::InvalidMlDsaKeyOrSignature);
-    }
-    Ok(())
-}
-
-/// Computes the canonical BLAKE3 message digest signed by vital-work co-signers.
+/// Computes the canonical BLAKE3 message digest signed by the worker and co-signers.
 pub fn issuance_signing_digest(req: &VitalWorkIssuanceRequest<'_>) -> [u8; 32] {
     let mut h = blake3::Hasher::new();
-    h.update(b"qualia-currency/vital-work-issuance/v1\0");
+    h.update(b"qualia-currency/vital-work-issuance/v2\0");
     h.update(&req.worker_id);
     h.update(&[req.domain.as_u8(), req.tranche.as_u8(), req.witness_mode.as_u8()]);
     h.update(&req.duration_minutes.to_le_bytes());
     h.update(&req.minted_units.to_le_bytes());
     h.update(&req.issued_at_epoch.to_le_bytes());
+    h.update(&req.authenticated_history.sequence_no.to_le_bytes());
+    h.update(&req.authenticated_history.prev_snapshot_digest);
+    h.update(&req.authenticated_history.history_root);
+    h.update(&req.consensus_root);
     match req.hmc_site_proof_digest {
         Some(ref d) => { h.update(&[1u8]); h.update(d); }
         None => { h.update(&[0u8]); h.update(&[0u8; 32]); }
@@ -222,22 +270,25 @@ pub fn issuance_signing_digest(req: &VitalWorkIssuanceRequest<'_>) -> [u8; 32] {
 /// Computes the canonical BLAKE3 message digest signed by an anchor fiduciary for reserve clearing.
 pub fn anchor_endorsement_digest(
     claimant_id: &[u8; 32], anchor_id: &[u8; 32], cluster_root: &[u8; 32],
-    endorsed_cap_units: u64, expiry_epoch: u64,
+    endorsed_cap_units: u64, nonce: u64, expiry_epoch: u64,
 ) -> [u8; 32] {
     let mut h = blake3::Hasher::new();
-    h.update(b"qualia-currency/anchor-endorsement/v1\0");
+    h.update(b"qualia-currency/anchor-endorsement/v2\0");
     h.update(claimant_id);
     h.update(anchor_id);
     h.update(cluster_root);
     h.update(&endorsed_cap_units.to_le_bytes());
+    h.update(&nonce.to_le_bytes());
     h.update(&expiry_epoch.to_le_bytes());
     *h.finalize().as_bytes()
 }
 
-/// Validates a vital-work issuance request against rolling 24h physiological bounds,
-/// `.hmc` site-proof presence, pinned co-signer key digests, and `ML-DSA-65` signatures.
+/// Validates vital-work issuance against 24h physiological bounds, domain rate cap,
+/// domain <-> witness mode mapping, authenticated ledger history, `.hmc` / consensus proof,
+/// worker `ML-DSA-65` signature, and distinct pinned co-signers (`>= 2` for site steward quorum).
 pub fn validate_vital_work_issuance(
     req: &VitalWorkIssuanceRequest<'_>,
+    replay_guard: &mut EndorsementReplayGuard,
 ) -> Result<VitalWorkIssuanceReceipt, CurrencyError> {
     if req.duration_minutes == 0 || req.minted_units == 0 {
         return Err(CurrencyError::ZeroDurationOrAmount);
@@ -245,6 +296,26 @@ pub fn validate_vital_work_issuance(
     if req.duration_minutes > MAX_24H_WORK_MINUTES {
         return Err(CurrencyError::Physiological24hCapExceeded { window_minutes: req.duration_minutes });
     }
+    if !req.domain.allows_witness_mode(req.witness_mode) {
+        return Err(CurrencyError::DomainWitnessModeMismatch);
+    }
+    let max_allowed_u128 = (req.duration_minutes as u128)
+        .checked_mul(req.domain.max_units_per_minute() as u128)
+        .ok_or(CurrencyError::ArithmeticOverflow)?;
+    let max_allowed = u64::try_from(max_allowed_u128).unwrap_or(u64::MAX);
+    if req.minted_units > max_allowed {
+        return Err(CurrencyError::RateCapExceeded { minted: req.minted_units, max_allowed });
+    }
+    let worker_pk_digest = *blake3::hash(&req.worker_pk).as_bytes();
+    if !ct_eq_32(&worker_pk_digest, &req.worker_id) {
+        return Err(CurrencyError::InvalidMlDsaKeyOrSignature);
+    }
+    replay_guard.evict_expired(req.issued_at_epoch);
+    verify_authenticated_history(
+        &req.worker_id, req.issued_at_epoch, req.prior_window_entries,
+        req.authenticated_history, req.trusted_ledger_pk_digests,
+    )?;
+    replay_guard.check_worker_history(&req.worker_id, req.authenticated_history)?;
     let mut window_minutes: u32 = 0;
     for entry in req.prior_window_entries {
         if entry.issued_at_epoch > req.issued_at_epoch {
@@ -258,33 +329,48 @@ pub fn validate_vital_work_issuance(
     if total_minutes > MAX_24H_WORK_MINUTES {
         return Err(CurrencyError::Physiological24hCapExceeded { window_minutes: total_minutes });
     }
-    if matches!(req.witness_mode, WitnessMode::SiteStewardQuorumHmc)
-        && !matches!(req.hmc_site_proof_digest, Some(d) if d != [0u8; 32])
-    {
-        return Err(CurrencyError::MissingHmcSiteProof);
+    if let Some(issuer_pk) = req.hmc_issuer_pk {
+        let hmc_issuer_digest = *blake3::hash(issuer_pk).as_bytes();
+        if ct_eq_32(&hmc_issuer_digest, &worker_pk_digest) {
+            return Err(CurrencyError::SelfMintingForbidden);
+        }
     }
-    if req.co_signers.is_empty() {
+    if matches!(req.witness_mode, WitnessMode::SiteStewardQuorumHmc | WitnessMode::PeerEpistemicMerge) {
+        let Some(ref receipt_digest) = req.hmc_site_proof_digest else {
+            return Err(CurrencyError::MissingHmcSiteProof);
+        };
+        if ct_eq_32(receipt_digest, &[0u8; 32]) {
+            return Err(CurrencyError::MissingHmcSiteProof);
+        }
+        if matches!(req.witness_mode, WitnessMode::SiteStewardQuorumHmc) {
+            let (Some(bytes), Some(issuer_pk)) = (req.hmc_container_bytes, req.hmc_issuer_pk) else {
+                return Err(CurrencyError::MissingHmcSiteProof);
+            };
+            verify_hmc_container_binding(bytes, issuer_pk, receipt_digest, req.trusted_peer_pk_digests)?;
+        }
+        verify_consensus_receipt_proof(
+            receipt_digest, req.consensus_proof_branch, &req.consensus_root, req.trusted_consensus_roots,
+        )?;
+    }
+    let min_co_signers = if matches!(req.witness_mode, WitnessMode::SiteStewardQuorumHmc) { 2 } else { 1 };
+    if req.co_signers.len() < min_co_signers {
         return Err(CurrencyError::InsufficientCoSigners);
     }
     let msg = issuance_signing_digest(req);
+    verify_mldsa65_sig(&req.worker_pk, &req.worker_signature, &msg, CTX_VITAL_WORK_WORKER)?;
     for (idx, cs) in req.co_signers.iter().enumerate() {
-        if ct_eq_32(&cs.signer_id, &req.worker_id) {
-            return Err(CurrencyError::SelfMintingForbidden);
-        }
+        if ct_eq_32(&cs.signer_id, &req.worker_id) { return Err(CurrencyError::SelfMintingForbidden); }
         for prev in &req.co_signers[..idx] {
             if ct_eq_32(&prev.signer_id, &cs.signer_id) || prev.signer_pk == cs.signer_pk {
                 return Err(CurrencyError::DuplicateCoSigner);
             }
         }
         let pk_digest = *blake3::hash(&cs.signer_pk).as_bytes();
-        if !ct_eq_32(&cs.signer_id, &pk_digest) {
-            return Err(CurrencyError::InvalidMlDsaKeyOrSignature);
-        }
-        if !is_pinned_digest(&cs.signer_id, req.trusted_peer_pk_digests) {
-            return Err(CurrencyError::UntrustedCoSignerKey);
-        }
+        if !ct_eq_32(&cs.signer_id, &pk_digest) { return Err(CurrencyError::InvalidMlDsaKeyOrSignature); }
+        if !is_pinned_digest(&cs.signer_id, req.trusted_peer_pk_digests) { return Err(CurrencyError::UntrustedCoSignerKey); }
         verify_mldsa65_sig(&cs.signer_pk, &cs.signature, &msg, CTX_VITAL_WORK_ISSUANCE)?;
     }
+    replay_guard.record_worker_history(&req.worker_id, req.authenticated_history, req.issued_at_epoch)?;
     Ok(VitalWorkIssuanceReceipt {
         issuance_digest: msg, worker_id: req.worker_id, domain: req.domain,
         tranche: req.tranche, minted_units: req.minted_units,
@@ -292,45 +378,58 @@ pub fn validate_vital_work_issuance(
     })
 }
 
-/// Authorizes reserve clearing by verifying tranche eligibility, pinned anchor `ML-DSA-65`
-/// endorsement, and zero-heap Edmonds-Karp trust-graph max-flow capacity.
+/// Authorizes reserve clearing verifying tranche eligibility, pinned anchor `ML-DSA-65`
+/// endorsement, canonical sorted trust-graph root commitment, node-identity binding,
+/// single-use endorsement replay protection, and Edmonds-Karp trust-graph max-flow.
 #[allow(clippy::too_many_arguments)]
 pub fn authorize_reserve_redemption(
     claimant_id: &[u8; 32], requested_units: u64, tranche: CurrencyTranche, now_epoch: u64,
     endorsement: &AnchorFiduciaryEndorsement, trusted_anchor_pk_digests: &[[u8; 32]],
-    trust_node_count: usize, trust_edges: &[TrustEdge], source_node: u8, sink_node: u8,
+    trust_node_count: usize, node_ids: &[[u8; 32]], trust_edges: &[TrustEdge],
+    source_node: u8, sink_node: u8, replay_guard: &mut EndorsementReplayGuard,
 ) -> Result<ReserveRedemptionAuthorization, CurrencyError> {
     if tranche != CurrencyTranche::ReserveRedeemable { return Err(CurrencyError::FiatConversionForbidden); }
     if requested_units == 0 { return Err(CurrencyError::ZeroDurationOrAmount); }
-    if now_epoch > endorsement.expiry_epoch { return Err(CurrencyError::ExpiredAnchorEndorsement); }
-
+    if now_epoch > endorsement.expiry_epoch
+        || endorsement.expiry_epoch > now_epoch.saturating_add(WINDOW_24H_SECONDS)
+    {
+        return Err(CurrencyError::ExpiredAnchorEndorsement);
+    }
     let pk_digest = *blake3::hash(&endorsement.anchor_pk).as_bytes();
     if !ct_eq_32(&endorsement.anchor_id, &pk_digest) { return Err(CurrencyError::InvalidMlDsaKeyOrSignature); }
-    if !is_pinned_digest(&endorsement.anchor_id, trusted_anchor_pk_digests) {
-        return Err(CurrencyError::UntrustedAnchorKey);
+    if !is_pinned_digest(&endorsement.anchor_id, trusted_anchor_pk_digests) { return Err(CurrencyError::UntrustedAnchorKey); }
+    let canonical_root = compute_trust_graph_root(trust_node_count, node_ids, trust_edges)?;
+    if !ct_eq_32(&canonical_root, &endorsement.cluster_root) { return Err(CurrencyError::ClusterRootMismatch); }
+    let (src_idx, snk_idx) = (source_node as usize, sink_node as usize);
+    if src_idx >= trust_node_count || snk_idx >= trust_node_count || src_idx == snk_idx {
+        return Err(CurrencyError::InvalidTrustGraph);
+    }
+    if !ct_eq_32(&node_ids[src_idx], claimant_id) || !ct_eq_32(&node_ids[snk_idx], &endorsement.anchor_id) {
+        return Err(CurrencyError::NodeIdentityBindingMismatch);
     }
     let msg = anchor_endorsement_digest(
         claimant_id, &endorsement.anchor_id, &endorsement.cluster_root,
-        endorsement.endorsed_cap_units, endorsement.expiry_epoch,
+        endorsement.endorsed_cap_units, endorsement.nonce, endorsement.expiry_epoch,
     );
+    replay_guard.evict_expired(now_epoch);
+    replay_guard.check_available(&endorsement.anchor_id, endorsement.nonce, &msg)?;
     verify_mldsa65_sig(&endorsement.anchor_pk, &endorsement.signature, &msg, CTX_ANCHOR_ENDORSEMENT)?;
-
     let max_flow = edmonds_karp_max_flow(trust_node_count, trust_edges, source_node, sink_node)?;
     let ceiling = max_flow.min(endorsement.endorsed_cap_units);
     if requested_units > ceiling {
         return Err(CurrencyError::RedemptionExceedsTrustFlow { requested: requested_units, max_flow: ceiling });
     }
+    replay_guard.record(&endorsement.anchor_id, endorsement.nonce, &msg, now_epoch)?;
     Ok(ReserveRedemptionAuthorization { authorized_units: requested_units, max_flow_capacity: max_flow, anchor_id: endorsement.anchor_id })
 }
 
-/// Enforces `qcur:crossDomainConversionPermittedTo` scoped strictly to same-tranche reciprocity.
+/// Enforces strict same-tranche AND same-domain separation (forbids swapping across sub-domains).
 #[inline]
 pub const fn validate_domain_conversion(
     from_domain: VitalWorkDomain, from_tranche: CurrencyTranche,
     to_domain: VitalWorkDomain, to_tranche: CurrencyTranche,
 ) -> Result<(), CurrencyError> {
-    if from_tranche as u8 != to_tranche as u8 { return Err(CurrencyError::CrossDomainConversionForbidden); }
-    if matches!(from_tranche, CurrencyTranche::ReserveRedeemable) && (from_domain as u8 != to_domain as u8) {
+    if from_tranche as u8 != to_tranche as u8 || from_domain as u8 != to_domain as u8 {
         return Err(CurrencyError::CrossDomainConversionForbidden);
     }
     Ok(())
@@ -354,106 +453,30 @@ pub fn apply_surplus_demurrage(
 }
 
 #[cfg(test)]
-mod tests {
+mod r6_tests {
     use super::*;
     use qualia_vault::{VaultBranch, VaultMasterSeed};
-
-    fn sign_peer(seed_byte: u8, sub: u64, msg: &[u8; 32]) -> (CoSignerAttestation, [u8; 32]) {
-        let (sk, vk) = VaultMasterSeed::from_bytes([seed_byte; 32]).derive_mldsa65_keypair(VaultBranch::MutualCredit, sub, b"peer");
-        let pk = encode_mldsa65_vk(&vk);
-        let id = *blake3::hash(&pk).as_bytes();
-        let sig = sk.sign_deterministic(msg, CTX_VITAL_WORK_ISSUANCE).unwrap();
-        let mut sig_bytes = [0u8; ML_DSA_65_SIG_LEN];
-        sig_bytes.copy_from_slice(sig.encode().as_slice());
-        (CoSignerAttestation { signer_id: id, signer_pk: pk, signature: sig_bytes }, id)
-    }
-
-    fn sign_anchor(seed_byte: u8, claimant_id: &[u8; 32], cluster_root: &[u8; 32], cap: u64, expiry: u64) -> (AnchorFiduciaryEndorsement, [u8; 32]) {
-        let (sk, vk) = VaultMasterSeed::from_bytes([seed_byte; 32]).derive_mldsa65_keypair(VaultBranch::EsgsAndCommons, 1, b"anchor");
-        let pk = encode_mldsa65_vk(&vk);
-        let anchor_id = *blake3::hash(&pk).as_bytes();
-        let msg = anchor_endorsement_digest(claimant_id, &anchor_id, cluster_root, cap, expiry);
-        let sig = sk.sign_deterministic(&msg, CTX_ANCHOR_ENDORSEMENT).unwrap();
-        let mut sig_bytes = [0u8; ML_DSA_65_SIG_LEN];
-        sig_bytes.copy_from_slice(sig.encode().as_slice());
-        (AnchorFiduciaryEndorsement { anchor_id, anchor_pk: pk, signature: sig_bytes, cluster_root: *cluster_root, endorsed_cap_units: cap, expiry_epoch: expiry }, anchor_id)
-    }
-
     #[test]
-    fn valid_issuance_and_untrusted_cosigner_rejection() {
-        let prior = [PriorWindowEntry { issued_at_epoch: 100_000, duration_minutes: 240 }];
-        let mut req = VitalWorkIssuanceRequest {
-            worker_id: [0x11u8; 32], domain: VitalWorkDomain::DirectHumanCare,
-            tranche: CurrencyTranche::CommunityReciprocity, witness_mode: WitnessMode::BilateralBeneficiaryCoSign,
-            duration_minutes: 360, minted_units: 8_000, issued_at_epoch: 120_000,
-            hmc_site_proof_digest: None, prior_window_entries: &prior, co_signers: &[], trusted_peer_pk_digests: &[],
+    fn anchor_endorsement_expiry_capped_at_24h_replay_window() {
+        let claimant = [0x44u8; 32];
+        let (sk, vk) = VaultMasterSeed::from_bytes([0x77; 32]).derive_mldsa65_keypair(VaultBranch::MutualCredit, 1, b"anchor");
+        let anchor_pk = encode_mldsa65_vk(&vk);
+        let anchor_id = *blake3::hash(&anchor_pk).as_bytes();
+        let nodes = [claimant, anchor_id];
+        let edges = [TrustEdge { from: 0, to: 1, capacity: 1_000 }];
+        let root = compute_trust_graph_root(2, &nodes, &edges).unwrap();
+        let now = 400_000u64;
+        let make_end = |nonce: u64, exp: u64| {
+            let msg = anchor_endorsement_digest(&claimant, &anchor_id, &root, 1_000, nonce, exp);
+            let sig = sk.sign_deterministic(&msg, CTX_ANCHOR_ENDORSEMENT).unwrap();
+            let mut sb = [0u8; ML_DSA_65_SIG_LEN];
+            sb.copy_from_slice(sig.encode().as_slice());
+            AnchorFiduciaryEndorsement { anchor_id, anchor_pk, signature: sb, cluster_root: root, endorsed_cap_units: 1_000, nonce, expiry_epoch: exp }
         };
-        let digest = issuance_signing_digest(&req);
-        let (cs_ok, cs_ok_id) = sign_peer(0x22, 1, &digest);
-        let (cs_rogue, _) = sign_peer(0x33, 2, &digest);
-        let trusted = [cs_ok_id];
-        let ok_slice = [cs_ok];
-        req.co_signers = &ok_slice;
-        req.trusted_peer_pk_digests = &trusted;
-        let receipt = validate_vital_work_issuance(&req).unwrap();
-        assert_eq!((receipt.window_minutes_total, receipt.minted_units), (600, 8_000));
-        let rogue_slice = [cs_rogue];
-        req.co_signers = &rogue_slice;
-        assert_eq!(validate_vital_work_issuance(&req), Err(CurrencyError::UntrustedCoSignerKey));
-        let over_cap = VitalWorkIssuanceRequest { duration_minutes: 361, ..req };
-        assert_eq!(validate_vital_work_issuance(&over_cap), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
-    }
-
-    #[test]
-    fn future_timestamp_and_24h_cap_rejections() {
-        let future = [PriorWindowEntry { issued_at_epoch: 200_001, duration_minutes: 60 }];
-        let req_future = VitalWorkIssuanceRequest {
-            worker_id: [0x11u8; 32], domain: VitalWorkDomain::EcologicalStewardship,
-            tranche: CurrencyTranche::CommunityReciprocity, witness_mode: WitnessMode::SiteStewardQuorumHmc,
-            duration_minutes: 120, minted_units: 1_000, issued_at_epoch: 200_000,
-            hmc_site_proof_digest: Some([0xAAu8; 32]), prior_window_entries: &future,
-            co_signers: &[], trusted_peer_pk_digests: &[],
-        };
-        assert_eq!(validate_vital_work_issuance(&req_future), Err(CurrencyError::InvalidWindowTimestamp));
-        let heavy = [PriorWindowEntry { issued_at_epoch: 150_000, duration_minutes: 480 }];
-        let req_cap = VitalWorkIssuanceRequest { duration_minutes: 121, prior_window_entries: &heavy, ..req_future };
-        assert_eq!(validate_vital_work_issuance(&req_cap), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
-        let req_single = VitalWorkIssuanceRequest { duration_minutes: 601, prior_window_entries: &[], ..req_future };
-        assert_eq!(validate_vital_work_issuance(&req_single), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
-    }
-
-    #[test]
-    fn max_flow_redemption_bottleneck_and_untrusted_anchor() {
-        let (claimant, cluster) = ([0x44u8; 32], [0x55u8; 32]);
-        let (anchor, anchor_id) = sign_anchor(0x77, &claimant, &cluster, 10_000, 500_000);
-        let trusted = [anchor_id];
-        let edges = [
-            TrustEdge { from: 0, to: 1, capacity: 5_000 }, TrustEdge { from: 1, to: 3, capacity: 350 },
-            TrustEdge { from: 0, to: 2, capacity: 5_000 }, TrustEdge { from: 2, to: 3, capacity: 250 },
-        ];
-        assert_eq!(edmonds_karp_max_flow(4, &edges, 0, 3), Ok(600));
-        let ok = authorize_reserve_redemption(&claimant, 600, CurrencyTranche::ReserveRedeemable, 400_000, &anchor, &trusted, 4, &edges, 0, 3).unwrap();
-        assert_eq!((ok.authorized_units, ok.max_flow_capacity), (600, 600));
-        assert_eq!(
-            authorize_reserve_redemption(&claimant, 601, CurrencyTranche::ReserveRedeemable, 400_000, &anchor, &trusted, 4, &edges, 0, 3),
-            Err(CurrencyError::RedemptionExceedsTrustFlow { requested: 601, max_flow: 600 })
-        );
-        assert_eq!(
-            authorize_reserve_redemption(&claimant, 100, CurrencyTranche::ReserveRedeemable, 400_000, &anchor, &[[0x99u8; 32]], 4, &edges, 0, 3),
-            Err(CurrencyError::UntrustedAnchorKey)
-        );
-    }
-
-    #[test]
-    fn demurrage_conservation_and_tranche_conversion_scope() {
-        let buffer = LeU128::from_u64(10_000);
-        let below = apply_surplus_demurrage(LeU128::from_u64(8_000), buffer, 500).unwrap();
-        assert_eq!((below.remaining_balance, below.recycled_to_commons_pool), (LeU128::from_u64(8_000), LeU128::ZERO));
-        let bal = LeU128::from_u64(15_333);
-        let out = apply_surplus_demurrage(bal, buffer, 250).unwrap();
-        assert_eq!((out.protected_respite_units, out.recycled_to_commons_pool), (buffer, LeU128::from_u64(133)));
-        assert_eq!(out.remaining_balance.checked_add(out.recycled_to_commons_pool), Some(bal));
-        assert_eq!(validate_domain_conversion(VitalWorkDomain::DirectHumanCare, CurrencyTranche::CommunityReciprocity, VitalWorkDomain::CommunityInfrastructure, CurrencyTranche::CommunityReciprocity), Ok(()));
-        assert_eq!(validate_domain_conversion(VitalWorkDomain::DirectHumanCare, CurrencyTranche::CommunityReciprocity, VitalWorkDomain::DirectHumanCare, CurrencyTranche::ReserveRedeemable), Err(CurrencyError::CrossDomainConversionForbidden));
+        let mut guard = EndorsementReplayGuard::new();
+        let e_ok = make_end(1, now + WINDOW_24H_SECONDS);
+        assert!(authorize_reserve_redemption(&claimant, 100, CurrencyTranche::ReserveRedeemable, now, &e_ok, &[anchor_id], 2, &nodes, &edges, 0, 1, &mut guard).is_ok());
+        let e_far = make_end(2, now + WINDOW_24H_SECONDS + 1);
+        assert_eq!(authorize_reserve_redemption(&claimant, 100, CurrencyTranche::ReserveRedeemable, now, &e_far, &[anchor_id], 2, &nodes, &edges, 0, 1, &mut guard), Err(CurrencyError::ExpiredAnchorEndorsement));
     }
 }

@@ -58,6 +58,16 @@ qtok:sdfLipschitzBound a rdf:Property ;
     rdfs:domain qtok:AnimatedTokenCrest ;
     rdfs:range xsd:decimal .
 
+qtok:rsThresholdK a rdf:Property ;
+    rdfs:domain qtok:DaCustodyReceipt ;
+    rdfs:range xsd:unsignedByte ;
+    rdfs:label "Reed-Solomon Custody Threshold k" .
+
+qtok:mirrorAttestation a rdf:Property ;
+    rdfs:domain qtok:DaCustodyReceipt ;
+    rdfs:range rdfs:Resource ;
+    rdfs:label "Pinned ML-DSA-65 DA Mirror Attestation" .
+
 # ==============================================================================
 # SHACL Shapes: Animated Crest Integrity, Fuel Bounds & DA Custody Gates
 # ==============================================================================

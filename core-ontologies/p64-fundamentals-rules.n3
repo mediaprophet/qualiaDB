@@ -10,21 +10,22 @@
 @prefix log:     <http://www.w3.org/2000/10/swap/log#> .
 @prefix math:    <http://www.w3.org/2000/10/swap/math#> .
 @prefix string:  <http://www.w3.org/2000/10/swap/string#> .
-@prefix p64:     <https://ns.qualia.org/p64#> .
-@prefix q42:     <https://ns.qualia.org/q42#> .
-@prefix vibe:    <https://ns.qualia.org/vibescript#> .
-@prefix env:     <https://ns.qualia.org/environment#> .
-@prefix lic:     <https://ns.qualia.org/license#> .
-@prefix emf:     <https://ns.qualia.org/emf#> .
-@prefix qac:     <https://ns.qualia.org/qac#> .
-@prefix bio:     <https://ns.qualia.org/biology#> .
-@prefix fauna:   <https://ns.qualia.org/fauna#> .
+@prefix p64:     <https://ns.webcivics.net/qualia/p64#> .
+@prefix q42:     <https://ns.webcivics.net/qualia/q42#> .
+@prefix vibe:    <https://ns.webcivics.net/qualia/vibescript#> .
+@prefix env:     <https://ns.webcivics.net/qualia/environment#> .
+@prefix lic:     <https://ns.webcivics.net/license#> .
+@prefix emf:     <https://ns.webcivics.net/qualia/emf#> .
+@prefix qac:     <https://ns.webcivics.net/qualia/qac#> .
+@prefix bio:     <https://ns.webcivics.net/biosphere/biology#> .
+@prefix flora:   <https://ns.webcivics.net/biosphere/flora#> .
+@prefix fauna:   <https://ns.webcivics.net/biosphere/fauna#> .
 @prefix values:  <https://ns.webcivics.net/values/> .
 @prefix pc:      <https://ns.webcivics.net/permissive-commons/> .
 
 # =============================================================================
 # P64 Host-Agnostic Constitutional Fundamentals Rules (RDFS / SHACL / N3Logic)
-# Shared canonical root bound identically across Qwen4 & Gemma 4 O-LoRA trunks.
+# Canonical https://ns.webcivics.net/ namespaces shared across Qwen4 & Gemma 4.
 # Living-safe typing: rdfs:Class + sh:NodeShape only (never legacy OWL classes).
 # =============================================================================
 
@@ -46,7 +47,7 @@ vibe:DirectionRuleShape a sh:NodeShape ;
     sh:property vibe:DirectionRule-mode , vibe:DirectionRule-targetCohortId ,
                 vibe:DirectionRule-influenceRadius , vibe:DirectionRule-gustHz ,
                 vibe:DirectionRule-sourceText ;
-    sh:message "VibeScript direction aura/pulse blocks must bind mode, cohort id, bounded radius, positive gust frequency, and Etalon-native identifiers." .
+    sh:message "VibeScript aura/pulse blocks require mode, cohort id, bounded radius, non-negative gust frequency, and Etalon-native identifiers." .
 
 vibe:DirectionRule-mode a sh:PropertyShape ;
     sh:path vibe:directionMode ; sh:minCount 1 ; sh:maxCount 1 ;
@@ -60,10 +61,11 @@ vibe:DirectionRule-influenceRadius a sh:PropertyShape ;
 vibe:DirectionRule-gustHz a sh:PropertyShape ;
     sh:path vibe:gustMillihertz ; sh:minCount 1 ; sh:maxCount 1 ;
     sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 20000 .
+# XPath-valid linear rejection regex inside sh:not (no lookahead or backtracking).
 vibe:DirectionRule-sourceText a sh:PropertyShape ;
     sh:path vibe:sourceFragment ; sh:minCount 1 ;
     sh:datatype xsd:string ;
-    sh:pattern "^((?!(THREE\\.|WebGLRenderer|requestAnimationFrame|document\\.|window\\.)).)*$" .
+    sh:not [ sh:pattern "(THREE\\.|WebGLRenderer|requestAnimationFrame|document\\.|window\\.|function\\(|=>)" ] .
 
 # --- 2. CBOR-LD NQuin Provenance & Epistemic Maturity Shapes -----------------
 
@@ -76,7 +78,7 @@ q42:NQuinProvenanceShape a sh:NodeShape ;
                 q42:NQuin-maturityLevel , q42:NQuin-usageFramework ,
                 q42:NQuin-cborLdTag , q42:NQuin-graphContext ;
     sh:not q42:NQuin-notNaturalPerson ;
-    sh:message "Every CBOR-LD NQuin record requires dcterms:title, prov:wasAttributedTo, env:maturityLevel, lic:usageFramework, and CBOR-LD tag 0x0501." .
+    sh:message "Every CBOR-LD NQuin record requires dcterms:title, prov:wasAttributedTo, env:maturityLevel, lic:usageFramework, and CBOR-LD tag 0xD90501." .
 
 q42:NQuin-notNaturalPerson a sh:NodeShape ;
     sh:class values:NaturalPerson ;
@@ -105,8 +107,8 @@ emf:RadiativeTensorShape a sh:NodeShape ;
     sh:targetClass emf:RadiativeTensor ;
     sh:property emf:Emf-albedoBps , emf:Emf-absorptivityBps ,
                 emf:Emf-transmissivityBps , emf:Emf-emissivityBps ,
-                emf:Emf-specificHeatJkgK ;
-    sh:message "EMF optical channels must reside in [0, 10000] bps with positive heat capacity." .
+                emf:Emf-radiativeSumBps , emf:Emf-specificHeatJkgK ;
+    sh:message "EMF optical channels must reside in [0, 10000] bps with 1 <= radiativeSumBps <= 10000 and positive heat capacity." .
 
 emf:Emf-albedoBps a sh:PropertyShape ;
     sh:path emf:albedoBps ; sh:minCount 1 ; sh:maxCount 1 ;
@@ -120,11 +122,14 @@ emf:Emf-transmissivityBps a sh:PropertyShape ;
 emf:Emf-emissivityBps a sh:PropertyShape ;
     sh:path emf:emissivityBps ; sh:minCount 1 ; sh:maxCount 1 ;
     sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+emf:Emf-radiativeSumBps a sh:PropertyShape ;
+    sh:path emf:radiativeSumBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:maxInclusive 10000 .
 emf:Emf-specificHeatJkgK a sh:PropertyShape ;
     sh:path emf:specificHeatJkgK ; sh:minCount 1 ; sh:maxCount 1 ;
     sh:datatype xsd:integer ; sh:minInclusive 1 .
 
-# N3Logic conservation check: albedo + absorptivity + transmissivity <= 10000 bps.
+# N3Logic conservation check: 1 <= albedo + absorptivity + transmissivity <= 10000 bps.
 {
     ?t a emf:RadiativeTensor ;
        emf:albedoBps ?alb ;
@@ -136,6 +141,19 @@ emf:Emf-specificHeatJkgK a sh:PropertyShape ;
 } => {
     ?t p64:validationStatus p64:RadiativeConservationViolation ;
        p64:violationReason "albedo + absorptivity + transmissivity exceeds 10000 bps" .
+} .
+
+{
+    ?t a emf:RadiativeTensor ;
+       emf:albedoBps ?alb ;
+       emf:absorptivityBps ?abs ;
+       emf:transmissivityBps ?tr .
+    (?alb ?abs) math:sum ?aa .
+    (?aa ?tr) math:sum ?totalBps .
+    ?totalBps math:lessThan 1 .
+} => {
+    ?t p64:validationStatus p64:RadiativeTensorEmptyViolation ;
+       p64:violationReason "albedo + absorptivity + transmissivity must be >= 1 bps" .
 } .
 
 # --- 4. .qac Acoustic Bounds -------------------------------------------------
@@ -167,12 +185,14 @@ env:SceneNodeGroundingShape a sh:NodeShape ;
     sh:targetClass env:SceneNode ;
     sh:property env:SceneNode-coordFrame , env:SceneNode-assetUri ,
                 env:SceneNode-inlineVertices , env:SceneNode-yMinMm , env:SceneNode-yMaxMm ;
-    sh:message "Scene nodes must use y_up_etalon, reference external .m64/.qac/.hmc assets, carry zero inline raw vertices, and satisfy yMinMm <= yMaxMm." .
+    sh:message "Scene nodes must use y_up_etalon, reference external .m64/.qac/.hmc assets with canonical fragments, carry zero inline raw vertices, and satisfy yMinMm <= yMaxMm." .
 
 env:SceneNode-coordFrame a sh:PropertyShape ;
     sh:path env:coordinateSystem ; sh:hasValue "y_up_etalon" ; sh:minCount 1 ; sh:maxCount 1 .
 env:SceneNode-assetUri a sh:PropertyShape ;
-    sh:path env:assetUri ; sh:minCount 1 ; sh:pattern "\\.(m64|qac|hmc)(#p64)?$" .
+    sh:path env:assetUri ; sh:minCount 1 ;
+    sh:pattern "^((qualia|q42|hmc)://|https://ns\\.webcivics\\.net/)[^\\s\"<>]*\\.(m64|qac|hmc)(#(m64|p64|instances|state64|profile))?$" ;
+    sh:not [ sh:pattern "\\.\\." ] .
 env:SceneNode-inlineVertices a sh:PropertyShape ;
     sh:path env:inlineVertexCount ; sh:minCount 1 ; sh:maxCount 1 ;
     sh:datatype xsd:integer ; sh:maxInclusive 0 .
@@ -188,38 +208,59 @@ env:SceneNode-yMaxMm a sh:PropertyShape ;
     ?node p64:validationStatus p64:VerticalAabbInversionViolation .
 } .
 
-# --- 6. Eucalyptus & 46,XX / 46,XY Anti-Substitution Shapes ------------------
+# --- 6. Species Anti-Substitution & Karyotype Shapes -------------------------
 
-bio:EucalyptusSpecimen a rdfs:Class , sh:NodeShape ;
-    rdfs:label "Eucalyptus Botanical Cohort or Specimen" .
+flora:EucalyptusSpecimen a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Eucalyptus Botanical Cohort or Specimen (2n=22)" .
 
-bio:EucalyptusAntiSubstitutionShape a sh:NodeShape ;
-    sh:targetClass bio:EucalyptusSpecimen ;
-    sh:property bio:Euca-hasPendulous , bio:Euca-hasAlphaCutout , bio:Euca-hasRibboning ;
-    sh:message "Eucalyptus nodes require PendulousFalcateLanceolate, DoubleSidedAlphaCutoutTranslucency, and SmoothRibboningMottled." .
+flora:EucalyptusAntiSubstitutionShape a sh:NodeShape ;
+    sh:targetClass flora:EucalyptusSpecimen ;
+    sh:property flora:Euca-hasPendulous , flora:Euca-hasAlphaCutout ,
+                flora:Euca-hasRibboning , flora:Euca-hasGlaucous ,
+                flora:Euca-karyotype ;
+    sh:message "Eucalyptus nodes require 2n=22, PendulousFalcateLanceolate, DoubleSidedAlphaCutoutTranslucency, SmoothRibboningMottled, and GlaucousFinish." .
 
-bio:Euca-hasPendulous a sh:PropertyShape ;
+flora:Euca-hasPendulous a sh:PropertyShape ;
     sh:path bio:morphologyTrait ; sh:hasValue "PendulousFalcateLanceolate" .
-bio:Euca-hasAlphaCutout a sh:PropertyShape ;
+flora:Euca-hasAlphaCutout a sh:PropertyShape ;
     sh:path bio:morphologyTrait ; sh:hasValue "DoubleSidedAlphaCutoutTranslucency" .
-bio:Euca-hasRibboning a sh:PropertyShape ;
+flora:Euca-hasRibboning a sh:PropertyShape ;
     sh:path bio:morphologyTrait ; sh:hasValue "SmoothRibboningMottled" .
+flora:Euca-hasGlaucous a sh:PropertyShape ;
+    sh:path bio:morphologyTrait ; sh:hasValue "GlaucousFinish" .
+flora:Euca-karyotype a sh:PropertyShape ;
+    sh:path bio:biologicalClass ; sh:hasValue "2n=22" ; sh:minCount 1 ; sh:maxCount 1 .
 
+# XPath-valid linear regex without inline case-insensitive flag.
 {
     ?node bio:requestedTaxon ?taxon ; bio:morphologyTrait ?trait .
     ?taxon string:containsIgnoringCase "eucalyptus" .
-    ?trait string:matches "(?i).*(conifer|cone_tree|cone-tree|pinus).*" .
+    ?trait string:matches "([Cc][Oo][Nn][Ii][Ff][Ee][Rr]|[Cc][Oo][Nn][Ee][_-][Tt][Rr][Ee][Ee]|[Pp][Ii][Nn][Uu][Ss]|[Pp][Ii][Nn][Aa][Cc][Ee][Aa][Ee])" .
 } => {
     ?node p64:validationStatus p64:ConiferSubstitutionRejected .
 } .
 
-bio:BiologicalClassedSpecimen a rdfs:Class , sh:NodeShape ;
-    rdfs:label "Karyotype-Grounded Biological Specimen (46,XX / 46,XY)" .
+fauna:MacropusGiganteusCohort a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Macropus giganteus Marsupial Cohort (2n=16)" .
+
+fauna:MacropusShape a sh:NodeShape ;
+    sh:targetClass fauna:MacropusGiganteusCohort ;
+    sh:property fauna:Macropus-karyotype , fauna:Macropus-kinematic ;
+    sh:message "Macropus giganteus cohorts require 2n=16 (or 16,XX / 16,XY) and BipedalSaltatoryPentapedalWalk." .
+
+fauna:Macropus-karyotype a sh:PropertyShape ;
+    sh:path bio:biologicalClass ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:in ( "2n=16" "16,XX" "16,XY" ) .
+fauna:Macropus-kinematic a sh:PropertyShape ;
+    sh:path bio:morphologyTrait ; sh:hasValue "BipedalSaltatoryPentapedalWalk" .
+
+bio:HomoSapiensSubject a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Homo sapiens Karyotype-Grounded Subject (46,XX / 46,XY)" .
 
 bio:BiologicalClassShape a sh:NodeShape ;
-    sh:targetClass bio:BiologicalClassedSpecimen ;
+    sh:targetClass bio:HomoSapiensSubject ;
     sh:property bio:Bio-karyotype ;
-    sh:message "Biological class must explicitly preserve 46,XX or 46,XY and reject generic/mannequin/neutral substitution." .
+    sh:message "46,XX and 46,XY apply strictly to Homo sapiens cohorts and reject generic/mannequin/neutral substitution." .
 
 bio:Bio-karyotype a sh:PropertyShape ;
     sh:path bio:biologicalClass ; sh:minCount 1 ; sh:maxCount 1 ;
@@ -260,7 +301,7 @@ lic:Remun-finiteRecoupmentCap a sh:PropertyShape ;
 
 {
     ?caller a lic:ExemptNaturalPersonOrCivicCaller ;
-            lic:hasVerifiedBlindedCredential "true"^^xsd:boolean .
+            lic:hasVerifiedBlindedCredential true .
 } => {
     ?caller odrl:permission lic:ZeroFeeInvocation ;
             lic:obligationDueUnits 0 .

@@ -44,7 +44,12 @@ qlab:workDomain a rdf:Property ;
 qlab:attestedMinutesIn24hWindow a rdf:Property ;
     rdfs:domain qcur:SemanticIssuanceEvent ;
     rdfs:range xsd:positiveInteger ;
-    rdfs:comment "Rolling 24h physiological dignity cap bounded to <= 1440 minutes." .
+    rdfs:comment "Rolling 24h physiological dignity cap bounded to <= 600 minutes (10.0h)." .
+
+qlab:maxUnitsPerMinute a rdf:Property ;
+    rdfs:domain qlab:VitalWorkDomain ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:comment "Domain-specific maximum micro-units mintable per attested minute." .
 
 # ==============================================================================
 # 2. SEMANTIC CURRENCY TRANCHES, WITNESS MODES & CONVERSION BOUNDARIES
@@ -132,6 +137,26 @@ qcur:anchorEndorsementSignature a rdf:Property ;
     rdfs:domain qcur:ReserveRedemptionRequest ;
     rdfs:range xsd:hexBinary .
 
+qcur:workerSignature a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range xsd:hexBinary .
+
+qcur:ledgerHistoryRoot a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range xsd:hexBinary .
+
+qcur:consensusProofRoot a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range xsd:hexBinary .
+
+qcur:endorsementNonce a rdf:Property ;
+    rdfs:domain qcur:ReserveRedemptionRequest ;
+    rdfs:range xsd:unsignedLong .
+
+qcur:trustGraphClusterRoot a rdf:Property ;
+    rdfs:domain qcur:ReserveRedemptionRequest ;
+    rdfs:range xsd:hexBinary .
+
 # ==============================================================================
 # 3. SHACL VALIDATION SHAPES (24h Dignity Cap, Co-Attestation & Same-Tranche Gate)
 # ==============================================================================
@@ -155,10 +180,22 @@ qcur:VitalWorkIssuanceShape a sh:NodeShape ;
         sh:path qlab:attestedMinutesIn24hWindow ;
         sh:datatype xsd:positiveInteger ;
         sh:minInclusive 1 ;
-        sh:maxInclusive 1440 ;
+        sh:maxInclusive 600 ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
-        sh:message "Rolling 24h attested duration must be within 1..=1440 minutes." ;
+        sh:message "Rolling 24h attested duration must be within 1..=600 minutes (10.0h dignity cap)." ;
+    ] ;
+    sh:property [
+        sh:path qcur:workerSignature ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Vital work issuance requires the worker's ML-DSA-65 signature." ;
+    ] ;
+    sh:property [
+        sh:path qcur:ledgerHistoryRoot ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Rolling 24h history must be authenticated by a pinned ledger root." ;
     ] ;
     sh:property [
         sh:path prov:qualifiedAttribution ;
@@ -201,6 +238,20 @@ qcur:ReserveRedemptionShape a sh:NodeShape ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:message "Reserve redemption requires a pinned ML-DSA-65 anchor fiduciary endorsement." ;
+    ] ;
+    sh:property [
+        sh:path qcur:endorsementNonce ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minInclusive 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Reserve redemption requires a strictly monotonic non-zero endorsement nonce." ;
+    ] ;
+    sh:property [
+        sh:path qcur:trustGraphClusterRoot ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Reserve redemption requires canonical sorted trust-graph commitment matching anchor cluster_root." ;
     ] ;
     sh:property [
         sh:path qcur:maxTrustGraphFlowUnits ;

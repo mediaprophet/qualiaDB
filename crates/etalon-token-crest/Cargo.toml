@@ -8,7 +8,7 @@ license-file = "../../LICENSE"
 publish = false
 
 [features]
-default = []
+default = ["naga-validate"]
 alloc = []
 std = ["alloc"]
 naga-validate = ["dep:naga"]
@@ -17,5 +17,4 @@ naga-validate = ["dep:naga"]
 anvil-core = { workspace = true }
 hmc-kit = { workspace = true }
 qualia-token-media = { workspace = true }
-qualia-vault = { workspace = true }
 naga = { workspace = true, optional = true }

@@ -3,7 +3,7 @@ name = "qualia-tax-vault"
 version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
-description = "QualiaDB #![no_std] Branch 4 statutory fiscal escrow vault, QL42 settlement splits, ITC offset co-signing, and FiscalSeal CBOR-LD/HMC certificates"
+description = "QualiaDB #![no_std] Branch 4 statutory fiscal escrow vault, canonical QL42 settlement splits, bilateral adjustment authorization, signed remittance receipts, ITC offset co-signing, and FiscalSeal CBOR-LD/HMC certificates"
 repository = "https://github.com/mediaprophet/qualiaDB"
 license-file = "../../LICENSE"
 publish = false
@@ -19,6 +19,7 @@ hmc-kit = { workspace = true }
 ml-dsa = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-token-media = { workspace = true }
+qualia-utxo = { workspace = true }
 qualia-vault = { workspace = true }
 
 [dev-dependencies]
@@ -35,4 +36,3 @@ qualia-pouw-guilds = { workspace = true }
 qualia-qdnf = { workspace = true }
 qualia-snow = { workspace = true }
 qualia-thermodynamics = { workspace = true }
-qualia-utxo = { workspace = true }

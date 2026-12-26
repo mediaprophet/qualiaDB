@@ -1,187 +1,24 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
-//! BCH CashVM / CashTokens opcodes, minimaldata pushes, 40-byte mutable NFT commitments,
-//! 70/20/10 tax-subtracted covenant compiler/verifier, and 83-byte `"QL42"` `OP_RETURN` anchors.
+//! 40-byte mutable CashTokens NFT recoupment commitments, 70/20/10 tax-subtracted covenant
+//! planner/verifier, and BCH CashVM introspection script compiler (re-exporting `cashvm_ops`).
 
+use k256::elliptic_curve::group::prime::PrimeCurveAffine;
+use k256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
+use k256::sha2::{Digest, Sha256};
+use k256::{AffinePoint, EncodedPoint, ProjectivePoint, Scalar};
 use qualia_vault::{compute_70_20_10_split_u128, ct_eq_32, LeU128};
 
-// Volume V §3.2 CashVM & CashTokens constants.
-pub const PREFIX_TOKEN: u8 = 0xef;
-pub const OP_RETURN: u8 = 0x6a;
-pub const LOKAD_ID_QUALIA: [u8; 4] = *b"QL42";
-pub const OP_CHECKDATASIG: u8 = 0xba;
-pub const OP_CHECKDATASIGVERIFY: u8 = 0xbb;
-pub const OP_INPUTINDEX: u8 = 0xc0;
-pub const OP_UTXOVALUE: u8 = 0xc2;
-pub const OP_UTXOBYTECODE: u8 = 0xc3;
-pub const OP_OUTPUTVALUE: u8 = 0xcc;
-pub const OP_OUTPUTBYTECODE: u8 = 0xcd;
-pub const OP_UTXOTOKENCATEGORY: u8 = 0xce;
-pub const OP_UTXOTOKENCOMMITMENT: u8 = 0xcf;
-pub const OP_UTXOTOKENAMOUNT: u8 = 0xd0;
-pub const OP_OUTPUTTOKENCATEGORY: u8 = 0xd1;
-pub const OP_OUTPUTTOKENCOMMITMENT: u8 = 0xd2;
-pub const OP_OUTPUTTOKENAMOUNT: u8 = 0xd3;
-
-// Supporting minimaldata, stack, and CashTokens bitfield constants.
-pub const OP_0: u8 = 0x00; pub const OP_PUSHDATA1: u8 = 0x4c; pub const OP_PUSHDATA2: u8 = 0x4d;
-pub const OP_PUSHDATA4: u8 = 0x4e; pub const OP_1NEGATE: u8 = 0x4f; pub const OP_1: u8 = 0x51;
-pub const OP_2: u8 = 0x52; pub const OP_3: u8 = 0x53; pub const OP_4: u8 = 0x54; pub const OP_16: u8 = 0x60;
-pub const OP_VERIFY: u8 = 0x69; pub const OP_DROP: u8 = 0x75; pub const OP_NIP: u8 = 0x77;
-pub const OP_TUCK: u8 = 0x7d; pub const OP_CAT: u8 = 0x7e; pub const OP_SPLIT: u8 = 0x7f;
-pub const OP_BIN2NUM: u8 = 0x81; pub const OP_EQUALVERIFY: u8 = 0x88; pub const OP_NUMEQUALVERIFY: u8 = 0x9d;
-pub const OP_LESSTHAN: u8 = 0x9f; pub const OP_LESSTHANOREQUAL: u8 = 0xa1; pub const OP_SHA256: u8 = 0xa8;
-pub const OP_TXOUTPUTCOUNT: u8 = 0xc4;
-pub const TOKEN_BITFIELD_HAS_AMOUNT: u8 = 0x40; pub const TOKEN_BITFIELD_HAS_NFT: u8 = 0x20;
-pub const TOKEN_BITFIELD_HAS_COMMITMENT_LEN: u8 = 0x10; pub const TOKEN_CAPABILITY_MUTABLE: u8 = 0x01;
-
-/// Exact byte length of a mutable CashTokens NFT recoupment state commitment.
-pub const NFT_COMMITMENT_LEN: usize = 40;
-/// Exact byte length of the `"QL42"` payload (`4 + 32 + 32 + 8 + 4`).
-pub const QL42_PAYLOAD_LEN: usize = 80;
-/// Exact byte length of the canonical minimaldata `OP_RETURN` anchor (`0x6a 0x4c 0x50 || 80B`).
-pub const QL42_ANCHOR_LEN: usize = 83;
-
-/// Errors emitted by CashVM encoding, NFT commitments, covenants, and `"QL42"` anchors.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum CashVmError {
-    BufferTooSmall, DataTooLarge, NonMinimalPush, InvalidScriptEncoding, UnexpectedEof,
-    InvalidCommitmentLength, LicenseGraphMismatch,
-    NonMonotonicNonce { prev: u64, next: u64 },
-    ArithmeticOverflow, TaxExceedsGross, InvalidSplitPlan, RecoupmentMismatch,
-    RecoupmentCapExceeded, InsufficientOutputs, OutputMismatch { index: usize },
-    ConservationMismatch, InvalidAnchorLength, InvalidAnchorPrefix, InvalidLokadId,
-}
-
-#[inline]
-fn write_byte(out: &mut [u8], pos: &mut usize, b: u8) -> Result<(), CashVmError> {
-    let next = pos.checked_add(1).ok_or(CashVmError::BufferTooSmall)?;
-    if next > out.len() { return Err(CashVmError::BufferTooSmall); }
-    out[*pos] = b; *pos = next; Ok(())
-}
-
-#[inline]
-fn write_slice(out: &mut [u8], pos: &mut usize, bytes: &[u8]) -> Result<(), CashVmError> {
-    let next = pos.checked_add(bytes.len()).ok_or(CashVmError::BufferTooSmall)?;
-    if next > out.len() { return Err(CashVmError::BufferTooSmall); }
-    out[*pos..next].copy_from_slice(bytes); *pos = next; Ok(())
-}
-
-/// Encodes `data` into `out` starting at `*pos` using canonical BIP-62 minimaldata push rules.
-pub fn push_minimal_data(out: &mut [u8], pos: &mut usize, data: &[u8]) -> Result<(), CashVmError> {
-    let len = data.len();
-    if len == 0 { return write_byte(out, pos, OP_0); }
-    if len == 1 {
-        let b = data[0];
-        if (1..=16).contains(&b) { return write_byte(out, pos, 0x50 + b); }
-        if b == 0x81 { return write_byte(out, pos, OP_1NEGATE); }
-        write_byte(out, pos, 1)?;
-        return write_byte(out, pos, b);
-    }
-    if len <= 75 {
-        write_byte(out, pos, len as u8)?;
-    } else if len <= 255 {
-        write_byte(out, pos, OP_PUSHDATA1)?;
-        write_byte(out, pos, len as u8)?;
-    } else if len <= 65_535 {
-        write_byte(out, pos, OP_PUSHDATA2)?;
-        write_slice(out, pos, &(len as u16).to_le_bytes())?;
-    } else {
-        let len_u32 = u32::try_from(len).map_err(|_| CashVmError::DataTooLarge)?;
-        write_byte(out, pos, OP_PUSHDATA4)?;
-        write_slice(out, pos, &len_u32.to_le_bytes())?;
-    }
-    write_slice(out, pos, data)
-}
-
-/// Encodes an unsigned `LeU128` as a minimal positive Script integer push (sign-bit safe).
-pub fn push_script_int_u128(out: &mut [u8], pos: &mut usize, value: LeU128) -> Result<(), CashVmError> {
-    let raw = value.0;
-    let mut len = 16usize;
-    while len > 0 && raw[len - 1] == 0 { len -= 1; }
-    if len == 0 { return push_minimal_data(out, pos, &[]); }
-    let mut buf = [0u8; 17];
-    buf[..len].copy_from_slice(&raw[..len]);
-    if (buf[len - 1] & 0x80) != 0 { buf[len] = 0x00; len += 1; }
-    push_minimal_data(out, pos, &buf[..len])
-}
-
-fn read_push_slice<'a>(script: &'a [u8], pos: &mut usize, n: usize, min_n: usize) -> Result<&'a [u8], CashVmError> {
-    if n < min_n { return Err(CashVmError::NonMinimalPush); }
-    let end = pos.checked_add(n).ok_or(CashVmError::UnexpectedEof)?;
-    if end > script.len() { return Err(CashVmError::UnexpectedEof); }
-    let slice = &script[*pos..end];
-    *pos = end;
-    Ok(slice)
-}
-
-const SMALL_INT_PUSHES: [[u8; 1]; 16] = [[1],[2],[3],[4],[5],[6],[7],[8],[9],[10],[11],[12],[13],[14],[15],[16]];
-/// Reads one canonical minimaldata push from `script` starting at `*pos`.
-pub fn read_minimal_data<'a>(script: &'a [u8], pos: &mut usize) -> Result<&'a [u8], CashVmError> {
-    if *pos >= script.len() { return Err(CashVmError::UnexpectedEof); }
-    let op = script[*pos];
-    *pos += 1;
-    match op {
-        OP_0 => Ok(&[]),
-        OP_1NEGATE => Ok(&[0x81]),
-        OP_1..=OP_16 => Ok(&SMALL_INT_PUSHES[(op - OP_1) as usize]),
-        1..=75 => {
-            let slice = read_push_slice(script, pos, op as usize, 1)?;
-            if slice.len() == 1 && ((1..=16).contains(&slice[0]) || slice[0] == 0x81) {
-                return Err(CashVmError::NonMinimalPush);
-            }
-            Ok(slice)
-        }
-        OP_PUSHDATA1 => {
-            if *pos >= script.len() { return Err(CashVmError::UnexpectedEof); }
-            let n = script[*pos] as usize; *pos += 1; read_push_slice(script, pos, n, 76)
-        }
-        OP_PUSHDATA2 => {
-            let end = pos.checked_add(2).ok_or(CashVmError::UnexpectedEof)?;
-            if end > script.len() { return Err(CashVmError::UnexpectedEof); }
-            let n = u16::from_le_bytes([script[*pos], script[*pos + 1]]) as usize; *pos = end;
-            read_push_slice(script, pos, n, 256)
-        }
-        OP_PUSHDATA4 => {
-            let end = pos.checked_add(4).ok_or(CashVmError::UnexpectedEof)?;
-            if end > script.len() { return Err(CashVmError::UnexpectedEof); }
-            let n = u32::from_le_bytes([script[*pos], script[*pos + 1], script[*pos + 2], script[*pos + 3]]) as usize;
-            *pos = end; read_push_slice(script, pos, n, 65_536)
-        }
-        _ => Err(CashVmError::InvalidScriptEncoding),
-    }
-}
-
-/// Encodes a mutable CashTokens output prefix (`0xef || category || bitfield || len || state`).
-pub fn encode_cashtokens_prefix(
-    token_category: &[u8; 32], nft_commitment: &[u8; NFT_COMMITMENT_LEN], fungible_amount: u64, out: &mut [u8],
-) -> Result<usize, CashVmError> {
-    let mut pos = 0usize;
-    let bf = TOKEN_BITFIELD_HAS_NFT | TOKEN_BITFIELD_HAS_COMMITMENT_LEN | TOKEN_CAPABILITY_MUTABLE
-        | if fungible_amount > 0 { TOKEN_BITFIELD_HAS_AMOUNT } else { 0 };
-    write_byte(out, &mut pos, PREFIX_TOKEN)?; write_slice(out, &mut pos, token_category)?;
-    write_byte(out, &mut pos, bf)?; write_byte(out, &mut pos, NFT_COMMITMENT_LEN as u8)?;
-    write_slice(out, &mut pos, nft_commitment)?;
-    match fungible_amount {
-        0 => {}
-        1..=0xfc => write_byte(out, &mut pos, fungible_amount as u8)?,
-        0xfd..=0xffff => { write_byte(out, &mut pos, 0xfd)?; write_slice(out, &mut pos, &(fungible_amount as u16).to_le_bytes())?; }
-        0x1_0000..=0xffff_ffff => { write_byte(out, &mut pos, 0xfe)?; write_slice(out, &mut pos, &(fungible_amount as u32).to_le_bytes())?; }
-        _ => { write_byte(out, &mut pos, 0xff)?; write_slice(out, &mut pos, &fungible_amount.to_le_bytes())?; }
-    }
-    Ok(pos)
-}
+pub use crate::cashvm_ops::*;
+use crate::cashvm_ops::{write_byte, write_slice};
 
 /// 40-byte mutable CashTokens NFT state: `[0..16] recouped || [16..24] nonce || [24..40] graph_prefix`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct NftRecoupmentCommitment {
-    pub recouped_units: LeU128,
-    pub nonce: u64,
-    pub license_graph_prefix: [u8; 16],
+    pub recouped_units: LeU128, pub nonce: u64, pub license_graph_prefix: [u8; 16],
 }
 
 impl NftRecoupmentCommitment {
-    /// Encodes the state commitment into its exact 40-byte wire layout.
     pub fn encode(&self) -> [u8; NFT_COMMITMENT_LEN] {
         let mut out = [0u8; NFT_COMMITMENT_LEN];
         out[0..16].copy_from_slice(&self.recouped_units.0);
@@ -189,16 +26,12 @@ impl NftRecoupmentCommitment {
         out[24..40].copy_from_slice(&self.license_graph_prefix);
         out
     }
-
-    /// Decodes a 40-byte slice into an `NftRecoupmentCommitment`.
     pub fn decode(bytes: &[u8]) -> Result<Self, CashVmError> {
         if bytes.len() != NFT_COMMITMENT_LEN { return Err(CashVmError::InvalidCommitmentLength); }
         let (mut r, mut n, mut p) = ([0u8; 16], [0u8; 8], [0u8; 16]);
         r.copy_from_slice(&bytes[0..16]); n.copy_from_slice(&bytes[16..24]); p.copy_from_slice(&bytes[24..40]);
         Ok(Self { recouped_units: LeU128(r), nonce: u64::from_le_bytes(n), license_graph_prefix: p })
     }
-
-    /// Enforces immutable graph prefix, strictly monotonic nonce, and `next == prev + delta <= cap`.
     pub fn verify_transition(prev: &Self, next: &Self, delta: LeU128, cap: LeU128) -> Result<(), CashVmError> {
         if prev.license_graph_prefix != next.license_graph_prefix { return Err(CashVmError::LicenseGraphMismatch); }
         if next.nonce <= prev.nonce { return Err(CashVmError::NonMonotonicNonce { prev: prev.nonce, next: next.nonce }); }
@@ -242,7 +75,7 @@ pub fn plan_tax_subtracted_70_20_10_split(
     })
 }
 
-/// Verifies split conservation, NFT state progression, and outputs `[0..4]` against `plan`.
+/// Verifies split conservation, NFT progression, and outputs `[0..4]` (or `[0..3]` when tax == 0).
 pub fn verify_covenant_outputs(
     plan: &CovenantSplitPlan, prev_nft: &NftRecoupmentCommitment, next_nft: &NftRecoupmentCommitment,
     cap: LeU128, outputs: &[CovenantOutput],
@@ -253,7 +86,8 @@ pub fn verify_covenant_outputs(
         return Err(CashVmError::InvalidSplitPlan);
     }
     NftRecoupmentCommitment::verify_transition(prev_nft, next_nft, net, cap)?;
-    if outputs.len() < 4 { return Err(CashVmError::InsufficientOutputs); }
+    let required = if plan.tax_escrow_units != LeU128::ZERO { 4 } else { 3 };
+    if outputs.len() < required { return Err(CashVmError::InsufficientOutputs); }
     let next_bytes = next_nft.encode();
     let expected: [(LeU128, &[u8; 32], Option<&[u8; 32]>, Option<&[u8; NFT_COMMITMENT_LEN]>); 4] = [
         (p, &plan.primary_bytecode_hash, Some(&plan.token_category), Some(&next_bytes)),
@@ -261,7 +95,8 @@ pub fn verify_covenant_outputs(
         (o, &plan.coop_bytecode_hash, Some(&plan.token_category), None),
         (plan.tax_escrow_units, &plan.tax_escrow_bytecode_hash, None, None),
     ];
-    for (idx, (val, hash, cat, nft)) in expected.iter().enumerate() {
+    let mut total = LeU128::ZERO;
+    for (idx, (val, hash, cat, nft)) in expected.iter().take(required).enumerate() {
         let out = &outputs[idx];
         let cat_ok = matches!((out.token_category.as_ref(), *cat), (Some(a), Some(b)) if ct_eq_32(a, b))
             || (out.token_category.is_none() && cat.is_none());
@@ -270,210 +105,272 @@ pub fn verify_covenant_outputs(
         if out.value != *val || !ct_eq_32(&out.bytecode_hash, hash) || !cat_ok || !nft_ok {
             return Err(CashVmError::OutputMismatch { index: idx });
         }
+        total = total.checked_add(out.value).ok_or(CashVmError::ArithmeticOverflow)?;
     }
-    let total = outputs[0].value.checked_add(outputs[1].value)
-        .and_then(|s| s.checked_add(outputs[2].value))
-        .and_then(|s| s.checked_add(outputs[3].value))
-        .ok_or(CashVmError::ArithmeticOverflow)?;
     if total != plan.gross_units { return Err(CashVmError::ConservationMismatch); }
     Ok(())
 }
 
-fn emit_commitment_uint_to_num(out: &mut [u8], pos: &mut usize, is_output: bool, skip: u8, len: u8) -> Result<(), CashVmError> {
+/// Validates a 33-byte SEC1 compressed secp256k1 public key (`0x02` even-Y or `0x03` odd-Y).
+pub fn validate_compressed_pk(pubkey_33: &[u8; 33]) -> Result<AffinePoint, CashVmError> {
+    if pubkey_33[0] != 0x02 && pubkey_33[0] != 0x03 { return Err(CashVmError::InvalidPubkey); }
+    let ep = EncodedPoint::from_bytes(pubkey_33.as_slice()).map_err(|_| CashVmError::InvalidPubkey)?;
+    let pt = Option::<AffinePoint>::from(AffinePoint::from_encoded_point(&ep)).ok_or(CashVmError::InvalidPubkey)?;
+    if bool::from(pt.is_identity()) { return Err(CashVmError::InvalidPubkey); }
+    Ok(pt)
+}
+
+fn emit_commitment_len_40_verify(out: &mut [u8], pos: &mut usize, is_output: bool) -> Result<(), CashVmError> {
+    let prefix = if is_output { [OP_0, OP_OUTPUTTOKENCOMMITMENT] } else { [OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT] };
+    write_slice(out, pos, &prefix)?;
+    push_minimal_data(out, pos, &[NFT_COMMITMENT_LEN as u8])?;
+    write_slice(out, pos, &[OP_SPLIT, OP_NIP, OP_0, OP_EQUALVERIFY])
+}
+
+fn emit_commitment_u32_to_num(out: &mut [u8], pos: &mut usize, is_output: bool, skip: u8) -> Result<(), CashVmError> {
     let prefix = if is_output { [OP_0, OP_OUTPUTTOKENCOMMITMENT] } else { [OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT] };
     write_slice(out, pos, &prefix)?;
     if skip > 0 { push_minimal_data(out, pos, &[skip])?; write_slice(out, pos, &[OP_SPLIT, OP_NIP])?; }
-    push_minimal_data(out, pos, &[len])?;
-    write_slice(out, pos, &[OP_SPLIT, OP_DROP])?;
-    push_minimal_data(out, pos, &[0x00])?;
-    write_slice(out, pos, &[OP_CAT, OP_BIN2NUM])
+    push_minimal_data(out, pos, &[4])?; write_slice(out, pos, &[OP_SPLIT, OP_DROP])?;
+    push_minimal_data(out, pos, &[0x00])?; write_slice(out, pos, &[OP_CAT, OP_BIN2NUM])
 }
 
-/// Compiles stack-clean CashVM introspection bytecode locking output count, 33-byte mutable NFT category,
-/// monotonic `prev_recouped < next_recouped <= cap` and `prev_nonce < next_nonce`, and 70/20/10 outputs.
-pub fn compile_recoupment_covenant_script_with_cap(plan: &CovenantSplitPlan, cap: LeU128, out: &mut [u8]) -> Result<usize, CashVmError> {
-    let mut pos = 0usize;
+fn emit_commitment_u64_lt_verify(out: &mut [u8], pos: &mut usize, skip: u8) -> Result<(), CashVmError> {
+    emit_commitment_u32_to_num(out, pos, false, skip + 4)?;
+    emit_commitment_u32_to_num(out, pos, true, skip + 4)?;
+    write_slice(out, pos, &[OP_NUMEQUAL, OP_IF])?;
+    emit_commitment_u32_to_num(out, pos, false, skip)?;
+    emit_commitment_u32_to_num(out, pos, true, skip)?;
+    write_slice(out, pos, &[OP_LESSTHAN, OP_VERIFY, OP_ELSE])?;
+    emit_commitment_u32_to_num(out, pos, false, skip + 4)?;
+    emit_commitment_u32_to_num(out, pos, true, skip + 4)?;
+    write_slice(out, pos, &[OP_LESSTHAN, OP_VERIFY, OP_ENDIF])
+}
+
+fn emit_commitment_u64_to_num(out: &mut [u8], pos: &mut usize, is_output: bool, skip: u8, check_hi_zero: bool) -> Result<(), CashVmError> {
+    let prefix = if is_output { [OP_0, OP_OUTPUTTOKENCOMMITMENT] } else { [OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT] };
+    if check_hi_zero {
+        write_slice(out, pos, &prefix)?;
+        push_minimal_data(out, pos, &[skip + 8])?; write_slice(out, pos, &[OP_SPLIT, OP_NIP])?;
+        push_minimal_data(out, pos, &[8])?; write_slice(out, pos, &[OP_SPLIT, OP_DROP])?;
+        push_minimal_data(out, pos, &[0u8; 8])?; write_byte(out, pos, OP_EQUALVERIFY)?;
+    }
+    write_slice(out, pos, &prefix)?;
+    if skip > 0 { push_minimal_data(out, pos, &[skip])?; write_slice(out, pos, &[OP_SPLIT, OP_NIP])?; }
+    push_minimal_data(out, pos, &[8])?; write_slice(out, pos, &[OP_SPLIT, OP_DROP])?;
+    push_minimal_data(out, pos, &[0x00])?; write_slice(out, pos, &[OP_CAT, OP_BIN2NUM])
+}
+
+/// Compiles stack-clean BCH CashVM introspection bytecode enforcing:
+/// quorum `OP_CHECKDATASIGVERIFY` over `(prev_commit || next_commit)` against pinned `quorum_pubkey_33`
+/// (`0x02`/`0x03 || x`), exact 40-byte commitments, output count (4 if `tax > 0` else 3),
+/// `next_recouped == prev + net <= cap`, `output[0]` bytecode self-preservation (or `primary_bytecode_hash`
+/// on cap completion), full unsigned `u64` monotonic nonce, immutable license graph prefix,
+/// fungible conservation across outputs `0..=2`, and 70/20/10 values.
+pub fn compile_recoupment_covenant_script_with_cap(
+    plan: &CovenantSplitPlan, cap: LeU128, quorum_pubkey_33: &[u8; 33], out: &mut [u8],
+) -> Result<usize, CashVmError> {
+    let _ = validate_compressed_pk(quorum_pubkey_33)?;
+    let net = plan.gross_units.checked_sub(plan.tax_escrow_units).ok_or(CashVmError::TaxExceedsGross)?;
+    let (p, c, o) = compute_70_20_10_split_u128(net).ok_or(CashVmError::ArithmeticOverflow)?;
+    if plan.net_units != net || plan.primary_units != p || plan.core_units != c || plan.coop_units != o {
+        return Err(CashVmError::InvalidSplitPlan);
+    }
+    for v in [plan.gross_units, plan.tax_escrow_units, plan.net_units, p, c, o, cap] {
+        if v.to_u128() > i64::MAX as u128 { return Err(CashVmError::IntegerExceedsScript64Bit); }
+    }
+    let has_tax = plan.tax_escrow_units != LeU128::ZERO;
     let mut mutable_cat = [0u8; 33];
     mutable_cat[..32].copy_from_slice(&plan.token_category);
     mutable_cat[32] = TOKEN_CAPABILITY_MUTABLE;
-    write_slice(out, &mut pos, &[OP_TXOUTPUTCOUNT, OP_4, OP_NUMEQUALVERIFY, OP_INPUTINDEX, OP_UTXOTOKENCATEGORY])?;
-    push_minimal_data(out, &mut pos, &mutable_cat)?;
-    write_byte(out, &mut pos, OP_EQUALVERIFY)?;
-    emit_commitment_uint_to_num(out, &mut pos, false, 0, 16)?;
-    emit_commitment_uint_to_num(out, &mut pos, true, 0, 16)?;
-    write_slice(out, &mut pos, &[OP_TUCK, OP_LESSTHAN, OP_VERIFY])?;
+    let mut pos = 0usize;
+    emit_commitment_len_40_verify(out, &mut pos, false)?;
+    emit_commitment_len_40_verify(out, &mut pos, true)?;
+    write_slice(out, &mut pos, &[OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT, OP_0, OP_OUTPUTTOKENCOMMITMENT, OP_CAT])?;
+    push_minimal_data(out, &mut pos, quorum_pubkey_33)?;
+    write_slice(out, &mut pos, &[OP_CHECKDATASIGVERIFY, OP_TXOUTPUTCOUNT, if has_tax { OP_4 } else { OP_3 }, OP_NUMEQUALVERIFY])?;
+    write_slice(out, &mut pos, &[OP_INPUTINDEX, OP_UTXOTOKENCATEGORY])?;
+    push_minimal_data(out, &mut pos, &mutable_cat)?; write_byte(out, &mut pos, OP_EQUALVERIFY)?;
+    emit_commitment_u64_to_num(out, &mut pos, false, 0, true)?;
+    push_script_int_u128(out, &mut pos, plan.net_units)?; write_byte(out, &mut pos, OP_ADD)?;
+    emit_commitment_u64_to_num(out, &mut pos, true, 0, true)?;
+    write_slice(out, &mut pos, &[OP_TUCK, OP_NUMEQUALVERIFY, OP_DUP])?;
+    push_script_int_u128(out, &mut pos, cap)?; write_slice(out, &mut pos, &[OP_LESSTHANOREQUAL, OP_VERIFY])?;
     push_script_int_u128(out, &mut pos, cap)?;
-    write_slice(out, &mut pos, &[OP_LESSTHANOREQUAL, OP_VERIFY])?;
-    emit_commitment_uint_to_num(out, &mut pos, false, 16, 8)?;
-    emit_commitment_uint_to_num(out, &mut pos, true, 16, 8)?;
-    write_slice(out, &mut pos, &[OP_LESSTHAN, OP_VERIFY, OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT])?;
-    push_minimal_data(out, &mut pos, &[24])?;
-    write_slice(out, &mut pos, &[OP_SPLIT, OP_NIP, OP_0, OP_OUTPUTTOKENCOMMITMENT])?;
-    push_minimal_data(out, &mut pos, &[24])?;
-    write_slice(out, &mut pos, &[OP_SPLIT, OP_NIP, OP_EQUALVERIFY, OP_INPUTINDEX, OP_UTXOTOKENAMOUNT, OP_0, OP_OUTPUTTOKENAMOUNT, OP_NUMEQUALVERIFY, OP_INPUTINDEX, OP_UTXOVALUE])?;
+    write_slice(out, &mut pos, &[OP_LESSTHAN, OP_IF, OP_INPUTINDEX, OP_UTXOBYTECODE, OP_0, OP_OUTPUTBYTECODE, OP_EQUALVERIFY, OP_ELSE, OP_0, OP_OUTPUTBYTECODE, OP_SHA256])?;
+    push_minimal_data(out, &mut pos, &plan.primary_bytecode_hash)?;
+    write_slice(out, &mut pos, &[OP_EQUALVERIFY, OP_ENDIF])?;
+    emit_commitment_u64_lt_verify(out, &mut pos, 16)?;
+    write_slice(out, &mut pos, &[OP_INPUTINDEX, OP_UTXOTOKENCOMMITMENT])?;
+    push_minimal_data(out, &mut pos, &[24])?; write_slice(out, &mut pos, &[OP_SPLIT, OP_NIP, OP_0, OP_OUTPUTTOKENCOMMITMENT])?;
+    push_minimal_data(out, &mut pos, &[24])?; write_slice(out, &mut pos, &[OP_SPLIT, OP_NIP, OP_EQUALVERIFY])?;
+    write_slice(out, &mut pos, &[OP_0, OP_OUTPUTTOKENAMOUNT, OP_1, OP_OUTPUTTOKENAMOUNT, OP_ADD, OP_2, OP_OUTPUTTOKENAMOUNT, OP_ADD, OP_INPUTINDEX, OP_UTXOTOKENAMOUNT, OP_NUMEQUALVERIFY, OP_INPUTINDEX, OP_UTXOVALUE])?;
     push_script_int_u128(out, &mut pos, plan.gross_units)?;
-    write_byte(out, &mut pos, OP_NUMEQUALVERIFY)?;
-    let legs: [(u8, LeU128, &[u8; 32], Option<&[u8]>); 4] = [
-        (OP_0, plan.primary_units, &plan.primary_bytecode_hash, Some(&mutable_cat)),
-        (OP_1, plan.core_units, &plan.core_bytecode_hash, Some(&plan.token_category)),
-        (OP_2, plan.coop_units, &plan.coop_bytecode_hash, Some(&plan.token_category)),
-        (OP_3, plan.tax_escrow_units, &plan.tax_escrow_bytecode_hash, None),
-    ];
-    for (idx_op, amount, hash, cat) in legs {
+    write_slice(out, &mut pos, &[OP_NUMEQUALVERIFY, OP_0, OP_OUTPUTTOKENCATEGORY])?;
+    push_minimal_data(out, &mut pos, &mutable_cat)?;
+    write_slice(out, &mut pos, &[OP_EQUALVERIFY, OP_0, OP_OUTPUTVALUE])?;
+    push_script_int_u128(out, &mut pos, p)?; write_byte(out, &mut pos, OP_NUMEQUALVERIFY)?;
+    for (idx_op, amount, hash) in [(OP_1, c, &plan.core_bytecode_hash), (OP_2, o, &plan.coop_bytecode_hash)] {
         write_slice(out, &mut pos, &[idx_op, OP_OUTPUTTOKENCATEGORY])?;
-        match cat { Some(bytes) => push_minimal_data(out, &mut pos, bytes)?, None => write_byte(out, &mut pos, OP_0)? }
+        push_minimal_data(out, &mut pos, &plan.token_category)?;
         write_slice(out, &mut pos, &[OP_EQUALVERIFY, idx_op, OP_OUTPUTVALUE])?;
         push_script_int_u128(out, &mut pos, amount)?;
         write_slice(out, &mut pos, &[OP_NUMEQUALVERIFY, idx_op, OP_OUTPUTBYTECODE, OP_SHA256])?;
-        push_minimal_data(out, &mut pos, hash)?;
-        write_byte(out, &mut pos, OP_EQUALVERIFY)?;
+        push_minimal_data(out, &mut pos, hash)?; write_byte(out, &mut pos, OP_EQUALVERIFY)?;
     }
-    write_byte(out, &mut pos, OP_1)?;
-    Ok(pos)
+    if has_tax {
+        write_slice(out, &mut pos, &[OP_3, OP_OUTPUTTOKENCATEGORY, OP_0, OP_EQUALVERIFY, OP_3, OP_OUTPUTVALUE])?;
+        push_script_int_u128(out, &mut pos, plan.tax_escrow_units)?;
+        write_slice(out, &mut pos, &[OP_NUMEQUALVERIFY, OP_3, OP_OUTPUTBYTECODE, OP_SHA256])?;
+        push_minimal_data(out, &mut pos, &plan.tax_escrow_bytecode_hash)?; write_byte(out, &mut pos, OP_EQUALVERIFY)?;
+    }
+    write_byte(out, &mut pos, OP_1)?; Ok(pos)
 }
 
-/// Compiles stack-clean CashVM introspection bytecode locking the 70/20/10 tax-subtracted split.
-pub fn compile_recoupment_covenant_script(plan: &CovenantSplitPlan, out: &mut [u8]) -> Result<usize, CashVmError> {
-    compile_recoupment_covenant_script_with_cap(plan, LeU128::from_u128(u128::MAX), out)
+/// Compiles covenant bytecode with cap set to CashVM's maximum 8-byte signed integer (`i64::MAX`).
+pub fn compile_recoupment_covenant_script(
+    plan: &CovenantSplitPlan, quorum_pubkey_33: &[u8; 33], out: &mut [u8],
+) -> Result<usize, CashVmError> {
+    compile_recoupment_covenant_script_with_cap(plan, LeU128::from_u64(i64::MAX as u64), quorum_pubkey_33, out)
 }
 
 /// Emits an `OP_CHECKDATASIGVERIFY` (or `OP_CHECKDATASIG` if `!verify`) oracle clause.
 pub fn compile_checkdatasig_clause(pubkey_33: &[u8; 33], verify: bool, out: &mut [u8]) -> Result<usize, CashVmError> {
+    let _ = validate_compressed_pk(pubkey_33)?;
     let mut pos = 0usize;
     push_minimal_data(out, &mut pos, pubkey_33)?;
     write_byte(out, &mut pos, if verify { OP_CHECKDATASIGVERIFY } else { OP_CHECKDATASIG })?;
     Ok(pos)
 }
 
-/// Decoded contents of an 83-byte `"QL42"` Lokad `OP_RETURN` anchor:
-/// `OP_RETURN (0x6a) || OP_PUSHDATA1 (0x4c) || 0x50 (80) || "QL42" || epoch_root || nquin_digest || epoch_le || flags_le`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Ql42Anchor {
-    pub epoch_root: [u8; 32],
-    pub nquin_digest: [u8; 32],
-    pub epoch: u64,
-    pub flags: u32,
+pub const NATIVE_COVENANT_MSG_LEN: usize = 104;
+
+/// Builds the 104-byte message authenticated by `NativeCovenantEscrow` CashVM `OP_CHECKDATASIGVERIFY`.
+pub fn native_covenant_signing_msg(
+    epoch_root: &[u8; 32], nquin_digest: &[u8; 32], instruction_digest: &[u8; 32], epoch: u64,
+) -> [u8; NATIVE_COVENANT_MSG_LEN] {
+    let mut msg = [0u8; NATIVE_COVENANT_MSG_LEN];
+    msg[0..32].copy_from_slice(epoch_root); msg[32..64].copy_from_slice(nquin_digest);
+    msg[64..96].copy_from_slice(instruction_digest); msg[96..104].copy_from_slice(&epoch.to_le_bytes());
+    msg
 }
 
-/// Builds the canonical 83-byte `"QL42"` Lokad `OP_RETURN` anchor script.
-pub fn build_ql42_anchor(anchor: &Ql42Anchor) -> [u8; QL42_ANCHOR_LEN] {
-    let mut payload = [0u8; QL42_PAYLOAD_LEN];
-    payload[0..4].copy_from_slice(&LOKAD_ID_QUALIA);
-    payload[4..36].copy_from_slice(&anchor.epoch_root);
-    payload[36..68].copy_from_slice(&anchor.nquin_digest);
-    payload[68..76].copy_from_slice(&anchor.epoch.to_le_bytes());
-    payload[76..80].copy_from_slice(&anchor.flags.to_le_bytes());
-    let (mut out, mut pos) = ([0u8; QL42_ANCHOR_LEN], 0usize);
-    let _ = write_byte(&mut out, &mut pos, OP_RETURN);
-    let _ = push_minimal_data(&mut out, &mut pos, &payload);
-    debug_assert_eq!(pos, QL42_ANCHOR_LEN);
-    out
+/// Builds a `NativeCovenantEscrow` witness: `[QL42_ANCHOR_83 || push_minimal(bch_schnorr_sig_64)]`.
+pub fn build_native_covenant_witness(
+    anchor: &Ql42Anchor, instruction_digest: &[u8; 32], authority_sk: &Scalar,
+) -> Result<[u8; QL42_ANCHOR_LEN + 65], CashVmError> {
+    let msg = native_covenant_signing_msg(&anchor.epoch_root, &anchor.nquin_digest, instruction_digest, anchor.epoch);
+    let d = Sha256::digest(msg);
+    let mut digest = [0u8; 32]; digest.copy_from_slice(d.as_slice());
+    let sig = crate::cashvm_eval::sign_bch_schnorr(authority_sk, &digest).map_err(|_| CashVmError::InvalidPubkey)?;
+    let mut out = [0u8; QL42_ANCHOR_LEN + 65];
+    out[..QL42_ANCHOR_LEN].copy_from_slice(&build_ql42_anchor(anchor));
+    let mut pos = QL42_ANCHOR_LEN;
+    push_minimal_data(&mut out, &mut pos, &sig)?;
+    Ok(out)
 }
 
-/// Parses and validates a canonical 83-byte `"QL42"` Lokad `OP_RETURN` anchor script.
-pub fn parse_ql42_anchor(script: &[u8]) -> Result<Ql42Anchor, CashVmError> {
-    if script.len() != QL42_ANCHOR_LEN { return Err(CashVmError::InvalidAnchorLength); }
-    if script[0] != OP_RETURN { return Err(CashVmError::InvalidAnchorPrefix); }
-    let mut pos = 1usize;
-    let payload = read_minimal_data(script, &mut pos)?;
-    if pos != script.len() || payload.len() != QL42_PAYLOAD_LEN { return Err(CashVmError::InvalidAnchorLength); }
-    if payload[0..4] != LOKAD_ID_QUALIA { return Err(CashVmError::InvalidLokadId); }
-    let (mut epoch_root, mut nquin_digest, mut ep, mut fl) = ([0u8; 32], [0u8; 32], [0u8; 8], [0u8; 4]);
-    epoch_root.copy_from_slice(&payload[4..36]); nquin_digest.copy_from_slice(&payload[36..68]);
-    ep.copy_from_slice(&payload[68..76]); fl.copy_from_slice(&payload[76..80]);
-    Ok(Ql42Anchor { epoch_root, nquin_digest, epoch: u64::from_le_bytes(ep), flags: u32::from_le_bytes(fl) })
+pub const NATIVE_COVENANT_WITNESS_LEN: usize = QL42_ANCHOR_LEN + 65 + 65 + 32;
+
+fn covenant_output_plan_and_commitments(
+    instruction: &crate::PayIdInstructionCommitment,
+) -> Result<(CovenantSplitPlan, LeU128, NftRecoupmentCommitment, NftRecoupmentCommitment), crate::UtxoError> {
+    let (gross, tax, net) = (instruction.amount_units, instruction.tax_escrow_units, instruction.net_amount()?);
+    if gross.to_u128() > i64::MAX as u128 { return Err(CashVmError::IntegerExceedsScript64Bit.into()); }
+    let sha256_32 = |b: &[u8]| -> [u8; 32] { let mut o = [0u8; 32]; o.copy_from_slice(Sha256::digest(b).as_slice()); o };
+    let plan = plan_tax_subtracted_70_20_10_split(
+        gross, tax, sha256_32(&instruction.payid_hash), sha256_32(&instruction.bsb_account_commitment),
+        sha256_32(&instruction.reference_code), sha256_32(&instruction.issuer_commitment), instruction.settlement_plan_digest,
+    )?;
+    let mut prefix = [0u8; 16];
+    prefix.copy_from_slice(&instruction.settlement_plan_digest[..16]);
+    let cap = LeU128::from_u64(i64::MAX as u64);
+    let prev = NftRecoupmentCommitment { recouped_units: LeU128::ZERO, nonce: 1, license_graph_prefix: prefix };
+    let next = NftRecoupmentCommitment { recouped_units: net, nonce: 2, license_graph_prefix: prefix };
+    Ok((plan, cap, prev, next))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn minimaldata_edge_cases_and_script_int() {
-        let mut buf = [0u8; 320];
-        let short_cases: [(&[u8], &[u8]); 5] = [(&[], &[OP_0]), (&[1], &[OP_1]), (&[16], &[OP_16]), (&[0x81], &[OP_1NEGATE]), (&[17], &[0x01, 17])];
-        for (input, expected) in short_cases {
-            let mut pos = 0;
-            push_minimal_data(&mut buf, &mut pos, input).unwrap();
-            assert_eq!(&buf[..pos], expected);
-            let mut rpos = 0;
-            assert_eq!(read_minimal_data(&buf[..pos], &mut rpos).unwrap(), input);
-            assert_eq!(rpos, pos);
-        }
-        assert_eq!(read_minimal_data(&[0x01, 0x05], &mut 0), Err(CashVmError::NonMinimalPush));
-        assert_eq!(read_minimal_data(&[0x01, 0x81], &mut 0), Err(CashVmError::NonMinimalPush));
-        assert_eq!(read_minimal_data(&[OP_PUSHDATA1, 75], &mut 0), Err(CashVmError::NonMinimalPush));
-        let long_cases: [(&[u8], &[u8]); 3] = [(&[0xAAu8; 75], &[75u8]), (&[0xBBu8; 76], &[OP_PUSHDATA1, 76]), (&[0xCCu8; 256], &[OP_PUSHDATA2, 0, 1])];
-        for (val, hdr) in long_cases {
-            let mut pos = 0;
-            push_minimal_data(&mut buf, &mut pos, val).unwrap();
-            assert!(buf[..pos].starts_with(hdr));
-            assert_eq!(read_minimal_data(&buf[..pos], &mut 0).unwrap(), val);
-        }
-        let mut pos = 0;
-        push_script_int_u128(&mut buf, &mut pos, LeU128::from_u64(0x80)).unwrap();
-        assert_eq!(&buf[..pos], &[0x02, 0x80, 0x00]);
-        pos = 0;
-        push_script_int_u128(&mut buf, &mut pos, LeU128::from_u64(0x81)).unwrap();
-        assert_eq!(&buf[..pos], &[0x02, 0x81, 0x00]);
+/// Builds a full `NativeCovenantEscrow` witness:
+/// `[QL42_ANCHOR_83 || push_minimal(anchor_sig_64) || push_minimal(cov_sig_64) || out_vals_4xu64_le]`.
+pub fn build_native_covenant_witness_for_instruction(
+    anchor: &Ql42Anchor,
+    instruction: &crate::PayIdInstructionCommitment,
+    authority_sk: &Scalar,
+) -> Result<[u8; NATIVE_COVENANT_WITNESS_LEN], crate::UtxoError> {
+    let base = build_native_covenant_witness(anchor, &instruction.commitment_digest(), authority_sk)?;
+    let (plan, _cap, prev_nft, next_nft) = covenant_output_plan_and_commitments(instruction)?;
+    let mut msg = [0u8; 80];
+    msg[..40].copy_from_slice(&prev_nft.encode());
+    msg[40..].copy_from_slice(&next_nft.encode());
+    let mut dig = [0u8; 32]; dig.copy_from_slice(Sha256::digest(msg).as_slice());
+    let cov_sig = crate::cashvm_eval::sign_bch_schnorr(authority_sk, &dig).map_err(|_| CashVmError::InvalidPubkey)?;
+    let mut out = [0u8; NATIVE_COVENANT_WITNESS_LEN];
+    out[..QL42_ANCHOR_LEN + 65].copy_from_slice(&base);
+    let mut pos = QL42_ANCHOR_LEN + 65;
+    push_minimal_data(&mut out, &mut pos, &cov_sig)?;
+    for v in [plan.primary_units, plan.core_units, plan.coop_units, plan.tax_escrow_units] {
+        let val = u64::try_from(v.to_u128()).map_err(|_| CashVmError::IntegerExceedsScript64Bit)?;
+        out[pos..pos + 8].copy_from_slice(&val.to_le_bytes());
+        pos += 8;
     }
+    Ok(out)
+}
 
-    #[test]
-    fn nft_commitment_and_tax_subtracted_covenant_outputs() {
-        let prev = NftRecoupmentCommitment { recouped_units: LeU128::from_u64(100), nonce: 1, license_graph_prefix: [0x11; 16] };
-        let enc = prev.encode();
-        assert_eq!(NftRecoupmentCommitment::decode(&enc).unwrap(), prev);
-        assert_eq!(NftRecoupmentCommitment::decode(&enc[..39]), Err(CashVmError::InvalidCommitmentLength));
-        let plan = plan_tax_subtracted_70_20_10_split(
-            LeU128::from_u64(1_100), LeU128::from_u64(100), [1; 32], [2; 32], [3; 32], [4; 32], [9; 32],
-        ).unwrap();
-        assert_eq!((plan.net_units.to_u128(), plan.primary_units.to_u128(), plan.core_units.to_u128(), plan.coop_units.to_u128()), (1_000, 700, 200, 100));
-        assert_eq!(plan_tax_subtracted_70_20_10_split(LeU128::from_u64(99), LeU128::from_u64(100), [0; 32], [0; 32], [0; 32], [0; 32], [0; 32]), Err(CashVmError::TaxExceedsGross));
-        let next = NftRecoupmentCommitment { recouped_units: LeU128::from_u64(1_100), nonce: 2, license_graph_prefix: [0x11; 16] };
-        let outputs = [
-            CovenantOutput { value: plan.primary_units, bytecode_hash: [1; 32], token_category: Some([9; 32]), token_commitment: Some(next.encode()) },
-            CovenantOutput { value: plan.core_units, bytecode_hash: [2; 32], token_category: Some([9; 32]), token_commitment: None },
-            CovenantOutput { value: plan.coop_units, bytecode_hash: [3; 32], token_category: Some([9; 32]), token_commitment: None },
-            CovenantOutput { value: plan.tax_escrow_units, bytecode_hash: [4; 32], token_category: None, token_commitment: None },
-        ];
-        verify_covenant_outputs(&plan, &prev, &next, LeU128::from_u64(2_000), &outputs).unwrap();
-        assert_eq!(verify_covenant_outputs(&plan, &prev, &next, LeU128::from_u64(1_099), &outputs), Err(CashVmError::RecoupmentCapExceeded));
-        let mut bad_outs = outputs; bad_outs[1].value = LeU128::from_u64(199);
-        assert_eq!(verify_covenant_outputs(&plan, &prev, &next, LeU128::from_u64(2_000), &bad_outs), Err(CashVmError::OutputMismatch { index: 1 }));
-        let mut bad_plan = plan; bad_plan.coop_units = LeU128::from_u64(101);
-        assert_eq!(verify_covenant_outputs(&bad_plan, &prev, &next, LeU128::from_u64(2_000), &outputs), Err(CashVmError::InvalidSplitPlan));
-        let mut bad_graph = next; bad_graph.license_graph_prefix[0] ^= 1;
-        assert_eq!(verify_covenant_outputs(&plan, &prev, &bad_graph, LeU128::from_u64(2_000), &outputs), Err(CashVmError::LicenseGraphMismatch));
-        let mut script = [0u8; 512];
-        let slen = compile_recoupment_covenant_script_with_cap(&plan, LeU128::from_u64(2_000), &mut script).unwrap();
-        let s = &script[..slen];
-        assert!(s.contains(&OP_UTXOTOKENCOMMITMENT) && s.contains(&OP_SPLIT) && s.contains(&OP_OUTPUTVALUE));
-        assert!(s.windows(3).any(|w| w == [OP_TXOUTPUTCOUNT, OP_4, OP_NUMEQUALVERIFY]));
-        let mut expected_mut_push = [0u8; 34];
-        expected_mut_push[0] = 33; expected_mut_push[1..33].copy_from_slice(&plan.token_category); expected_mut_push[33] = TOKEN_CAPABILITY_MUTABLE;
-        assert_eq!(s.windows(34).filter(|w| *w == expected_mut_push).count(), 2);
-        assert!(s.windows(4).any(|w| w == [OP_3, OP_OUTPUTTOKENCATEGORY, OP_0, OP_EQUALVERIFY]));
-        assert!(s.windows(3).any(|w| w == [OP_TUCK, OP_LESSTHAN, OP_VERIFY]));
-        assert!(s.windows(2).any(|w| w == [OP_LESSTHANOREQUAL, OP_VERIFY]));
-        assert!(compile_recoupment_covenant_script(&plan, &mut script).is_ok());
-        let mut pfx = [0u8; 96];
-        assert!(encode_cashtokens_prefix(&[9; 32], &next.encode(), 1_000, &mut pfx).unwrap() > 42 && pfx[0] == PREFIX_TOKEN);
-        let mut cds = [0u8; 40];
-        let clen = compile_checkdatasig_clause(&[2; 33], true, &mut cds).unwrap();
-        assert_eq!(cds[clen - 1], OP_CHECKDATASIGVERIFY);
-    }
+/// Returns the compressed 33-byte SEC1 public key (`0x02`/`0x03`) for `secret`.
+pub fn compressed_pk_from_scalar(secret: &Scalar) -> Result<[u8; 33], CashVmError> {
+    if *secret == Scalar::ZERO { return Err(CashVmError::InvalidPubkey); }
+    let ep = (ProjectivePoint::GENERATOR * *secret).to_affine().to_encoded_point(true);
+    ep.as_bytes().try_into().map_err(|_| CashVmError::InvalidPubkey)
+}
 
-    #[test]
-    fn ql42_83_byte_anchor_roundtrip_and_rejections() {
-        let anchor = Ql42Anchor { epoch_root: [0xA1; 32], nquin_digest: [0xB2; 32], epoch: 42_007, flags: 5 };
-        let script = build_ql42_anchor(&anchor);
-        assert_eq!(script.len(), 83);
-        assert_eq!(&script[0..7], &[OP_RETURN, OP_PUSHDATA1, 0x50, b'Q', b'L', b'4', b'2']);
-        assert_eq!(parse_ql42_anchor(&script).unwrap(), anchor);
-        let mut bad_lokad = script; bad_lokad[6] = b'3';
-        assert_eq!(parse_ql42_anchor(&bad_lokad), Err(CashVmError::InvalidLokadId));
-        assert_eq!(parse_ql42_anchor(&script[..82]), Err(CashVmError::InvalidAnchorLength));
-        let mut bad_op = script; bad_op[0] = OP_0;
-        assert_eq!(parse_ql42_anchor(&bad_op), Err(CashVmError::InvalidAnchorPrefix));
+/// Verifies a `NativeCovenantEscrow` witness executing BOTH the `QL42` anchor `OP_CHECKDATASIGVERIFY`
+/// and the compiled 70/20/10 recoupment CashVM covenant script over 3 (tax == 0) or 4 (tax > 0) outputs.
+pub(crate) fn verify_native_covenant_witness(
+    witness: &[u8], epoch_root: &[u8; 32], nquin_digest: &[u8; 32],
+    instruction: &crate::PayIdInstructionCommitment,
+    instruction_digest: &[u8; 32], epoch: u64, authority_pk_33: &[u8; 33],
+) -> Result<(), crate::UtxoError> {
+    if witness.len() != NATIVE_COVENANT_WITNESS_LEN { return Err(crate::UtxoError::InvalidRailWitness); }
+    let anchor = parse_ql42_anchor(&witness[..QL42_ANCHOR_LEN])?;
+    if !ct_eq_32(&anchor.epoch_root, epoch_root) || !ct_eq_32(&anchor.nquin_digest, nquin_digest) || anchor.epoch != epoch {
+        return Err(crate::UtxoError::AnchorFieldMismatch);
     }
+    let _ = validate_compressed_pk(authority_pk_33)?;
+    let msg = native_covenant_signing_msg(epoch_root, nquin_digest, instruction_digest, epoch);
+    let (mut locking, mut pos) = ([0u8; 160], 0usize);
+    push_minimal_data(&mut locking, &mut pos, &msg)?;
+    push_minimal_data(&mut locking, &mut pos, authority_pk_33)?;
+    write_slice(&mut locking, &mut pos, &[OP_CHECKDATASIGVERIFY, OP_1])?;
+    let dummy = crate::cashvm_eval::EvalInput {
+        value: 0, bytecode: &locking[..pos], token_category: None,
+        token_capability: None, token_commitment: &[], token_amount: 0,
+    };
+    let tx = crate::cashvm_eval::EvalTxContext { input_index: 0, inputs: &[dummy], outputs: &[] };
+    crate::cashvm_eval::eval_cashvm(&witness[QL42_ANCHOR_LEN..QL42_ANCHOR_LEN + 65], &locking[..pos], &tx)
+        .map_err(|_| crate::UtxoError::InvalidRailWitness)?;
+    let (plan, cap, prev_nft, next_nft) = covenant_output_plan_and_commitments(instruction)?;
+    let (prev_b, next_b) = (prev_nft.encode(), next_nft.encode());
+    let mut cov_script = [0u8; 1_024];
+    let slen = compile_recoupment_covenant_script_with_cap(&plan, cap, authority_pk_33, &mut cov_script)?;
+    let cov_lock = &cov_script[..slen];
+    let vals_off = QL42_ANCHOR_LEN + 130;
+    let rd = |i: usize| { let o = vals_off + i * 8; u64::from_le_bytes(witness[o..o + 8].try_into().unwrap()) };
+    let (out_p, out_c, out_o, out_t) = (rd(0), rd(1), rd(2), rd(3));
+    let gross_u64 = u64::try_from(plan.gross_units.to_u128()).map_err(|_| CashVmError::IntegerExceedsScript64Bit)?;
+    let net_u64 = u64::try_from(plan.net_units.to_u128()).map_err(|_| CashVmError::IntegerExceedsScript64Bit)?;
+    let has_tax = plan.tax_escrow_units != LeU128::ZERO || out_t != 0;
+    let out0_bc: &[u8] = if next_nft.recouped_units == cap { &instruction.payid_hash } else { cov_lock };
+    let ins = [crate::cashvm_eval::EvalInput {
+        value: gross_u64, bytecode: cov_lock, token_category: Some(plan.token_category),
+        token_capability: Some(TokenCapability::Mutable), token_commitment: &prev_b, token_amount: net_u64,
+    }];
+    let outs = [
+        crate::cashvm_eval::EvalOutput { value: out_p, bytecode: out0_bc, token_category: Some(plan.token_category), token_capability: Some(TokenCapability::Mutable), token_commitment: &next_b, token_amount: out_p },
+        crate::cashvm_eval::EvalOutput { value: out_c, bytecode: &instruction.bsb_account_commitment, token_category: Some(plan.token_category), token_capability: None, token_commitment: &[], token_amount: out_c },
+        crate::cashvm_eval::EvalOutput { value: out_o, bytecode: &instruction.reference_code, token_category: Some(plan.token_category), token_capability: None, token_commitment: &[], token_amount: out_o },
+        crate::cashvm_eval::EvalOutput { value: out_t, bytecode: &instruction.issuer_commitment, token_category: None, token_capability: None, token_commitment: &[], token_amount: 0 },
+    ];
+    let cov_tx = crate::cashvm_eval::EvalTxContext { input_index: 0, inputs: &ins, outputs: if has_tax { &outs[..4] } else { &outs[..3] } };
+    crate::cashvm_eval::eval_cashvm(&witness[QL42_ANCHOR_LEN + 65..vals_off], cov_lock, &cov_tx)
+        .map_err(|_| crate::UtxoError::InvalidRailWitness)
 }

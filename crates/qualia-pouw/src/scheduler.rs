@@ -2,9 +2,9 @@
 
 //! Fixed-point `aserti3-2d` target smoothing and AERMP / solar-aware PoUW power scheduling.
 
+pub use anvil_core::power::PowerSchedulerMode;
 use anvil_core::{
-    PowerTelemetrySample, BATTERY_CONSERVATION_THRESHOLD_BPS, TELEMETRY_FLAG_ON_BATTERY,
-    TELEMETRY_FLAG_SOLAR_SURPLUS, TELEMETRY_FLAG_THERMAL_65C_DEMAND,
+    PowerTelemetrySample, TELEMETRY_FLAG_SOLAR_SURPLUS, TELEMETRY_FLAG_THERMAL_65C_DEMAND,
 };
 
 const RADIX_BITS: u32 = 16;
@@ -13,19 +13,8 @@ const POLY_C1: u128 = 195_766_423_245_049;
 const POLY_C2: u128 = 971_821_376;
 const POLY_C3: u128 = 5_127;
 
-/// Operating mode selected by the PoUW worker scheduler from hardware power telemetry.
-#[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum PouwPowerMode {
-    /// Battery SOC below 80.00% without verified solar surplus; suspend heavy compute.
-    ConservationOnly = 0x01,
-    /// Active 65C AERMP thermal-storage demand; dispatch useful thermal-recovery jobs.
-    ThermalDemand = 0x02,
-    /// Verified solar curtailment or surplus power available; scale SIMD/STARK threads.
-    SolarAbsorption = 0x03,
-    /// Nominal balanced civic workload schedule.
-    BalancedCivic = 0x04,
-}
+/// Upper tank temperature cutoff (`62.0 C`) below which `THERMAL_65C_DEMAND` is honored.
+pub const THERMAL_TANK_CUTOFF_MC: i32 = 62_000;
 
 #[inline]
 const fn mul_u128_wide(a: u128, factor: u128) -> (u128, u128) {
@@ -47,8 +36,12 @@ pub const fn aserti3_2d_next_target(
     ideal_block_time_secs: i64,
     halflife_secs: i64,
 ) -> u128 {
-    if prev_target == 0 { return 0; }
-    if halflife_secs <= 0 || ideal_block_time_secs < 0 { return prev_target; }
+    if prev_target == 0 {
+        return 0;
+    }
+    if halflife_secs <= 0 || ideal_block_time_secs < 0 {
+        return prev_target;
+    }
     let ideal_elapsed = (ideal_block_time_secs as i128).saturating_mul(height_delta as i128);
     let exponent_num = (time_delta_secs as i128).saturating_sub(ideal_elapsed);
     let hl = halflife_secs as i128;
@@ -61,54 +54,79 @@ pub const fn aserti3_2d_next_target(
     let (hi, lo) = mul_u128_wide(prev_target, RADIX_ONE + poly);
     let net_shift = shifts - (RADIX_BITS as i128);
 
-    if net_shift >= 128 { return u128::MAX; }
+    if net_shift >= 128 {
+        return u128::MAX;
+    }
     if net_shift > 0 {
-        if hi != 0 { return u128::MAX; }
+        if hi != 0 {
+            return u128::MAX;
+        }
         let s = net_shift as u32;
         return match lo.checked_shl(s) {
-            Some(v) if (lo >> (128 - s)) == 0 => if v == 0 { 1 } else { v },
+            Some(v) if (lo >> (128 - s)) == 0 => {
+                if v == 0 { 1 } else { v }
+            }
             _ => u128::MAX,
         };
     }
     if net_shift == 0 {
-        return if hi != 0 { u128::MAX } else if lo == 0 { 1 } else { lo };
+        return if hi != 0 {
+            u128::MAX
+        } else if lo == 0 {
+            1
+        } else {
+            lo
+        };
     }
     let rshift = (-net_shift) as u128;
-    if rshift >= 256 { return 1; }
+    if rshift >= 256 {
+        return 1;
+    }
     if rshift >= 128 {
         let res = hi >> ((rshift - 128) as u32);
         return if res == 0 { 1 } else { res };
     }
     let s = rshift as u32;
-    if (hi >> s) != 0 { return u128::MAX; }
+    if (hi >> s) != 0 {
+        return u128::MAX;
+    }
     let res = (hi << (128 - s)) | (lo >> s);
     if res == 0 { 1 } else { res }
 }
 
-/// Selects the worker's [`PouwPowerMode`] from hardware telemetry.
+/// Selects the canonical [`PowerSchedulerMode`] from hardware telemetry.
 ///
-/// Battery conservation triggers below `8000` bps unless verified solar surplus is active.
-/// `SolarAbsorption` requires `TELEMETRY_FLAG_SOLAR_SURPLUS` AND
-/// `(!on_battery || sample.solar_surplus_milliwatts > 0)`.
+/// Strips `TELEMETRY_FLAG_SOLAR_SURPLUS` unless `solar_surplus_milliwatts > 0` and strips
+/// `TELEMETRY_FLAG_THERMAL_65C_DEMAND` unless `thermal_tank_temp_mc < 62_000`, then delegates
+/// directly to [`PowerTelemetrySample::scheduler_mode`].
 #[inline]
-pub const fn select_pouw_power_mode(sample: &PowerTelemetrySample) -> PouwPowerMode {
-    let on_battery = sample.has_flag(TELEMETRY_FLAG_ON_BATTERY);
-    let solar_active = sample.has_flag(TELEMETRY_FLAG_SOLAR_SURPLUS)
-        && (!on_battery || sample.solar_surplus_milliwatts > 0);
-    if on_battery && !solar_active && sample.battery_soc_bps < BATTERY_CONSERVATION_THRESHOLD_BPS {
-        PouwPowerMode::ConservationOnly
-    } else if solar_active {
-        PouwPowerMode::SolarAbsorption
-    } else if sample.has_flag(TELEMETRY_FLAG_THERMAL_65C_DEMAND) {
-        PouwPowerMode::ThermalDemand
-    } else {
-        PouwPowerMode::BalancedCivic
+pub const fn select_pouw_power_mode(sample: &PowerTelemetrySample) -> PowerSchedulerMode {
+    let mut flags = sample.flags;
+    if sample.solar_surplus_milliwatts == 0 {
+        flags &= !TELEMETRY_FLAG_SOLAR_SURPLUS;
     }
+    if sample.thermal_tank_temp_mc >= THERMAL_TANK_CUTOFF_MC {
+        flags &= !TELEMETRY_FLAG_THERMAL_65C_DEMAND;
+    }
+    let sanitized = PowerTelemetrySample {
+        instantaneous_milliwatts: sample.instantaneous_milliwatts,
+        die_temp_mc: sample.die_temp_mc,
+        battery_soc_bps: sample.battery_soc_bps,
+        flags,
+        exergy_recovered_bps: sample.exergy_recovered_bps,
+        energy_source_class: sample.energy_source_class,
+        reserved_pad: sample.reserved_pad,
+        solar_surplus_milliwatts: sample.solar_surplus_milliwatts,
+        thermal_tank_temp_mc: sample.thermal_tank_temp_mc,
+        sample_timestamp_ms: sample.sample_timestamp_ms,
+    };
+    sanitized.scheduler_mode()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anvil_core::{BATTERY_CONSERVATION_THRESHOLD_BPS, TELEMETRY_FLAG_ON_BATTERY};
 
     #[test]
     fn aserti3_2d_exact_monotonic_and_extremes() {
@@ -133,31 +151,45 @@ mod tests {
     }
 
     #[test]
-    fn power_mode_selection_guards_battery_and_solar() {
-        assert_eq!(PouwPowerMode::ConservationOnly as u8, 0x01);
-        assert_eq!(PouwPowerMode::ThermalDemand as u8, 0x02);
-        assert_eq!(PouwPowerMode::SolarAbsorption as u8, 0x03);
-        assert_eq!(PouwPowerMode::BalancedCivic as u8, 0x04);
-
-        let low_bat = PowerTelemetrySample::new(7_999, 5_000, 40_000, TELEMETRY_FLAG_ON_BATTERY);
-        assert_eq!(select_pouw_power_mode(&low_bat), PouwPowerMode::ConservationOnly);
+    fn power_mode_delegates_to_canonical_anvil_with_physical_guards() {
+        let low_bat = PowerTelemetrySample::new(
+            BATTERY_CONSERVATION_THRESHOLD_BPS - 1,
+            5_000,
+            40_000,
+            TELEMETRY_FLAG_ON_BATTERY,
+        );
+        assert_eq!(select_pouw_power_mode(&low_bat), PowerSchedulerMode::ConservationOnly);
 
         let fake_solar_bat = PowerTelemetrySample::new(
-            7_999, 5_000, 40_000, TELEMETRY_FLAG_ON_BATTERY | TELEMETRY_FLAG_SOLAR_SURPLUS,
+            7_999,
+            5_000,
+            40_000,
+            TELEMETRY_FLAG_ON_BATTERY | TELEMETRY_FLAG_SOLAR_SURPLUS,
         );
-        assert_eq!(select_pouw_power_mode(&fake_solar_bat), PouwPowerMode::ConservationOnly);
+        assert_eq!(select_pouw_power_mode(&fake_solar_bat), PowerSchedulerMode::ConservationOnly);
+
+        let mut fake_solar_ac = PowerTelemetrySample::new(10_000, 30_000, 45_000, TELEMETRY_FLAG_SOLAR_SURPLUS);
+        fake_solar_ac.solar_surplus_milliwatts = 0;
+        assert_eq!(select_pouw_power_mode(&fake_solar_ac), PowerSchedulerMode::BalancedCivic);
 
         let mut real_solar_bat = fake_solar_bat;
         real_solar_bat.solar_surplus_milliwatts = 12_000;
-        assert_eq!(select_pouw_power_mode(&real_solar_bat), PouwPowerMode::SolarAbsorption);
+        assert_eq!(select_pouw_power_mode(&real_solar_bat), PowerSchedulerMode::SolarAbsorption);
 
-        let ac_solar = PowerTelemetrySample::new(0, 45_000, 55_000, TELEMETRY_FLAG_SOLAR_SURPLUS);
-        assert_eq!(select_pouw_power_mode(&ac_solar), PouwPowerMode::SolarAbsorption);
+        let mut thermal_ok = PowerTelemetrySample::new(
+            8_000,
+            60_000,
+            60_000,
+            TELEMETRY_FLAG_ON_BATTERY | TELEMETRY_FLAG_THERMAL_65C_DEMAND,
+        );
+        thermal_ok.thermal_tank_temp_mc = 61_999;
+        assert_eq!(select_pouw_power_mode(&thermal_ok), PowerSchedulerMode::ThermalDemand);
 
-        let thermal = PowerTelemetrySample::new(8_000, 60_000, 60_000, TELEMETRY_FLAG_ON_BATTERY | TELEMETRY_FLAG_THERMAL_65C_DEMAND);
-        assert_eq!(select_pouw_power_mode(&thermal), PouwPowerMode::ThermalDemand);
+        let mut thermal_full = thermal_ok;
+        thermal_full.thermal_tank_temp_mc = 62_000;
+        assert_eq!(select_pouw_power_mode(&thermal_full), PowerSchedulerMode::BalancedCivic);
 
         let balanced = PowerTelemetrySample::new(8_000, 20_000, 45_000, TELEMETRY_FLAG_ON_BATTERY);
-        assert_eq!(select_pouw_power_mode(&balanced), PouwPowerMode::BalancedCivic);
+        assert_eq!(select_pouw_power_mode(&balanced), PowerSchedulerMode::BalancedCivic);
     }
 }

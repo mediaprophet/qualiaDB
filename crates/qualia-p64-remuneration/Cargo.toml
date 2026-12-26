@@ -27,4 +27,5 @@ qualia-p64-runtime = { workspace = true }
 qualia-p64-scorer = { workspace = true }
 qualia-p64-trunks = { workspace = true }
 qualia-tax-vault = { workspace = true }
+sha2 = { workspace = true, default-features = false }
 synth-transpile = { workspace = true }

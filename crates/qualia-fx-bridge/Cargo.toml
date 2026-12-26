@@ -3,7 +3,7 @@ name = "qualia-fx-bridge"
 version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
-description = "QualiaDB #![no_std] tri-tranche SHACL transferability gates, DAF Act 2026 warehouse receipts, selective ESG facet unbundling, and ISO 20022 atomic DvP locks"
+description = "QualiaDB #![no_std] tri-tranche SHACL transferability gates, ML-DSA-65 DAF Act 2026 warehouse receipts, selective ESG facet unbundling, and ISO 20022 atomic DvP locks"
 repository = "https://github.com/mediaprophet/qualiaDB"
 license-file = "../../LICENSE"
 publish = false
@@ -15,6 +15,7 @@ std = ["alloc"]
 
 [dependencies]
 blake3 = { workspace = true }
+ml-dsa = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-thermodynamics = { workspace = true }
 qualia-token-media = { workspace = true }

@@ -21,6 +21,7 @@ qualia-client-core = { workspace = true }
 qualia-solid-bridge = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-esg = { workspace = true }
+hmc-kit = { workspace = true }
 ml-dsa = { workspace = true }
 qualia-p64-runtime = { workspace = true }
 qualia-p64-scorer = { workspace = true }
@@ -55,6 +56,7 @@ spargebra = "0.4"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+qualia-snow = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 io-uring = "0.7.12"

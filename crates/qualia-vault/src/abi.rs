@@ -260,6 +260,12 @@ impl ScopedVelocityEnvelope {
 }
 
 /// 80-byte non-overlapping partition sub-quota lease preventing split-island double-spends.
+///
+/// ABI note: this 80-byte wire header carries no embedded `sub_quota_units: LeU128` field or
+/// reserved padding (preserving cross-crate `size_of` compatibility). Callers enforcing offline
+/// island spend budgets must pair it with `qualia_snow::IslandLeaseAccount` (which carries
+/// `allocated_quota_units: LeU128` and `spent_units: LeU128`) or an equivalent authenticated
+/// companion quota record.
 #[repr(C, align(8))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct PartitionEpochLease {
@@ -296,6 +302,10 @@ impl PartitionEpochLease {
 }
 
 /// 3,504-byte hybrid post-quantum (`ML-DSA-65`) and `secp256k1` Schnorr state channel voucher.
+///
+/// Vol I §3.4 errata: `rln_slot_and_nullifier_y` is at byte offset `88` (after `sequence_nonce`
+/// at `80`), shifting `epoch_anchor` to `96`, `schnorr_sig_64` to `128`, `ml_dsa_65_sig` to `192`,
+/// and `_trailing_padding` to `3_501` for an exact 8-byte aligned total size of `3_504` bytes.
 #[repr(C, align(8))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct HybridChannelVoucher {
@@ -307,7 +317,7 @@ pub struct HybridChannelVoucher {
     pub cumulative_units: LeU128,
     /// Strictly monotonic sequence counter.
     pub sequence_nonce: u64,
-    /// Packed `[32..64]` RLN velocity epoch slot and `[0..32]` `M31` nullifier `y` (offset 88).
+    /// Packed `[32..64]` RLN velocity epoch slot and `[0..32]` `M31` nullifier `y` (Vol I §3.4 errata: offset `88`).
     pub rln_slot_and_nullifier_y: u64,
     /// Latest finalized `qualia-snow` / PoUW checkpoint digest.
     pub epoch_anchor: [u8; 32],

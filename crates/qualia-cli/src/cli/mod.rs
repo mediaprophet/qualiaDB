@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
 mod app;
 mod evaluate;
 mod inference_policy;
@@ -296,6 +298,9 @@ pub enum Commands {
         /// Hex-encoded trusted fiduciary ML-DSA-65 public key (3,904 hex chars, optional 0x prefix).
         #[arg(long, required_unless_present = "trusted_fiduciary_pk", conflicts_with = "trusted_fiduciary_pk")]
         trusted_fiduciary_pk_hex: Option<String>,
+        /// Optional path to the `.hmc` v1.1 evidence bundle verified against `hmc_assurance_bundle_root`.
+        #[arg(long)]
+        hmc_bundle: Option<PathBuf>,
     },
     /// Compile and ML-DSA-65 sign a Turtle fiscal instrument into a 4 KiB-aligned `.q42` cartridge.
     CompileInstrument {
@@ -305,25 +310,31 @@ pub enum Commands {
         /// Output signed `.q42` instrument cartridge path.
         #[arg(long)]
         output: PathBuf,
+        /// Path to real `.10d` v2 or `.hmc` v1.1 fiscal seal container bound into `fiscal_crest_digest`.
+        #[arg(long)]
+        fiscal_seal: PathBuf,
         /// Effective start epoch in Unix seconds.
         #[arg(long)]
         effective_from: u64,
         /// Effective end epoch in Unix seconds.
         #[arg(long)]
         effective_to: u64,
-        /// Optional 32-byte hex-encoded ML-DSA-65 seed (64 hex chars); uses OS entropy if omitted.
-        #[arg(long)]
-        seed_hex: Option<String>,
+        /// Environment variable name holding a 32-byte hex-encoded ML-DSA-65 fiduciary seed (repeatable, 1..=4 total).
+        #[arg(long = "seed-hex-env")]
+        seed_hex_env: Vec<String>,
+        /// Path to a file holding a 32-byte raw or 64-hex-char ML-DSA-65 fiduciary seed (repeatable, 1..=4 total).
+        #[arg(long = "seed-file")]
+        seed_file: Vec<PathBuf>,
     },
     /// Score a VibeScript/Turtle rollout deterministically in basis points (0..=10,000).
     ScoreRollout {
         /// Read a JSON request envelope (`synth-p64-forge` or explicit rule envelope) from stdin.
         #[arg(long, conflicts_with_all = ["trunk_rules", "domain_rules", "input"])]
         stdin_json: bool,
-        /// Path to trunk rule set file (JSON or key=value text).
+        /// Path to trunk rule set file (`.n3`, `.ttl`, `.q42`, JSON, or key=value text).
         #[arg(long, required_unless_present = "stdin_json")]
         trunk_rules: Option<PathBuf>,
-        /// Path to domain rule set file (JSON or key=value text).
+        /// Path to domain rule set file (`.n3`, `.ttl`, `.q42`, JSON, or key=value text).
         #[arg(long, required_unless_present = "stdin_json")]
         domain_rules: Option<PathBuf>,
         /// Path to rollout input file (JSON envelope or raw `.vibe`/Turtle text).
@@ -338,6 +349,12 @@ pub enum Commands {
         /// Output signed `.p64` cartridge path.
         #[arg(long)]
         output: PathBuf,
+        /// Explicit canonical cartridge URI (`qualia://`, `q42://`, or `hmc://`).
+        #[arg(long)]
+        cartridge_uri: String,
+        /// Explicit active parameter tier (`1..=4`).
+        #[arg(long)]
+        param_tier: u8,
         /// Comma-separated monotonic Matryoshka LoD byte offsets: `L3,L2,L1,L0`.
         #[arg(long)]
         matryoshka_lods: String,
@@ -350,17 +367,20 @@ pub enum Commands {
         /// Optional 32-byte hex host backbone SHA-256 digest (required for `host-lora-stack`).
         #[arg(long)]
         host_sha256_hex: Option<String>,
-        /// Optional 32-byte hex knowledge `.q42` SHA-256 digest.
+        /// Required 32-byte hex knowledge `.q42` SHA-256 digest.
         #[arg(long)]
-        knowledge_q42_sha256_hex: Option<String>,
-        /// Optional 32-byte hex rules `.q42` SHA-256 digest.
+        knowledge_q42_sha256_hex: String,
+        /// Required 32-byte hex rules `.q42` SHA-256 digest.
         #[arg(long)]
-        rules_q42_sha256_hex: Option<String>,
-        /// Optional forge energy expenditure in milliwatt-hours.
+        rules_q42_sha256_hex: String,
+        /// Required positive forge energy expenditure in milliwatt-hours (`> 0`).
         #[arg(long)]
-        forge_energy_mwh: Option<u64>,
-        /// Optional 32-byte hex-encoded ML-DSA-65 seed (64 hex chars); uses OS entropy if omitted.
-        #[arg(long)]
-        seed_hex: Option<String>,
+        forge_energy_mwh: u64,
+        /// Env var name holding a 32-byte hex-encoded ML-DSA-65 seed; uses OS entropy if omitted with `--seed-file`.
+        #[arg(long = "seed-hex-env", conflicts_with = "seed_file")]
+        seed_hex_env: Option<String>,
+        /// Path to file holding a 32-byte raw or 64-hex-char ML-DSA-65 seed.
+        #[arg(long = "seed-file", conflicts_with = "seed_hex_env")]
+        seed_file: Option<PathBuf>,
     },
 }

@@ -78,37 +78,118 @@ pub const fn m31_inv(a: u32) -> Option<u32> {
     Some(acc)
 }
 
-/// Deterministically maps a 32-byte transaction digest into an `M31` x-coordinate via `SHAKE-256`.
+/// Derives the bijective per-channel RLN `epoch_slot` from `(channel_id, sequence_nonce)`,
+/// rejecting `sequence_nonce > u32::MAX` so nonces cannot wrap onto earlier slots.
+pub fn try_derive_voucher_rln_slot(channel_id: &[u8; 32], sequence_nonce: u64) -> Option<u32> {
+    if sequence_nonce > u32::MAX as u64 {
+        return None;
+    }
+    Some(derive_voucher_rln_slot(channel_id, sequence_nonce))
+}
+
+/// Derives the wrapping per-channel RLN `epoch_slot` from `(channel_id, sequence_nonce)`.
+///
+/// Computes `base = u32::from_le_bytes(BLAKE3("qualia-vault/rln-voucher-slot/v2\0" || channel_id)[0..4])`
+/// and returns `base.wrapping_add(sequence_nonce as u32)`. Prefer [`try_derive_voucher_rln_slot`]
+/// for voucher signing and verification so `sequence_nonce > u32::MAX` fails closed.
+pub fn derive_voucher_rln_slot(channel_id: &[u8; 32], sequence_nonce: u64) -> u32 {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"qualia-vault/rln-voucher-slot/v2\0");
+    hasher.update(channel_id);
+    let digest = hasher.finalize();
+    let b = digest.as_bytes();
+    let base = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    base.wrapping_add(sequence_nonce as u32)
+}
+
+/// Deterministically maps a 32-byte transaction digest into a non-zero `M31` x-coordinate (`1..M31_PRIME`).
 pub fn digest_to_m31_x(digest: &[u8; 32]) -> u32 {
     let mut hasher = Shake256::default();
     hasher.update(b"qualia-vault/rln-x/v1\0");
     hasher.update(digest);
     let mut reader = hasher.finalize_xof();
     let mut buf = [0u8; 8];
-    reader.read(&mut buf);
-    m31_reduce(u64::from_le_bytes(buf))
+    loop {
+        reader.read(&mut buf);
+        let x = m31_reduce(u64::from_le_bytes(buf));
+        if x != 0 {
+            return x;
+        }
+    }
 }
 
-/// Derives the per-slot polynomial slope `a_1 = SHAKE-256(slash_key || epoch_slot) mod M31`.
+/// Derives a non-zero per-slot polynomial slope `a_1` in `1..M31_PRIME` matching the width-4
+/// 24-round Poseidon-M31 (Davies-Meyer) PRF evaluated with `entity_blinding_salt = &[0u8; 32]`.
 pub fn derive_slot_slope(slash_key: u32, epoch_slot: u32) -> u32 {
     let canonical_key = m31_reduce(slash_key as u64);
-    let mut hasher = Shake256::default();
-    hasher.update(b"qualia-vault/rln-slope/v1\0");
-    hasher.update(&canonical_key.to_le_bytes());
-    hasher.update(&epoch_slot.to_le_bytes());
-    let mut reader = hasher.finalize_xof();
-    let mut buf = [0u8; 8];
-    reader.read(&mut buf);
-    m31_reduce(u64::from_le_bytes(buf))
+    let raw = crate::rln_zk_circuit::eval_slot_state_raw(canonical_key, &[0u8; 32], epoch_slot)[0];
+    if raw == 0 {
+        1
+    } else {
+        raw
+    }
 }
 
-/// Evaluates `y = slash_key + a_1 * x (mod M31)` for `(epoch_slot, msg_digest)`.
+/// Computes `BLAKE3("qualia:rln-poly:v1" || a0_le || a1_le || salt)` committing a linear RLN polynomial.
+pub fn rln_poly_commitment(a0: u32, a1: u32, salt: &[u8; 32]) -> [u8; 32] {
+    let a0_c = m31_reduce(a0 as u64);
+    let a1_c = m31_reduce(a1 as u64);
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"qualia:rln-poly:v1");
+    hasher.update(&a0_c.to_le_bytes());
+    hasher.update(&a1_c.to_le_bytes());
+    hasher.update(salt);
+    *hasher.finalize().as_bytes()
+}
+
+/// Evaluates `y = slash_key + a_1 * x (mod M31)` for `(epoch_slot, msg_digest)` using the
+/// unblinded compatibility slope (`entity_blinding_salt = &[0u8; 32]`).
 pub fn evaluate_rln_share(slash_key: u32, epoch_slot: u32, msg_digest: &[u8; 32]) -> RlnShare {
     let a0 = m31_reduce(slash_key as u64);
     let a1 = derive_slot_slope(a0, epoch_slot);
     let x = digest_to_m31_x(msg_digest);
     let y = m31_add(a0, m31_mul(a1, x));
     RlnShare { epoch_slot, x, y }
+}
+
+/// Evaluates a blinded deterministic RLN share using the 24-round Poseidon-M31-DM PRF keyed by
+/// `(a0, entity_blinding_salt, epoch_slot)`.
+///
+/// Returns `None` if `a0` or the derived slope `a1` falls outside `1..M31_PRIME`.
+pub fn evaluate_rln_share_blinded(
+    a0: u32,
+    entity_blinding_salt: &[u8; 32],
+    epoch_slot: u32,
+    msg_digest: &[u8; 32],
+) -> Option<RlnShare> {
+    if a0 == 0 || a0 >= M31_PRIME {
+        return None;
+    }
+    let a1 = crate::rln_zk_circuit::eval_slot_state_raw(a0, entity_blinding_salt, epoch_slot)[0];
+    if a1 == 0 {
+        return None;
+    }
+    let x = digest_to_m31_x(msg_digest);
+    let y = m31_add(a0, m31_mul(a1, x));
+    Some(RlnShare { epoch_slot, x, y })
+}
+
+/// Evaluates an RLN share and returns its binding polynomial commitment when `slash_key` is in `1..M31_PRIME`.
+pub fn evaluate_rln_share_with_commitment(
+    slash_key: u32,
+    epoch_slot: u32,
+    msg_digest: &[u8; 32],
+    salt: &[u8; 32],
+) -> Option<(RlnShare, [u8; 32])> {
+    if slash_key == 0 || slash_key >= M31_PRIME {
+        return None;
+    }
+    let a1 = derive_slot_slope(slash_key, epoch_slot);
+    let x = digest_to_m31_x(msg_digest);
+    let y = m31_add(slash_key, m31_mul(a1, x));
+    let share = RlnShare { epoch_slot, x, y };
+    let commitment = rln_poly_commitment(slash_key, a1, salt);
+    Some((share, commitment))
 }
 
 /// Returns `true` when two shares occupy the same `epoch_slot` with distinct `x` coordinates.

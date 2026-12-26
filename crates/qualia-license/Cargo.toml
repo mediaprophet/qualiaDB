@@ -18,4 +18,5 @@ blake3 = { workspace = true }
 k256 = { workspace = true }
 ml-dsa = { workspace = true }
 qualia-juris = { workspace = true }
+qualia-snow = { workspace = true }
 qualia-vault = { workspace = true }

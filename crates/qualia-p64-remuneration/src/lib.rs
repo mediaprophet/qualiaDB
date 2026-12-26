@@ -7,22 +7,30 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod attestation;
 pub mod ledger;
 pub mod receipt;
 
 use core::mem::{align_of, size_of};
 use qualia_license::{BlindedHumanitarianCredential, LicenseCallerClass, LicenseError};
-use qualia_vault::{LeU128, BASIS_POINTS_ONE_HUNDRED_PCT};
+use qualia_tax::TaxError;
+use qualia_vault::{ct_eq_32, LeU128, BASIS_POINTS_ONE_HUNDRED_PCT};
 
+pub use attestation::{
+    ReforgeAttestationBundle, SignedReforgeEnergyAttestation, SignedValidationEffortAttestation,
+    P64_ENERGY_ATTEST_MLDSA_CTX, P64_VALIDATION_ATTEST_MLDSA_CTX,
+};
 pub use ledger::{
     CartridgeLedgerConfig, CartridgeRecoupmentLedger, HostReforgeRecord,
-    InvocationAccountingResult, RecoupmentPhase, SessionNonceEntry,
+    InvocationAccountingResult, LastInvocationProof, RecoupmentPhase, SessionNonceEntry,
 };
 pub use receipt::{
-    issuer_pk_digest_of, sign_invocation_receipt, to_settlement_tax_plan,
-    verify_invocation_receipt_pinned, InvocationReceiptDraft, P64InvocationReceipt,
-    P64_RECEIPT_MLDSA_CTX, RECEIPT_FLAG_CAP_STRADDLED, RECEIPT_FLAG_EXEMPT_ZERO_FEE,
-    RECEIPT_FLAG_KNOWN_MASK, RECEIPT_FLAG_NON_COMMERCIAL_CIVIC,
+    issuer_pk_digest_of, sign_invocation_receipt, sign_invocation_receipt_from_ledger,
+    sign_invocation_receipt_with_sunset, to_settlement_tax_plan_verified,
+    verify_invocation_receipt_pinned, verify_invocation_receipt_pinned_with_sunset,
+    InvocationReceiptDraft, P64InvocationReceipt, P64_RECEIPT_MLDSA_CTX,
+    RECEIPT_FLAG_CAP_STRADDLED, RECEIPT_FLAG_EXEMPT_ZERO_FEE, RECEIPT_FLAG_HUMANITARIAN_ZERO_FEE,
+    RECEIPT_FLAG_KNOWN_MASK, RECEIPT_FLAG_NON_COMMERCIAL_CIVIC, RECEIPT_FLAG_RECOUPED_SUNSET,
 };
 
 /// Transparent alias aligning with `qualia-license`'s pinned zero-cost credential type.
@@ -51,11 +59,27 @@ pub enum RemunerationError {
     BelowThermodynamicFloor { agreed: LeU128, floor: LeU128 },
     NonMonotonicSessionNonce { prev: u64, next: u64 },
     SessionCapacityFull,
+    InvalidCartridgeDigest,
+    ZeroNonce,
+    UnknownSession,
+    LedgerStateMismatch,
+    MissingThresholdCertificate,
+    InvalidThresholdCertificate,
+    UntrustedMeteringAuthority,
+    InvalidEnergyAttestation,
+    UntrustedValidator,
+    InvalidValidationAttestation,
+    TaxEvaluation(TaxError),
     InvalidHostBackbone,
     SameHostBackbone,
+    HostBackboneReused,
     NonMonotonicReforgeNonce { prev: u64, next: u64 },
     ReforgeCapacityFull,
     ZeroOrUnverifiedEnergyReceipt,
+    CharterMismatch,
+    NonMonotonicEpoch,
+    ValidatorEqualsMeteringAuthority,
+    OntologyMismatch,
 }
 
 /// Axiom 1 caller obligation class separating natural persons from commercial actors.
@@ -103,6 +127,9 @@ pub fn evaluate_agent_obligation(
         });
     }
     let cred = credential.ok_or(RemunerationError::MissingExemptCredential)?;
+    if ct_eq_32(&cred.subject_commitment, &[0u8; 32]) {
+        return Err(RemunerationError::InvalidExemptCredential);
+    }
     let class_ok = match caller {
         P64AgentObligationClass::NaturalPerson => matches!(
             cred.caller_class,
@@ -132,6 +159,42 @@ pub fn evaluate_agent_obligation(
         obligation_due: LeU128::ZERO,
         receipt_flags: RECEIPT_FLAG_EXEMPT_ZERO_FEE | extra,
     })
+}
+
+/// Freshness-bound variant verifying non-zero `subject_commitment`, `presentation_nonce`, and
+/// `context_digest`, returning a domain-separated BLAKE3 binding digest derived from the
+/// credential's unlinkable per-presentation token.
+pub fn evaluate_agent_obligation_with_nonce(
+    caller: P64AgentObligationClass,
+    credential: Option<&BlindedHumanitarianCredential>,
+    presentation_nonce: &[u8; 32],
+    context_digest: &[u8; 32],
+    trusted_issuer_pk_digests: &[[u8; 32]],
+    now_epoch: u64,
+    commercial_obligation: LeU128,
+) -> Result<(AsymmetricInvocationDecision, [u8; 32]), RemunerationError> {
+    let decision = evaluate_agent_obligation(
+        caller, credential, trusted_issuer_pk_digests, now_epoch, commercial_obligation,
+    )?;
+    if !decision.exempt_zero_fee {
+        return Ok((decision, [0u8; 32]));
+    }
+    if ct_eq_32(presentation_nonce, &[0u8; 32]) {
+        return Err(RemunerationError::ZeroNonce);
+    }
+    if ct_eq_32(context_digest, &[0u8; 32]) {
+        return Err(RemunerationError::InvalidExemptCredential);
+    }
+    let cred = credential.ok_or(RemunerationError::MissingExemptCredential)?;
+    let pres_token = cred.derive_presentation_token(now_epoch, presentation_nonce);
+    let mut h = blake3::Hasher::new();
+    h.update(b"qualia-p64-remuneration/exempt-presentation/v1\0");
+    h.update(&pres_token);
+    h.update(presentation_nonce);
+    h.update(context_digest);
+    h.update(&now_epoch.to_le_bytes());
+    h.update(&[caller as u8]);
+    Ok((decision, *h.finalize().as_bytes()))
 }
 
 /// Axiom 2 basis-point weights for the 4-class full-stack contribution pool (sum == `10_000`).

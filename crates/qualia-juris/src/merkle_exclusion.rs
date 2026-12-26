@@ -149,6 +149,9 @@ impl MerkleInclusionProof {
             len = (len + 1) >> 1;
         }
         if used != self.depth as usize { return Err(JurisError::InvalidMerkleProof); }
+        if self.siblings[used..].iter().any(|s| *s != [0u8; 32]) {
+            return Err(JurisError::InvalidMerkleProof);
+        }
         let candidate = hash_root(self.total_leaves, &cur);
         if ct_eq_32(&candidate, committed_root) { Ok(()) } else { Err(JurisError::InvalidMerkleProof) }
     }

@@ -14,6 +14,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true, default-features = true }
 hex = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde", "js"] }
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
 qualia-cooperative-core = { workspace = true }
 # vibe: InstantBridge / SpatialAnchorLite conversions (feature `qualia`)
 vibe = { workspace = true, optional = true }

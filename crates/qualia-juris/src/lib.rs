@@ -1,36 +1,30 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
+//! `#![no_std]` international jurisprudence, UNSCR humanitarian carve-out verification,
+//! acyclic UBO Merkle exclusion, ISO-3166 nexus enforcement, and biosecurity IBC gates.
+
 #![no_std]
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
+pub mod biosecurity;
 pub mod merkle_exclusion;
 
+pub use biosecurity::{
+    compute_bio_motif_binding_digest, ibc_clearance_message, verify_bio_zero_phi_and_motifs,
+    verify_biosecurity_ibc_clearance, zero_phi_forbidden_qhashes, BiosecurityClearanceInput,
+    IbcClearanceAttestation, CTX_IBC_BIOSECURITY_CLEARANCE, MIN_IBC_CLEARANCES,
+    ZERO_PHI_FORBIDDEN_IRIS,
+};
 pub use merkle_exclusion::{
     build_exclusion_proof, build_inclusion_proof, compute_sorted_merkle_root, MerkleExclusionProof,
     MerkleInclusionProof, MAX_MERKLE_DEPTH,
 };
+pub use qualia_vault::{ct_eq_32, ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN};
 
-use ml_dsa::{KeyInit, MlDsa65, Signature, VerifyingKey};
-
-pub const ML_DSA_65_PK_LEN: usize = 1_952;
-pub const ML_DSA_65_SIG_LEN: usize = 3_309;
-pub const MIN_IBC_CLEARANCES: usize = 2;
 pub const MAX_UBO_GRAPH_NODES: usize = 64;
-pub const CTX_IBC_BIOSECURITY_CLEARANCE: &[u8] = b"qualia:juris:ibc-biosecurity:v1";
-
-#[inline]
-pub fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
-    let mut diff = 0u8;
-    let mut i = 0usize;
-    while i < 32 {
-        diff |= a[i] ^ b[i];
-        i += 1;
-    }
-    core::hint::black_box(diff) == 0
-}
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -49,6 +43,7 @@ pub enum JurisError {
     UnsortedOrDuplicateLeaves,
     EmptyExclusionSet,
     MissingToxinExclusionRoot,
+    MissingMotifBinding,
     InsufficientIbcClearances,
     UntrustedIbcBody,
     DuplicateIbcClearance,
@@ -58,7 +53,11 @@ pub enum JurisError {
     UboGraphCycleDetected,
     UboGraphTooDeep,
     MissingNaturalPersonLeaf,
+    NaturalPersonWithParents,
     InvalidGraphIndex,
+    InvalidJurisdictionCode,
+    MissingFiduciaryEndorsement,
+    UboRootSubjectMismatch,
 }
 
 /// Four-way actor classification firewall (NaturalPerson never reduced to PersonaFicta or AutomatedAgent).
@@ -71,6 +70,32 @@ pub enum EntityClass {
     AutomatedAgent = 0x04,
 }
 
+/// Pinned proof digest matched in constant time against a caller-supplied allowlist.
+#[derive(Copy, Clone, Debug)]
+pub struct VerifiedCredentialDigest<'a> {
+    pub proof_digest: [u8; 32],
+    pub pinned_allowlist: &'a [[u8; 32]],
+}
+
+impl VerifiedCredentialDigest<'_> {
+    pub fn is_valid(&self) -> bool {
+        if self.proof_digest == [0u8; 32] || self.pinned_allowlist.is_empty() {
+            return false;
+        }
+        let mut matched = false;
+        for pinned in self.pinned_allowlist {
+            if *pinned != [0u8; 32] {
+                matched |= ct_eq_32(&self.proof_digest, pinned);
+            }
+        }
+        matched
+    }
+}
+
+fn verify_cred(cred: Option<&VerifiedCredentialDigest<'_>>) -> bool {
+    cred.is_some_and(VerifiedCredentialDigest::is_valid)
+}
+
 #[derive(Copy, Clone, Debug)]
 pub struct UboNode<'a> {
     pub entity_digest: [u8; 32],
@@ -79,14 +104,23 @@ pub struct UboNode<'a> {
     pub exclusion_proof: Option<&'a MerkleExclusionProof>,
 }
 
-/// Iterative cycle-safe UBO Merkle-exclusion traversal enforcing acyclic resolution to NaturalPerson leaves.
-pub fn verify_persona_ficta_ubo_exclusions(
+fn verify_ubo_graph_inner(
     nodes: &[UboNode<'_>],
     root_index: usize,
-    sanctions_root: &[u8; 32],
+    subject_digest: Option<&[u8; 32]>,
+    sanctions_root: Option<&[u8; 32]>,
 ) -> Result<(), JurisError> {
-    if nodes.is_empty() || root_index >= nodes.len() { return Err(JurisError::InvalidGraphIndex); }
-    if nodes.len() > MAX_UBO_GRAPH_NODES { return Err(JurisError::UboGraphTooDeep); }
+    if nodes.is_empty() || root_index >= nodes.len() {
+        return Err(JurisError::InvalidGraphIndex);
+    }
+    if nodes.len() > MAX_UBO_GRAPH_NODES {
+        return Err(JurisError::UboGraphTooDeep);
+    }
+    if let Some(expected_subj) = subject_digest {
+        if !ct_eq_32(&nodes[root_index].entity_digest, expected_subj) {
+            return Err(JurisError::UboRootSubjectMismatch);
+        }
+    }
     let (mut visited, mut on_path) = ([false; MAX_UBO_GRAPH_NODES], [false; MAX_UBO_GRAPH_NODES]);
     let (mut stack, mut sp) = ([(0usize, 0usize); MAX_UBO_GRAPH_NODES], 1usize);
     on_path[root_index] = true;
@@ -96,8 +130,16 @@ pub fn verify_persona_ficta_ubo_exclusions(
         let (idx, child_pos) = stack[sp - 1];
         let node = &nodes[idx];
         if child_pos == 0 {
-            let proof = node.exclusion_proof.ok_or(JurisError::InvalidMerkleProof)?;
-            proof.verify(&node.entity_digest, sanctions_root)?;
+            if node.entity_digest == [0u8; 32] {
+                return Err(JurisError::InvalidMerkleProof);
+            }
+            if node.entity_class == EntityClass::NaturalPerson && !node.parent_indices.is_empty() {
+                return Err(JurisError::NaturalPersonWithParents);
+            }
+            if let Some(root) = sanctions_root {
+                let proof = node.exclusion_proof.ok_or(JurisError::InvalidMerkleProof)?;
+                proof.verify(&node.entity_digest, root)?;
+            }
             if node.entity_class != EntityClass::NaturalPerson && node.parent_indices.is_empty() {
                 return Err(JurisError::MissingNaturalPersonLeaf);
             }
@@ -105,10 +147,16 @@ pub fn verify_persona_ficta_ubo_exclusions(
         if child_pos < node.parent_indices.len() {
             let next_idx = node.parent_indices[child_pos];
             stack[sp - 1].1 = child_pos + 1;
-            if next_idx >= nodes.len() { return Err(JurisError::InvalidGraphIndex); }
-            if on_path[next_idx] { return Err(JurisError::UboGraphCycleDetected); }
+            if next_idx >= nodes.len() {
+                return Err(JurisError::InvalidGraphIndex);
+            }
+            if on_path[next_idx] {
+                return Err(JurisError::UboGraphCycleDetected);
+            }
             if !visited[next_idx] {
-                if sp >= MAX_UBO_GRAPH_NODES { return Err(JurisError::UboGraphTooDeep); }
+                if sp >= MAX_UBO_GRAPH_NODES {
+                    return Err(JurisError::UboGraphTooDeep);
+                }
                 on_path[next_idx] = true;
                 stack[sp] = (next_idx, 0);
                 sp += 1;
@@ -122,71 +170,14 @@ pub fn verify_persona_ficta_ubo_exclusions(
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IbcClearanceAttestation {
-    pub ibc_public_key: [u8; ML_DSA_65_PK_LEN],
-    pub signature: [u8; ML_DSA_65_SIG_LEN],
-    pub accredited_body_id: [u8; 32],
-    pub expiry_epoch: u64,
-}
-
-#[derive(Copy, Clone, Debug)]
-pub struct BiosecurityClearanceInput<'a> {
-    pub target_structure_hmc_blake3: [u8; 32],
-    pub motif_digest: [u8; 32],
-    pub toxin_exclusion_root: [u8; 32],
-    pub toxin_exclusion_proof: &'a MerkleExclusionProof,
-    pub zero_phi_verified: bool,
-    pub now_epoch: u64,
-    pub trusted_ibc_pk_digests: &'a [[u8; 32]],
-    pub attestations: &'a [IbcClearanceAttestation],
-}
-
-pub fn ibc_clearance_message(
-    target_structure_hmc_blake3: &[u8; 32],
-    motif_digest: &[u8; 32],
-    toxin_exclusion_root: &[u8; 32],
-    accredited_body_id: &[u8; 32],
-    expiry_epoch: u64,
-) -> [u8; 136] {
-    let mut msg = [0u8; 136];
-    msg[0..32].copy_from_slice(target_structure_hmc_blake3);
-    msg[32..64].copy_from_slice(motif_digest);
-    msg[64..96].copy_from_slice(toxin_exclusion_root);
-    msg[96..128].copy_from_slice(accredited_body_id);
-    msg[128..136].copy_from_slice(&expiry_epoch.to_le_bytes());
-    msg
-}
-
-/// PATCH-VOL4: Fail-closed verification requiring zero-PHI compliance, non-zero IGSC/WHO/SSBA
-/// toxin-motif Merkle exclusion, and >= 2 distinct, unexpired, pinned IBC ML-DSA-65 signatures.
-pub fn verify_biosecurity_ibc_clearance(input: &BiosecurityClearanceInput<'_>) -> Result<(), JurisError> {
-    if !input.zero_phi_verified { return Err(JurisError::ZeroPhiViolation); }
-    if input.toxin_exclusion_root == [0u8; 32] { return Err(JurisError::MissingToxinExclusionRoot); }
-    input.toxin_exclusion_proof.verify(&input.motif_digest, &input.toxin_exclusion_root)?;
-    if input.attestations.len() < MIN_IBC_CLEARANCES { return Err(JurisError::InsufficientIbcClearances); }
-    let mut verified_count = 0usize;
-    for (idx, att) in input.attestations.iter().enumerate() {
-        if input.now_epoch > att.expiry_epoch { return Err(JurisError::ExpiredIbcClearance); }
-        let pk_digest = *blake3::hash(&att.ibc_public_key).as_bytes();
-        if !ct_eq_32(&pk_digest, &att.accredited_body_id) { return Err(JurisError::InvalidMlDsaKeyOrSignature); }
-        let mut is_trusted = false;
-        for pinned in input.trusted_ibc_pk_digests { is_trusted |= ct_eq_32(&pk_digest, pinned); }
-        if !is_trusted { return Err(JurisError::UntrustedIbcBody); }
-        for prev in &input.attestations[..idx] {
-            if ct_eq_32(&prev.accredited_body_id, &att.accredited_body_id) || prev.ibc_public_key == att.ibc_public_key {
-                return Err(JurisError::DuplicateIbcClearance);
-            }
-        }
-        let vk = VerifyingKey::<MlDsa65>::new_from_slice(&att.ibc_public_key).map_err(|_| JurisError::InvalidMlDsaKeyOrSignature)?;
-        let sig = Signature::<MlDsa65>::try_from(att.signature.as_slice()).map_err(|_| JurisError::InvalidMlDsaKeyOrSignature)?;
-        let msg = ibc_clearance_message(&input.target_structure_hmc_blake3, &input.motif_digest, &input.toxin_exclusion_root, &att.accredited_body_id, att.expiry_epoch);
-        if !vk.verify_with_context(&msg, CTX_IBC_BIOSECURITY_CLEARANCE, &sig) {
-            return Err(JurisError::InvalidMlDsaKeyOrSignature);
-        }
-        verified_count += 1;
-    }
-    if verified_count >= MIN_IBC_CLEARANCES { Ok(()) } else { Err(JurisError::InsufficientIbcClearances) }
+/// Iterative cycle-safe UBO Merkle-exclusion traversal enforcing acyclic resolution to sink
+/// `NaturalPerson` leaves (rejecting any `NaturalPerson` carrying parent nodes).
+pub fn verify_persona_ficta_ubo_exclusions(
+    nodes: &[UboNode<'_>],
+    root_index: usize,
+    sanctions_root: &[u8; 32],
+) -> Result<(), JurisError> {
+    verify_ubo_graph_inner(nodes, root_index, None, Some(sanctions_root))
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -196,187 +187,216 @@ pub struct JurisdictionalGateInput<'a> {
     pub origin_iso3166: u16,
     pub destination_iso3166: u16,
     pub is_humanitarian_basic_needs: bool,
+    pub humanitarian_credential: Option<VerifiedCredentialDigest<'a>>,
     pub is_protected_humanitarian_subject: bool,
+    pub humanitarian_fiduciary_endorsement: Option<VerifiedCredentialDigest<'a>>,
     pub has_state_tax_id: bool,
     pub unsc_sanctions_root: Option<[u8; 32]>,
     pub subject_unsc_exclusion_proof: Option<&'a MerkleExclusionProof>,
     pub autonomous_sanctions_active: bool,
+    pub autonomous_sanctions_nexus_iso3166: Option<u16>,
     pub autonomous_sanctions_root: Option<[u8; 32]>,
     pub subject_autonomous_exclusion_proof: Option<&'a MerkleExclusionProof>,
-    pub has_valid_domestic_statutory_permit: bool,
+    pub domestic_statutory_permit: Option<VerifiedCredentialDigest<'a>>,
     pub custodial_residency_locked: bool,
-    pub custodial_residency_satisfied: bool,
+    pub custodial_residency_proof: Option<VerifiedCredentialDigest<'a>>,
     pub dual_use_controlled: bool,
-    pub dual_use_exempt_or_permitted: bool,
+    pub dual_use_permit: Option<VerifiedCredentialDigest<'a>>,
     pub ubo_graph: Option<&'a [UboNode<'a>]>,
     pub ubo_root_index: usize,
     pub biosecurity: Option<&'a BiosecurityClearanceInput<'a>>,
 }
 
-fn check_ubo_or_map(nodes: &[UboNode<'_>], root_idx: usize, root: &[u8; 32]) -> Result<bool, JurisError> {
-    match verify_persona_ficta_ubo_exclusions(nodes, root_idx, root) {
+fn check_ubo_or_map(
+    nodes: &[UboNode<'_>],
+    root_idx: usize,
+    subject_digest: Option<&[u8; 32]>,
+    root: Option<&[u8; 32]>,
+) -> Result<bool, JurisError> {
+    match verify_ubo_graph_inner(nodes, root_idx, subject_digest, root) {
         Ok(()) => Ok(true),
         Err(JurisError::InvalidMerkleProof | JurisError::EmptyExclusionSet) => Ok(false),
         Err(e) => Err(e),
     }
 }
 
-pub fn evaluate_jurisdictional_gate(input: &JurisdictionalGateInput<'_>) -> Result<JurisOutcome, JurisError> {
+fn is_valid_iso3166(code: u16) -> bool {
+    (1..=999).contains(&code)
+}
+
+/// Evaluates biosecurity, custodial residency, `ProtectedHumanitarianSubject` fiduciary fail-safe,
+/// mandatory `PersonaFicta` UBO Merkle exclusions, ISO-3166 nexus rules, and pinned credential proofs.
+pub fn evaluate_jurisdictional_gate(
+    input: &JurisdictionalGateInput<'_>,
+) -> Result<JurisOutcome, JurisError> {
     if let Some(bio) = input.biosecurity {
         if verify_biosecurity_ibc_clearance(bio).is_err() {
             return Ok(JurisOutcome::BlockedBiosecurityOrToxin);
         }
     }
-    if input.custodial_residency_locked && !input.custodial_residency_satisfied {
-        return Ok(JurisOutcome::BlockedCustodialResidency);
+    if input.origin_iso3166 > 999 || input.destination_iso3166 > 999 {
+        return Err(JurisError::InvalidJurisdictionCode);
     }
-    let mut used_carve_out = false;
-    let humanitarian_actor = input.is_humanitarian_basic_needs
-        && matches!(input.entity_class, EntityClass::NaturalPerson | EntityClass::PersonaFictaFiduciary);
-
-    if let Some(unsc_root) = input.unsc_sanctions_root {
-        let subj_ok = input.subject_unsc_exclusion_proof.is_some_and(|p| p.verify(&input.subject_digest, &unsc_root).is_ok());
-        let ubo_ok = match input.ubo_graph {
-            Some(nodes) => check_ubo_or_map(nodes, input.ubo_root_index, &unsc_root)?,
-            None => true,
-        };
-        if !subj_ok || !ubo_ok {
-            if humanitarian_actor { used_carve_out = true; } else { return Ok(JurisOutcome::BlockedSanctionsOrProliferation); }
+    if let Some(nexus) = input.autonomous_sanctions_nexus_iso3166 {
+        if !is_valid_iso3166(nexus) {
+            return Err(JurisError::InvalidJurisdictionCode);
         }
     }
 
-    if input.autonomous_sanctions_active {
+    if input.custodial_residency_locked && !verify_cred(input.custodial_residency_proof.as_ref()) {
+        return Ok(JurisOutcome::BlockedCustodialResidency);
+    }
+
+    if input.is_protected_humanitarian_subject
+        && !verify_cred(input.humanitarian_fiduciary_endorsement.as_ref())
+    {
+        return Err(JurisError::MissingFiduciaryEndorsement);
+    }
+    let is_persona_ficta = matches!(
+        input.entity_class,
+        EntityClass::PersonaFictaCommercial | EntityClass::PersonaFictaFiduciary
+    );
+    let protected_humanitarian = input.entity_class == EntityClass::NaturalPerson
+        && input.is_protected_humanitarian_subject
+        && verify_cred(input.humanitarian_fiduciary_endorsement.as_ref());
+    let verified_humanitarian_carveout = input.is_humanitarian_basic_needs
+        && matches!(
+            input.entity_class,
+            EntityClass::NaturalPerson | EntityClass::PersonaFictaFiduciary
+        )
+        && verify_cred(input.humanitarian_credential.as_ref());
+
+    // Fail-closed: PersonaFictaCommercial and PersonaFictaFiduciary always require an acyclic UBO graph.
+    if is_persona_ficta && input.ubo_graph.is_none() {
+        return Ok(JurisOutcome::BlockedSanctionsOrProliferation);
+    }
+    if input.unsc_sanctions_root.is_none() {
+        if let Some(nodes) = input.ubo_graph {
+            if !check_ubo_or_map(nodes, input.ubo_root_index, Some(&input.subject_digest), None)? {
+                return Ok(JurisOutcome::BlockedSanctionsOrProliferation);
+            }
+        }
+    }
+
+    // Non-protected actors require valid ISO-3166 origin/destination codes; commercial entities require tax ID.
+    let missing_nexus =
+        !is_valid_iso3166(input.origin_iso3166) || !is_valid_iso3166(input.destination_iso3166);
+    if !protected_humanitarian {
+        if missing_nexus {
+            return Ok(JurisOutcome::BlockedMissingStatutoryPermit);
+        }
+        if input.entity_class == EntityClass::PersonaFictaCommercial && !input.has_state_tax_id {
+            return Ok(JurisOutcome::BlockedMissingStatutoryPermit);
+        }
+    }
+
+    let mut used_carve_out = false;
+    if let Some(unsc_root) = input.unsc_sanctions_root {
+        let subj_ok = input
+            .subject_unsc_exclusion_proof
+            .is_some_and(|p| p.verify(&input.subject_digest, &unsc_root).is_ok());
+        let ubo_ok = match input.ubo_graph {
+            Some(nodes) => check_ubo_or_map(nodes, input.ubo_root_index, Some(&input.subject_digest), Some(&unsc_root))?,
+            None => !is_persona_ficta,
+        };
+        if !subj_ok || !ubo_ok {
+            if verified_humanitarian_carveout {
+                used_carve_out = true;
+            } else {
+                return Ok(JurisOutcome::BlockedSanctionsOrProliferation);
+            }
+        }
+    }
+
+    let auto_nexus_applies = input.autonomous_sanctions_active
+        && match input.autonomous_sanctions_nexus_iso3166 {
+            Some(nexus) => nexus == input.origin_iso3166 || nexus == input.destination_iso3166,
+            None => true,
+        };
+    if auto_nexus_applies {
         let auto_ok = if let Some(auto_root) = input.autonomous_sanctions_root {
-            let subj = input.subject_autonomous_exclusion_proof.is_some_and(|p| p.verify(&input.subject_digest, &auto_root).is_ok());
+            let subj = input
+                .subject_autonomous_exclusion_proof
+                .is_some_and(|p| p.verify(&input.subject_digest, &auto_root).is_ok());
             let ubo = match input.ubo_graph {
-                Some(nodes) => check_ubo_or_map(nodes, input.ubo_root_index, &auto_root)?,
-                None => true,
+                Some(nodes) => check_ubo_or_map(nodes, input.ubo_root_index, Some(&input.subject_digest), Some(&auto_root))?,
+                None => !is_persona_ficta,
             };
             subj && ubo
         } else {
             false
         };
-        if !auto_ok && !input.has_valid_domestic_statutory_permit {
+        if !auto_ok && !verify_cred(input.domestic_statutory_permit.as_ref()) {
             return Ok(JurisOutcome::BlockedMissingStatutoryPermit);
         }
     }
 
-    if input.dual_use_controlled && !input.dual_use_exempt_or_permitted {
+    if input.dual_use_controlled
+        && !protected_humanitarian
+        && !verify_cred(input.dual_use_permit.as_ref())
+    {
         return Ok(JurisOutcome::BlockedMissingStatutoryPermit);
     }
-    let _ = (input.origin_iso3166, input.destination_iso3166, input.is_protected_humanitarian_subject, input.has_state_tax_id);
-    if used_carve_out { Ok(JurisOutcome::PermittedUnderHumanitarianCarveOut) } else { Ok(JurisOutcome::Permitted) }
+
+    if used_carve_out || (protected_humanitarian && verify_cred(input.humanitarian_fiduciary_endorsement.as_ref())) {
+        Ok(JurisOutcome::PermittedUnderHumanitarianCarveOut)
+    } else {
+        Ok(JurisOutcome::Permitted)
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ml_dsa::{KeyExport, Keypair, SignatureEncoding, SigningKey};
+mod tests;
 
-    fn base_gate(entity_class: EntityClass, subject_digest: [u8; 32]) -> JurisdictionalGateInput<'static> {
+#[cfg(test)]
+mod r5_security_tests {
+    use super::*;
+
+    fn gate(class: EntityClass, subject_digest: [u8; 32]) -> JurisdictionalGateInput<'static> {
         JurisdictionalGateInput {
-            entity_class, subject_digest, origin_iso3166: 36, destination_iso3166: 36,
-            is_humanitarian_basic_needs: false, is_protected_humanitarian_subject: false, has_state_tax_id: true,
-            unsc_sanctions_root: None, subject_unsc_exclusion_proof: None,
-            autonomous_sanctions_active: false, autonomous_sanctions_root: None, subject_autonomous_exclusion_proof: None,
-            has_valid_domestic_statutory_permit: false, custodial_residency_locked: false, custodial_residency_satisfied: true,
-            dual_use_controlled: false, dual_use_exempt_or_permitted: true, ubo_graph: None, ubo_root_index: 0, biosecurity: None,
+            entity_class: class, subject_digest, origin_iso3166: 36, destination_iso3166: 36,
+            is_humanitarian_basic_needs: false, humanitarian_credential: None,
+            is_protected_humanitarian_subject: false, humanitarian_fiduciary_endorsement: None,
+            has_state_tax_id: true, unsc_sanctions_root: None, subject_unsc_exclusion_proof: None,
+            autonomous_sanctions_active: false, autonomous_sanctions_nexus_iso3166: None,
+            autonomous_sanctions_root: None, subject_autonomous_exclusion_proof: None,
+            domestic_statutory_permit: None, custodial_residency_locked: false,
+            custodial_residency_proof: None, dual_use_controlled: false, dual_use_permit: None,
+            ubo_graph: None, ubo_root_index: 0, biosecurity: None,
         }
     }
 
-    fn sign_ibc(seed: [u8; 32], hmc: [u8; 32], motif: [u8; 32], root: [u8; 32], expiry: u64) -> (IbcClearanceAttestation, [u8; 32]) {
-        let sk = SigningKey::<MlDsa65>::new_from_slice(&seed).unwrap();
-        let mut pk_bytes = [0u8; ML_DSA_65_PK_LEN];
-        pk_bytes.copy_from_slice(sk.verifying_key().to_bytes().as_slice());
-        let body_id = *blake3::hash(&pk_bytes).as_bytes();
-        let msg = ibc_clearance_message(&hmc, &motif, &root, &body_id, expiry);
-        let sig = sk.expanded_key().sign_deterministic(&msg, CTX_IBC_BIOSECURITY_CLEARANCE).unwrap();
-        let mut sig_bytes = [0u8; ML_DSA_65_SIG_LEN];
-        sig_bytes.copy_from_slice(sig.to_bytes().as_slice());
-        (IbcClearanceAttestation { ibc_public_key: pk_bytes, signature: sig_bytes, accredited_body_id: body_id, expiry_epoch: expiry }, body_id)
+    #[test]
+    fn protected_humanitarian_requires_verified_fiduciary_endorsement() {
+        let mut g = gate(EntityClass::NaturalPerson, [0x22u8; 32]);
+        g.is_protected_humanitarian_subject = true;
+        g.origin_iso3166 = 0;
+        g.destination_iso3166 = 0;
+        g.dual_use_controlled = true;
+        assert_eq!(evaluate_jurisdictional_gate(&g), Err(JurisError::MissingFiduciaryEndorsement));
+        let pin = [[0xF1u8; 32]];
+        g.humanitarian_fiduciary_endorsement = Some(VerifiedCredentialDigest { proof_digest: [0xF2u8; 32], pinned_allowlist: &pin });
+        assert_eq!(evaluate_jurisdictional_gate(&g), Err(JurisError::MissingFiduciaryEndorsement));
+        g.humanitarian_fiduciary_endorsement = Some(VerifiedCredentialDigest { proof_digest: [0xF1u8; 32], pinned_allowlist: &pin });
+        assert_eq!(evaluate_jurisdictional_gate(&g), Ok(JurisOutcome::PermittedUnderHumanitarianCarveOut));
     }
 
     #[test]
-    fn unscr_humanitarian_carve_out_and_autonomous_divergence() {
-        let designated = [[0x10u8; 32], [0x30u8; 32]];
-        let unsc_root = compute_sorted_merkle_root(&designated).unwrap();
-        let mut gate = base_gate(EntityClass::PersonaFictaFiduciary, [0x10u8; 32]);
-        gate.is_humanitarian_basic_needs = true;
-        gate.unsc_sanctions_root = Some(unsc_root);
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::PermittedUnderHumanitarianCarveOut));
-        gate.autonomous_sanctions_active = true;
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::BlockedMissingStatutoryPermit));
-        gate.has_valid_domestic_statutory_permit = true;
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::PermittedUnderHumanitarianCarveOut));
-    }
-
-    #[test]
-    fn protected_humanitarian_subject_never_fails_without_tax_id() {
-        let mut gate = base_gate(EntityClass::NaturalPerson, [0x22u8; 32]);
-        gate.is_protected_humanitarian_subject = true;
-        gate.has_state_tax_id = false;
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::Permitted));
-    }
-
-    #[test]
-    fn four_layer_ubo_exclusion_blocks_designated_and_cycles() {
-        let sanctioned = [[0x05u8; 32], [0x50u8; 32]];
+    fn ubo_root_subject_mismatch_rejected() {
+        let sanctioned = [[0x10u8; 32], [0x30u8; 32]];
         let root = compute_sorted_merkle_root(&sanctioned).unwrap();
-        let p0 = build_exclusion_proof(&sanctioned, &[0x11u8; 32]).unwrap();
-        let p1 = build_exclusion_proof(&sanctioned, &[0x12u8; 32]).unwrap();
-        let p2 = build_exclusion_proof(&sanctioned, &[0x13u8; 32]).unwrap();
-        let p3 = build_exclusion_proof(&sanctioned, &[0x14u8; 32]).unwrap();
-        let clean = [
-            UboNode { entity_digest: [0x11u8; 32], entity_class: EntityClass::PersonaFictaCommercial, parent_indices: &[1], exclusion_proof: Some(&p0) },
-            UboNode { entity_digest: [0x12u8; 32], entity_class: EntityClass::PersonaFictaCommercial, parent_indices: &[2], exclusion_proof: Some(&p1) },
-            UboNode { entity_digest: [0x13u8; 32], entity_class: EntityClass::PersonaFictaCommercial, parent_indices: &[3], exclusion_proof: Some(&p2) },
-            UboNode { entity_digest: [0x14u8; 32], entity_class: EntityClass::NaturalPerson, parent_indices: &[], exclusion_proof: Some(&p3) },
+        let p_fid = build_exclusion_proof(&sanctioned, &[0x21u8; 32]).unwrap();
+        let p_nat = build_exclusion_proof(&sanctioned, &[0x22u8; 32]).unwrap();
+        let ubo = [
+            UboNode { entity_digest: [0x21u8; 32], entity_class: EntityClass::PersonaFictaFiduciary, parent_indices: &[1], exclusion_proof: Some(&p_fid) },
+            UboNode { entity_digest: [0x22u8; 32], entity_class: EntityClass::NaturalPerson, parent_indices: &[], exclusion_proof: Some(&p_nat) },
         ];
-        assert_eq!(verify_persona_ficta_ubo_exclusions(&clean, 0, &root), Ok(()));
-        let mut bad = clean;
-        bad[3].entity_digest = [0x50u8; 32];
-        let mut gate = base_gate(EntityClass::PersonaFictaCommercial, [0x11u8; 32]);
-        gate.unsc_sanctions_root = Some(root);
-        gate.subject_unsc_exclusion_proof = Some(&p0);
-        gate.ubo_graph = Some(&bad);
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::BlockedSanctionsOrProliferation));
-        let cyclic = [
-            UboNode { entity_digest: [0x11u8; 32], entity_class: EntityClass::PersonaFictaCommercial, parent_indices: &[1], exclusion_proof: Some(&p0) },
-            UboNode { entity_digest: [0x12u8; 32], entity_class: EntityClass::PersonaFictaCommercial, parent_indices: &[0], exclusion_proof: Some(&p1) },
-        ];
-        assert_eq!(verify_persona_ficta_ubo_exclusions(&cyclic, 0, &root), Err(JurisError::UboGraphCycleDetected));
-    }
-
-    #[test]
-    fn biosecurity_ibc_clearances_and_toxin_exclusion() {
-        let toxins = [[0x20u8; 32], [0x40u8; 32], [0x60u8; 32]];
-        let toxin_root = compute_sorted_merkle_root(&toxins).unwrap();
-        let (hmc, safe_motif) = ([0xAAu8; 32], [0x30u8; 32]);
-        let proof = build_exclusion_proof(&toxins, &safe_motif).unwrap();
-        let (att1, id1) = sign_ibc([1u8; 32], hmc, safe_motif, toxin_root, 500);
-        let (att2, id2) = sign_ibc([2u8; 32], hmc, safe_motif, toxin_root, 500);
-        let (untrusted, _) = sign_ibc([3u8; 32], hmc, safe_motif, toxin_root, 500);
-        let trusted = [id1, id2];
-
-        let ok_in = BiosecurityClearanceInput {
-            target_structure_hmc_blake3: hmc, motif_digest: safe_motif, toxin_exclusion_root: toxin_root,
-            toxin_exclusion_proof: &proof, zero_phi_verified: true, now_epoch: 100,
-            trusted_ibc_pk_digests: &trusted, attestations: &[att1.clone(), att2.clone()],
-        };
-        assert_eq!(verify_biosecurity_ibc_clearance(&ok_in), Ok(()));
-        let mut gate = base_gate(EntityClass::PersonaFictaFiduciary, [0x77u8; 32]);
-        gate.biosecurity = Some(&ok_in);
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::Permitted));
-
-        let dup_in = BiosecurityClearanceInput { attestations: &[att1.clone(), att1], ..ok_in };
-        assert_eq!(verify_biosecurity_ibc_clearance(&dup_in), Err(JurisError::DuplicateIbcClearance));
-        let untrusted_in = BiosecurityClearanceInput { attestations: &[att2, untrusted], ..ok_in };
-        assert_eq!(verify_biosecurity_ibc_clearance(&untrusted_in), Err(JurisError::UntrustedIbcBody));
-        let toxin_hit = BiosecurityClearanceInput { motif_digest: [0x40u8; 32], ..ok_in };
-        assert_eq!(verify_biosecurity_ibc_clearance(&toxin_hit), Err(JurisError::InvalidMerkleProof));
-        gate.biosecurity = Some(&toxin_hit);
-        assert_eq!(evaluate_jurisdictional_gate(&gate), Ok(JurisOutcome::BlockedBiosecurityOrToxin));
-        let zero_root = BiosecurityClearanceInput { toxin_exclusion_root: [0u8; 32], ..ok_in };
-        assert_eq!(verify_biosecurity_ibc_clearance(&zero_root), Err(JurisError::MissingToxinExclusionRoot));
+        let mut g = gate(EntityClass::PersonaFictaFiduciary, [0x10u8; 32]);
+        g.ubo_graph = Some(&ubo);
+        assert_eq!(evaluate_jurisdictional_gate(&g), Err(JurisError::UboRootSubjectMismatch));
+        g.unsc_sanctions_root = Some(root);
+        assert_eq!(evaluate_jurisdictional_gate(&g), Err(JurisError::UboRootSubjectMismatch));
+        g.subject_digest = [0x21u8; 32];
+        assert_eq!(evaluate_jurisdictional_gate(&g), Ok(JurisOutcome::BlockedSanctionsOrProliferation));
     }
 }

@@ -1,212 +1,147 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
 use alloc::format;
-use alloc::vec;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
-use crate::scene_ir::{abs_f64, sqrt_f64, SceneIrDocument, SceneIrNode, TranspileError};
+use crate::fixed_micro::{Micro, MICRO_SCALE};
+pub use crate::parity_raster::{
+    build_camera_rig, compare_view_buffers, render_4_views_fixed,
+    transient_solar_heating_delta_mk, FixedCameraRig, FixedNode, ParityView, ViewFrameBuffer,
+    ViewParityMetrics, ALL_PARITY_VIEWS, MIN_DEPTH_IOU_BPS, MIN_MS_SSIM_BPS,
+    MIN_SILHOUETTE_IOU_BPS, PARITY_RASTER_SIDE, Q16_ONE,
+};
+use crate::scene_ir::{SceneIrDocument, SceneIrNode, TranspileError};
 
-pub const MIN_SILHOUETTE_IOU: f64 = 0.92;
-pub const MIN_DEPTH_IOU: f64 = 0.92;
-pub const MIN_MS_SSIM: f64 = 0.88;
-pub const PARITY_RASTER_SIDE: usize = 32;
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ParityView { FrontElevation, Isometric34, OrthoTopDown, HeroCloseUp }
-
-pub const ALL_PARITY_VIEWS: [ParityView; 4] = [
-    ParityView::FrontElevation, ParityView::Isometric34, ParityView::OrthoTopDown, ParityView::HeroCloseUp,
-];
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ViewFrameBuffer {
-    pub view: ParityView, pub side: usize,
-    pub silhouette: Vec<u8>, pub linear_depth: Vec<f64>, pub luma: Vec<f64>,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParityReport {
+    pub views: Vec<ViewParityMetrics>,
+    pub thermal_sanity_passed: bool,
+    pub all_passed: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ViewParityMetrics {
-    pub view: ParityView, pub silhouette_iou: f64, pub depth_iou: f64, pub ms_ssim: f64, pub passed: bool,
+fn node_is_foliage(n: &SceneIrNode) -> bool {
+    let idl = n.id.to_ascii_lowercase();
+    let uril = n.asset_uri.to_ascii_lowercase();
+    idl.contains("canopy") || idl.contains("leaf") || idl.contains("foliage")
+        || uril.contains("leaf") || uril.contains("canopy")
+        || n.morphology_traits.iter().any(|t| t == "DoubleSidedAlphaCutoutTranslucency")
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ParityReport { pub views: Vec<ViewParityMetrics>, pub thermal_sanity_passed: bool, pub all_passed: bool }
-
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-fn norm3(v: [f64; 3]) -> [f64; 3] {
-    let l = sqrt_f64(dot3(v, v));
-    if l < 1e-12 { [0.0, 0.0, 1.0] } else { [v[0] / l, v[1] / l, v[2] / l] }
-}
-fn quat_rot(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
-    let u = [q[0], q[1], q[2]];
-    let t = cross3(u, v);
-    let t2 = [2.0 * t[0], 2.0 * t[1], 2.0 * t[2]];
-    let ct = cross3(u, t2);
-    [v[0] + q[3] * t2[0] + ct[0], v[1] + q[3] * t2[1] + ct[1], v[2] + q[3] * t2[2] + ct[2]]
-}
-
-fn ray_obb(ro: [f64; 3], rd: [f64; 3], node: &SceneIrNode) -> Option<(f64, [f64; 3])> {
-    let c = [0.5 * (node.aabb_min[0] + node.aabb_max[0]), 0.5 * (node.aabb_min[1] + node.aabb_max[1]), 0.5 * (node.aabb_min[2] + node.aabb_max[2])];
-    let h = [(0.5 * (node.aabb_max[0] - node.aabb_min[0])).max(0.05), (0.5 * (node.aabb_max[1] - node.aabb_min[1])).max(0.05), (0.5 * (node.aabb_max[2] - node.aabb_min[2])).max(0.05)];
-    let qc = [-node.quat_xyzw[0], -node.quat_xyzw[1], -node.quat_xyzw[2], node.quat_xyzw[3]];
-    let (r_o, r_d) = (quat_rot(qc, [ro[0] - c[0], ro[1] - c[1], ro[2] - c[2]]), quat_rot(qc, rd));
-    let (mut tmin, mut tmax, mut hit_ax, mut hit_sgn) = (-1e9_f64, 1e9_f64, 0usize, 1.0_f64);
-    for ax in 0..3 {
-        if abs_f64(r_d[ax]) < 1e-9 {
-            if r_o[ax] < -h[ax] || r_o[ax] > h[ax] { return None; }
-        } else {
-            let inv = 1.0 / r_d[ax];
-            let (mut t0, mut t1, mut sgn) = ((-h[ax] - r_o[ax]) * inv, (h[ax] - r_o[ax]) * inv, -1.0);
-            if t0 > t1 { core::mem::swap(&mut t0, &mut t1); sgn = 1.0; }
-            if t0 > tmin { tmin = t0; hit_ax = ax; hit_sgn = sgn; }
-            if t1 < tmax { tmax = t1; }
-            if tmin > tmax { return None; }
-        }
+fn node_to_fixed(n: &SceneIrNode) -> FixedNode {
+    let c = [
+        n.aabb_min[0].saturating_add(n.aabb_max[0]).div_i64(2).to_q16(),
+        n.aabb_min[1].saturating_add(n.aabb_max[1]).div_i64(2).to_q16(),
+        n.aabb_min[2].saturating_add(n.aabb_max[2]).div_i64(2).to_q16(),
+    ];
+    let h = [
+        n.aabb_max[0].saturating_sub(n.aabb_min[0]).div_i64(2).to_q16().max(Q16_ONE / 20),
+        n.aabb_max[1].saturating_sub(n.aabb_min[1]).div_i64(2).to_q16().max(Q16_ONE / 20),
+        n.aabb_max[2].saturating_sub(n.aabb_min[2]).div_i64(2).to_q16().max(Q16_ONE / 20),
+    ];
+    let is_foliage_cutout = node_is_foliage(n);
+    let cutout_active = n.morphology_traits.iter().any(|t| t == "DoubleSidedAlphaCutoutTranslucency");
+    FixedNode {
+        center_q16: c,
+        half_extents_q16: h,
+        quat_q16: [
+            n.quat_xyzw[0].to_q16(), n.quat_xyzw[1].to_q16(),
+            n.quat_xyzw[2].to_q16(), n.quat_xyzw[3].to_q16(),
+        ],
+        normal_sign: if n.normal_sign.unwrap_or(Micro::ONE).0 < 0 { -1 } else { 1 },
+        albedo_bps: n.emf_tensor[0].to_bps_rounded(),
+        absorptivity_bps: n.emf_tensor[1].to_bps_rounded(),
+        emissivity_bps: n.emf_tensor[2].to_bps_rounded(),
+        transmittance_bps: n.emf_tensor[3].to_bps_rounded(),
+        specific_heat_j_kg_k: n.emf_tensor[4].to_int_rounded().max(0),
+        is_foliage_cutout,
+        cutout_active,
     }
-    if tmax < 0.0 { return None; }
-    let mut n_loc = [0.0; 3];
-    n_loc[hit_ax] = hit_sgn * node.normal_sign.unwrap_or(1.0);
-    Some((tmin, norm3(quat_rot(node.quat_xyzw, n_loc))))
 }
 
-fn scene_bounds(doc: &SceneIrDocument) -> ([f64; 3], f64) {
-    let (mut mn, mut mx) = ([1e9; 3], [-1e9; 3]);
-    for n in &doc.nodes {
-        for i in 0..3 {
-            if n.aabb_min[i] < mn[i] { mn[i] = n.aabb_min[i]; }
-            if n.aabb_max[i] > mx[i] { mx[i] = n.aabb_max[i]; }
-        }
+fn scene_sun_dir_q16(doc: &SceneIrDocument) -> [i64; 3] {
+    match doc.lights.first() {
+        Some(l) => [l.direction[0].neg().to_q16(), l.direction[1].neg().to_q16(), l.direction[2].neg().to_q16()],
+        None => [(Q16_ONE * 45) / 100, (Q16_ONE * 80) / 100, (Q16_ONE * 40) / 100],
     }
-    if doc.nodes.is_empty() { return ([0.0, 0.0, 0.0], 2.0); }
-    let c = [0.5 * (mn[0] + mx[0]), 0.5 * (mn[1] + mx[1]), 0.5 * (mn[2] + mx[2])];
-    let d = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
-    (c, (0.5 * sqrt_f64(dot3(d, d))).max(1.0))
 }
 
 pub fn render_4_views(doc: &SceneIrDocument, side: usize) -> Vec<ViewFrameBuffer> {
-    let (center, rad) = scene_bounds(doc);
-    let sun_dir = doc.lights.first().map(|l| norm3([-l.direction[0], -l.direction[1], -l.direction[2]]))
-        .unwrap_or_else(|| norm3([0.45, 0.80, 0.40]));
-    ALL_PARITY_VIEWS.iter().map(|&view| {
-        let (fwd, up_hint, span) = match view {
-            ParityView::FrontElevation => ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0], rad * 2.4),
-            ParityView::Isometric34 => (norm3([-1.0, -0.7, -1.0]), [0.0, 1.0, 0.0], rad * 2.6),
-            ParityView::OrthoTopDown => ([0.0, -1.0, 0.0], [0.0, 0.0, -1.0], rad * 2.4),
-            ParityView::HeroCloseUp => (norm3([-0.35, -0.25, -0.90]), [0.0, 1.0, 0.0], rad * 1.25),
-        };
-        let right = norm3(cross3(fwd, up_hint));
-        let up = norm3(cross3(right, fwd));
-        let (mut sil, mut depth, mut luma) = (vec![0u8; side * side], vec![0.0; side * side], vec![0.02; side * side]);
-        for y in 0..side {
-            let v = (0.5 - (y as f64 + 0.5) / side as f64) * span;
-            for x in 0..side {
-                let u = ((x as f64 + 0.5) / side as f64 - 0.5) * span;
-                let ro = [
-                    center[0] + right[0] * u + up[0] * v - fwd[0] * (rad * 4.0),
-                    center[1] + right[1] * u + up[1] * v - fwd[1] * (rad * 4.0),
-                    center[2] + right[2] * u + up[2] * v - fwd[2] * (rad * 4.0),
-                ];
-                let mut best_t = 1e9;
-                for node in &doc.nodes {
-                    if let Some((t, nrm)) = ray_obb(ro, fwd, node) {
-                        if t < best_t {
-                            best_t = t;
-                            let idx = y * side + x;
-                            sil[idx] = 1;
-                            depth[idx] = t;
-                            luma[idx] = (node.emf_tensor[0] * (0.15 + 0.85 * dot3(nrm, sun_dir).max(0.0))).clamp(0.0, 1.0);
-                        }
-                    }
-                }
-            }
-        }
-        ViewFrameBuffer { view, side, silhouette: sil, linear_depth: depth, luma }
-    }).collect()
+    let fixed: Vec<FixedNode> = doc.nodes.iter().map(node_to_fixed).collect();
+    let rig = build_camera_rig(&fixed, scene_sun_dir_q16(doc));
+    render_4_views_fixed(&fixed, &rig, side)
 }
-
-fn ssim_single_scale(a: &[f64], b: &[f64]) -> f64 {
-    let n = a.len() as f64;
-    let (mut ma, mut mb) = (0.0, 0.0);
-    for i in 0..a.len() { ma += a[i]; mb += b[i]; }
-    ma /= n; mb /= n;
-    let (mut va, mut vb, mut cov) = (0.0, 0.0, 0.0);
-    for i in 0..a.len() {
-        let (da, db) = (a[i] - ma, b[i] - mb);
-        va += da * da; vb += db * db; cov += da * db;
-    }
-    va /= n; vb /= n; cov /= n;
-    ((2.0 * ma * mb + 0.0001) * (2.0 * cov + 0.0009)) / ((ma * ma + mb * mb + 0.0001) * (va + vb + 0.0009))
-}
-
-fn downsample_2x2(buf: &[f64], side: usize) -> Vec<f64> {
-    let half = side / 2;
-    let mut out = Vec::with_capacity(half * half);
-    for y in 0..half {
-        for x in 0..half {
-            let i = (y * 2) * side + x * 2;
-            out.push(0.25 * (buf[i] + buf[i + 1] + buf[i + side] + buf[i + side + 1]));
-        }
-    }
-    out
-}
-
-pub fn compare_view_buffers(a: &ViewFrameBuffer, b: &ViewFrameBuffer) -> ViewParityMetrics {
-    let (mut inter, mut uni, mut d_match) = (0usize, 0usize, 0usize);
-    for i in 0..a.silhouette.len() {
-        let (sa, sb) = (a.silhouette[i] > 0, b.silhouette[i] > 0);
-        if sa && sb {
-            inter += 1;
-            if abs_f64(a.linear_depth[i] - b.linear_depth[i]) <= 0.15 { d_match += 1; }
-        }
-        if sa || sb { uni += 1; }
-    }
-    let sil_iou = if uni == 0 { 1.0 } else { inter as f64 / uni as f64 };
-    let depth_iou = if uni == 0 { 1.0 } else { d_match as f64 / uni as f64 };
-    let (a2, b2) = (downsample_2x2(&a.luma, a.side), downsample_2x2(&b.luma, b.side));
-    let (a3, b3) = (downsample_2x2(&a2, a.side / 2), downsample_2x2(&b2, b.side / 2));
-    let ms_ssim = 0.5 * ssim_single_scale(&a.luma, &b.luma) + 0.3 * ssim_single_scale(&a2, &b2) + 0.2 * ssim_single_scale(&a3, &b3);
-    let passed = sil_iou >= MIN_SILHOUETTE_IOU && depth_iou >= MIN_DEPTH_IOU && ms_ssim >= MIN_MS_SSIM;
-    ViewParityMetrics { view: a.view, silhouette_iou: sil_iou, depth_iou, ms_ssim, passed }
-}
-
-pub fn thermal_heating_rate(emf: &[f64; 8], irradiance_wm2: f64) -> f64 { (emf[1] * irradiance_wm2) / emf[4] }
 
 pub fn verify_thermal_response_sanity(doc: &SceneIrDocument) -> Result<(), TranspileError> {
-    let irr = doc.lights.iter().map(|l| l.irradiance_wm2).fold(0.0_f64, f64::max).max(1000.0);
-    for n in &doc.nodes {
-        if n.emf_tensor[0] + n.emf_tensor[1] + n.emf_tensor[3] > 1.0 + 1e-6 || n.emf_tensor[4] <= 0.0 {
+    if doc.nodes.is_empty() {
+        return Err(TranspileError::ParityGateFailed("empty scene rejected by thermal gate".into()));
+    }
+    let irr_wm2 = doc.lights.iter().map(|l| l.irradiance_wm2.to_int_rounded().max(0)).max().unwrap_or(1_000).max(1_000);
+    let fixed: Vec<FixedNode> = doc.nodes.iter().map(node_to_fixed).collect();
+    let mut non_vacuous_checks = 0usize;
+    for (n, f) in doc.nodes.iter().zip(fixed.iter()) {
+        let e = n.emf_tensor;
+        if [e[0], e[1], e[2], e[3]].iter().any(|c| c.0 < 0 || c.0 > MICRO_SCALE) {
+            return Err(TranspileError::InvalidEmfTensor { id: n.id.clone(), reason: "optical component out of [0, 1]" });
+        }
+        let rad_sum_micro = e[0].0 as i128 + e[1].0 as i128 + e[3].0 as i128;
+        if rad_sum_micro <= 0 || rad_sum_micro > MICRO_SCALE as i128 || f.specific_heat_j_kg_k <= 0 {
             return Err(TranspileError::InvalidEmfTensor { id: n.id.clone(), reason: "thermal bounds invalid" });
         }
-        if n.emf_tensor[3] < 0.1 && n.emf_tensor[0] >= 0.70 && n.emf_tensor[1] > 0.30 {
+        if f.transmittance_bps < 1_000 && f.albedo_bps >= 7_000 && f.absorptivity_bps > 3_000 {
             return Err(TranspileError::InvalidEmfTensor { id: n.id.clone(), reason: "high-albedo over-absorptive" });
         }
-        if n.emf_tensor[3] < 0.1 && n.emf_tensor[0] <= 0.25 && n.emf_tensor[1] < 0.35 {
+        if f.transmittance_bps < 1_000 && f.albedo_bps <= 2_500 && f.absorptivity_bps < 3_500 {
             return Err(TranspileError::InvalidEmfTensor { id: n.id.clone(), reason: "dark surface inverted absorptivity" });
         }
+        if f.absorptivity_bps >= 100 {
+            let dt = transient_solar_heating_delta_mk(f, irr_wm2);
+            let half_abs = FixedNode { absorptivity_bps: f.absorptivity_bps / 2, ..f.clone() };
+            let dt_half = transient_solar_heating_delta_mk(&half_abs, irr_wm2);
+            if dt <= 0 || dt <= dt_half {
+                return Err(TranspileError::ParityGateFailed(format!("non-monotone solar heating on {}", n.id)));
+            }
+            non_vacuous_checks += 1;
+        }
     }
-    for d in doc.nodes.iter().filter(|n| n.emf_tensor[0] <= 0.30 && n.emf_tensor[3] < 0.1) {
-        for b in doc.nodes.iter().filter(|n| n.emf_tensor[0] >= 0.65 && n.emf_tensor[3] < 0.1) {
-            if thermal_heating_rate(&d.emf_tensor, irr) <= thermal_heating_rate(&b.emf_tensor, irr) {
-                return Err(TranspileError::ParityGateFailed(format!("inverted thermal albedo: {} <= {}", d.id, b.id)));
+    if non_vacuous_checks == 0 {
+        return Err(TranspileError::ParityGateFailed("vacuous thermal scene has zero absorptive nodes".into()));
+    }
+    for (dn, df) in doc.nodes.iter().zip(fixed.iter()).filter(|(_, f)| f.albedo_bps <= 3_000 && f.transmittance_bps < 1_000) {
+        let dark_dt = transient_solar_heating_delta_mk(df, irr_wm2);
+        for (bn, bf) in doc.nodes.iter().zip(fixed.iter()).filter(|(_, f)| f.albedo_bps >= 6_500 && f.transmittance_bps < 1_000) {
+            let bright_dt = transient_solar_heating_delta_mk(bf, irr_wm2);
+            if dark_dt <= bright_dt {
+                return Err(TranspileError::ParityGateFailed(format!(
+                    "inverted transient thermal response: {} ({dark_dt} mK) <= {} ({bright_dt} mK)", dn.id, bn.id
+                )));
             }
         }
     }
     Ok(())
 }
 
-pub fn run_4_view_parity_gate(reference: &SceneIrDocument, candidate: &SceneIrDocument) -> Result<ParityReport, TranspileError> {
-    let ref_views = render_4_views(reference, PARITY_RASTER_SIDE);
-    let cand_views = render_4_views(candidate, PARITY_RASTER_SIDE);
+/// Runs the zero-float `64x64` 4-view parity gate sharing the reference camera rig across
+/// both scenes, rejecting empty silhouettes, inverted normals on either buffer, broken cutouts,
+/// axis flips, and vacuous or inverted `.emf` transient heating.
+pub fn run_4_view_parity_gate(
+    reference: &SceneIrDocument,
+    candidate: &SceneIrDocument,
+) -> Result<ParityReport, TranspileError> {
+    if reference.nodes.is_empty() || candidate.nodes.is_empty() {
+        return Err(TranspileError::ParityGateFailed("empty scene silhouette rejected".into()));
+    }
+    let ref_fixed: Vec<FixedNode> = reference.nodes.iter().map(node_to_fixed).collect();
+    let cand_fixed: Vec<FixedNode> = candidate.nodes.iter().map(node_to_fixed).collect();
+    let rig = build_camera_rig(&ref_fixed, scene_sun_dir_q16(reference));
+    let ref_views = render_4_views_fixed(&ref_fixed, &rig, PARITY_RASTER_SIDE);
+    let cand_views = render_4_views_fixed(&cand_fixed, &rig, PARITY_RASTER_SIDE);
     let views: Vec<ViewParityMetrics> = ref_views.iter().zip(cand_views.iter()).map(|(a, b)| compare_view_buffers(a, b)).collect();
     let thermal_ok = verify_thermal_response_sanity(candidate).is_ok();
     let all_passed = thermal_ok && views.iter().all(|v| v.passed);
     let report = ParityReport { views, thermal_sanity_passed: thermal_ok, all_passed };
     if !report.all_passed {
-        return Err(TranspileError::ParityGateFailed("4-view parity or thermal sanity failed".into()));
+        return Err(TranspileError::ParityGateFailed("4-view zero-float parity or thermal sanity failed".into()));
     }
     Ok(report)
 }
@@ -215,78 +150,151 @@ pub fn run_4_view_parity_gate(reference: &SceneIrDocument, candidate: &SceneIrDo
 mod tests {
     use super::*;
     use alloc::string::String;
+    use alloc::vec;
     use crate::scene_ir::{normalize_scene_ir, validate_anti_substitution, EpistemicMaturity, ScaffoldSourceKind, SceneIrCohort, SceneIrLight, SceneIrPulseRule};
 
-    fn make_ref_scene(idx: usize) -> SceneIrDocument {
-        let (s, angle, is_b) = ((idx as f64 + 1.0) * 0.25, (idx as f64) * 0.11, idx % 2 == 1);
-        let (pos, bmin, bmax) = if is_b { ([s, -0.5, 1.5], [s - 0.8, -1.3, 0.7], [s + 0.8, 0.3, 2.3]) }
-            else { ([s, 1.5, 0.5], [s - 0.8, 0.7, -0.3], [s + 0.8, 2.3, 1.3]) };
-        let node = |id: String, p: [f64; 3], mn: [f64; 3], mx: [f64; 3], emf: [f64; 8], uri: &str, bio: Option<&str>, sp: Option<&str>, tr: Vec<String>| SceneIrNode {
-            id, position: p, euler_xyz: Some([0.05, angle, 0.0]), quat_xyzw: [0.0, 0.0, 0.0, 1.0],
-            scale: [1.0, 1.0, 1.0], aabb_min: mn, aabb_max: mx, emf_tensor: emf,
-            asset_uri: uri.into(), ontology_uri: "http://purl.obolibrary.org/obo/NCBITaxon_13401".into(),
+    const fn m(v: i64) -> Micro { Micro::from_micro(v) }
+
+    fn make_node(
+        id: String, p: [Micro; 3], euler: Option<[Micro; 3]>, quat: [Micro; 4],
+        mn: [Micro; 3], mx: [Micro; 3], emf: [Micro; 8], uri: &str,
+        bio: Option<&str>, sp: Option<&str>, tr: Vec<String>,
+    ) -> SceneIrNode {
+        SceneIrNode {
+            id, position: p, euler_xyz: euler, quat_xyzw: quat,
+            scale: [Micro::ONE, Micro::ONE, Micro::ONE], aabb_min: mn, aabb_max: mx, emf_tensor: emf,
+            asset_uri: uri.into(),
+            ontology_uri: if bio.is_some() {
+                "http://purl.obolibrary.org/obo/NCBITaxon_13401".into()
+            } else {
+                "http://purl.obolibrary.org/obo/ENVO_01000253".into()
+            },
             inline_vertex_count: 0, normal_sign: None, biological_class: bio.map(Into::into),
-            taxon_or_species: sp.map(Into::into), morphology_traits: tr, rdf_types: vec!["biosphere:AngiospermTree".into()], joint_limits: vec![],
+            taxon_or_species: sp.map(Into::into), morphology_traits: tr,
+            rdf_types: if bio.is_some() {
+                vec!["biosphere:AngiospermTree".into()]
+            } else {
+                vec!["env:GeologicalOutcrop".into()]
+            },
+            joint_limits: vec![],
+        }
+    }
+
+    fn make_scene_pair(idx: usize) -> (SceneIrDocument, SceneIrDocument) {
+        let bx = m(((idx as i64) + 1) * 250_000);
+        let by = m(-500_000 - ((idx as i64) % 5) * 100_000);
+        let bz = m(1_500_000 + ((idx as i64) % 4) * 200_000);
+        let r = m(800_000);
+        let angle = m((idx as i64) * 110_000);
+        let half = angle.div_i64(2);
+        let (s, c) = (half.sin_micro(), half.cos_micro());
+        let (euler, target_quat) = match idx % 3 {
+            0 => ([Micro::ZERO, Micro::ZERO, angle], [Micro::ZERO, s, Micro::ZERO, c]),
+            1 => ([angle, Micro::ZERO, Micro::ZERO], [s, Micro::ZERO, Micro::ZERO, c]),
+            _ => ([Micro::ZERO, angle, Micro::ZERO], [Micro::ZERO, Micro::ZERO, s.neg(), c]),
         };
-        SceneIrDocument {
+        let target_quat = crate::scene_ir::normalize_quat(target_quat, "target").unwrap();
+        let dx = m(2_200_000);
+        let euca_emf = [m(180_000), m(740_000), m(920_000), m(20_000), m(1_450_000_000), m(140_000), m(4_200_000), m(293_150_000)];
+        let qtz_emf = [m(780_000), m(150_000), m(850_000), m(10_000), m(790_000_000), m(1_400_000), m(3_800_000), m(293_150_000)];
+        let traits = vec!["PendulousFalcateLanceolate".into(), "DoubleSidedAlphaCutoutTranslucency".into(), "SmoothRibboningMottled".into(), "GlaucousFinish".into()];
+        let cohort = vec![SceneIrCohort {
+            cohort_id: 2, name: "canopy_foliage".into(), diameter_min_m: m(12_000), diameter_max_m: m(55_000),
+            matter_id: 7, asset_uri: "q42://hmc/flora/au/eucalyptus_leaf.m64#instances".into(),
+            taxon_uri: "http://purl.obolibrary.org/obo/NCBITaxon_13401".into(),
+            traits: vec!["PendulousFalcateLanceolate".into(), "GlaucousFinish".into()], wind_coupled: true,
+        }];
+        let src = SceneIrDocument {
             schema_version: "qualia.scene_ir/v1".into(), scene_id: format!("ref_scene_{idx:02}"),
-            source_kind: if is_b { ScaffoldSourceKind::BlenderHeadlessBpy } else { ScaffoldSourceKind::ThreeJsPlaywright },
-            maturity: EpistemicMaturity::ComputedVerified, author_id: "did:qualia:author:01".into(),
-            source_uri: format!("qualia://scaffolds/ref_{idx:02}.json"), license_uri: "https://github.com/mediaprophet/license".into(),
-            coordinate_system: if is_b { "z_up_blender".into() } else { "y_up_etalon".into() },
-            behavioural_model_uri: "https://qualia.org/models/AlpineRidgeClearing#p64".into(),
-            lod_policy: "env:MatryoshkaProgressiveLoD".into(), teacher_cot: None,
-            requested_eucalyptus_cohort: true, requested_biological_classes: vec!["46,XX".into()],
+            source_kind: ScaffoldSourceKind::BlenderHeadlessBpy, maturity: EpistemicMaturity::ComputedVerified,
+            author_id: "did:qualia:author:01".into(), source_uri: format!("qualia://scaffolds/ref_{idx:02}.hmc"),
+            license_uri: "https://github.com/mediaprophet/license".into(), coordinate_system: "z_up_blender".into(),
+            behavioural_model_uri: "q42://cartridges/ethology/alpine_v1.hmc#p64".into(),
+            lod_policy: "env:MatryoshkaProgressiveLoD".into(), teacher_cot: None, language_tag: None,
+            requested_eucalyptus_cohort: true, requested_biological_classes: vec!["2n=22".into()],
             nodes: vec![
-                node(format!("euca_bark_{idx}"), pos, bmin, bmax, [0.18, 0.74, 0.92, 0.02, 1450.0, 0.14, 4.2, 293.15],
-                    "qualia://assets/eucalyptus_regnans.m64", Some("46,XX"), Some("Eucalyptus regnans"),
-                    vec!["PendulousFalcateLanceolate".into(), "DoubleSidedAlphaCutoutTranslucency".into(), "SmoothRibboningMottled".into()]),
-                node(format!("quartz_{idx}"), [pos[0] + 2.2, pos[1], pos[2]], [bmin[0] + 2.2, bmin[1], bmin[2]], [bmax[0] + 2.2, bmax[1], bmax[2]],
-                    [0.78, 0.15, 0.85, 0.01, 790.0, 1.4, 3.8, 293.15], "qualia://assets/quartz_ridge.hmc", None, None, vec![]),
+                make_node(format!("euca_canopy_{idx}"), [bx, by, bz], Some(euler), [Micro::ZERO, Micro::ZERO, Micro::ZERO, Micro::ONE],
+                    [bx.saturating_sub(r), by.saturating_sub(r), bz.saturating_sub(r)],
+                    [bx.saturating_add(r), by.saturating_add(r), bz.saturating_add(r)],
+                    euca_emf, "q42://hmc/flora/au/eucalyptus_regnans.hmc#m64", Some("2n=22"), Some("Eucalyptus regnans"), traits.clone()),
+                make_node(format!("quartz_{idx}"), [bx.saturating_add(dx), by, bz], Some(euler), [Micro::ZERO, Micro::ZERO, Micro::ZERO, Micro::ONE],
+                    [bx.saturating_add(dx).saturating_sub(r), by.saturating_sub(r), bz.saturating_sub(r)],
+                    [bx.saturating_add(dx).saturating_add(r), by.saturating_add(r), bz.saturating_add(r)],
+                    qtz_emf, "q42://hmc/geology/quartz_ridge.hmc#m64", None, None, vec![]),
             ],
-            cohorts: vec![SceneIrCohort {
-                cohort_id: 2, name: "canopy_foliage".into(), diameter_min_m: 0.012, diameter_max_m: 0.055,
-                matter_id: 7, asset_uri: "qualia://assets/eucalyptus_leaf.m64".into(),
-                taxon_uri: "http://purl.obolibrary.org/obo/NCBITaxon_13401".into(),
-                traits: vec!["PendulousFalcateLanceolate".into()], wind_coupled: true,
-            }],
-            lights: vec![SceneIrLight { id: "sun_0".into(), position: [12.0, 24.0, 10.0], direction: [-0.4, -0.85, -0.35], color_rgb: [1.0, 0.98, 0.95], irradiance_wm2: 980.0, decay: 2 }],
-            pulse_rules: vec![SceneIrPulseRule { name: "ridge_breeze".into(), mode: "aura".into(), target_cohort_id: 2, origin: [0.0, 4.0, 0.0], influence_radius: 40.0, wind_vector: [2.5, 0.0, 0.5], gust_hz: 0.8, phase_rad: 0.0 }],
-        }
+            cohorts: cohort.clone(),
+            lights: vec![SceneIrLight { id: "sun_0".into(), position: [m(12_000_000), m(-10_000_000), m(24_000_000)], direction: [m(-400_000), m(350_000), m(-850_000)], color_rgb: [Micro::ONE, m(980_000), m(950_000)], irradiance_wm2: m(980_000_000), decay: 2 }],
+            pulse_rules: vec![SceneIrPulseRule { name: "ridge_breeze".into(), mode: "aura".into(), target_cohort_id: 2, origin: [Micro::ZERO, Micro::ZERO, m(4_000_000)], influence_radius: m(40_000_000), wind_vector: [m(2_500_000), m(-500_000), Micro::ZERO], gust_hz: m(800_000), phase_rad: Micro::ZERO }],
+        };
+        let (ey, ez) = (bz, by.neg());
+        let target = SceneIrDocument {
+            coordinate_system: "y_up_etalon".into(),
+            nodes: vec![
+                make_node(format!("euca_canopy_{idx}"), [bx, ey, ez], None, target_quat,
+                    [bx.saturating_sub(r), ey.saturating_sub(r), ez.saturating_sub(r)],
+                    [bx.saturating_add(r), ey.saturating_add(r), ez.saturating_add(r)],
+                    euca_emf, "q42://hmc/flora/au/eucalyptus_regnans.hmc#m64", Some("2n=22"), Some("Eucalyptus regnans"), traits),
+                make_node(format!("quartz_{idx}"), [bx.saturating_add(dx), ey, ez], None, target_quat,
+                    [bx.saturating_add(dx).saturating_sub(r), ey.saturating_sub(r), ez.saturating_sub(r)],
+                    [bx.saturating_add(dx).saturating_add(r), ey.saturating_add(r), ez.saturating_add(r)],
+                    qtz_emf, "q42://hmc/geology/quartz_ridge.hmc#m64", None, None, vec![]),
+            ],
+            cohorts: cohort,
+            lights: vec![SceneIrLight { id: "sun_0".into(), position: [m(12_000_000), m(24_000_000), m(10_000_000)], direction: [m(-400_000), m(-850_000), m(-350_000)], color_rgb: [Micro::ONE, m(980_000), m(950_000)], irradiance_wm2: m(980_000_000), decay: 2 }],
+            pulse_rules: vec![SceneIrPulseRule { name: "ridge_breeze".into(), mode: "aura".into(), target_cohort_id: 2, origin: [Micro::ZERO, m(4_000_000), Micro::ZERO], influence_radius: m(40_000_000), wind_vector: [m(2_500_000), Micro::ZERO, m(500_000)], gust_hz: m(800_000), phase_rad: Micro::ZERO }],
+            ..src.clone()
+        };
+        (src, target)
     }
 
     #[test]
-    fn benchmark_50_reference_scenes_pass_parity() {
+    fn benchmark_all_50_reference_scenes_pass_zero_float_64x64_parity() {
         for idx in 0..50 {
-            let mut src = make_ref_scene(idx);
-            normalize_scene_ir(&mut src).expect("normalize");
+            let (mut src, target) = make_scene_pair(idx);
+            normalize_scene_ir(&mut src).expect("normalize Blender Z-up Euler-XYZ");
             validate_anti_substitution(&src).expect("anti-sub");
-            assert!(run_4_view_parity_gate(&src, &src).expect("50-scene parity").all_passed);
+            let rep = run_4_view_parity_gate(&target, &src).expect("independent Etalon Y-up parity");
+            assert!(rep.all_passed && rep.thermal_sanity_passed && rep.views.len() == 4);
+            assert!(rep.views.iter().all(|v| v.passed && v.ms_ssim_bps >= 9_900 && v.silhouette_iou_bps >= 9_990 && v.depth_iou_bps >= 9_990 && v.ref_foreground_pixels > 0), "idx={idx} views={:?}", rep.views);
         }
+        // Negative: conifer-perturbed cohort taxon_uri MUST be rejected.
+        let (mut conifer, _) = make_scene_pair(3);
+        normalize_scene_ir(&mut conifer).unwrap();
+        conifer.cohorts[0].taxon_uri = "https://ns.webcivics.net/biosphere/pinus_radiata".into();
+        assert!(matches!(validate_anti_substitution(&conifer), Err(TranspileError::ConiferSubstitutionRejected(_))));
     }
 
     #[test]
-    fn negative_axis_flip_and_inverted_normals_and_missing_cohort_and_thermal() {
-        let mut base = make_ref_scene(1);
+    fn negative_axis_flip_inverted_normal_broken_cutout_thermal_and_empty() {
+        let (mut base, target) = make_scene_pair(1);
         normalize_scene_ir(&mut base).unwrap();
-        let mut flipped = make_ref_scene(1);
-        flipped.source_kind = ScaffoldSourceKind::ThreeJsPlaywright;
-        flipped.coordinate_system = "y_up_etalon".into();
-        flipped.nodes[0].euler_xyz = Some([0.05, 0.11, 0.0]);
-        normalize_scene_ir(&mut flipped).unwrap();
-        assert!(run_4_view_parity_gate(&base, &flipped).is_err());
 
-        let mut bad_normals = base.clone();
-        for n in &mut bad_normals.nodes { n.normal_sign = Some(-1.0); }
-        assert!(run_4_view_parity_gate(&base, &bad_normals).is_err());
+        let mut flipped = base.clone();
+        flipped.nodes[0].quat_xyzw = [Micro::ZERO, m(500_000), Micro::ZERO, m(866_025)];
+        assert!(run_4_view_parity_gate(&target, &flipped).is_err());
 
-        let mut missing_cohort = base.clone();
-        missing_cohort.cohorts.clear();
-        missing_cohort.nodes[0].morphology_traits.clear();
-        assert!(validate_anti_substitution(&missing_cohort).is_err());
+        // Inverted normals on BOTH candidate AND reference buffer MUST fail.
+        let mut bad_cand_nrm = base.clone();
+        for n in &mut bad_cand_nrm.nodes { n.normal_sign = Some(Micro::ONE.neg()); }
+        assert!(run_4_view_parity_gate(&target, &bad_cand_nrm).is_err());
+        assert!(run_4_view_parity_gate(&bad_cand_nrm, &base).is_err());
+
+        let mut broken_cutout = base.clone();
+        broken_cutout.nodes[0].morphology_traits.retain(|t| t != "DoubleSidedAlphaCutoutTranslucency");
+        assert!(run_4_view_parity_gate(&target, &broken_cutout).is_err());
 
         let mut bad_thermal = base.clone();
-        bad_thermal.nodes[0].emf_tensor = [0.15, 0.10, 0.90, 0.0, 1450.0, 0.14, 4.2, 293.15];
+        bad_thermal.nodes[0].emf_tensor = [m(150_000), m(100_000), m(900_000), Micro::ZERO, m(1_450_000_000), m(140_000), m(4_200_000), m(293_150_000)];
         assert!(verify_thermal_response_sanity(&bad_thermal).is_err());
+
+        // Single pure-mirror node MUST fail non-vacuous thermal check.
+        let mut vacuous = base.clone();
+        vacuous.nodes.truncate(1);
+        vacuous.nodes[0].emf_tensor = [Micro::ONE, Micro::ZERO, Micro::ZERO, Micro::ZERO, m(1_000_000_000), Micro::ZERO, Micro::ONE, m(293_150_000)];
+        assert!(verify_thermal_response_sanity(&vacuous).is_err());
+
+        let mut empty = base.clone();
+        empty.nodes.clear();
+        assert!(run_4_view_parity_gate(&empty, &empty).is_err());
     }
 }

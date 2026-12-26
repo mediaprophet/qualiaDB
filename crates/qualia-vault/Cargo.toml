@@ -14,7 +14,9 @@ std = ["alloc"]
 
 [dependencies]
 blake3 = { workspace = true }
+ctutils = { workspace = true }
 k256 = { workspace = true }
 ml-dsa = { workspace = true }
 ml-kem = { workspace = true }
 shake = { workspace = true }
+zeroize = { workspace = true }

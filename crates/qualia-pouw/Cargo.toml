@@ -3,7 +3,7 @@ name = "qualia-pouw"
 version = "0.0.41"
 edition = "2021"
 authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
-description = "QualiaDB #![no_std] low-rank blinded M31 GEMM, Freivalds verification, bounded FRI signature folding, aserti3-2d smoothing, and AERMP power scheduler"
+description = "QualiaDB #![no_std] low-rank blinded M31 GEMM, Freivalds verification, multi-query FRI signature folding, optional Plonky3 Circle STARK, aserti3-2d smoothing, and AERMP power scheduler"
 license-file = "../../LICENSE"
 publish = false
 
@@ -12,11 +12,37 @@ path = "src/lib.rs"
 
 [features]
 default = []
-alloc = ["dep:p3-mersenne-31"]
-std = ["alloc", "anvil-core/std"]
+alloc = ["dep:p3-mersenne-31", "qualia-vault/alloc"]
+stark-p3 = [
+    "alloc",
+    "dep:p3-air",
+    "dep:p3-challenger",
+    "dep:p3-circle",
+    "dep:p3-commit",
+    "dep:p3-field",
+    "dep:p3-fri",
+    "dep:p3-matrix",
+    "dep:p3-merkle-tree",
+    "dep:p3-mersenne-31",
+    "dep:p3-symmetric",
+    "dep:p3-uni-stark",
+]
+std = ["alloc", "anvil-core/std", "qualia-vault/std"]
 
 [dependencies]
 anvil-core = { workspace = true }
 blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+p3-air = { workspace = true, optional = true }
+p3-challenger = { workspace = true, optional = true }
+p3-circle = { workspace = true, optional = true }
+p3-commit = { workspace = true, optional = true }
+p3-field = { workspace = true, optional = true }
+p3-fri = { workspace = true, optional = true }
+p3-matrix = { workspace = true, optional = true }
+p3-merkle-tree = { workspace = true, optional = true }
 p3-mersenne-31 = { workspace = true, optional = true }
+p3-symmetric = { workspace = true, optional = true }
+p3-uni-stark = { workspace = true, optional = true }
+qualia-vault = { workspace = true }
 shake = { workspace = true }

@@ -4642,7 +4642,6 @@ dependencies = [
  "hmc-kit",
  "naga",
  "qualia-token-media",
- "qualia-vault",
 ]
 
 [[package]]
@@ -10785,6 +10784,69 @@ dependencies = [
 ]
 
 [[package]]
+name = "p3-air"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be7a317aa82ba3d758229db6dd1e2baa75f9aa6f1179d98b3b1e0c2c6b930d59"
+dependencies = [
+ "p3-field",
+ "p3-matrix",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-challenger"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92cccaed1c107ad279e76dfd10aa71cff1c1898eb282f406288ad556e65e5a8f"
+dependencies = [
+ "p3-field",
+ "p3-keccak",
+ "p3-maybe-rayon",
+ "p3-symmetric",
+ "p3-util",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-circle"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "988348b2075851702187a64575869a667425b798899788f864b0ab6fe81a6ebd"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-challenger",
+ "p3-commit",
+ "p3-dft",
+ "p3-field",
+ "p3-fri",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-commit"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e53fe56a74c49a5511a68d0953527b8efc7e68d729bf773be5d1f34998b81e7"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "p3-dft"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10813,6 +10875,39 @@ dependencies = [
  "rand 0.10.3",
  "serde",
  "tracing",
+]
+
+[[package]]
+name = "p3-fri"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9571ee760e131fc7f63115ded567d3b3d0f6d587c35b16818e266c9d6bd3bc9d"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-challenger",
+ "p3-commit",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-security",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+ "spin 0.12.3",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-keccak"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "649a30fbdf0592023f0964563afc118a22c09eb7c214f87f7fd6ea9080930748"
+dependencies = [
+ "p3-symmetric",
+ "p3-util",
+ "tiny-keccak",
 ]
 
 [[package]]
@@ -10847,6 +10942,26 @@ dependencies = [
  "p3-symmetric",
  "p3-util",
  "rand 0.10.3",
+]
+
+[[package]]
+name = "p3-merkle-tree"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "004eca9836b55d68f6a9e37a4544100495249dba6ed721763c9fce61534f12cd"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-commit",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+ "spin 0.12.3",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -10896,6 +11011,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "p3-security"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c20542aa9e2a1249996d4cb0a461a236a58d2cf61fae712cec63c04b3765c03"
+dependencies = [
+ "libm",
+ "p3-air",
+ "p3-commit",
+ "p3-field",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "p3-symmetric"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10906,6 +11035,26 @@ dependencies = [
  "p3-util",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "p3-uni-stark"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0992185743e8e406eeb1dd8ca4704d1f5246ccf2790f9b521c5455585bfa479"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-air",
+ "p3-challenger",
+ "p3-commit",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-security",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -11816,6 +11965,7 @@ name = "qualia-authority"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ml-dsa",
  "qualia-vault",
 ]
 
@@ -11824,6 +11974,7 @@ name = "qualia-bio-pouw"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ctutils",
  "hmc-kit",
  "ml-dsa",
  "qualia-juris",
@@ -11837,10 +11988,12 @@ name = "qualia-broker"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "chacha20poly1305 0.10.1",
  "ml-dsa",
  "ml-kem",
  "qualia-tax",
  "qualia-vault",
+ "zeroize",
 ]
 
 [[package]]
@@ -11848,6 +12001,8 @@ name = "qualia-carriage"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ml-dsa",
+ "qualia-qdnf",
  "qualia-vault",
 ]
 
@@ -11867,6 +12022,7 @@ dependencies = [
  "getrandom 0.4.3",
  "git2",
  "hex",
+ "hmc-kit",
  "io-uring",
  "log",
  "lz4_flex",
@@ -11879,6 +12035,7 @@ dependencies = [
  "qualia-mcp",
  "qualia-p64-runtime",
  "qualia-p64-scorer",
+ "qualia-snow",
  "qualia-solid-bridge",
  "qualia-tax",
  "reqwest 0.13.5",
@@ -11967,9 +12124,11 @@ name = "qualia-compliance"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "chacha20poly1305 0.10.1",
  "ml-dsa",
  "ml-kem",
  "qualia-vault",
+ "zeroize",
 ]
 
 [[package]]
@@ -12136,6 +12295,7 @@ name = "qualia-currency"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "hmc-kit",
  "ml-dsa",
  "qualia-vault",
 ]
@@ -12145,7 +12305,9 @@ name = "qualia-esg"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "hmc-kit",
  "ml-dsa",
+ "qualia-snow",
  "qualia-thermodynamics",
  "qualia-vault",
 ]
@@ -12182,6 +12344,7 @@ name = "qualia-fx-bridge"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ml-dsa",
  "qualia-tax",
  "qualia-thermodynamics",
  "qualia-token-media",
@@ -12211,6 +12374,7 @@ version = "0.0.41"
 dependencies = [
  "blake3",
  "ml-dsa",
+ "qualia-vault",
 ]
 
 [[package]]
@@ -12221,6 +12385,7 @@ dependencies = [
  "k256 0.13.4",
  "ml-dsa",
  "qualia-juris",
+ "qualia-snow",
  "qualia-vault",
 ]
 
@@ -12279,6 +12444,7 @@ dependencies = [
  "qualia-tax-vault",
  "qualia-thermodynamics",
  "qualia-vault",
+ "sha2 0.11.1",
  "synth-transpile",
 ]
 
@@ -12309,6 +12475,7 @@ dependencies = [
  "ml-dsa",
  "qualia-p64-runtime",
  "qualia-vault",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -12324,7 +12491,19 @@ version = "0.0.41"
 dependencies = [
  "anvil-core",
  "blake3",
+ "ml-dsa",
+ "p3-air",
+ "p3-challenger",
+ "p3-circle",
+ "p3-commit",
+ "p3-field",
+ "p3-fri",
+ "p3-matrix",
+ "p3-merkle-tree",
  "p3-mersenne-31",
+ "p3-symmetric",
+ "p3-uni-stark",
+ "qualia-vault",
  "shake",
 ]
 
@@ -12332,8 +12511,11 @@ dependencies = [
 name = "qualia-pouw-guilds"
 version = "0.0.41"
 dependencies = [
+ "anvil-core",
  "blake3",
  "ml-dsa",
+ "qualia-bio-pouw",
+ "qualia-juris",
  "qualia-pouw",
  "qualia-vault",
  "shake",
@@ -12352,9 +12534,12 @@ version = "0.0.41"
 dependencies = [
  "blake3",
  "hmc-kit",
+ "lz4_flex",
+ "ml-dsa",
  "ml-kem",
  "qualia-vault",
  "quinn-proto",
+ "zeroize",
 ]
 
 [[package]]
@@ -12398,6 +12583,7 @@ name = "qualia-snow"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ml-dsa",
  "qualia-vault",
 ]
 
@@ -12455,6 +12641,7 @@ dependencies = [
 name = "qualia-thermodynamics"
 version = "0.0.41"
 dependencies = [
+ "anvil-core",
  "blake3",
  "qualia-vault",
 ]
@@ -12476,8 +12663,10 @@ dependencies = [
  "blake3",
  "frost-secp256k1-tr",
  "k256 0.13.4",
+ "ml-dsa",
  "qualia-vault",
  "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -12485,10 +12674,12 @@ name = "qualia-vault"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "ctutils",
  "k256 0.13.4",
  "ml-dsa",
  "ml-kem",
  "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -16563,10 +16754,12 @@ checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
 name = "wellfare-core"
 version = "0.0.41"
 dependencies = [
+ "blake3",
  "chrono",
  "csv",
  "hex",
  "js-sys",
+ "ml-dsa",
  "qualia-cooperative-core",
  "serde",
  "serde-wasm-bindgen",

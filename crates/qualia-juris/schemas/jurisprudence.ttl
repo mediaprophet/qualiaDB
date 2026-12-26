@@ -8,9 +8,9 @@
 @prefix dcterms:  <http://purl.org/dc/terms/> .
 @prefix prov:     <http://www.w3.org/ns/prov#> .
 @prefix time:     <http://www.w3.org/2006/time#> .
-@prefix qjur:     <https://ns.civics.au/qualiadb/jurisprudence#> .
-@prefix qinst:    <https://ns.civics.au/qualiadb/instruments#> .
-@prefix qlic:     <https://ns.civics.au/qualiadb/license#> .
+@prefix qjur:     <https://schema.qualiadb.org/juris/v1#> .
+@prefix qinst:    <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qlic:     <https://schema.qualiadb.org/license/v1#> .
 @prefix qbio:     <https://schema.qualiadb.org/bio/v1#> .
 @prefix wellfair: <https://schema.qualiadb.org/wellfair/v1#> .
 
@@ -158,18 +158,24 @@ qjur:IbcClearanceAttestationShape a sh:NodeShape ;
     sh:property [
         sh:path qjur:accreditedBodyId ;
         sh:datatype xsd:hexBinary ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
     ] ;
     sh:property [
         sh:path qjur:ibcPublicKeyBytes ;
         sh:datatype xsd:hexBinary ;
+        sh:minLength 1952 ;
+        sh:maxLength 1952 ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
     ] ;
     sh:property [
         sh:path qjur:mlDsa65SignatureBytes ;
         sh:datatype xsd:hexBinary ;
+        sh:minLength 3309 ;
+        sh:maxLength 3309 ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
     ] ;
@@ -191,6 +197,8 @@ qjur:BiosecurityClearanceShape a sh:NodeShape ;
     sh:property [
         sh:path qjur:toxinExclusionRoot ;
         sh:datatype xsd:hexBinary ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:message "Committed non-zero IGSC/WHO/SSBA regulated toxin-motif Merkle exclusion root is mandatory." ;

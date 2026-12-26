@@ -91,21 +91,16 @@ qualia-pouw = { path = "crates/qualia-pouw", default-features = false }
 qualia-pouw-guilds = { path = "crates/qualia-pouw-guilds", default-features = false }
 qualia-bio-pouw = { path = "crates/qualia-bio-pouw", default-features = false }
 qualia-tax = { path = "crates/qualia-tax", default-features = false }
-qualia-authority = { path = "crates/qualia-authority", default-features = false }
-etalon-token-crest = { path = "crates/etalon-token-crest", default-features = false }
 qualia-snow = { path = "crates/qualia-snow", default-features = false }
 qualia-qdnf = { path = "crates/qualia-qdnf", default-features = false }
 qualia-license = { path = "crates/qualia-license", default-features = false }
-qualia-currency = { path = "crates/qualia-currency", default-features = false }
 qualia-esg = { path = "crates/qualia-esg", default-features = false }
-qualia-compliance = { path = "crates/qualia-compliance", default-features = false }
 qualia-carriage = { path = "crates/qualia-carriage", default-features = false }
 qualia-utxo = { path = "crates/qualia-utxo", default-features = false }
 qualia-tax-vault = { path = "crates/qualia-tax-vault", default-features = false }
 qualia-fx-bridge = { path = "crates/qualia-fx-bridge", default-features = false }
 qualia-broker = { path = "crates/qualia-broker", default-features = false }
 qualia-p64-runtime = { path = "crates/qualia-p64-runtime", default-features = false }
-qualia-p64-remuneration = { path = "crates/qualia-p64-remuneration", default-features = false }
 synth-transpile = { path = "crates/synth-transpile", default-features = false }
 qualia-p64-scorer = { path = "crates/qualia-p64-scorer", default-features = false }
 qualia-p64-trunks = { path = "crates/qualia-p64-trunks", default-features = false }
@@ -117,9 +112,18 @@ ml-kem = { version = "0.3.4", default-features = false, features = ["zeroize"] }
 k256 = { version = "0.13.4", default-features = false, features = ["schnorr", "arithmetic"] }
 frost-secp256k1-tr = { version = "3.0.0", default-features = false }
 ctutils = { version = "0.4.7", default-features = false }
+chacha20poly1305 = { version = "0.10.1", default-features = false }
 p3-mersenne-31 = { version = "0.8.0", default-features = false }
 p3-fri = { version = "0.8.0", default-features = false }
 p3-uni-stark = { version = "0.8.0", default-features = false }
+p3-air = { version = "0.8.0", default-features = false }
+p3-challenger = { version = "0.8.0", default-features = false }
+p3-circle = { version = "0.8.0", default-features = false }
+p3-commit = { version = "0.8.0", default-features = false }
+p3-field = { version = "0.8.0", default-features = false }
+p3-matrix = { version = "0.8.0", default-features = false }
+p3-merkle-tree = { version = "0.8.0", default-features = false }
+p3-symmetric = { version = "0.8.0", default-features = false }
 quinn-proto = { version = "0.11.19", default-features = false }
 shake = { version = "0.1", default-features = false }
 
@@ -236,6 +240,39 @@ incremental = false
 # that the OS loader rejects with error 193 'not a valid Win32 application').
 [profile.test]
 debug = 1
+
+[profile.test.package.ml-dsa]
+opt-level = 2
+
+[profile.test.package.ml-kem]
+opt-level = 2
+
+[profile.test.package.k256]
+opt-level = 2
+
+[profile.test.package.sha3]
+opt-level = 2
+
+[profile.test.package.blake3]
+opt-level = 2
+
+[profile.test.package.chacha20poly1305]
+opt-level = 2
+
+[profile.test.package.module-lattice]
+opt-level = 2
+
+[profile.test.package.shake]
+opt-level = 2
+
+[profile.test.package.keccak]
+opt-level = 2
+
+[profile.test.package.sponge-cursor]
+opt-level = 2
+
+[profile.test.package.qualia-vault]
+opt-level = 2
 
 # Vendored imap-proto 0.10.2 with the trailing-semicolon-in-macro future-incompat lint fixed
 # (upstream imap 2.4.1 pins imap-proto ^0.10.0; the fix hasn't been published to crates.io for

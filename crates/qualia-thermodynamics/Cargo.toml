@@ -16,5 +16,6 @@ alloc = []
 std = ["alloc"]
 
 [dependencies]
+anvil-core = { workspace = true }
 blake3 = { workspace = true }
 qualia-vault = { workspace = true }

@@ -34,10 +34,20 @@ qguild:PouwGuildShape
         sh:message "Verifier mask must strictly select from canonical primitives V1..V4 (bits 0x0001..0x0008)." ;
     ] ;
     sh:property [
+        sh:path qguild:minEpochShareBps ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 3500 ;
+        sh:message "Minimum epoch share bps must sit within 0..=3500 and never exceed maxEpochShareBps." ;
+    ] ;
+    sh:property [
         sh:path qguild:maxEpochShareBps ;
         sh:datatype xsd:unsignedShort ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
+        sh:minInclusive 1 ;
         sh:maxInclusive 3500 ;
         sh:message "Single-guild consensus Quorum Ticket issuance is capped at 3,500 bps (35.00%)." ;
     ] ;
@@ -46,6 +56,7 @@ qguild:PouwGuildShape
         sh:datatype xsd:unsignedInt ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
+        sh:minInclusive 1 ;
         sh:maxInclusive 16777216 ;
         sh:message "L3-cache working set ceiling is strictly 16 MiB (16,777,216 bytes) for CPU/GPU fairness." ;
     ] ;
@@ -54,14 +65,40 @@ qguild:PouwGuildShape
         sh:datatype xsd:unsignedInt ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
+        sh:minInclusive 1 ;
         sh:maxInclusive 3500 ;
         sh:message "1-core verification budget must not exceed 3,500 microseconds." ;
+    ] ;
+    sh:property [
+        sh:path qguild:shaclSafetySieve ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
+        sh:message "Guild charter must bind a non-zero 32-byte BLAKE3 digest of its governing SHACL safety sieve." ;
+    ] ;
+    sh:property [
+        sh:path qguild:guildCrest ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 16 ;
+        sh:maxLength 16 ;
+        sh:message "Guild charter must bind a non-zero 16-byte BLAKE3 crest prefix." ;
     ] ;
     sh:property [
         sh:path qguild:stewardFiduciaryQuorum ;
         sh:class qjur:PersonaFictaFiduciary ;
         sh:minCount 2 ;
-        sh:message "Guild charter requires at least 2 accredited multi-fiduciary PersonaFicta endorsements." ;
+        sh:message "Guild charter requires at least 2 distinct accredited PersonaFicta endorsements." ;
+    ] ;
+    sh:property [
+        sh:path qguild:distinctStewardsVerified ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Endorsing steward fiduciary key digests must be pairwise distinct and match the committed quorum root." ;
     ] ;
     sh:property [
         sh:path qlic:commonsLicenseProfile ;
@@ -78,12 +115,36 @@ qguild:WorkerGuildAllocationShape
     a sh:NodeShape ;
     sh:targetClass qguild:WorkerGuildAllocation ;
     sh:property [
+        sh:path qguild:workerCommitmentId ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
+        sh:message "Worker pledge must carry a non-zero 32-byte BLAKE3 commitment bound to its ML-DSA-65 public key." ;
+    ] ;
+    sh:property [
+        sh:path qguild:primaryGuildId ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Worker pledge must designate a registered 16-bit primary guild identifier." ;
+    ] ;
+    sh:property [
+        sh:path qguild:secondaryGuildId ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Worker pledge must designate a registered 16-bit secondary fallback guild identifier." ;
+    ] ;
+    sh:property [
         sh:path qguild:g0SelfCleanBps ;
         sh:datatype xsd:unsignedShort ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:minInclusive 2500 ;
-        sh:message "Protocol self-cleaning floor requires at least 2,500 bps (25.00%) Tier-1 signature folding." ;
+        sh:maxInclusive 10000 ;
+        sh:message "Protocol self-cleaning allocation must stay within 2,500..=10,000 bps (25.00%..=100.00%)." ;
     ] ;
     sh:property [
         sh:path qguild:maxDailyMillijoules ;
@@ -99,6 +160,15 @@ qguild:WorkerGuildAllocationShape
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:message "Pledge must record an explicit activation epoch fulfilling the 2-epoch delay constraint." ;
+    ] ;
+    sh:property [
+        sh:path qguild:pledgeSignatureDigest ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
+        sh:message "Worker pledge must bind the 32-byte BLAKE3 digest of the verified ML-DSA-65 pledge signature." ;
     ] ;
     sh:property [
         sh:path qguild:bioregionAffinityCbUsri ;
@@ -152,7 +222,7 @@ qlic:HealthCommonsOpenMedicinePolicy
                 odrl:leftOperand odrl:payAmount ;
                 odrl:operator odrl:eq ;
                 odrl:rightOperand 0 ;
-                odrl:unit <http://qualia.org/currency/AUD> ;
+                odrl:unit <https://qualia.org/currency/AUD> ;
             ] ;
         ] ;
     ] ;
@@ -168,10 +238,32 @@ qlic:HealthCommonsOpenMedicinePolicy
                 odrl:operator odrl:lteq ;
                 odrl:rightOperand 500 ; # Capped at 5.00% gross commercial pharma proceeds
             ] ;
-            odrl:partOf [
-                qlic:wetLabValidationReserveSplitBps  7000 ; # 70.00%
-                qlic:upstreamSolverAuthorsSplitBps   2000 ; # 20.00%
-                qlic:communityHealthReserveSplitBps  1000 ; # 10.00%
+        ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:target qlic:WetLabValidationReserve ;
+            odrl:constraint [
+                odrl:leftOperand qguild:splitBps ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 7000 ; # 70.00%
+            ] ;
+        ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:target qlic:UpstreamSolverAuthors ;
+            odrl:constraint [
+                odrl:leftOperand qguild:splitBps ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 2000 ; # 20.00%
+            ] ;
+        ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:target qlic:CommunityHealthReserve ;
+            odrl:constraint [
+                odrl:leftOperand qguild:splitBps ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 1000 ; # 10.00%
             ] ;
         ] ;
     ] .

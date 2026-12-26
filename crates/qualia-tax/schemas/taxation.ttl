@@ -9,11 +9,11 @@
 @prefix prov:    <http://www.w3.org/ns/prov#> .
 @prefix time:    <http://www.w3.org/2006/time#> .
 @prefix qudt:    <http://qudt.org/schema/qudt/> .
-@prefix qjur:    <https://ns.civics.au/qualiadb/jurisprudence#> .
+@prefix qjur:    <https://schema.qualiadb.org/juris/v1#> .
 @prefix qtax:    <https://ns.civics.au/qualiadb/taxation#> .
-@prefix qinst:   <https://ns.civics.au/qualiadb/instruments#> .
-@prefix qlic:    <https://ns.civics.au/qualiadb/license#> .
-@prefix qlab:    <https://ns.civics.au/qualiadb/labour#> .
+@prefix qinst:   <https://ns.civics.au/qualiadb/semantic-instruments#> .
+@prefix qlic:    <https://schema.qualiadb.org/license/v1#> .
+@prefix qlab:    <https://ns.webcivics.net/vital-work#> .
 
 # ==============================================================================
 # 1. EXECUTABLE SEMANTIC INSTRUMENTS (qinst:*) — Pure RDFS + SHACL
@@ -43,7 +43,8 @@ qinst:fiduciaryWitnessCount a rdf:Property ;
 
 qinst:cborLdDigest a rdf:Property ;
     rdfs:domain qinst:SemanticInstrument ;
-    rdfs:range xsd:hexBinary .
+    rdfs:range xsd:hexBinary ;
+    rdfs:comment "32-byte BLAKE3 digest of the canonical CBOR-LD payload." .
 
 qinst:SemanticInstrumentShape a sh:NodeShape ;
     sh:targetClass qinst:SemanticInstrument ;
@@ -69,7 +70,15 @@ qinst:SemanticInstrumentShape a sh:NodeShape ;
         sh:minInclusive 1 ;
         sh:maxInclusive 4 ;
         sh:minCount 1 ;
-        sh:message "Every verified SemanticInstrument requires 1..4 pinned ML-DSA-65 fiduciary witnesses." ;
+        sh:message "Every verified SemanticInstrument requires 1..4 pinned ML-DSA-65 fiduciary witnesses (default policy >= 2)." ;
+    ] ;
+    sh:property [
+        sh:path qinst:cborLdDigest ;
+        sh:datatype xsd:hexBinary ;
+        sh:minLength 32 ;
+        sh:maxLength 32 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
     ] .
 
 # ==============================================================================
@@ -204,6 +213,11 @@ qtax:FiscalCrestRef a rdfs:Class ;
     rdfs:label "Fiscal Crest Reference" ;
     rdfs:comment "State-coupled optical seal reference: q=0 TaxEscrowed, q=1 RemittedAndSettled, q=2 TreatyOrHumanitarianExempt." .
 
+qtax:reconciliationVarianceUnits a rdf:Property ;
+    rdfs:domain qtax:BrokeredSettlementTaxAssessment ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:comment "Difference between total buyer cash outlay and the sum of broker fee, Branch 4 escrows, and 70/20/10 net payouts (must equal 0)." .
+
 qtax:BrokeredSettlementTaxShape a sh:NodeShape ;
     sh:targetClass qtax:BrokeredSettlementTaxAssessment ;
     sh:property [
@@ -285,6 +299,11 @@ qtax:QuarantineDisputeEscrow a qtax:DeonticPrecedenceLevel ;
 
 qtax:BlockedSanctionsOrProliferation a qtax:DeonticPrecedenceLevel ;
     rdfs:label "Blocked Sanctions or Proliferation" .
+
+qlab:reciprocityActivityClass a rdf:Property ;
+    rdfs:domain qtax:ReciprocityBoundary ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Activity class separating assessable commercial barter from non-commercial qlab:DirectHumanCare reciprocity." .
 
 qtax:ReciprocityBoundaryShape a sh:NodeShape ;
     sh:targetClass qtax:ReciprocityBoundary ;

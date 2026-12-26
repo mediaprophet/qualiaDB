@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
-//! QR-free `Anchor128` GF(256) Reed-Solomon parity codec with strict domain separation.
+//! QR-free `Anchor128` GF(256) Reed-Solomon RS(16,12) codec with single-symbol error correction
+//! and guaranteed rejection of 2- and 3-symbol corruptions (`d_min = 5`).
 
 use core::mem::{align_of, offset_of, size_of};
 
 const RS_GENERATOR: [u8; 4] = compute_rs_gen();
 const RS_ROOTS: [u8; 4] = [1, 2, 4, 8];
+const RS_ALPHA: u8 = 2;
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -48,6 +50,7 @@ impl AnchorDomain {
 pub enum AnchorError {
     DomainMismatch,
     ParityCheckFailed,
+    UncorrectableError,
 }
 
 #[repr(C, align(8))]
@@ -115,6 +118,28 @@ const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
     acc
 }
 
+#[inline]
+const fn gf_pow(mut base: u8, mut exp: u32) -> u8 {
+    let mut result = 1u8;
+    while exp > 0 {
+        if (exp & 1) != 0 {
+            result = gf_mul(result, base);
+        }
+        base = gf_mul(base, base);
+        exp >>= 1;
+    }
+    result
+}
+
+#[inline]
+const fn gf_inv(a: u8) -> u8 {
+    if a == 0 {
+        0
+    } else {
+        gf_pow(a, 254)
+    }
+}
+
 const fn compute_rs_gen() -> [u8; 4] {
     let mut c = [1u8, 0, 0, 0, 0];
     let roots = [1u8, 2u8, 4u8, 8u8];
@@ -148,7 +173,9 @@ pub const fn rs_parity_encode(payload: &[u8; 12]) -> [u8; 4] {
     rem
 }
 
-pub const fn rs_verify_codeword(codeword: &[u8; 16]) -> bool {
+/// Evaluates the four RS(16,12) syndrome values `[S_0, S_1, S_2, S_3]` at roots `[1, 2, 4, 8]`.
+pub const fn rs_syndromes(codeword: &[u8; 16]) -> [u8; 4] {
+    let mut syn = [0u8; 4];
     let mut r_idx = 0;
     while r_idx < 4 {
         let root = RS_ROOTS[r_idx];
@@ -158,12 +185,56 @@ pub const fn rs_verify_codeword(codeword: &[u8; 16]) -> bool {
             acc = gf_mul(acc, root) ^ codeword[i];
             i += 1;
         }
-        if acc != 0 {
-            return false;
-        }
+        syn[r_idx] = acc;
         r_idx += 1;
     }
-    true
+    syn
+}
+
+pub const fn rs_verify_codeword(codeword: &[u8; 16]) -> bool {
+    let s = rs_syndromes(codeword);
+    s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0
+}
+
+/// Detects and repairs up to 1 corrupted GF(256) byte in an RS(16,12) codeword.
+///
+/// Because RS(16,12) has `d_min = 5`, single-symbol decoding guarantees `3 + 1 < 5`,
+/// so every 2-byte and 3-byte corruption is mathematically rejected without miscorrection.
+pub const fn rs_correct_single_error(
+    codeword: &[u8; 16],
+) -> Result<([u8; 16], Option<usize>), AnchorError> {
+    let s = rs_syndromes(codeword);
+    if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 {
+        return Ok((*codeword, None));
+    }
+    if s[0] == 0 {
+        return Err(AnchorError::UncorrectableError);
+    }
+    let err_mag = s[0];
+    let err_loc = gf_mul(s[1], gf_inv(s[0]));
+    if gf_mul(s[1], err_loc) != s[2] || gf_mul(s[2], err_loc) != s[3] {
+        return Err(AnchorError::UncorrectableError);
+    }
+    let mut idx = 0usize;
+    let mut found: Option<usize> = None;
+    while idx < 16 {
+        let deg = (15 - idx) as u32;
+        if gf_pow(RS_ALPHA, deg) == err_loc {
+            found = Some(idx);
+            break;
+        }
+        idx += 1;
+    }
+    let err_idx = match found {
+        Some(pos) => pos,
+        None => return Err(AnchorError::UncorrectableError),
+    };
+    let mut repaired = *codeword;
+    repaired[err_idx] ^= err_mag;
+    if !rs_verify_codeword(&repaired) {
+        return Err(AnchorError::UncorrectableError);
+    }
+    Ok((repaired, Some(err_idx)))
 }
 
 pub fn derive_anchor128(
@@ -185,6 +256,7 @@ pub fn derive_anchor128(
     Anchor128 { payload, parity }
 }
 
+/// Strict zero-error verification of an `Anchor128` domain and RS(16,12) parity.
 pub fn verify_anchor128(anchor: &Anchor128, expected_domain: AnchorDomain) -> Result<(), AnchorError> {
     if AnchorDomain::from_u8(anchor.payload[0]) != Some(expected_domain) {
         return Err(AnchorError::DomainMismatch);
@@ -194,4 +266,17 @@ pub fn verify_anchor128(anchor: &Anchor128, expected_domain: AnchorDomain) -> Re
         return Err(AnchorError::ParityCheckFailed);
     }
     Ok(())
+}
+
+/// Repairs up to 1 corrupted optical byte via GF(256) RS(16,12) before enforcing domain equality.
+pub fn verify_and_repair_anchor128(
+    anchor: &Anchor128,
+    expected_domain: AnchorDomain,
+) -> Result<(Anchor128, Option<usize>), AnchorError> {
+    let (repaired_bytes, repaired_idx) = rs_correct_single_error(&anchor.to_bytes())?;
+    let repaired = Anchor128::from_bytes(&repaired_bytes);
+    if AnchorDomain::from_u8(repaired.payload[0]) != Some(expected_domain) {
+        return Err(AnchorError::DomainMismatch);
+    }
+    Ok((repaired, repaired_idx))
 }

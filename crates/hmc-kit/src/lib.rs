@@ -5,6 +5,14 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod merkle;
+
+pub use merkle::{
+    compute_chunk_inclusion_proof, compute_merkle_root, verify_chunk_header_inclusion,
+    verify_chunk_inclusion_proof, ChunkInclusionProof, MerkleProofStep, MAX_MERKLE_DEPTH,
+    MAX_MERKLE_LEAVES, MERKLE_SIDE_LEFT, MERKLE_SIDE_RIGHT,
+};
+
 use core::mem::{align_of, offset_of, size_of};
 use ml_dsa::{
     EncodedSignature, ExpandedSigningKey, MlDsa65, Signature as MlDsaSignature,
@@ -24,6 +32,8 @@ pub const TIER_B_HMC_CREST_MAX_BYTES: usize = 65_536;
 pub const BIO_BRICK_M64_MAX_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_HMC_CHUNKS: usize = 16;
 pub const HMC_FOOTER_PAYLOAD_LEN: usize = 72 + ML_DSA_65_SIG_LEN;
+pub const MAX_TEN_D_WGSL_STEPS: u16 = 128;
+pub const MAX_TEN_D_LIPSCHITZ_Q8_8: u16 = 256;
 pub const STREAM_ID_TOKEN_SEMANTICS_Q42: u8 = 0x20;
 pub const STREAM_ID_CREST_MANIFOLD_10D: u8 = 0x21;
 pub const STREAM_ID_CREST_SPECTRA_EMF: u8 = 0x22;
@@ -33,15 +43,20 @@ pub const STREAM_ID_BIO_POCKET_OR_QUBO_M64: u8 = 0x26;
 pub const STREAM_ID_MERKLE_FOOTER: u8 = 0xFF;
 pub const HMC_FLAG_PAGE_ALIGN_4096: u16 = 0x0001;
 pub const HMC_FLAG_BIO_BRICK_M64: u16 = 0x0002;
+pub const HMC_KNOWN_HDR_FLAGS_MASK: u16 = HMC_FLAG_PAGE_ALIGN_4096 | HMC_FLAG_BIO_BRICK_M64;
+pub const HMC_KNOWN_CHUNK_FLAGS_MASK: u16 = HMC_FLAG_PAGE_ALIGN_4096;
 pub const TEN_D_FLAG_CALM_REDUCED_MOTION: u16 = 0x0001;
+pub const TEN_D_KNOWN_FLAGS_MASK: u16 = TEN_D_FLAG_CALM_REDUCED_MOTION;
 pub const HMC_MERKLE_FOOTER_CTX: &[u8] = b"qualia-hmc-kit/merkle-footer/v1";
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum HmcError {
-    BufferTooSmall, InvalidMagic, UnsupportedVersion, NonZeroPadding, UnsupportedSectionTag,
-    SizeLimitExceeded, LengthMismatch, UnalignedOffset, IntegerOverflow, OverlappingChunks,
-    UnsupportedStreamId(u8), EmptyChunkList, TooManyChunks, DuplicateFooter, MissingFooter,
-    DigestMismatch, IssuerKeyMismatch, SigningFailed, InvalidSignature, BioBrickSizeInvalid, WgslBoundsExceeded,
+    BufferTooSmall, InvalidMagic, UnsupportedVersion, UnsupportedFlags, NonZeroPadding,
+    UnsupportedSectionTag, SizeLimitExceeded, LengthMismatch, UnalignedOffset, IntegerOverflow,
+    OverlappingChunks, UnhashedGap, UnsupportedStreamId(u8), DuplicateStreamId(u8),
+    EmptyChunkList, TooManyChunks, DuplicateFooter, MissingFooter, FooterNotLast,
+    DigestMismatch, IssuerKeyMismatch, SigningFailed, InvalidSignature, BioBrickSizeInvalid,
+    WgslBoundsExceeded, InvalidProof,
 }
 
 #[inline] fn r_u16(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }
@@ -51,11 +66,16 @@ pub enum HmcError {
 }
 #[inline] fn r_arr32(b: &[u8], o: usize) -> [u8; 32] { let mut a = [0u8; 32]; a.copy_from_slice(&b[o..o + 32]); a }
 
+/// 64-byte Tier-A `.10d` v2 container header.
+///
+/// Note on wire compatibility: `payload_len` records the **total container byte length**
+/// (`total_byte_len = 64 + payload.len()`), including this 64-byte header.
 #[repr(C, align(8))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TenDV2Header {
     pub magic: [u8; 4], pub version: u16, pub flags: u16, pub section_tag: u16,
     pub max_wgsl_steps: u16, pub lipschitz_q8_8: u16, pub attractor_count: u8, pub branch_count: u8,
+    /// Total container byte length (`total_byte_len = 64 + payload.len()`), not body-only length.
     pub payload_len: u32, pub reserved_pad: u32, pub ontology_qhash: u64, pub payload_blake3: [u8; 32],
 }
 
@@ -213,36 +233,28 @@ impl VerifiedHmc {
     }
 }
 
-#[inline]
-pub const fn is_allowed_non_footer_stream(id: u8) -> bool { matches!(id, 0x20..=0x24 | 0x26) }
-
-#[inline]
-fn align_up_4096(n: usize) -> Result<usize, HmcError> {
+#[inline] pub const fn is_allowed_non_footer_stream(id: u8) -> bool { matches!(id, 0x20..=0x24 | 0x26) }
+#[inline] fn align_up_4096(n: usize) -> Result<usize, HmcError> {
     n.checked_add(HMC_PAGE_ALIGN - 1).map(|v| v & !(HMC_PAGE_ALIGN - 1)).ok_or(HmcError::IntegerOverflow)
 }
 
-fn compute_merkle_root(chunks: &[HmccChunkHeader]) -> [u8; 32] {
-    let mut h = blake3::Hasher::new();
-    h.update(b"qualia-hmc-kit/merkle-root/v1\0");
-    h.update(&(chunks.len() as u16).to_le_bytes());
-    for ch in chunks { h.update(&ch.to_le_bytes()); }
-    *h.finalize().as_bytes()
-}
-
 pub fn write_tier_a_10d(mut header: TenDV2Header, payload: &[u8], out: &mut [u8]) -> Result<usize, HmcError> {
-    let total_len = 64usize.checked_add(payload.len()).ok_or(HmcError::IntegerOverflow)?;
-    if total_len > TIER_A_10D_MAX_BYTES { return Err(HmcError::SizeLimitExceeded); }
-    if out.len() < total_len { return Err(HmcError::BufferTooSmall); }
+    let total_byte_len = 64usize.checked_add(payload.len()).ok_or(HmcError::IntegerOverflow)?;
+    if total_byte_len > TIER_A_10D_MAX_BYTES { return Err(HmcError::SizeLimitExceeded); }
+    if out.len() < total_byte_len { return Err(HmcError::BufferTooSmall); }
     if header.version != 2 { return Err(HmcError::UnsupportedVersion); }
+    if (header.flags & !TEN_D_KNOWN_FLAGS_MASK) != 0 { return Err(HmcError::UnsupportedFlags); }
     if header.reserved_pad != 0 { return Err(HmcError::NonZeroPadding); }
     if header.section_tag != SEC_HOLO && header.section_tag != SEC_SDFB { return Err(HmcError::UnsupportedSectionTag); }
-    if header.max_wgsl_steps > 128 || header.lipschitz_q8_8 > 256 { return Err(HmcError::WgslBoundsExceeded); }
+    if header.max_wgsl_steps > MAX_TEN_D_WGSL_STEPS || header.lipschitz_q8_8 > MAX_TEN_D_LIPSCHITZ_Q8_8 {
+        return Err(HmcError::WgslBoundsExceeded);
+    }
     header.magic = MAGIC_10D_V2;
-    header.payload_len = u32::try_from(total_len).map_err(|_| HmcError::IntegerOverflow)?;
+    header.payload_len = u32::try_from(total_byte_len).map_err(|_| HmcError::IntegerOverflow)?;
     header.payload_blake3 = *blake3::hash(payload).as_bytes();
     out[..64].copy_from_slice(&header.to_le_bytes());
-    out[64..total_len].copy_from_slice(payload);
-    Ok(total_len)
+    out[64..total_byte_len].copy_from_slice(payload);
+    Ok(total_byte_len)
 }
 
 pub fn verify_tier_a_10d(bytes: &[u8]) -> Result<TenDV2Header, HmcError> {
@@ -251,8 +263,12 @@ pub fn verify_tier_a_10d(bytes: &[u8]) -> Result<TenDV2Header, HmcError> {
     let hdr = TenDV2Header::try_from_slice(bytes)?;
     if hdr.magic != MAGIC_10D_V2 { return Err(HmcError::InvalidMagic); }
     if hdr.version != 2 { return Err(HmcError::UnsupportedVersion); }
+    if (hdr.flags & !TEN_D_KNOWN_FLAGS_MASK) != 0 { return Err(HmcError::UnsupportedFlags); }
     if hdr.reserved_pad != 0 { return Err(HmcError::NonZeroPadding); }
     if hdr.section_tag != SEC_HOLO && hdr.section_tag != SEC_SDFB { return Err(HmcError::UnsupportedSectionTag); }
+    if hdr.max_wgsl_steps > MAX_TEN_D_WGSL_STEPS || hdr.lipschitz_q8_8 > MAX_TEN_D_LIPSCHITZ_Q8_8 {
+        return Err(HmcError::WgslBoundsExceeded);
+    }
     if usize::try_from(hdr.payload_len).map_err(|_| HmcError::IntegerOverflow)? != bytes.len() {
         return Err(HmcError::LengthMismatch);
     }
@@ -265,8 +281,12 @@ pub fn write_tier_b_hmc(
     issuer_sk: &ExpandedSigningKey<MlDsa65>, issuer_vk: &MlDsaVerifyingKey<MlDsa65>, out: &mut [u8],
 ) -> Result<usize, HmcError> {
     if streams.is_empty() { return Err(HmcError::EmptyChunkList); }
+    if (extra_flags & !HMC_KNOWN_HDR_FLAGS_MASK) != 0 { return Err(HmcError::UnsupportedFlags); }
     let total_chunks = streams.len().checked_add(1).ok_or(HmcError::TooManyChunks)?;
     if total_chunks > MAX_HMC_CHUNKS { return Err(HmcError::TooManyChunks); }
+    let issuer_pk_digest = *blake3::hash(&encode_mldsa65_vk(issuer_vk)).as_bytes();
+    let sk_vk_digest = *blake3::hash(&encode_mldsa65_vk(&issuer_sk.verifying_key())).as_bytes();
+    if !ct_eq_32(&sk_vk_digest, &issuer_pk_digest) { return Err(HmcError::IssuerKeyMismatch); }
     let mut has_bio_brick = false;
     let table_end = 128usize.checked_add(total_chunks * 64).ok_or(HmcError::IntegerOverflow)?;
     let mut cursor = align_up_4096(table_end)?;
@@ -276,6 +296,10 @@ pub fn write_tier_b_hmc(
     }; MAX_HMC_CHUNKS];
     for (i, s) in streams.iter().enumerate() {
         if !is_allowed_non_footer_stream(s.stream_id) { return Err(HmcError::UnsupportedStreamId(s.stream_id)); }
+        if (s.flags & !HMC_KNOWN_CHUNK_FLAGS_MASK) != 0 { return Err(HmcError::UnsupportedFlags); }
+        for prev in &data_hdrs[..i] {
+            if prev.stream_id == s.stream_id { return Err(HmcError::DuplicateStreamId(s.stream_id)); }
+        }
         if s.stream_id == STREAM_ID_BIO_POCKET_OR_QUBO_M64 {
             if s.payload.is_empty() || s.payload.len() > BIO_BRICK_M64_MAX_BYTES { return Err(HmcError::BioBrickSizeInvalid); }
             has_bio_brick = true;
@@ -288,6 +312,7 @@ pub fn write_tier_b_hmc(
         };
         cursor = align_up_4096(end)?;
     }
+    if (extra_flags & HMC_FLAG_BIO_BRICK_M64) != 0 && !has_bio_brick { return Err(HmcError::UnsupportedFlags); }
     let footer_offset = cursor;
     let total_len = footer_offset.checked_add(HMC_FOOTER_PAYLOAD_LEN).ok_or(HmcError::IntegerOverflow)?;
     let max_limit = if has_bio_brick { SLG_ARENA_MAX_BYTES } else { TIER_B_HMC_CREST_MAX_BYTES };
@@ -296,7 +321,6 @@ pub fn write_tier_b_hmc(
     out[..total_len].fill(0);
     let data_count = streams.len();
     let merkle_root = compute_merkle_root(&data_hdrs[..data_count]);
-    let issuer_pk_digest = *blake3::hash(&encode_mldsa65_vk(issuer_vk)).as_bytes();
     let flags = extra_flags | HMC_FLAG_PAGE_ALIGN_4096 | if has_bio_brick { HMC_FLAG_BIO_BRICK_M64 } else { 0 };
     let hdr = Hmc1Header {
         magic: MAGIC_HMC1, version_major: 1, version_minor: 1, flags, chunk_count: total_chunks as u16,
@@ -329,7 +353,10 @@ pub fn write_tier_b_hmc(
 pub fn verify_tier_b_hmc(bytes: &[u8], issuer_vk: &MlDsaVerifyingKey<MlDsa65>) -> Result<VerifiedHmc, HmcError> {
     let hdr = Hmc1Header::try_from_slice(bytes)?;
     if hdr.magic != MAGIC_HMC1 { return Err(HmcError::InvalidMagic); }
-    if hdr.version_major != 1 { return Err(HmcError::UnsupportedVersion); }
+    if hdr.version_major != 1 || hdr.version_minor != 1 { return Err(HmcError::UnsupportedVersion); }
+    if (hdr.flags & !HMC_KNOWN_HDR_FLAGS_MASK) != 0 || (hdr.flags & HMC_FLAG_PAGE_ALIGN_4096) == 0 {
+        return Err(HmcError::UnsupportedFlags);
+    }
     if hdr.page_align != HMC_PAGE_ALIGN as u32 { return Err(HmcError::UnalignedOffset); }
     if hdr.reserved != [0u8; 24] { return Err(HmcError::NonZeroPadding); }
     if usize::try_from(hdr.total_len).map_err(|_| HmcError::IntegerOverflow)? != bytes.len() { return Err(HmcError::LengthMismatch); }
@@ -343,10 +370,14 @@ pub fn verify_tier_b_hmc(bytes: &[u8], issuer_vk: &MlDsaVerifyingKey<MlDsa65>) -
         stride_bytes: 0, reserved_pad: 0, blake3_hash: [0; 32],
     }; MAX_HMC_CHUNKS];
     let mut all_chunks: [Option<HmccChunkHeader>; MAX_HMC_CHUNKS] = [None; MAX_HMC_CHUNKS];
-    let (mut data_count, mut footer, mut has_bio_brick, mut prev_end) = (0usize, None, false, table_end);
+    let (mut data_count, mut footer, mut footer_index, mut has_bio_brick, mut prev_end) =
+        (0usize, None, None, false, table_end);
     for i in 0..chunk_count {
         let ch = HmccChunkHeader::try_from_slice(&bytes[table_off + i * 64..])?;
         if ch.magic != MAGIC_HMCC { return Err(HmcError::InvalidMagic); }
+        if (ch.flags & !HMC_KNOWN_CHUNK_FLAGS_MASK) != 0 || (ch.flags & HMC_FLAG_PAGE_ALIGN_4096) == 0 {
+            return Err(HmcError::UnsupportedFlags);
+        }
         if ch.reserved_pad != 0 { return Err(HmcError::NonZeroPadding); }
         let poff = usize::try_from(ch.payload_offset).map_err(|_| HmcError::IntegerOverflow)?;
         let plen = usize::try_from(ch.payload_len).map_err(|_| HmcError::IntegerOverflow)?;
@@ -355,7 +386,11 @@ pub fn verify_tier_b_hmc(bytes: &[u8], issuer_vk: &MlDsaVerifyingKey<MlDsa65>) -
         if ch.stream_id == STREAM_ID_MERKLE_FOOTER {
             if footer.is_some() { return Err(HmcError::DuplicateFooter); }
             footer = Some((poff, pend));
+            footer_index = Some(i);
         } else if is_allowed_non_footer_stream(ch.stream_id) {
+            for prev in &data_hdrs[..data_count] {
+                if prev.stream_id == ch.stream_id { return Err(HmcError::DuplicateStreamId(ch.stream_id)); }
+            }
             if ch.stream_id == STREAM_ID_BIO_POCKET_OR_QUBO_M64 {
                 if plen == 0 || plen > BIO_BRICK_M64_MAX_BYTES { return Err(HmcError::BioBrickSizeInvalid); }
                 has_bio_brick = true;
@@ -366,16 +401,24 @@ pub fn verify_tier_b_hmc(bytes: &[u8], issuer_vk: &MlDsaVerifyingKey<MlDsa65>) -
             return Err(HmcError::UnsupportedStreamId(ch.stream_id));
         }
         if poff < prev_end || pend > bytes.len() { return Err(HmcError::OverlappingChunks); }
+        if poff != align_up_4096(prev_end)? { return Err(HmcError::UnhashedGap); }
+        if bytes[prev_end..poff].iter().any(|&b| b != 0) { return Err(HmcError::NonZeroPadding); }
         prev_end = pend;
         if !ct_eq_32(&ch.blake3_hash, blake3::hash(&bytes[poff..pend]).as_bytes()) { return Err(HmcError::DigestMismatch); }
         all_chunks[i] = Some(ch);
     }
+    if data_count == 0 { return Err(HmcError::EmptyChunkList); }
+    let (foff, fend) = footer.ok_or(HmcError::MissingFooter)?;
+    if footer_index != Some(chunk_count - 1) { return Err(HmcError::FooterNotLast); }
+    if fend != bytes.len() { return Err(HmcError::UnhashedGap); }
+    if has_bio_brick != ((hdr.flags & HMC_FLAG_BIO_BRICK_M64) != 0) { return Err(HmcError::UnsupportedFlags); }
     let max_limit = if has_bio_brick { SLG_ARENA_MAX_BYTES } else { TIER_B_HMC_CREST_MAX_BYTES };
     if bytes.len() > max_limit { return Err(HmcError::SizeLimitExceeded); }
-    let (foff, fend) = footer.ok_or(HmcError::MissingFooter)?;
     if !ct_eq_32(&hdr.merkle_root, &compute_merkle_root(&data_hdrs[..data_count])) { return Err(HmcError::DigestMismatch); }
     let fbuf = &bytes[foff..fend];
-    if fbuf.len() < HMC_FOOTER_PAYLOAD_LEN || fbuf[0..4] != MAGIC_MERKLE_FOOTER { return Err(HmcError::InvalidMagic); }
+    if fbuf.len() != HMC_FOOTER_PAYLOAD_LEN { return Err(HmcError::LengthMismatch); }
+    if fbuf[0..4] != MAGIC_MERKLE_FOOTER { return Err(HmcError::InvalidMagic); }
+    if fbuf[6..8] != [0, 0] { return Err(HmcError::NonZeroPadding); }
     let fmerkle: &[u8; 32] = fbuf[8..40].try_into().map_err(|_| HmcError::DigestMismatch)?;
     let fissuer: &[u8; 32] = fbuf[40..72].try_into().map_err(|_| HmcError::DigestMismatch)?;
     if u16::from_le_bytes([fbuf[4], fbuf[5]]) as usize != data_count
@@ -392,65 +435,26 @@ pub fn verify_tier_b_hmc(bytes: &[u8], issuer_vk: &MlDsaVerifyingKey<MlDsa65>) -
 }
 
 #[cfg(test)]
-mod tests {
+mod tests;
+#[cfg(test)]
+mod r5_tests {
     use super::*;
-    use qualia_vault::{VaultBranch, VaultMasterSeed};
-
-    fn test_keys() -> (ExpandedSigningKey<MlDsa65>, MlDsaVerifyingKey<MlDsa65>) {
-        VaultMasterSeed::from_bytes([0x42u8; 32]).derive_mldsa65_keypair(VaultBranch::EsgsAndCommons, 1, b"hmc-kit-test")
-    }
-
     #[test]
-    fn tier_a_10d_roundtrip_and_overflow_rejection() {
-        let mut buf = [0u8; TIER_A_10D_MAX_BYTES + 64];
-        let hdr = TenDV2Header {
+    fn rejects_unknown_ten_d_header_flags() {
+        let mut hdr = TenDV2Header {
             magic: MAGIC_10D_V2, version: 2, flags: TEN_D_FLAG_CALM_REDUCED_MOTION, section_tag: SEC_HOLO,
-            max_wgsl_steps: 64, lipschitz_q8_8: 256, attractor_count: 4, branch_count: 3,
-            payload_len: 0, reserved_pad: 0, ontology_qhash: 0xDEAD_BEEF, payload_blake3: [0u8; 32],
+            max_wgsl_steps: 24, lipschitz_q8_8: 128, attractor_count: 1, branch_count: 1,
+            payload_len: 0, reserved_pad: 0, ontology_qhash: 1, payload_blake3: [0; 32],
         };
-        let written = write_tier_a_10d(hdr, &[0xAB; 128], &mut buf).unwrap();
-        assert_eq!(written, 192);
-        assert_eq!(verify_tier_a_10d(&buf[..written]).unwrap().ontology_qhash, 0xDEAD_BEEF);
-        assert_eq!(write_tier_a_10d(hdr, &[0u8; TIER_A_10D_MAX_BYTES], &mut buf), Err(HmcError::SizeLimitExceeded));
-    }
-
-    #[test]
-    fn tier_b_hmc_crest_and_0x26_bio_brick_roundtrip() {
-        let (sk, vk) = test_keys();
-        let mut out = [0u8; 32_768];
-        let streams = [
-            HmcStreamInput { stream_id: STREAM_ID_TOKEN_SEMANTICS_Q42, codec: 0, flags: 0, stride_bytes: 48, payload: &[0x11; 96] },
-            HmcStreamInput { stream_id: STREAM_ID_CREST_MANIFOLD_10D, codec: 0, flags: 0, stride_bytes: 0, payload: &[0x22; 128] },
-            HmcStreamInput { stream_id: STREAM_ID_BIO_POCKET_OR_QUBO_M64, codec: 0, flags: 0, stride_bytes: 2, payload: &[0x33; 4_096] },
-        ];
-        let len = write_tier_b_hmc(&streams, 77, 0, &sk, &vk, &mut out).unwrap();
-        let verified = verify_tier_b_hmc(&out[..len], &vk).unwrap();
-        assert!(verified.has_bio_brick);
-        assert_eq!(verified.chunk_payload(&out[..len], STREAM_ID_BIO_POCKET_OR_QUBO_M64).unwrap().len(), 4_096);
-    }
-
-    #[test]
-    fn tier_b_rejects_duplicate_footer_and_overflow_and_oversize_bio_brick() {
-        let (sk, vk) = test_keys();
-        let mut out = [0u8; 24_576];
-        let streams = [HmcStreamInput { stream_id: STREAM_ID_TOKEN_SEMANTICS_Q42, codec: 0, flags: 0, stride_bytes: 48, payload: &[0x55; 96] }];
-        let len = write_tier_b_hmc(&streams, 9, 0, &sk, &vk, &mut out).unwrap();
-
-        let mut dup = out;
-        dup[128 + 4] = STREAM_ID_MERKLE_FOOTER;
-        assert_eq!(verify_tier_b_hmc(&dup[..len], &vk), Err(HmcError::DuplicateFooter));
-
-        let mut ovf = out;
-        ovf[128 + 16..128 + 24].copy_from_slice(&u64::MAX.to_le_bytes());
-        assert_eq!(verify_tier_b_hmc(&ovf[..len], &vk), Err(HmcError::IntegerOverflow));
-
-        let mut big_bio = out;
-        big_bio[128 + 4] = STREAM_ID_BIO_POCKET_OR_QUBO_M64;
-        big_bio[128 + 16..128 + 24].copy_from_slice(&((BIO_BRICK_M64_MAX_BYTES as u64) + 1).to_le_bytes());
-        assert_eq!(verify_tier_b_hmc(&big_bio[..len], &vk), Err(HmcError::BioBrickSizeInvalid));
-
-        let mut bad_ver = out;
-        bad_ver[4..6].copy_from_slice(&2u16.to_le_bytes());
-        assert_eq!(verify_tier_b_hmc(&bad_ver[..len], &vk), Err(HmcError::UnsupportedVersion));
+        let mut buf = [0u8; 128];
+        let n = write_tier_a_10d(hdr, &[0xAA; 16], &mut buf).unwrap();
+        assert!(verify_tier_a_10d(&buf[..n]).is_ok());
+        for bad_flag in [0x0002u16, 0x8000, 0xFFFF] {
+            hdr.flags = bad_flag;
+            assert_eq!(write_tier_a_10d(hdr, &[0xAA; 16], &mut buf), Err(HmcError::UnsupportedFlags));
+            let mut raw = buf;
+            raw[6..8].copy_from_slice(&bad_flag.to_le_bytes());
+            assert_eq!(verify_tier_a_10d(&raw[..n]), Err(HmcError::UnsupportedFlags));
+        }
     }
 }

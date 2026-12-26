@@ -4,47 +4,70 @@
 @prefix log:      <http://www.w3.org/2000/10/swap/log#> .
 @prefix qguild:   <https://schema.qualiadb.org/guild/v1#> .
 @prefix qbio:     <https://schema.qualiadb.org/bio/v1#> .
+@prefix qjur:     <https://schema.qualiadb.org/juris/v1#> .
 @prefix qesg:     <https://schema.qualiadb.org/esg/v1#> .
 
 # ==============================================================================
 # Rule G-1: Joule-Normalized Global ASERT Floor & 35% Single-Guild Consensus Cap
+# Ceiling division: ceil((D_global * max(3500, activeShareBps) * refMj) / (3500 * guildMj))
 # ==============================================================================
-{ 
-    ?epoch qguild:globalBaselineDifficulty ?D_global .
-    ?guild qguild:activeComputeShareBps ?activeShareBps .
-    ?activeShareBps math:lessThan 3501 .
+{
+    ?epoch qguild:globalBaselineDifficulty ?D_global ;
+           qguild:referenceTicketMj ?refMj .
+    ?guild qguild:activeComputeShareBps ?activeShareBps ;
+           qguild:guildTicketMj ?guildMj .
+    ?activeShareBps math:notGreaterThan 3500 .
+    ?guildMj math:greaterThan 0 .
+    ?refMj math:greaterThan 0 .
+    (?D_global ?refMj) math:product ?num .
+    (?guildMj 1) math:difference ?roundBias .
+    (?num ?roundBias) math:sum ?biasedNum .
+    (?biasedNum ?guildMj) math:integerQuotient ?D_norm .
 } => {
-    # Under-subscribed or normal guild: difficulty remains pinned strictly to D_global
-    ?guild qguild:effectiveTicketDifficulty ?D_global .
+    ?guild qguild:effectiveTicketDifficulty ?D_norm .
 } .
 
-{ 
-    ?epoch qguild:globalBaselineDifficulty ?D_global .
-    ?guild qguild:activeComputeShareBps ?activeShareBps .
+{
+    ?epoch qguild:globalBaselineDifficulty ?D_global ;
+           qguild:referenceTicketMj ?refMj .
+    ?guild qguild:activeComputeShareBps ?activeShareBps ;
+           qguild:guildTicketMj ?guildMj .
     ?activeShareBps math:greaterThan 3500 .
-    (?D_global ?activeShareBps) math:product ?scaledProduct .
-    (?scaledProduct 3500) math:quotient ?D_elevated .
+    ?activeShareBps math:notGreaterThan 10000 .
+    ?guildMj math:greaterThan 0 .
+    ?refMj math:greaterThan 0 .
+    (?D_global ?activeShareBps) math:product ?shareScaled .
+    (?shareScaled ?refMj) math:product ?num .
+    (3500 ?guildMj) math:product ?den .
+    (?den 1) math:difference ?roundBias .
+    (?num ?roundBias) math:sum ?biasedNum .
+    (?biasedNum ?den) math:integerQuotient ?D_elevated .
 } => {
-    # Surge guild: difficulty scales upward proportionally to cap consensus ticket share at 35%
     ?guild qguild:effectiveTicketDifficulty ?D_elevated .
 } .
 
 # ==============================================================================
-# Rule G-2: Uncapped Scientific & ESG Bounty Eligibility Under Guild Surge
+# Rule G-2: Uncapped Scientific & ESG Bounty Eligibility Under Biosecurity Guard
 # ==============================================================================
-{ 
+{
     ?witness a qbio:BioDiscoveryWitness ;
              qbio:jobId ?jobId ;
              qbio:achievedObjectiveScoreI32 ?score ;
-             qbio:slsVerificationPassed true .
+             qbio:slsVerificationPassed true ;
+             qguild:admitEpoch ?admitEpoch ;
+             qguild:currentEpoch ?currentEpoch .
     ?job a qbio:BioPouwJobDescriptor ;
          qbio:jobId ?jobId ;
          qbio:recordObjectiveScoreI32 ?recordScore ;
-         qbio:bountyPoolMicroUnits ?bountyPool .
+         qbio:bountyPoolMicroUnits ?bountyPool ;
+         qbio:biosafetyClearanceTier ?tier ;
+         qbio:zeroHumanPhiVerified true ;
+         qjur:toxinTrieIntersectionEmpty true .
+    ?tier math:notLessThan 1 .
+    (?admitEpoch 2) math:sum ?readyEpoch .
+    ?readyEpoch math:notGreaterThan ?currentEpoch .
     ?score math:lessThan ?recordScore .
 } => {
-    # Verified physical hit beats current record: eligible for 100% discovery bonus and ESG lot,
-    # completely independent of consensus ticket difficulty or guild consensus caps
     ?witness qesg:eligibleForDiscoveryBounty ?bountyPool ;
              qesg:eligibleForSdgContributionLot true .
 } .
@@ -52,13 +75,25 @@
 # ==============================================================================
 # Rule G-3: 2-Epoch Anti-Hopping & Anti-Seed-Grinding Pre-Commitment Sieve
 # ==============================================================================
-{ 
+{
     ?pledge a qguild:WorkerGuildAllocation ;
             qguild:submissionEpoch ?submissionEpoch ;
             qguild:effectiveFromEpoch ?effectiveEpoch .
     (?submissionEpoch 2) math:sum ?minAllowedEpoch .
     ?effectiveEpoch math:lessThan ?minAllowedEpoch .
 } => {
-    # Rejects guild allocation changes submitted without the required 2-epoch lead time
     ?pledge qguild:pledgeAdmissibilityStatus qguild:RejectedPrematureActivation .
+} .
+
+{
+    ?pledge a qguild:WorkerGuildAllocation ;
+            qguild:submissionEpoch ?submissionEpoch ;
+            qguild:effectiveFromEpoch ?effectiveEpoch ;
+            qguild:g0SelfCleanBps ?g0Bps .
+    (?submissionEpoch 2) math:sum ?minAllowedEpoch .
+    ?effectiveEpoch math:notLessThan ?minAllowedEpoch .
+    ?g0Bps math:notLessThan 2500 .
+    ?g0Bps math:notGreaterThan 10000 .
+} => {
+    ?pledge qguild:pledgeAdmissibilityStatus qguild:Admissible .
 } .

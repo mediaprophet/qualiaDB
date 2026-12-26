@@ -15,9 +15,14 @@ use ml_dsa::{
 };
 pub use qualia_vault::{ct_eq_32, encode_mldsa65_vk, q_hash, LeU128, NQuin, ML_DSA_65_SIG_LEN};
 pub use ethology::{
-    interpolate_kinematic_60hz_q16, BiomechanicalLimits, EthologyError, EthologyMobScheduler,
-    CUE_MAX_INTERVAL_MS, CUE_MIN_INTERVAL_MS, KINEMATIC_TICK_MS, MAX_LOD_TIER,
+    interpolate_kinematic_60hz_q16, interpolate_kinematic_60hz_us_q16, isqrt_u128,
+    BiomechanicalLimits, EthologyError, EthologyMobScheduler, Rational60HzClock,
+    CUE_MAX_INTERVAL_MS, CUE_MIN_INTERVAL_MS, FRAME_PERIOD_60HZ_BASE_US, FRAME_PERIOD_60HZ_DEN,
+    FRAME_PERIOD_60HZ_REM_NUM, KINEMATIC_TICK_MS, MAX_CUE_VALID_HORIZON_MS, MAX_LOD_TIER,
 };
+
+#[cfg(test)]
+mod tests;
 
 pub const P64_MANIFEST_MAGIC: [u8; 4] = *b"P64M";
 pub const P64_MANIFEST_VERSION: u16 = 5;
@@ -100,8 +105,9 @@ impl SymbolicFrameKind {
 pub enum P64Error {
     InvalidMagic, UnsupportedVersion, NonZeroPadding, InvalidModality(u8), InvalidHostArch(u8),
     InvalidFrameKind(u8), InvalidHostBackboneFlag(u8), HostBackboneRequired,
-    UnexpectedHostBackboneDigest, NonMonotonicLodOffsets, IssuerKeyMismatch, SigningFailed,
-    InvalidSignature,
+    UnexpectedHostBackboneDigest, ZeroDigest, ZeroLodOffset, NonMonotonicLodOffsets,
+    InvalidActiveParamTier(u8), InvalidFlags(u16), InvalidCueHorizon(u32), ZeroNQuinField,
+    ZeroForgeEnergy, IssuerKeyMismatch, SigningFailed, InvalidSignature,
 }
 
 /// 64-byte cache-aligned per-individual state sharing one read-only `.p64` weight image.
@@ -143,28 +149,18 @@ impl ActiveCue64 {
     };
     pub fn to_le_bytes(&self) -> [u8; 64] {
         let mut o = [0u8; 64];
-        o[0..8].copy_from_slice(&self.source_entity_id.to_le_bytes());
-        o[8..12].copy_from_slice(&self.valid_horizon_ms.to_le_bytes());
-        o[12..14].copy_from_slice(&self.target_posture_id.to_le_bytes());
-        o[14..16].copy_from_slice(&self.cue_flags.to_le_bytes());
+        o[0..8].copy_from_slice(&self.source_entity_id.to_le_bytes()); o[8..12].copy_from_slice(&self.valid_horizon_ms.to_le_bytes());
+        o[12..14].copy_from_slice(&self.target_posture_id.to_le_bytes()); o[14..16].copy_from_slice(&self.cue_flags.to_le_bytes());
         o[16..24].copy_from_slice(&self.acoustic_call_uri_hash.to_le_bytes());
-        o[24..28].copy_from_slice(&self.locomotion_vector_q16[0].to_le_bytes());
-        o[28..32].copy_from_slice(&self.locomotion_vector_q16[1].to_le_bytes());
-        o[32..36].copy_from_slice(&self.locomotion_vector_q16[2].to_le_bytes());
-        o[36..40].copy_from_slice(&self.locomotion_vector_q16[3].to_le_bytes());
-        o[40..64].copy_from_slice(&self.reserved);
-        o
+        o[24..28].copy_from_slice(&self.locomotion_vector_q16[0].to_le_bytes()); o[28..32].copy_from_slice(&self.locomotion_vector_q16[1].to_le_bytes());
+        o[32..36].copy_from_slice(&self.locomotion_vector_q16[2].to_le_bytes()); o[36..40].copy_from_slice(&self.locomotion_vector_q16[3].to_le_bytes());
+        o[40..64].copy_from_slice(&self.reserved); o
     }
     pub fn from_le_bytes(b: &[u8; 64]) -> Self {
-        let mut reserved = [0u8; 24];
-        reserved.copy_from_slice(&b[40..64]);
-        Self {
-            source_entity_id: r_u64(b, 0), valid_horizon_ms: r_u32(b, 8),
-            target_posture_id: r_u16(b, 12), cue_flags: r_u16(b, 14),
-            acoustic_call_uri_hash: r_u64(b, 16),
-            locomotion_vector_q16: [r_i32(b, 24), r_i32(b, 28), r_i32(b, 32), r_i32(b, 36)],
-            reserved,
-        }
+        let mut reserved = [0u8; 24]; reserved.copy_from_slice(&b[40..64]);
+        Self { source_entity_id: r_u64(b, 0), valid_horizon_ms: r_u32(b, 8), target_posture_id: r_u16(b, 12),
+            cue_flags: r_u16(b, 14), acoustic_call_uri_hash: r_u64(b, 16),
+            locomotion_vector_q16: [r_i32(b, 24), r_i32(b, 28), r_i32(b, 32), r_i32(b, 36)], reserved }
     }
 }
 impl Default for ActiveCue64 { fn default() -> Self { Self::ZERO } }
@@ -231,42 +227,24 @@ pub const fn f16_bits_to_q15(bits: u16) -> i16 {
 #[repr(C, align(8))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct P64CartridgeManifestHeader {
-    pub magic: [u8; 4],
-    pub version: u16,
-    pub modality: u8,
-    pub host_arch: u8,
-    pub has_host_backbone: u8,
-    pub active_param_tier: u8,
-    pub flags: u16,
-    pub reserved0: u32,
-    pub cartridge_uri_qhash: u64,
-    pub cartridge_sha256: [u8; 32],
-    pub host_backbone_sha256: [u8; 32],
-    pub matryoshka_lod_offsets: [u64; 4],
-    pub cbor_ld_knowledge_q42_sha256: [u8; 32],
-    pub shacl_n3_rules_q42_sha256: [u8; 32],
-    pub forge_energy_mwh: u64,
-    pub issuer_pk_digest: [u8; 32],
+    pub magic: [u8; 4], pub version: u16, pub modality: u8, pub host_arch: u8,
+    pub has_host_backbone: u8, pub active_param_tier: u8, pub flags: u16, pub reserved0: u32,
+    pub cartridge_uri_qhash: u64, pub cartridge_sha256: [u8; 32], pub host_backbone_sha256: [u8; 32],
+    pub matryoshka_lod_offsets: [u64; 4], pub cbor_ld_knowledge_q42_sha256: [u8; 32],
+    pub shacl_n3_rules_q42_sha256: [u8; 32], pub forge_energy_mwh: u64, pub issuer_pk_digest: [u8; 32],
 }
 
 impl P64CartridgeManifestHeader {
     /// Computes the canonical domain-separated BLAKE3 signing digest over all header fields.
     pub fn signing_digest(&self) -> [u8; 32] {
         let mut h = blake3::Hasher::new();
-        h.update(P64_MANIFEST_DIGEST_DOMAIN);
-        h.update(&self.magic);
-        h.update(&self.version.to_le_bytes());
+        h.update(P64_MANIFEST_DIGEST_DOMAIN); h.update(&self.magic); h.update(&self.version.to_le_bytes());
         h.update(&[self.modality, self.host_arch, self.has_host_backbone, self.active_param_tier]);
-        h.update(&self.flags.to_le_bytes());
-        h.update(&self.reserved0.to_le_bytes());
-        h.update(&self.cartridge_uri_qhash.to_le_bytes());
-        h.update(&self.cartridge_sha256);
-        h.update(&self.host_backbone_sha256);
+        h.update(&self.flags.to_le_bytes()); h.update(&self.reserved0.to_le_bytes());
+        h.update(&self.cartridge_uri_qhash.to_le_bytes()); h.update(&self.cartridge_sha256); h.update(&self.host_backbone_sha256);
         for off in &self.matryoshka_lod_offsets { h.update(&off.to_le_bytes()); }
-        h.update(&self.cbor_ld_knowledge_q42_sha256);
-        h.update(&self.shacl_n3_rules_q42_sha256);
-        h.update(&self.forge_energy_mwh.to_le_bytes());
-        h.update(&self.issuer_pk_digest);
+        h.update(&self.cbor_ld_knowledge_q42_sha256); h.update(&self.shacl_n3_rules_q42_sha256);
+        h.update(&self.forge_energy_mwh.to_le_bytes()); h.update(&self.issuer_pk_digest);
         *h.finalize().as_bytes()
     }
 }
@@ -274,43 +252,56 @@ impl P64CartridgeManifestHeader {
 fn validate_manifest_header(header: &P64CartridgeManifestHeader) -> Result<(), P64Error> {
     if header.magic != P64_MANIFEST_MAGIC { return Err(P64Error::InvalidMagic); }
     if header.version != P64_MANIFEST_VERSION { return Err(P64Error::UnsupportedVersion); }
+    if header.flags != 0 { return Err(P64Error::InvalidFlags(header.flags)); }
     if header.reserved0 != 0 { return Err(P64Error::NonZeroPadding); }
     let modality = P64ExecutionModality::from_u8(header.modality).ok_or(P64Error::InvalidModality(header.modality))?;
     let arch = HostFamilyArch::from_u8(header.host_arch).ok_or(P64Error::InvalidHostArch(header.host_arch))?;
     if matches!((arch, modality), (HostFamilyArch::QualiaMicroP64, P64ExecutionModality::HostLoRaStack)) {
         return Err(P64Error::InvalidModality(header.modality));
     }
+    if !(1..=4).contains(&header.active_param_tier) {
+        return Err(P64Error::InvalidActiveParamTier(header.active_param_tier));
+    }
     if header.has_host_backbone > 1 { return Err(P64Error::InvalidHostBackboneFlag(header.has_host_backbone)); }
-    let digest_is_zero = ct_eq_32(&header.host_backbone_sha256, &[0u8; 32]);
+    let zero32 = [0u8; 32];
+    if ct_eq_32(&header.cartridge_sha256, &zero32)
+        || ct_eq_32(&header.cbor_ld_knowledge_q42_sha256, &zero32)
+        || ct_eq_32(&header.shacl_n3_rules_q42_sha256, &zero32)
+        || ct_eq_32(&header.issuer_pk_digest, &zero32)
+    {
+        return Err(P64Error::ZeroDigest);
+    }
+    let digest_is_zero = ct_eq_32(&header.host_backbone_sha256, &zero32);
     match modality {
         P64ExecutionModality::HostLoRaStack => {
             if header.has_host_backbone != 1 || digest_is_zero { return Err(P64Error::HostBackboneRequired); }
         }
         P64ExecutionModality::StandaloneOntology | P64ExecutionModality::BehaviouralMicroModel => {
-            if header.has_host_backbone == 0 && !digest_is_zero { return Err(P64Error::UnexpectedHostBackboneDigest); }
-            if header.has_host_backbone == 1 && digest_is_zero { return Err(P64Error::HostBackboneRequired); }
+            if header.has_host_backbone != 0 || !digest_is_zero { return Err(P64Error::UnexpectedHostBackboneDigest); }
         }
     }
     let lod = header.matryoshka_lod_offsets;
+    if lod[0] == 0 { return Err(P64Error::ZeroLodOffset); }
     if !(lod[0] <= lod[1] && lod[1] <= lod[2] && lod[2] <= lod[3]) {
         return Err(P64Error::NonMonotonicLodOffsets);
     }
+    if header.forge_energy_mwh == 0 { return Err(P64Error::ZeroForgeEnergy); }
     Ok(())
 }
 
 /// Validates and deterministically signs a `P64CartridgeManifestHeader` with `ML-DSA-65`.
+/// Requires `issuer_sk.verifying_key().encode() == issuer_vk.encode()` and pinned non-zero `issuer_pk_digest`.
 pub fn sign_p64_cartridge_manifest(
-    mut header: P64CartridgeManifestHeader,
+    header: P64CartridgeManifestHeader,
     issuer_sk: &ExpandedSigningKey<MlDsa65>,
     issuer_vk: &MlDsaVerifyingKey<MlDsa65>,
 ) -> Result<(P64CartridgeManifestHeader, [u8; ML_DSA_65_SIG_LEN]), P64Error> {
+    let sk_vk_bytes = encode_mldsa65_vk(&issuer_sk.verifying_key());
+    let vk_bytes = encode_mldsa65_vk(issuer_vk);
+    if sk_vk_bytes != vk_bytes { return Err(P64Error::IssuerKeyMismatch); }
     validate_manifest_header(&header)?;
-    let pk_digest = *blake3::hash(&encode_mldsa65_vk(issuer_vk)).as_bytes();
-    if ct_eq_32(&header.issuer_pk_digest, &[0u8; 32]) {
-        header.issuer_pk_digest = pk_digest;
-    } else if !ct_eq_32(&header.issuer_pk_digest, &pk_digest) {
-        return Err(P64Error::IssuerKeyMismatch);
-    }
+    let pk_digest = *blake3::hash(&vk_bytes).as_bytes();
+    if !ct_eq_32(&header.issuer_pk_digest, &pk_digest) { return Err(P64Error::IssuerKeyMismatch); }
     let sig = issuer_sk
         .sign_deterministic(&header.signing_digest(), P64_MANIFEST_MLDSA_CTX)
         .map_err(|_| P64Error::SigningFailed)?;
@@ -328,7 +319,8 @@ pub fn verify_p64_cartridge_manifest(
 ) -> Result<(), P64Error> {
     validate_manifest_header(header)?;
     let actual_pk_digest = *blake3::hash(&encode_mldsa65_vk(issuer_vk)).as_bytes();
-    if !ct_eq_32(&actual_pk_digest, expected_issuer_pk_digest)
+    if ct_eq_32(expected_issuer_pk_digest, &[0u8; 32])
+        || !ct_eq_32(&actual_pk_digest, expected_issuer_pk_digest)
         || !ct_eq_32(&header.issuer_pk_digest, expected_issuer_pk_digest)
     {
         return Err(P64Error::IssuerKeyMismatch);
@@ -372,8 +364,20 @@ impl SymbolicBusFrame {
         if self.reserved_pad != [0u8; 5] { return Err(P64Error::NonZeroPadding); }
         HostFamilyArch::from_u8(self.source_host_arch).ok_or(P64Error::InvalidHostArch(self.source_host_arch))?;
         HostFamilyArch::from_u8(self.target_host_arch).ok_or(P64Error::InvalidHostArch(self.target_host_arch))?;
-        SymbolicFrameKind::from_u8(self.frame_kind).ok_or(P64Error::InvalidFrameKind(self.frame_kind))?;
-        if self.decode_cue().reserved != [0u8; 24] { return Err(P64Error::NonZeroPadding); }
+        let kind = SymbolicFrameKind::from_u8(self.frame_kind).ok_or(P64Error::InvalidFrameKind(self.frame_kind))?;
+        let cue = self.decode_cue();
+        if cue.reserved != [0u8; 24] { return Err(P64Error::NonZeroPadding); }
+        if matches!(kind, SymbolicFrameKind::EthologyCue | SymbolicFrameKind::CompositeBundle)
+            && (cue.valid_horizon_ms == 0 || cue.valid_horizon_ms > MAX_CUE_VALID_HORIZON_MS)
+        {
+            return Err(P64Error::InvalidCueHorizon(cue.valid_horizon_ms));
+        }
+        if matches!(kind, SymbolicFrameKind::NQuinAssertion | SymbolicFrameKind::CompositeBundle) {
+            let nq = self.decode_nquin();
+            if nq.subject_id == 0 || nq.predicate_id == 0 || nq.object_id == 0 {
+                return Err(P64Error::ZeroNQuinField);
+            }
+        }
         Ok(())
     }
     pub fn to_le_bytes(&self) -> [u8; SYMBOLIC_BUS_FRAME_BYTES] {
@@ -425,28 +429,52 @@ const _: () = {
 #[cfg(test)]
 mod manifest_policy_tests {
     use super::*;
+    use qualia_vault::{VaultBranch, VaultMasterSeed};
 
     #[test]
-    fn rejects_qualia_micro_p64_with_host_lora_stack() {
-        let header = P64CartridgeManifestHeader {
-            magic: P64_MANIFEST_MAGIC, version: P64_MANIFEST_VERSION,
-            modality: P64ExecutionModality::HostLoRaStack.as_u8(),
-            host_arch: HostFamilyArch::QualiaMicroP64.as_u8(),
+    fn rejects_invalid_manifest_policy_and_bus_and_ethology() {
+        let base = P64CartridgeManifestHeader {
+            magic: P64_MANIFEST_MAGIC, version: P64_MANIFEST_VERSION, modality: 1, host_arch: 4,
             has_host_backbone: 1, active_param_tier: 3, flags: 0, reserved0: 0,
-            cartridge_uri_qhash: q_hash("qualia://p64/invalid-combo/v5"),
-            cartridge_sha256: [0x11; 32], host_backbone_sha256: [0x22; 32],
-            matryoshka_lod_offsets: [16, 32, 64, 128],
+            cartridge_uri_qhash: q_hash("qualia://p64/invalid-combo/v5"), cartridge_sha256: [0x11; 32],
+            host_backbone_sha256: [0x22; 32], matryoshka_lod_offsets: [16, 32, 64, 128],
             cbor_ld_knowledge_q42_sha256: [0x33; 32], shacl_n3_rules_q42_sha256: [0x44; 32],
-            forge_energy_mwh: 100, issuer_pk_digest: [0; 32],
+            forge_energy_mwh: 100, issuer_pk_digest: [0x55; 32],
         };
-        assert_eq!(
-            validate_manifest_header(&header),
-            Err(P64Error::InvalidModality(P64ExecutionModality::HostLoRaStack.as_u8()))
-        );
-        let standalone = P64CartridgeManifestHeader {
-            modality: P64ExecutionModality::StandaloneOntology.as_u8(),
-            has_host_backbone: 0, host_backbone_sha256: [0; 32], ..header
-        };
-        assert_eq!(validate_manifest_header(&standalone), Ok(()));
+        assert_eq!(validate_manifest_header(&base), Err(P64Error::InvalidModality(1)));
+        let st = P64CartridgeManifestHeader { modality: 2, has_host_backbone: 0, host_backbone_sha256: [0; 32], ..base };
+        assert_eq!(validate_manifest_header(&st), Ok(()));
+        for z in [
+            P64CartridgeManifestHeader { cartridge_sha256: [0; 32], ..st },
+            P64CartridgeManifestHeader { cbor_ld_knowledge_q42_sha256: [0; 32], ..st },
+            P64CartridgeManifestHeader { shacl_n3_rules_q42_sha256: [0; 32], ..st },
+            P64CartridgeManifestHeader { issuer_pk_digest: [0; 32], ..st },
+        ] { assert_eq!(validate_manifest_header(&z), Err(P64Error::ZeroDigest)); }
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { matryoshka_lod_offsets: [0, 32, 64, 128], ..st }), Err(P64Error::ZeroLodOffset));
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { has_host_backbone: 1, host_backbone_sha256: [0x22; 32], ..st }), Err(P64Error::UnexpectedHostBackboneDigest));
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { active_param_tier: 0, ..st }), Err(P64Error::InvalidActiveParamTier(0)));
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { active_param_tier: 5, ..st }), Err(P64Error::InvalidActiveParamTier(5)));
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { flags: 1, ..st }), Err(P64Error::InvalidFlags(1)));
+        assert_eq!(validate_manifest_header(&P64CartridgeManifestHeader { forge_energy_mwh: 0, ..st }), Err(P64Error::ZeroForgeEnergy));
+        let seed = VaultMasterSeed::from_bytes([0x42; 32]);
+        let (sk, vk) = seed.derive_mldsa65_keypair(VaultBranch::EsgsAndCommons, 1, b"iss");
+        let (_, other_vk) = seed.derive_mldsa65_keypair(VaultBranch::MutualCredit, 1, b"oth");
+        let pin = *blake3::hash(&encode_mldsa65_vk(&vk)).as_bytes();
+        assert_eq!(sign_p64_cartridge_manifest(P64CartridgeManifestHeader { issuer_pk_digest: pin, ..st }, &sk, &other_vk), Err(P64Error::IssuerKeyMismatch));
+        assert_eq!(sign_p64_cartridge_manifest(st, &sk, &vk), Err(P64Error::IssuerKeyMismatch));
+        let nq = NQuin { subject_id: 1, predicate_id: 2, object_id: 3, graph_context_id: 4, temporal_epoch: 5, flags_and_tier: 0 };
+        let cue = ActiveCue64 { source_entity_id: 1, valid_horizon_ms: 4_000, locomotion_vector_q16: [10_000, 0, 0, 0], ..ActiveCue64::ZERO };
+        assert_eq!(SymbolicBusFrame::new(nq, [1; 32], ActiveCue64 { valid_horizon_ms: 0, ..cue }, HostFamilyArch::Qwen4HybridGdnMoe, HostFamilyArch::Gemma4UnifiedMoe, SymbolicFrameKind::EthologyCue).validate(), Err(P64Error::InvalidCueHorizon(0)));
+        assert_eq!(SymbolicBusFrame::new(NQuin { object_id: 0, ..nq }, [1; 32], cue, HostFamilyArch::Qwen4HybridGdnMoe, HostFamilyArch::Gemma4UnifiedMoe, SymbolicFrameKind::CompositeBundle).validate(), Err(P64Error::ZeroNQuinField));
+        let lim = BiomechanicalLimits { max_posture_id: 4, max_speed_q16: 100_000, max_turn_q16: 50_000, max_accel_q16: 50_000 };
+        let mut mob = EthologyMobScheduler::<4, 4>::new([0x11; 32], lim).unwrap();
+        assert_eq!(mob.spawn_individual(InstanceState64::ZERO), Err(EthologyError::InvalidEntityId));
+        assert_eq!(mob.spawn_individual(InstanceState64 { entity_nquin_id: 1, vigilance_arousal_f16: [0x7C00, 0, 0, 0], ..InstanceState64::ZERO }), Err(EthologyError::InvalidF16State));
+        mob.spawn_individual(InstanceState64 { entity_nquin_id: 1, ..InstanceState64::ZERO }).unwrap();
+        mob.enqueue_async_cue(cue, 1_000).unwrap();
+        assert_eq!(mob.drain_next_cue_to_individual_at(1_000), Ok(Some(0)));
+        mob.enqueue_async_cue(cue, 3_000).unwrap();
+        assert!((mob.current_kinematic_q16(0) == Some([5_000, 0, 0, 0])) && mob.clock().elapsed_us() >= 3_000_000);
+        assert_eq!(mob.drain_next_cue_to_individual_at(6_950), Err(EthologyError::DeltaOutOfBounds));
     }
 }
