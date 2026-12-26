@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix math:     <http://www.w3.org/2000/10/swap/math#> .
+@prefix log:      <http://www.w3.org/2000/10/swap/log#> .
+@prefix qguild:   <https://schema.qualiadb.org/guild/v1#> .
+@prefix qbio:     <https://schema.qualiadb.org/bio/v1#> .
+@prefix qesg:     <https://schema.qualiadb.org/esg/v1#> .
+
+# ==============================================================================
+# Rule G-1: Joule-Normalized Global ASERT Floor & 35% Single-Guild Consensus Cap
+# ==============================================================================
+{ 
+    ?epoch qguild:globalBaselineDifficulty ?D_global .
+    ?guild qguild:activeComputeShareBps ?activeShareBps .
+    ?activeShareBps math:lessThan 3501 .
+} => {
+    # Under-subscribed or normal guild: difficulty remains pinned strictly to D_global
+    ?guild qguild:effectiveTicketDifficulty ?D_global .
+} .
+
+{ 
+    ?epoch qguild:globalBaselineDifficulty ?D_global .
+    ?guild qguild:activeComputeShareBps ?activeShareBps .
+    ?activeShareBps math:greaterThan 3500 .
+    (?D_global ?activeShareBps) math:product ?scaledProduct .
+    (?scaledProduct 3500) math:quotient ?D_elevated .
+} => {
+    # Surge guild: difficulty scales upward proportionally to cap consensus ticket share at 35%
+    ?guild qguild:effectiveTicketDifficulty ?D_elevated .
+} .
+
+# ==============================================================================
+# Rule G-2: Uncapped Scientific & ESG Bounty Eligibility Under Guild Surge
+# ==============================================================================
+{ 
+    ?witness a qbio:BioDiscoveryWitness ;
+             qbio:jobId ?jobId ;
+             qbio:achievedObjectiveScoreI32 ?score ;
+             qbio:slsVerificationPassed true .
+    ?job a qbio:BioPouwJobDescriptor ;
+         qbio:jobId ?jobId ;
+         qbio:recordObjectiveScoreI32 ?recordScore ;
+         qbio:bountyPoolMicroUnits ?bountyPool .
+    ?score math:lessThan ?recordScore .
+} => {
+    # Verified physical hit beats current record: eligible for 100% discovery bonus and ESG lot,
+    # completely independent of consensus ticket difficulty or guild consensus caps
+    ?witness qesg:eligibleForDiscoveryBounty ?bountyPool ;
+             qesg:eligibleForSdgContributionLot true .
+} .
+
+# ==============================================================================
+# Rule G-3: 2-Epoch Anti-Hopping & Anti-Seed-Grinding Pre-Commitment Sieve
+# ==============================================================================
+{ 
+    ?pledge a qguild:WorkerGuildAllocation ;
+            qguild:submissionEpoch ?submissionEpoch ;
+            qguild:effectiveFromEpoch ?effectiveEpoch .
+    (?submissionEpoch 2) math:sum ?minAllowedEpoch .
+    ?effectiveEpoch math:lessThan ?minAllowedEpoch .
+} => {
+    # Rejects guild allocation changes submitted without the required 2-epoch lead time
+    ?pledge qguild:pledgeAdmissibilityStatus qguild:RejectedPrematureActivation .
+} .
