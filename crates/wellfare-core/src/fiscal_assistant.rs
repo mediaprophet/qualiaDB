@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
 //! WP-18 local fiscal assistant (`Branch 4` BAS/GST, `TR 2026/2` FTC, `CARF`/`DCRR` switchover)
-//! and WP-21 offline wearable sanctuary (`HDC1`) cartridge validator. Zero telemetry, zero floats.
+//! and WP-21 offline wearable sanctuary (`HDCW`) cartridge validator. Zero telemetry, zero floats.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -19,13 +19,13 @@ pub const CARF_DCRR_EFFECTIVE_UNIX: u64 = 1_814_400_000;
 /// Fixed-point denominator representing 100.00% (`10_000 bps`).
 pub const BASIS_POINTS_100_PCT: u32 = 10_000;
 
-/// Magic header for WP-21 offline wearable sanctuary `HDC` cartridges.
-pub const HDC_CARTRIDGE_MAGIC: [u8; 4] = *b"HDC1";
-/// Maximum permitted `HDC1` wearable cartridge size (`1 MiB`).
+/// Magic header for WP-21 offline wearable sanctuary `HDCW` cartridges (distinct from `qualia-bio-pouw` `HDC1`).
+pub const HDC_CARTRIDGE_MAGIC: [u8; 4] = *b"HDCW";
+/// Maximum permitted `HDCW` wearable cartridge size (`1 MiB`).
 pub const HDC_CARTRIDGE_MAX_BYTES: usize = 1_048_576;
-/// Minimum `HDC1` cartridge header length in bytes.
+/// Minimum `HDCW` cartridge header length in bytes.
 pub const HDC_HEADER_LEN: usize = 16;
-/// Byte offset of `outbound_phi_flag` inside the `HDC1` header (`0` required).
+/// Byte offset of `outbound_phi_flag` inside the `HDCW` header (`0` required).
 pub const HDC_OUTBOUND_PHI_FLAG_OFFSET: usize = 8;
 
 const PHI_FORBIDDEN_MARKERS: [&[u8]; 4] = [b"PHI:", b"SSN:", b"MRN:", b"MEDICARE:"];
@@ -53,9 +53,9 @@ impl fmt::Display for FiscalAssistantError {
             Self::InvalidTimestamp => write!(f, "invalid Unix or TAI64N timestamp"),
             Self::InvalidBasisPoints => write!(f, "basis points exceed 10_000"),
             Self::ArithmeticOverflow => write!(f, "checked integer arithmetic overflow"),
-            Self::TruncatedCartridgeHeader => write!(f, "HDC1 cartridge shorter than 16-byte header"),
-            Self::InvalidCartridgeMagic => write!(f, "invalid HDC1 cartridge magic"),
-            Self::CartridgeTooLarge { len, max } => write!(f, "HDC1 cartridge {len} bytes exceeds {max}"),
+            Self::TruncatedCartridgeHeader => write!(f, "HDCW cartridge shorter than 16-byte header"),
+            Self::InvalidCartridgeMagic => write!(f, "invalid HDCW cartridge magic"),
+            Self::CartridgeTooLarge { len, max } => write!(f, "HDCW cartridge {len} bytes exceeds {max}"),
             Self::OutboundPhiFlagSet(flag) => write!(f, "non-zero outbound_phi_flag: 0x{flag:02x}"),
             Self::PhiMarkerDetected(m) => write!(f, "prohibited PHI payload marker detected: {m}"),
         }
@@ -233,7 +233,7 @@ pub fn summarize_local_sphere_selfhood(
     })
 }
 
-/// Verified offline summary of a WP-21 wearable sanctuary `HDC1` cartridge.
+/// Verified offline summary of a WP-21 wearable sanctuary `HDCW` cartridge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HdcCartridgeSummary {
     pub magic: [u8; 4],
@@ -245,7 +245,7 @@ pub struct HdcCartridgeSummary {
     pub offline_only: bool,
 }
 
-/// Encodes a WP-21 `HDC1` wearable sanctuary cartridge header and payload.
+/// Encodes a WP-21 `HDCW` wearable sanctuary cartridge header and payload.
 pub fn encode_hdc_wearable_cartridge(
     version: u16,
     class_count: u16,
@@ -272,8 +272,8 @@ fn find_ascii_ci_marker(haystack: &[u8], needle: &[u8]) -> bool {
         && haystack.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
 }
 
-/// Validates a WP-21 offline wearable sanctuary `HDC1` cartridge (`<= 1 MiB`), enforcing
-/// magic `b"HDC1"`, zero `outbound_phi_flag`, and absence of raw PHI payload markers.
+/// Validates a WP-21 offline wearable sanctuary `HDCW` cartridge (`<= 1 MiB`), enforcing
+/// magic `b"HDCW"`, zero `outbound_phi_flag`, and absence of raw PHI payload markers.
 pub fn validate_hdc_wearable_cartridge(bytes: &[u8]) -> Result<HdcCartridgeSummary, FiscalAssistantError> {
     if bytes.len() > HDC_CARTRIDGE_MAX_BYTES {
         return Err(FiscalAssistantError::CartridgeTooLarge { len: bytes.len(), max: HDC_CARTRIDGE_MAX_BYTES });
@@ -390,6 +390,10 @@ mod tests {
         let mut too_big = exact_1mib;
         too_big.push(0);
         assert_eq!(validate_hdc_wearable_cartridge(&too_big), Err(FiscalAssistantError::CartridgeTooLarge { len: HDC_CARTRIDGE_MAX_BYTES + 1, max: HDC_CARTRIDGE_MAX_BYTES }));
+
+        let mut legacy_bio_magic = ok.clone();
+        legacy_bio_magic[0..4].copy_from_slice(b"HDC1");
+        assert_eq!(validate_hdc_wearable_cartridge(&legacy_bio_magic), Err(FiscalAssistantError::InvalidCartridgeMagic));
 
         let mut bad_magic = ok;
         bad_magic[0] = b'X';

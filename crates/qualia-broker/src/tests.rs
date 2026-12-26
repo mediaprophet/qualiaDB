@@ -249,24 +249,70 @@ fn commit_reveal_rejects_bad_commitment_and_duplicate_broker() {
         master.derive_mldsa65_keypair(VaultBranch::CommercialContracts, 21, b"broker");
     let i1 = build_intent(0x10, 3_586_965, 150, DEFAULT_CIVIC_BROKER_MAX_BPS, BROKER_AGENCY_BUYER_FIDUCIARY, 1);
     let i2 = build_intent(0x11, 3_590_000, 100, DEFAULT_CIVIC_BROKER_MAX_BPS, BROKER_AGENCY_BUYER_FIDUCIARY, 2);
+    let i3 = build_intent(0x12, 3_600_000, 100, DEFAULT_CIVIC_BROKER_MAX_BPS, BROKER_AGENCY_BUYER_FIDUCIARY, 3);
     let q1 = seal_broker_quote(&i1, &auc_ek, &broker_sk, [0xC1; 32], ISSUED_EPOCH, QUOTE_FLAG_SEALED_RFQ).unwrap();
     let q2 = seal_broker_quote(&i2, &auc_ek, &broker_sk, [0xC2; 32], ISSUED_EPOCH, QUOTE_FLAG_SEALED_RFQ).unwrap();
+    let q3 = seal_broker_quote(&i3, &auc_ek, &broker_sk, [0xC3; 32], ISSUED_EPOCH, QUOTE_FLAG_SEALED_RFQ).unwrap();
     let salt = [0xD1; 32];
-    let bad_sub = [
+    let subs = [
         RfqQuoteSubmission { quote: &q1, broker_vk: &broker_vk, commitment: [0xFF; 32], commit_salt: salt },
         RfqQuoteSubmission { quote: &q2, broker_vk: &broker_vk, commitment: compute_quote_commitment(&q2, &salt), commit_salt: salt },
+        RfqQuoteSubmission { quote: &q3, broker_vk: &broker_vk, commitment: compute_quote_commitment(&q3, &salt), commit_salt: salt },
     ];
-    let mut statuses = [BidEvaluation::default(); 2];
+    let mut statuses = [BidEvaluation::default(); 3];
     let winner = evaluate_sealed_rfq_auction(
-        &bad_sub,
+        &subs,
         &auc_dk,
         &LOT_COMMITMENT,
         DEFAULT_CIVIC_BROKER_MAX_BPS,
         NOW_EPOCH,
         &mut statuses,
     )
-    .unwrap();
-    assert!(winner.is_none());
+    .unwrap()
+    .expect("valid q2 must not be griefed by unverified slot 0");
+    assert_eq!(winner.slot_index, 1);
+    assert_eq!(winner.bid.intent_id, i2.intent_id);
     assert_eq!(statuses[0], BidEvaluation::Rejected(BrokerError::CommitmentMismatch));
-    assert_eq!(statuses[1], BidEvaluation::Rejected(BrokerError::DuplicateBroker));
+    assert!(matches!(statuses[1], BidEvaluation::Valid(_)));
+    assert_eq!(statuses[2], BidEvaluation::Rejected(BrokerError::DuplicateBroker));
+}
+
+#[test]
+fn forged_junk_submission_cannot_grief_valid_broker_quote() {
+    let master = VaultMasterSeed::from_bytes([0x62u8; 32]);
+    let (auc_dk, auc_ek) =
+        master.derive_mlkem768_keypair(VaultBranch::CommercialContracts, 30, b"auc");
+    let (broker_sk, broker_vk) =
+        master.derive_mldsa65_keypair(VaultBranch::CommercialContracts, 31, b"broker-x");
+    let (_, other_vk) =
+        master.derive_mldsa65_keypair(VaultBranch::CommercialContracts, 32, b"other");
+    let valid_intent = build_intent(0x21, 3_586_965, 150, DEFAULT_CIVIC_BROKER_MAX_BPS, BROKER_AGENCY_BUYER_FIDUCIARY, 7);
+    let valid_quote = seal_broker_quote(&valid_intent, &auc_ek, &broker_sk, [0xE1; 32], ISSUED_EPOCH, QUOTE_FLAG_SEALED_RFQ).unwrap();
+    let mut junk_quote = valid_quote.clone();
+    junk_quote.quote_sig[0] ^= 0xFF;
+    let salt_junk = [0xF1; 32];
+    let salt_ok = [0xF2; 32];
+    let subs = [
+        // Slot 0 carries broker X's exact broker_pk_digest and intent_id with a valid commitment but forged sig.
+        RfqQuoteSubmission { quote: &junk_quote, broker_vk: &broker_vk, commitment: compute_quote_commitment(&junk_quote, &salt_junk), commit_salt: salt_junk },
+        // Slot 1 presents wrong broker_vk matching nothing.
+        RfqQuoteSubmission { quote: &valid_quote, broker_vk: &other_vk, commitment: compute_quote_commitment(&valid_quote, &salt_ok), commit_salt: salt_ok },
+        // Slot 2 is broker X's genuine quote and must win.
+        RfqQuoteSubmission { quote: &valid_quote, broker_vk: &broker_vk, commitment: compute_quote_commitment(&valid_quote, &salt_ok), commit_salt: salt_ok },
+    ];
+    let mut statuses = [BidEvaluation::default(); 3];
+    let winner = evaluate_sealed_rfq_auction(
+        &subs,
+        &auc_dk,
+        &LOT_COMMITMENT,
+        DEFAULT_CIVIC_BROKER_MAX_BPS,
+        NOW_EPOCH,
+        &mut statuses,
+    )
+    .unwrap()
+    .expect("broker X valid quote must win");
+    assert_eq!(winner.slot_index, 2);
+    assert_eq!(statuses[0], BidEvaluation::Rejected(BrokerError::InvalidMlDsaSignature));
+    assert_eq!(statuses[1], BidEvaluation::Rejected(BrokerError::BrokerKeyMismatch));
+    assert!(matches!(statuses[2], BidEvaluation::Valid(_)));
 }

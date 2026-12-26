@@ -21,8 +21,8 @@ use ml_dsa::{EncodedSignature, MlDsa65, Signature as MlDsaSignature};
 
 /// Rolling 24-hour window duration in Unix seconds.
 pub const WINDOW_24H_SECONDS: u64 = 86_400;
-/// Hard physiological daily ceiling in minutes (`24 * 60 = 1_440` min).
-pub const MAX_24H_WORK_MINUTES: u32 = 1_440;
+/// Hard physiological daily ceiling in minutes (`10 * 60 = 600` min; Volume II / Sheet 1 dignity cap).
+pub const MAX_24H_WORK_MINUTES: u32 = 600;
 /// FIPS 204 context string for vital-work co-signer attestations.
 pub const CTX_VITAL_WORK_ISSUANCE: &[u8] = b"qualia:currency:vital-work-issuance:v1";
 /// FIPS 204 context string for anchor fiduciary reserve endorsements.
@@ -381,11 +381,11 @@ mod tests {
 
     #[test]
     fn valid_issuance_and_untrusted_cosigner_rejection() {
-        let prior = [PriorWindowEntry { issued_at_epoch: 100_000, duration_minutes: 600 }];
+        let prior = [PriorWindowEntry { issued_at_epoch: 100_000, duration_minutes: 240 }];
         let mut req = VitalWorkIssuanceRequest {
             worker_id: [0x11u8; 32], domain: VitalWorkDomain::DirectHumanCare,
             tranche: CurrencyTranche::CommunityReciprocity, witness_mode: WitnessMode::BilateralBeneficiaryCoSign,
-            duration_minutes: 480, minted_units: 8_000, issued_at_epoch: 120_000,
+            duration_minutes: 360, minted_units: 8_000, issued_at_epoch: 120_000,
             hmc_site_proof_digest: None, prior_window_entries: &prior, co_signers: &[], trusted_peer_pk_digests: &[],
         };
         let digest = issuance_signing_digest(&req);
@@ -396,10 +396,12 @@ mod tests {
         req.co_signers = &ok_slice;
         req.trusted_peer_pk_digests = &trusted;
         let receipt = validate_vital_work_issuance(&req).unwrap();
-        assert_eq!((receipt.window_minutes_total, receipt.minted_units), (1_080, 8_000));
+        assert_eq!((receipt.window_minutes_total, receipt.minted_units), (600, 8_000));
         let rogue_slice = [cs_rogue];
         req.co_signers = &rogue_slice;
         assert_eq!(validate_vital_work_issuance(&req), Err(CurrencyError::UntrustedCoSignerKey));
+        let over_cap = VitalWorkIssuanceRequest { duration_minutes: 361, ..req };
+        assert_eq!(validate_vital_work_issuance(&over_cap), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
     }
 
     #[test]
@@ -413,9 +415,11 @@ mod tests {
             co_signers: &[], trusted_peer_pk_digests: &[],
         };
         assert_eq!(validate_vital_work_issuance(&req_future), Err(CurrencyError::InvalidWindowTimestamp));
-        let heavy = [PriorWindowEntry { issued_at_epoch: 150_000, duration_minutes: 1_000 }];
-        let req_cap = VitalWorkIssuanceRequest { duration_minutes: 441, prior_window_entries: &heavy, ..req_future };
-        assert_eq!(validate_vital_work_issuance(&req_cap), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 1_441 }));
+        let heavy = [PriorWindowEntry { issued_at_epoch: 150_000, duration_minutes: 480 }];
+        let req_cap = VitalWorkIssuanceRequest { duration_minutes: 121, prior_window_entries: &heavy, ..req_future };
+        assert_eq!(validate_vital_work_issuance(&req_cap), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
+        let req_single = VitalWorkIssuanceRequest { duration_minutes: 601, prior_window_entries: &[], ..req_future };
+        assert_eq!(validate_vital_work_issuance(&req_single), Err(CurrencyError::Physiological24hCapExceeded { window_minutes: 601 }));
     }
 
     #[test]

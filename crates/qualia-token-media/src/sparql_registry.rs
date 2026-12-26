@@ -21,6 +21,7 @@ pub enum RegistryError {
     InvalidBranchState,
     InvalidAnchorCodeword,
     CohortBelowK25,
+    InvalidWktLiteral,
     BufferFull,
     FormatError,
 }
@@ -230,6 +231,9 @@ pub fn format_geosparql11_observatory_query<W: Write>(
     if min_cohort_size < MIN_PUBLIC_COHORT_SIZE {
         return Err(RegistryError::CohortBelowK25);
     }
+    if wkt_region.bytes().any(|b| b == b'"' || b == b'\\' || b < 0x20 || b == 0x7f) {
+        return Err(RegistryError::InvalidWktLiteral);
+    }
 
     w.write_str("PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n")?;
     w.write_str("PREFIX qtm: <https://ns.civics.au/qualiadb/token-media#>\n")?;
@@ -373,5 +377,20 @@ mod tests {
         assert!(geo_sql.contains("geo:asWKT"));
         assert!(geo_sql.contains("rdf:reifies"));
         assert!(geo_sql.contains("UNION"));
+
+        for bad_wkt in [
+            "POINT(0 0)\")) } UNION { ?s ?p ?o } #",
+            "POINT(0 0)\\",
+            "POINT(0 0)\n",
+            "POINT(0 0)\x00",
+            "POINT(0 0)\x7f",
+        ] {
+            let mut inj_buf = StackQueryBuffer::<2048>::new();
+            assert_eq!(
+                format_geosparql11_observatory_query(&mut inj_buf, &public_entry.cb_usri_cell, 25, bad_wkt),
+                Err(RegistryError::InvalidWktLiteral)
+            );
+            assert!(inj_buf.is_empty());
+        }
     }
 }

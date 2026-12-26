@@ -56,7 +56,7 @@ pub enum GuildError {
     VerifyBudgetExceeded, MissingCharterAnchor, GuildAlreadyRegistered, RegistryFull,
     InsufficientFiduciaryEndorsements, UntrustedFiduciary, DuplicateFiduciaryEndorsement,
     ExpiredEndorsement, InvalidEndorsementSignature, NonZeroPadding, MissingWorkerCommitment,
-    InvalidEnergyBudget, InvalidG0Allocation, AllocationDelayNotMet, UnknownGuild,
+    MissingPledgeSignature, InvalidEnergyBudget, InvalidG0Allocation, AllocationDelayNotMet, UnknownGuild,
     ArithmeticOverflow, V1FriStarkFailed, V2FreivaldsFailed, V3SlsInvalidSpec,
     V3SlsEnergyMismatch, V3SlsTranscriptMismatch, V3SlsStateMismatch, V4LratInvalidFormula,
     V4LratCapacityExceeded, V4LratInvalidClause, V4LratInvalidAntecedent, V4LratUnsoundStep,
@@ -238,6 +238,7 @@ pub fn validate_worker_allocation(
 ) -> Result<(), GuildError> {
     if alloc.reserved_pad != 0 { return Err(GuildError::NonZeroPadding); }
     if alloc.worker_commitment_id == [0u8; 32] { return Err(GuildError::MissingWorkerCommitment); }
+    if alloc.pledge_signature_digest == [0u8; 32] { return Err(GuildError::MissingPledgeSignature); }
     if alloc.max_daily_millijoules == 0 { return Err(GuildError::InvalidEnergyBudget); }
     if alloc.g0_self_clean_bps > 10_000 { return Err(GuildError::InvalidG0Allocation); }
     if unfolded_mldsa_batches_exist && alloc.g0_self_clean_bps < MIN_G0_SELF_CLEAN_BPS { return Err(GuildError::G0FloorViolation); }
@@ -382,6 +383,8 @@ mod tests {
         alloc.effective_from_epoch = 12; alloc.g0_self_clean_bps = 2_000; assert_eq!(validate_worker_allocation(&alloc, 10, true, &reg), Err(GuildError::G0FloorViolation));
         alloc.g0_self_clean_bps = 2_500; alloc.reserved_pad = 1; assert_eq!(validate_worker_allocation(&alloc, 10, true, &reg), Err(GuildError::NonZeroPadding));
         alloc.reserved_pad = 0;
+        alloc.pledge_signature_digest = [0u8; 32]; assert_eq!(validate_worker_allocation(&alloc, 10, true, &reg), Err(GuildError::MissingPledgeSignature));
+        alloc.pledge_signature_digest = [0x77; 32];
 
         let jobs = [
             QueuedGuildJob { job_id: [1; 32], guild_id: 0x000A, required_verifier_mask: VERIFIER_INT_SLS_TRAJECTORY, bioregion_cb_usri: 7, working_set_bytes: 1_024 },
@@ -399,7 +402,8 @@ mod tests {
         let mut digests = [[0u8; 32]; 16];
         for (i, d) in digests.iter_mut().enumerate() { d[0] = i as u8; d[1] = 0x5A; }
         let proof = qualia_pouw::fold_ml_dsa_batch_fri(&digests, 7).unwrap();
-        let queries = qualia_pouw::open_fri_spot_check(&digests, 7, 0).unwrap();
+        let fs_pair = qualia_pouw::derive_fri_pair_index(&proof.sig_merkle_root, proof.batch_count, 0, &proof.fri_folding_roots[0], 8);
+        let queries = qualia_pouw::open_fri_spot_check(&digests, 7, fs_pair).unwrap();
         verify_v1_fri_stark(&proof, &queries).unwrap();
         let mut bad_q = queries;
         bad_q[0].folded_m31 = qualia_pouw::m31_add(bad_q[0].folded_m31, 1);

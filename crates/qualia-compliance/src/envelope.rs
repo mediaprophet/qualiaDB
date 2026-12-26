@@ -257,12 +257,11 @@ fn validate_shape_and_window(env: &StatutoryDisclosureEnvelope, now: u64) -> Res
     Ok(pt_len)
 }
 
-fn verify_mac_inner(
+fn decapsulate_and_verify_mac(
     env: &StatutoryDisclosureEnvelope,
     recipient_dk: &DecapsulationKey768,
-    now_epoch: u64,
-) -> Result<(usize, [u8; 32], ZeroGuard<32>), EnvelopeError> {
-    let pt_len = validate_shape_and_window(env, now_epoch)?;
+    aad_digest: &[u8; 32],
+) -> Result<ZeroGuard<32>, EnvelopeError> {
     let ek_digest = hash_recipient_ek(recipient_dk.encapsulation_key());
     if !ct_eq_32(&ek_digest, &env.recipient_ek_digest) { return Err(EnvelopeError::RecipientKeyMismatch); }
     let kem_ct = Ciphertext::<MlKem768>::try_from(env.ml_kem_768_ct.as_slice())
@@ -270,11 +269,10 @@ fn verify_mac_inner(
     let shared = recipient_dk.decapsulate(&kem_ct);
     let mut ss_guard = ZeroGuard([0u8; 32]);
     ss_guard.0.copy_from_slice(shared.as_slice());
-    let aad_digest = compute_aad_digest(env);
-    let (enc_key, mac_key) = derive_subkeys(&ss_guard.0, &aad_digest);
-    let expected_mac = compute_mac(&mac_key.0, &aad_digest, &env.ciphertext);
+    let (enc_key, mac_key) = derive_subkeys(&ss_guard.0, aad_digest);
+    let expected_mac = compute_mac(&mac_key.0, aad_digest, &env.ciphertext);
     if !ct_eq_32(&expected_mac, &env.mac_tag) { return Err(EnvelopeError::MacVerificationFailed); }
-    Ok((pt_len, aad_digest, enc_key))
+    Ok(enc_key)
 }
 
 /// Seals a statutory disclosure payload using `ML-KEM-768`, keyed `BLAKE3` KDF/stream/MAC, and `ML-DSA-65`.
@@ -331,11 +329,14 @@ pub fn verify_mac_with_dk(
     recipient_dk: &DecapsulationKey768,
     now_epoch: u64,
 ) -> Result<(), EnvelopeError> {
-    let _ = verify_mac_inner(envelope, recipient_dk, now_epoch)?;
+    let _ = validate_shape_and_window(envelope, now_epoch)?;
+    let aad_digest = compute_aad_digest(envelope);
+    let _ = decapsulate_and_verify_mac(envelope, recipient_dk, &aad_digest)?;
     Ok(())
 }
 
-/// Authenticates (`ML-KEM-768` + keyed `BLAKE3` MAC + pinned `ML-DSA-65`) and decrypts into `out_plaintext`.
+/// Verifies sender key digest and `ML-DSA-65` signature before decapsulating `ML-KEM-768`,
+/// verifying keyed `BLAKE3` MAC, and decrypting into `out_plaintext`.
 pub fn open_disclosure_envelope(
     envelope: &StatutoryDisclosureEnvelope,
     recipient_dk: &DecapsulationKey768,
@@ -343,9 +344,10 @@ pub fn open_disclosure_envelope(
     now_epoch: u64,
     out_plaintext: &mut [u8],
 ) -> Result<usize, EnvelopeError> {
-    let (pt_len, aad_digest, enc_key) = verify_mac_inner(envelope, recipient_dk, now_epoch)?;
+    let pt_len = validate_shape_and_window(envelope, now_epoch)?;
     let vk_digest = hash_sender_vk(sender_vk);
     if !ct_eq_32(&vk_digest, &envelope.sender_vk_digest) { return Err(EnvelopeError::SenderKeyMismatch); }
+    let aad_digest = compute_aad_digest(envelope);
     let sig_digest = compute_sig_digest(&aad_digest, &envelope.ciphertext, &envelope.mac_tag);
     let enc_sig = EncodedSignature::<MlDsa65>::try_from(envelope.ml_dsa_65_sig.as_slice())
         .map_err(|_| EnvelopeError::InvalidMlDsaSignature)?;
@@ -353,7 +355,40 @@ pub fn open_disclosure_envelope(
     if !sender_vk.verify_with_context(&sig_digest, ENVELOPE_MLDSA_CTX, &sig) {
         return Err(EnvelopeError::InvalidMlDsaSignature);
     }
+    let enc_key = decapsulate_and_verify_mac(envelope, recipient_dk, &aad_digest)?;
     if out_plaintext.len() < pt_len { return Err(EnvelopeError::OutputBufferTooSmall); }
     apply_keystream(&enc_key.0, &envelope.envelope_id, &envelope.ciphertext[..pt_len], &mut out_plaintext[..pt_len]);
     Ok(pt_len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qualia_vault::{VaultBranch, VaultMasterSeed};
+
+    #[test]
+    fn open_verifies_sender_and_signature_before_decapsulate() {
+        let sender_seed = VaultMasterSeed::from_bytes([0x41u8; 32]);
+        let recip_seed = VaultMasterSeed::from_bytes([0x42u8; 32]);
+        let wrong_seed = VaultMasterSeed::from_bytes([0x43u8; 32]);
+        let (s_sk, s_vk) = sender_seed.derive_mldsa65_keypair(VaultBranch::StatutoryFiscalEscrow, 1, b"tx");
+        let (_, other_vk) = wrong_seed.derive_mldsa65_keypair(VaultBranch::StatutoryFiscalEscrow, 1, b"tx");
+        let (_, r_ek) = recip_seed.derive_mlkem768_keypair(VaultBranch::StatutoryFiscalEscrow, 2, b"rx");
+        let (wrong_dk, _) = wrong_seed.derive_mlkem768_keypair(VaultBranch::StatutoryFiscalEscrow, 2, b"rx");
+        let params = DisclosureHeaderParams {
+            envelope_id: [0x51u8; 32], disclosure_kind: DisclosureKind::TravelRuleTransfer,
+            flags: 0, sender_entity_commitment: [0x52u8; 32],
+            recipient_entity_commitment: [0x53u8; 32], transfer_amount: LeU128::from_u64(5_000),
+            created_epoch: 100, expiry_epoch: 200, jurisdiction_pair: (36 << 16) | 840,
+        };
+        let env = seal_disclosure_envelope(&params, b"verify-first", &r_ek, &s_sk, [0x54u8; 32]).unwrap();
+        let mut out = [0u8; 32];
+        assert_eq!(open_disclosure_envelope(&env, &wrong_dk, &other_vk, 150, &mut out), Err(EnvelopeError::SenderKeyMismatch));
+        let mut bad_sig = env.clone();
+        bad_sig.ml_dsa_65_sig[0] ^= 0x01;
+        assert_eq!(open_disclosure_envelope(&bad_sig, &wrong_dk, &s_vk, 150, &mut out), Err(EnvelopeError::InvalidMlDsaSignature));
+        let mut bad_kem = env;
+        bad_kem.ml_kem_768_ct[0] ^= 0x01;
+        assert_eq!(open_disclosure_envelope(&bad_kem, &wrong_dk, &s_vk, 150, &mut out), Err(EnvelopeError::InvalidMlDsaSignature));
+    }
 }

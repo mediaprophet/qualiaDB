@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use ml_dsa::{ExpandedSigningKey, MlDsa65};
-use qualia_esg::assurance::verify_assurance_bundle_bytes;
+use qualia_esg::assurance::verify_assurance_bundle_pinned;
 use qualia_tax::instrument_compiler::{
     compile_and_sign_instrument_turtle, verify_instrument_cartridge_mldsa, FiduciaryMlDsaWitness,
     FiduciaryWitnessSlot, SemanticInstrumentCartridge, CARTRIDGE_CBOR_CAPACITY, INSTRUMENT_MAGIC,
@@ -130,14 +130,69 @@ pub fn decode_signed_instrument_bytes(
     Ok((cartridge, witness))
 }
 
-/// Verifies an offline RFC 8949 §4.2 CBOR-LD `AuditorAssurancePackage` using real `ML-DSA-65`.
-pub fn handle_verify_assurance(bundle_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn parse_mldsa65_pk_hex(raw: &str, flag: &str) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    let trimmed = raw.trim().strip_prefix("0x").unwrap_or(raw.trim());
+    if trimmed.len() != MLDSA65_PK_BYTES * 2 {
+        return Err(format!(
+            "{flag} must be {} hex chars (got {})",
+            MLDSA65_PK_BYTES * 2,
+            trimmed.len()
+        )
+        .into());
+    }
+    let decoded = hex::decode(trimmed).map_err(|e| format!("invalid {flag} hex: {e}"))?;
+    Ok(*blake3::hash(&decoded).as_bytes())
+}
+
+fn load_trusted_pk_digest(
+    pk_path: Option<&Path>,
+    pk_hex: Option<&str>,
+    label: &str,
+) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    match (pk_path, pk_hex) {
+        (Some(path), None) => {
+            let raw = fs::read(path)
+                .map_err(|e| format!("failed to read trusted {label} pk '{}': {e}", path.display()))?;
+            if raw.len() == MLDSA65_PK_BYTES {
+                Ok(*blake3::hash(&raw).as_bytes())
+            } else if let Ok(text) = std::str::from_utf8(&raw) {
+                parse_mldsa65_pk_hex(text, &format!("--trusted-{label}-pk file"))
+            } else {
+                Err(format!(
+                    "trusted {label} pk file '{}' must be {MLDSA65_PK_BYTES} raw bytes or {} hex chars (got {} bytes)",
+                    path.display(),
+                    MLDSA65_PK_BYTES * 2,
+                    raw.len()
+                )
+                .into())
+            }
+        }
+        (None, Some(hex_str)) => parse_mldsa65_pk_hex(hex_str, &format!("--trusted-{label}-pk-hex")),
+        _ => Err(format!(
+            "specify exactly one of --trusted-{label}-pk or --trusted-{label}-pk-hex"
+        )
+        .into()),
+    }
+}
+
+/// Verifies an offline RFC 8949 §4.2 CBOR-LD `AuditorAssurancePackage` using real `ML-DSA-65`
+/// pinned against explicit caller-supplied steward and fiduciary verifying keys.
+pub fn handle_verify_assurance(
+    bundle_path: &Path,
+    trusted_steward_pk: Option<&Path>,
+    trusted_steward_pk_hex: Option<&str>,
+    trusted_fiduciary_pk: Option<&Path>,
+    trusted_fiduciary_pk_hex: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let steward_pin = load_trusted_pk_digest(trusted_steward_pk, trusted_steward_pk_hex, "steward")?;
+    let fiduciary_pin =
+        load_trusted_pk_digest(trusted_fiduciary_pk, trusted_fiduciary_pk_hex, "fiduciary")?;
     let bytes = fs::read(bundle_path)
         .map_err(|e| format!("failed to read assurance bundle '{}': {e}", bundle_path.display()))?;
-    let summary = verify_assurance_bundle_bytes(&bytes)
+    let summary = verify_assurance_bundle_pinned(&bytes, &[steward_pin], &[fiduciary_pin])
         .map_err(|e| format!("assurance verification failed: {e:?}"))?;
 
-    println!("ASSA 5000 / ISSA 5000 Assurance Bundle Verified (ML-DSA-65)");
+    println!("ASSA 5000 / ISSA 5000 Assurance Bundle Verified (ML-DSA-65, pinned keys)");
     println!("  Bundle Path:        {}", bundle_path.display());
     println!("  Lot ID:             {}", hex::encode(summary.esg_contribution_lot_id));
     println!("  HMC Root:           {}", hex::encode(summary.hmc_assurance_bundle_root));
@@ -290,11 +345,32 @@ qtax:carfPosture qtax:ReportableSettlementExchangeEvent .
         let mut buf = [0u8; ASSURANCE_BUNDLE_MAX_BYTES];
         let len = encode_assurance_bundle_bytes(&pkg, &mut buf).unwrap();
         fs::write(&bundle_path, &buf[..len]).unwrap();
-        handle_verify_assurance(&bundle_path).unwrap();
+
+        let stew_pk_path = dir.path().join("steward.pk");
+        let fid_pk_path = dir.path().join("fiduciary.pk");
+        let stew_hex_path = dir.path().join("steward.hex");
+        let bad_len_path = dir.path().join("bad_len.pk");
+        let stew_hex = hex::encode(pkg.steward_public_key);
+        let fid_hex = hex::encode(pkg.fiduciary_public_key);
+        fs::write(&stew_pk_path, pkg.steward_public_key).unwrap();
+        fs::write(&fid_pk_path, pkg.fiduciary_public_key).unwrap();
+        fs::write(&stew_hex_path, format!("{stew_hex}\n")).unwrap();
+        fs::write(&bad_len_path, [0xAAu8; 64]).unwrap();
+
+        handle_verify_assurance(&bundle_path, Some(&stew_pk_path), None, Some(&fid_pk_path), None).unwrap();
+        handle_verify_assurance(&bundle_path, Some(&stew_hex_path), None, None, Some(&fid_hex)).unwrap();
+        assert!(handle_verify_assurance(&bundle_path, None, Some(&stew_hex), None, Some(&fid_hex)).is_ok());
+
+        // Reject untrusted/swapped keys, missing keys, and malformed key inputs.
+        assert!(handle_verify_assurance(&bundle_path, Some(&fid_pk_path), None, Some(&fid_pk_path), None).is_err());
+        assert!(handle_verify_assurance(&bundle_path, Some(&stew_pk_path), None, Some(&stew_pk_path), None).is_err());
+        assert!(handle_verify_assurance(&bundle_path, None, None, Some(&fid_pk_path), None).is_err());
+        assert!(handle_verify_assurance(&bundle_path, Some(&bad_len_path), None, Some(&fid_pk_path), None).is_err());
+        assert!(handle_verify_assurance(&bundle_path, None, Some("abcd"), None, Some(&fid_hex)).is_err());
 
         let mut bad = buf[..len].to_vec();
         bad[len - 1] ^= 0x01;
         fs::write(&tampered_path, &bad).unwrap();
-        assert!(handle_verify_assurance(&tampered_path).is_err());
+        assert!(handle_verify_assurance(&tampered_path, Some(&stew_pk_path), None, Some(&fid_pk_path), None).is_err());
     }
 }

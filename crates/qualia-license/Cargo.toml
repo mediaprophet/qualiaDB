@@ -15,6 +15,7 @@ std = ["alloc"]
 
 [dependencies]
 blake3 = { workspace = true }
+k256 = { workspace = true }
 ml-dsa = { workspace = true }
 qualia-juris = { workspace = true }
 qualia-vault = { workspace = true }

@@ -46,7 +46,7 @@ pub enum TaxVaultError {
     InvalidRailMode, InvalidEscrowState, InvalidEndpoint, UnpinnedRemittanceEndpoint,
     EndpointMismatch, DuplicatePlan, PlanNotFound, VaultFull, PinTableFull,
     ArithmeticOverflow, ConservationMismatch, AlreadyRemitted, ExemptEscrowLocked,
-    ZeroAdjustmentAmount, InvalidAdjustmentId, DuplicateAdjustmentReplay, RefundExceedsEscrowed,
+    ZeroAdjustmentAmount, InvalidAdjustmentId, DuplicateAdjustmentReplay, ReplayRingFull, RefundExceedsEscrowed,
     InvalidEpoch, DuplicateItcCosigner, UntrustedItcCosigner, InvalidMlDsaKeyOrSignature,
     ZeroItcOffset, OffsetExceedsEscrowed, InvalidCertSchemaKey, InvalidCertValue,
     InvalidSealTransition, SealPlanMismatch, SealSizeLimitExceeded, UntrustedSealIssuer,
@@ -275,9 +275,11 @@ impl<const M: usize, const R: usize> Branch4FiscalEscrowVault<M, R> {
     }
     pub fn get_record(&self, plan_digest: &[u8; 32]) -> Option<&EscrowRecord> { self.find_index(plan_digest).map(|i| &self.records[i]) }
     fn replay_seen(&self, id: &[u8; 32]) -> bool { self.replay_ring[..self.replay_len].iter().any(|s| ct_eq_32(s, id)) }
-    fn record_replay(&mut self, id: [u8; 32]) {
+    fn record_replay(&mut self, id: [u8; 32]) -> Result<(), TaxVaultError> {
+        if self.replay_len >= R { return Err(TaxVaultError::ReplayRingFull); }
         self.replay_ring[self.replay_head] = id; self.replay_head = (self.replay_head + 1) % R;
-        if self.replay_len < R { self.replay_len += 1; }
+        self.replay_len += 1;
+        Ok(())
     }
     fn refresh_anchor(rec: &mut EscrowRecord) {
         rec.instruction.ql42_op_return_len = QL42_OP_RETURN_LEN as u8;
@@ -323,7 +325,7 @@ impl<const M: usize, const R: usize> Branch4FiscalEscrowVault<M, R> {
         if adj.adjustment_epoch < self.records[idx].instruction.epoch { return Err(TaxVaultError::InvalidEpoch); }
         let new_rwt = self.records[idx].instruction.escrowed_rwt_units.checked_sub(adj.refund_rwt_units).ok_or(TaxVaultError::RefundExceedsEscrowed)?;
         let new_gst = self.records[idx].instruction.escrowed_gst_units.checked_sub(adj.refund_gst_units).ok_or(TaxVaultError::RefundExceedsEscrowed)?;
-        self.record_replay(adj.adjustment_id);
+        self.record_replay(adj.adjustment_id)?;
         let rec = &mut self.records[idx];
         rec.instruction.escrowed_rwt_units = new_rwt; rec.instruction.escrowed_gst_units = new_gst;
         rec.instruction.epoch = adj.adjustment_epoch; rec.instruction.escrow_state = EscrowState::Adjusted.as_u8();
@@ -349,13 +351,15 @@ impl<const M: usize, const R: usize> Branch4FiscalEscrowVault<M, R> {
         self.ensure_branch4()?;
         if offset_rwt == LeU128::ZERO && offset_gst == LeU128::ZERO { return Err(TaxVaultError::ZeroItcOffset); }
         if ct_eq_32(&signer_a.signer_pk_digest, &signer_b.signer_pk_digest) || signer_a.signer_pk == signer_b.signer_pk { return Err(TaxVaultError::DuplicateItcCosigner); }
+        let digest = itc_offset_signing_digest(plan_digest, offset_rwt, offset_gst, epoch, &counter_claim_digest);
+        if self.replay_seen(&digest) { return Err(TaxVaultError::DuplicateAdjustmentReplay); }
         let idx = self.find_mutable_index(plan_digest)?;
         if epoch < self.records[idx].instruction.epoch { return Err(TaxVaultError::InvalidEpoch); }
         let new_rwt = self.records[idx].instruction.escrowed_rwt_units.checked_sub(offset_rwt).ok_or(TaxVaultError::OffsetExceedsEscrowed)?;
         let new_gst = self.records[idx].instruction.escrowed_gst_units.checked_sub(offset_gst).ok_or(TaxVaultError::OffsetExceedsEscrowed)?;
-        let digest = itc_offset_signing_digest(plan_digest, offset_rwt, offset_gst, epoch, &counter_claim_digest);
         let trusted = &self.pinned_itc_signers[..self.pinned_itc_count];
         verify_itc_cosign(&digest, signer_a, trusted)?; verify_itc_cosign(&digest, signer_b, trusted)?;
+        self.record_replay(digest)?;
         let rec = &mut self.records[idx];
         rec.instruction.escrowed_rwt_units = new_rwt; rec.instruction.escrowed_gst_units = new_gst;
         rec.instruction.epoch = epoch; rec.instruction.flags |= ESCROW_FLAG_ITC_OFFSET_SETTLED;
@@ -429,5 +433,27 @@ mod tests {
         let settled = vault.settle_itc_offset(&pd, LeU128::from_u64(41_326), LeU128::from_u64(58_697), [0x99u8; 32], 210, &sa, &sb).unwrap();
         assert_eq!((settled.instruction.escrowed_rwt_units, settled.instruction.escrowed_gst_units), (LeU128::from_u64(100_000), LeU128::from_u64(300_000)));
         assert_ne!(settled.instruction.flags & ESCROW_FLAG_ITC_OFFSET_SETTLED, 0);
+        assert_eq!(vault.settle_itc_offset(&pd, LeU128::from_u64(41_326), LeU128::from_u64(58_697), [0x99u8; 32], 210, &sa, &sb), Err(TaxVaultError::DuplicateAdjustmentReplay));
+        assert_eq!(vault.settle_itc_offset(&pd, LeU128::from_u64(41_326), LeU128::from_u64(58_697), [0x99u8; 32], 210, &sb, &sa), Err(TaxVaultError::DuplicateAdjustmentReplay));
+        let rec = vault.get_record(&pd).unwrap();
+        assert_eq!((rec.instruction.escrowed_rwt_units, rec.instruction.escrowed_gst_units), (LeU128::from_u64(100_000), LeU128::from_u64(300_000)));
+    }
+
+    #[test]
+    fn replay_ring_fails_closed_without_overwriting() {
+        let mut vault = Branch4FiscalEscrowVault::<4, 1>::new();
+        let ep = ato_ep(); vault.pin_endpoint(ep).unwrap();
+        let pd = vault.escrow_settlement_plan(&sheet3_plan([0x88u8; 32], 300), ep, SettlementRailMode::CooperativeFiatReserve).unwrap().instruction.plan_digest;
+        let adj1 = TaxEscrowAdjustment { adjustment_id: [0xA1u8; 32], plan_digest: pd, credit_note_digest: [0xB1u8; 32], refund_rwt_units: LeU128::from_u64(1_000), refund_gst_units: LeU128::ZERO, adjustment_epoch: 301, reason_code: 1, reserved_pad: [0u8; 7] };
+        vault.apply_adjustment(&adj1).unwrap();
+        assert_eq!(vault.replay_count(), 1);
+        assert_eq!(vault.apply_adjustment(&adj1), Err(TaxVaultError::DuplicateAdjustmentReplay));
+        let adj2 = TaxEscrowAdjustment { adjustment_id: [0xA2u8; 32], adjustment_epoch: 302, ..adj1 };
+        assert_eq!(vault.apply_adjustment(&adj2), Err(TaxVaultError::ReplayRingFull));
+        let msg = itc_offset_signing_digest(&pd, LeU128::from_u64(1_000), LeU128::ZERO, 303, &[0xC1u8; 32]);
+        let ((sa, pa), (sb, pb)) = (sign_itc(0x41, 1, &msg), sign_itc(0x42, 2, &msg));
+        vault.pin_itc_signer(pa).unwrap(); vault.pin_itc_signer(pb).unwrap();
+        assert_eq!(vault.settle_itc_offset(&pd, LeU128::from_u64(1_000), LeU128::ZERO, [0xC1u8; 32], 303, &sa, &sb), Err(TaxVaultError::ReplayRingFull));
+        assert_eq!(vault.apply_adjustment(&adj1), Err(TaxVaultError::DuplicateAdjustmentReplay));
     }
 }

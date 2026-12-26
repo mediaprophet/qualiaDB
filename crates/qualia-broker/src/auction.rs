@@ -201,9 +201,10 @@ pub fn evaluate_rfq_auction(
     Ok(winner)
 }
 
-/// Runs a full zero-heap commit-reveal RFQ auction: verifies blind commitments, checks unique
-/// broker keys and intent IDs, verifies `ML-DSA-65` signatures, decapsulates `ML-KEM-768` payloads
-/// (volatile-scrubbing shared secrets), enforces agency/floor/cap rules, and selects the winner.
+/// Runs a full zero-heap commit-reveal RFQ auction: verifies blind commitments, verifies
+/// `ML-DSA-65` signatures and decapsulates `ML-KEM-768` payloads (volatile-scrubbing shared
+/// secrets), then enforces unique verified broker keys and intent IDs, agency/floor/cap rules,
+/// and selects the winner.
 pub fn evaluate_sealed_rfq_auction(
     submissions: &[RfqQuoteSubmission<'_>],
     auctioneer_dk: &DecapsulationKey768,
@@ -212,27 +213,15 @@ pub fn evaluate_sealed_rfq_auction(
     now_epoch: u64,
     out_statuses: &mut [BidEvaluation],
 ) -> Result<Option<AuctionWinner>, BrokerError> {
+    const MAX_SEEN_TRACK: usize = 64;
     if out_statuses.len() < submissions.len() {
         return Err(BrokerError::OutputBufferTooSmall);
     }
+    let mut seen_brokers = [[0u8; 32]; MAX_SEEN_TRACK];
+    let mut seen_intents = [[0u8; 32]; MAX_SEEN_TRACK];
+    let mut seen_count = 0usize;
     let mut winner: Option<AuctionWinner> = None;
     for (idx, sub) in submissions.iter().enumerate() {
-        let mut dup_broker = false;
-        let mut dup_intent = false;
-        for prev in &submissions[..idx] {
-            dup_broker |= ct_eq_32(&prev.quote.broker_pk_digest, &sub.quote.broker_pk_digest);
-            if sub.quote.intent_id != [0u8; 32] {
-                dup_intent |= ct_eq_32(&prev.quote.intent_id, &sub.quote.intent_id);
-            }
-        }
-        if dup_broker {
-            out_statuses[idx] = BidEvaluation::Rejected(BrokerError::DuplicateBroker);
-            continue;
-        }
-        if dup_intent {
-            out_statuses[idx] = BidEvaluation::Rejected(BrokerError::DuplicateIntentId);
-            continue;
-        }
         if !verify_quote_commitment(sub.quote, &sub.commit_salt, &sub.commitment) {
             out_statuses[idx] = BidEvaluation::Rejected(BrokerError::CommitmentMismatch);
             continue;
@@ -244,6 +233,42 @@ pub fn evaluate_sealed_rfq_auction(
                 continue;
             }
         };
+        let mut dup_broker = false;
+        let mut dup_intent = false;
+        let tracked = seen_count.min(MAX_SEEN_TRACK);
+        for s in 0..tracked {
+            dup_broker |= ct_eq_32(&seen_brokers[s], &sub.quote.broker_pk_digest);
+            if intent.intent_id != [0u8; 32] {
+                dup_intent |= ct_eq_32(&seen_intents[s], &intent.intent_id);
+            }
+        }
+        if seen_count >= MAX_SEEN_TRACK && !dup_broker {
+            for prev in &submissions[..idx] {
+                let match_broker = ct_eq_32(&prev.quote.broker_pk_digest, &sub.quote.broker_pk_digest);
+                let match_intent = intent.intent_id != [0u8; 32]
+                    && ct_eq_32(&prev.quote.intent_id, &intent.intent_id);
+                if (match_broker || match_intent)
+                    && verify_quote_commitment(prev.quote, &prev.commit_salt, &prev.commitment)
+                    && unseal_broker_quote(prev.quote, auctioneer_dk, prev.broker_vk, now_epoch).is_ok()
+                {
+                    dup_broker |= match_broker;
+                    dup_intent |= match_intent;
+                }
+            }
+        }
+        if dup_broker {
+            out_statuses[idx] = BidEvaluation::Rejected(BrokerError::DuplicateBroker);
+            continue;
+        }
+        if dup_intent {
+            out_statuses[idx] = BidEvaluation::Rejected(BrokerError::DuplicateIntentId);
+            continue;
+        }
+        if seen_count < MAX_SEEN_TRACK {
+            seen_brokers[seen_count] = sub.quote.broker_pk_digest;
+            seen_intents[seen_count] = intent.intent_id;
+        }
+        seen_count = seen_count.saturating_add(1);
         match evaluate_brokered_intent(
             &intent,
             expected_lot_commitment,

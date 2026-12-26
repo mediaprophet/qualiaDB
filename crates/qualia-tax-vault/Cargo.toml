@@ -20,3 +20,19 @@ ml-dsa = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-token-media = { workspace = true }
 qualia-vault = { workspace = true }
+
+[dev-dependencies]
+qualia-bio-pouw = { workspace = true }
+qualia-broker = { workspace = true }
+qualia-carriage = { workspace = true }
+qualia-cooperative-core = { workspace = true }
+qualia-esg = { workspace = true }
+qualia-fx-bridge = { workspace = true }
+qualia-juris = { workspace = true }
+qualia-license = { workspace = true }
+qualia-pouw = { workspace = true }
+qualia-pouw-guilds = { workspace = true }
+qualia-qdnf = { workspace = true }
+qualia-snow = { workspace = true }
+qualia-thermodynamics = { workspace = true }
+qualia-utxo = { workspace = true }

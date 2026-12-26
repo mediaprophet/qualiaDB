@@ -1597,3 +1597,44 @@ scoped-scan and Vibe-budget unit tests, the corrected host test, and actual nati
 fixture execution remain pending. The full core suite was not run in this session.
 See ../Aether/notes/implementation/resume-host.md for exact evidence and boundaries.
 HANDOVER.md remains absent; no unrelated canonical work was reverted or edited.
+
+---
+
+## QualiaDB v2.5 Master Plan (`WP-1`–`WP-22`) Handoff Inventory (2026-12-26)
+
+Implemented across branch `feat/v25-bio-pouw-guilds` (zero `Co-authored-by` trailers, CC BY-NC-ND 4.0 headers, `#![no_std]` core crates passing `wasm32-unknown-unknown --no-default-features`, zero IEEE-754 floats in consensus/PoUW/bio/guilds/tax/reserve arithmetic, zero `ring`/`pqcrypto`/`oqs` in new crates, and all 19 pinned `etalon-*`/`naga` `rev = "057545fc14bc1202a167b9a76a8f82e246c1738f"` entries preserved in `Cargo.toml`).
+
+### Cross-Repository Branch & Commit Checkpoints (`origin/feat/v25-bio-pouw-guilds`)
+- `mediaprophet/anvil` (`7665929`): `crates/anvil-core/src/{hw_profile.rs, power.rs, simd/m31.rs, ir.rs}` (`VecDotI32M31 = 0x0104`, `28/28` tests).
+- `mediaprophet/etalon` (`029626b`): `crates/etalon-wgsl-forge/src/token_crest.rs`, `crates/etalon-render/src/token_crest.rs`.
+- `mediaprophet/license` (`6116a06`): `ontology/rights-instrument-model.ttl` (`qlic:HealthCommonsOpenMedicinePolicy`, `rdflib` clean, `26/26` python unittest).
+- `mediaprophet/synth` (`124de6b`): `examples/token_crests/{recoupment_medallion, riparian_esg_emblem, fiscal_treaty_seal, open_medicine_helix}.vibe`.
+- `mediaprophet/poet` (`db7cfdf`): `qualia-ui/ontologies/token_crest_templates.n3` (zero `owl:Thing`/`owl:Class`/`owl:sameAs`).
+- `mediaprophet/wellfair` (`3629ab6` + Wave 5 `HDCW` update): `wellfare-core/src/fiscal_assistant.rs` (byte-identical to `qualiaDB/crates/wellfare-core/src/fiscal_assistant.rs`).
+- `mediaprophet/qualiaDB` (Wave 0 `6d04fcf`, Wave 1 `60e8d4a`/`d682b72`, Waves 2–3 `9fe8684`, Wave 4 `b385205`, Wave 5 final commit on branch).
+
+### Work-Packet Matrix (`WP-1`–`WP-22`)
+- **Wave 0:** `qualia-vault` (`WP-1`), `qualia-thermodynamics` (`WP-19`), `hmc-kit` + `qualia-token-media` (`WP-9` + `PATCH-VOL3` `0x26`), `qualia-juris` (`WP-15` + `PATCH-VOL4` biosecurity/toxin exclusion).
+- **Wave 1:** `qualia-pouw` (`WP-2`), `qualia-pouw-guilds` (`WP-22`: `0x0000..=0x0005` + runtime `0x0006..=0xFFFF`, `V1`–`V4` `LRAT`-RUP, `.shacl.ttl` & `.n3` cartridges), `qualia-bio-pouw` (`WP-21`: `BIO-A/B/C`, `HDC1` 64B header, Zero-PHI), `qualia-tax` (`WP-16` + `WP-18`), `qualia-authority` (`WP-13`), `etalon-token-crest` (`WP-10` + `PATCH-VOL3`).
+- **Waves 2–3:** `qualia-snow` (`WP-3`), `qualia-qdnf` (`WP-11`, `quinn-proto 0.11.19`, zero `ring`), `qualia-license` (`WP-5` + `PATCH-VOL2`), `qualia-currency` (`WP-6`, `600`-min `10h/24h` cap), `qualia-esg` (`WP-7` + `SDG_03_OPEN_MEDICINE_SCREENING` `0x0004`), `qualia-compliance` & `qualia-carriage` (`WP-14`).
+- **Wave 4:** `qualia-utxo` (`WP-4`, `CashVM` + `MuSig2` + adaptor + `alloc` `frost-secp256k1-tr 3.0.0`), `qualia-tax-vault` (`WP-17`, `Branch 4` + `.hmc` `FiscalSeal`), `qualia-fx-bridge` & `qualia-broker` (`WP-20`), `qualia-cooperative-core/src/reserve_clearing.rs` (`WP-8`), `qualia-token-media/src/{vibe_crest_studio.rs, sparql_registry.rs}` (`WP-12`), `wellfare-core/src/fiscal_assistant.rs` (`WP-18`/`WP-21`, `HDCW` magic), `qualia-cli/src/handlers/v22_instruments.rs` (`WP-18`, pinned `verify-assurance` + `compile-instrument`).
+- **Wave 5 Master Test:** `crates/qualia-tax-vault/tests/master_v25_pipeline.rs` (`4/4` on default 2 MiB stack: 32 ABI struct layouts, all 5 Simulator Sheets, and dynamic runtime Guild `0x000A` chartering).
+
+### Security Audit Remediations Completed (Post-`qualia-supervisor-verifier`)
+- `qualia-utxo`: 33B mutable NFT category (`category || 0x01`), `OP_TXOUTPUTCOUNT == 4`, monotonic `recouped`/`nonce` checks, empty Output 3 category guard, symmetric `read_minimal_data` (`OP_1NEGATE`/`OP_1..=OP_16`), `verify_hybrid_voucher_with_keys`.
+- `qualia-tax-vault`: `settle_itc_offset` replay-digest blocking and fail-closed `ReplayRingFull`.
+- `qualia-license`: `RecoupmentTracker` `seen_vertex_ids` + per-channel monotonic `sequence_nonce` + `evaluate_license_gate_verified`.
+- `qualia-pouw`: `MAX_FRI_BATCH = 16`, Fiat-Shamir `derive_fri_pair_index`, unconditional `final_eval_m31` check, `verify_fri_spot_check_with_digests`.
+- `qualia-snow`: `apply_poll_winner` resets `consecutive_counter` on non-preferred winner without switching; `apply_island_spend` rejects zero spend.
+- `qualia-currency`: `MAX_24H_WORK_MINUTES = 600` (`10.0h/24h` physiological cap).
+- `qualia-pouw-guilds`: `validate_worker_allocation` rejects zero `pledge_signature_digest`.
+- `qualia-compliance`: `open_disclosure_envelope` verifies sender PK digest & `ML-DSA-65` before `ML-KEM-768` decapsulation.
+- `qualia-broker`: `evaluate_sealed_rfq_auction` records `(broker_pk_digest, intent_id)` only after commitment + `ML-DSA-65` verification.
+- `qualia-token-media`: `mirror_id == blake3(mirror_pk)` + `verify_da_custody_receipt_pinned`; WKT literal injection guard in `format_geosparql11_observatory_query`.
+- `wellfare-core` (`qualiaDB` + `wellfair`): separated wearable cartridge magic `b"HDCW"` from `qualia-bio-pouw` `b"HDC1"`.
+- `qualia-cli`: `verify-assurance` requires pinned `--trusted-steward-pk(-hex)` and `--trusted-fiduciary-pk(-hex)` calling `verify_assurance_bundle_pinned`.
+
+### Known Non-Blocking Follow-Ups (Outside Current Scope)
+- Reconcile duplicate `QdnfCarriageMicroTick` definitions (`qualia-qdnf` vs `qualia-carriage`) and distinct 76B `QL42` anchor bodies (`qualia-utxo` vs `qualia-tax-vault`) before external wire deployment.
+- Wire persistent distributed key generation (DKG) & external pinned keys for `qualia-utxo` `FROST` / `SettlementRail` modes 1–4 before production L1 clearing.
+- Reconcile `wellfare-core/src/fiscal_assistant.rs` Jan 1 2027 OECD CARF boundary alongside existing July 1 2027 DCRR switchover.

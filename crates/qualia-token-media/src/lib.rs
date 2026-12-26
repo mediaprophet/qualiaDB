@@ -72,6 +72,8 @@ pub enum TokenMediaError {
     InvalidMirrorPublicKey,
     InvalidMirrorSignature,
     DaContainerDigestMismatch,
+    MirrorIdKeyMismatch,
+    UntrustedMirrorPublicKey,
 }
 
 impl From<HmcError> for TokenMediaError {
@@ -218,9 +220,10 @@ pub fn da_custody_signing_message(
     *h.finalize().as_bytes()
 }
 
-pub fn verify_da_custody_receipt(
+fn verify_da_custody_receipt_inner(
     receipt: &DaCustodyReceipt<'_>,
     expected_container_blake3: &[u8; 32],
+    trusted_mirror_pk_digests: Option<&[[u8; 32]]>,
 ) -> Result<(), TokenMediaError> {
     if !ct_eq_32(&receipt.container_blake3, expected_container_blake3) {
         return Err(TokenMediaError::DaContainerDigestMismatch);
@@ -246,6 +249,19 @@ pub fn verify_da_custody_receipt(
                 return Err(TokenMediaError::DuplicateShardIndex);
             }
         }
+        let pk_digest = *blake3::hash(&att.mirror_pk).as_bytes();
+        if !ct_eq_32(&att.mirror_id, &pk_digest) {
+            return Err(TokenMediaError::MirrorIdKeyMismatch);
+        }
+        if let Some(pins) = trusted_mirror_pk_digests {
+            let mut trusted = false;
+            for pin in pins {
+                trusted |= ct_eq_32(pin, &pk_digest);
+            }
+            if !trusted {
+                return Err(TokenMediaError::UntrustedMirrorPublicKey);
+            }
+        }
         let vk = decode_mldsa65_vk(&att.mirror_pk).map_err(|_| TokenMediaError::InvalidMirrorPublicKey)?;
         let enc_sig = EncodedSignature::<MlDsa65>::try_from(att.signature.as_slice())
             .map_err(|_| TokenMediaError::InvalidMirrorSignature)?;
@@ -263,6 +279,21 @@ pub fn verify_da_custody_receipt(
         }
     }
     Ok(())
+}
+
+pub fn verify_da_custody_receipt(
+    receipt: &DaCustodyReceipt<'_>,
+    expected_container_blake3: &[u8; 32],
+) -> Result<(), TokenMediaError> {
+    verify_da_custody_receipt_inner(receipt, expected_container_blake3, None)
+}
+
+pub fn verify_da_custody_receipt_pinned(
+    receipt: &DaCustodyReceipt<'_>,
+    expected_container_blake3: &[u8; 32],
+    trusted_mirror_pk_digests: &[[u8; 32]],
+) -> Result<(), TokenMediaError> {
+    verify_da_custody_receipt_inner(receipt, expected_container_blake3, Some(trusted_mirror_pk_digests))
 }
 
 pub fn validate_semantic_token_crest(
@@ -428,9 +459,18 @@ mod tests {
         let a0 = make_attestation(0x21, 1, 0, &root, 3, 5);
         let a1 = make_attestation(0x22, 2, 1, &root, 3, 5);
         let a2 = make_attestation(0x23, 3, 2, &root, 3, 5);
-        let ok_atts = [a0.clone(), a1.clone(), a2];
+        let ok_atts = [a0.clone(), a1.clone(), a2.clone()];
         let ok_rcpt = DaCustodyReceipt { container_blake3: root, threshold_k: 3, total_shards_m: 5, issued_epoch: 42, attestations: &ok_atts };
         assert!(verify_da_custody_receipt(&ok_rcpt, &root).is_ok());
+        assert!(verify_da_custody_receipt_pinned(&ok_rcpt, &root, &[a0.mirror_id, a1.mirror_id, a2.mirror_id]).is_ok());
+        assert_eq!(verify_da_custody_receipt_pinned(&ok_rcpt, &root, &[a0.mirror_id, a1.mirror_id]), Err(TokenMediaError::UntrustedMirrorPublicKey));
+        assert_eq!(verify_da_custody_receipt_pinned(&ok_rcpt, &root, &[]), Err(TokenMediaError::UntrustedMirrorPublicKey));
+
+        let mut bad_id = a2;
+        bad_id.mirror_id[0] ^= 0x01;
+        let bad_id_atts = [a0.clone(), a1.clone(), bad_id];
+        let bad_id_rcpt = DaCustodyReceipt { container_blake3: root, threshold_k: 3, total_shards_m: 5, issued_epoch: 42, attestations: &bad_id_atts };
+        assert_eq!(verify_da_custody_receipt(&bad_id_rcpt, &root), Err(TokenMediaError::MirrorIdKeyMismatch));
 
         let mut dup_pk = a0.clone();
         dup_pk.mirror_id = [0xFE; 32];

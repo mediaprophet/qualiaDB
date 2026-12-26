@@ -12216,6 +12216,7 @@ name = "qualia-license"
 version = "0.0.41"
 dependencies = [
  "blake3",
+ "k256 0.13.4",
  "ml-dsa",
  "qualia-juris",
  "qualia-vault",
@@ -12382,8 +12383,22 @@ dependencies = [
  "blake3",
  "hmc-kit",
  "ml-dsa",
+ "qualia-bio-pouw",
+ "qualia-broker",
+ "qualia-carriage",
+ "qualia-cooperative-core",
+ "qualia-esg",
+ "qualia-fx-bridge",
+ "qualia-juris",
+ "qualia-license",
+ "qualia-pouw",
+ "qualia-pouw-guilds",
+ "qualia-qdnf",
+ "qualia-snow",
  "qualia-tax",
+ "qualia-thermodynamics",
  "qualia-token-media",
+ "qualia-utxo",
  "qualia-vault",
 ]
 

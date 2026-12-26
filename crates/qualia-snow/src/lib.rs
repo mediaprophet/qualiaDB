@@ -50,6 +50,7 @@ pub enum SnowError {
     BioregionMismatch,
     LeaseNotActive,
     EnvelopeMismatch,
+    ZeroSpendUnits,
 }
 
 /// 104-byte zero-copy DAG conflict domain state machine (`wasm32` / `x86_64` / `aarch64` uniform).
@@ -85,7 +86,13 @@ impl DagConflictSet {
             Some(w) => {
                 if !ct_eq_32(&w, &self.preferred_vertex) {
                     self.state_flags |= CONFLICT_FLAG_CONTESTED;
-                    if switch_preference { self.preferred_vertex = w; }
+                    if switch_preference {
+                        self.preferred_vertex = w;
+                    } else {
+                        self.last_polled_vertex = w;
+                        self.consecutive_counter = 0;
+                        return;
+                    }
                 }
                 if self.consecutive_counter > 0 && ct_eq_32(&w, &self.last_polled_vertex) {
                     self.consecutive_counter = self.consecutive_counter.saturating_add(1);
@@ -198,13 +205,14 @@ pub struct IslandLeaseAccount {
     pub spent_units: LeU128,
 }
 
-/// Validates an offline island spend against lease status, expiry, and bioregional `CB-USRI`.
+/// Validates an offline island spend against lease status, expiry, bioregional `CB-USRI`, and non-zero `spend_units`.
+/// `PartitionEpochLease` carries no sub-quota counter; callers enforcing quota budgets must use [`apply_island_quota_spend`].
 pub fn apply_island_spend(lease: &mut PartitionEpochLease, spend_units: LeU128, island_cb_usri: u32, now_epoch: u64) -> Result<(), SnowError> {
-    let _ = spend_units;
     if lease.is_reconciled_wan() { return Err(SnowError::LeaseAlreadyReconciled); }
     if !lease.is_island_active() { return Err(SnowError::LeaseNotActive); }
     if !lease.is_active_at(now_epoch) { return Err(SnowError::LeaseExpired); }
     if lease.coarse_bioregion_cb_usri != island_cb_usri { return Err(SnowError::BioregionMismatch); }
+    if spend_units == LeU128::ZERO { return Err(SnowError::ZeroSpendUnits); }
     Ok(())
 }
 
@@ -389,6 +397,7 @@ mod tests {
 
         assert_eq!(apply_island_spend(&mut account.lease, LeU128::from_u64(50), 88, 201), Err(SnowError::LeaseExpired));
         assert_eq!(apply_island_spend(&mut account.lease, LeU128::from_u64(50), 99, 200), Err(SnowError::BioregionMismatch));
+        assert_eq!(apply_island_spend(&mut account.lease, LeU128::ZERO, 88, 190), Err(SnowError::ZeroSpendUnits));
         apply_island_quota_spend(&mut account, LeU128::from_u64(250), 88, 190).unwrap();
         assert_eq!(apply_island_quota_spend(&mut account, LeU128::from_u64(200), 88, 191), Err(SnowError::LeaseBudgetExceeded));
 
@@ -396,6 +405,16 @@ mod tests {
         assert_eq!(total, LeU128::from_u64(950));
         assert!(account.lease.is_reconciled_wan() && !account.lease.is_island_active());
         assert_eq!(apply_island_spend(&mut account.lease, LeU128::from_u64(1), 88, 195), Err(SnowError::LeaseAlreadyReconciled));
+    }
+
+    #[test]
+    fn non_preferred_poll_winners_never_finalize_preferred_vertex() {
+        let (v_pref, v_other) = ([0xAAu8; 32], [0xBBu8; 32]);
+        let mut dag = DagConflictSet::new([0x01u8; 32], v_pref);
+        for _ in 0..SNOW_BETA_2 { dag.apply_poll_winner(Some(v_other), false); }
+        assert!(!dag.is_finalized());
+        assert!(dag.is_contested());
+        assert_eq!((dag.preferred_vertex, dag.consecutive_counter), (v_pref, 0));
     }
 
     #[test]

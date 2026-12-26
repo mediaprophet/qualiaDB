@@ -20,11 +20,11 @@ pub use scheduler::{aserti3_2d_next_target, select_pouw_power_mode, PouwPowerMod
 pub const M31_PRIME: u32 = 0x7FFF_FFFF;
 /// Low-rank blinding factor `r` for `(A + U * V) * B mod M31`.
 pub const BLIND_RANK_R: usize = 4;
-/// Maximum pre-verified `ML-DSA-65` signature digests per bounded FRI batch.
-pub const MAX_FRI_BATCH: usize = 64;
+/// Maximum pre-verified `ML-DSA-65` signature digests per bounded FRI batch (`2^FRI_ROUNDS = 16`).
+pub const MAX_FRI_BATCH: usize = 16;
 /// Pairwise degree-halving FRI folding rounds in [`StarkSignatureFoldProof`].
 pub const FRI_ROUNDS: usize = 4;
-const _: () = assert!(M31_PRIME == M31);
+const _: () = { assert!(M31_PRIME == M31); assert!(MAX_FRI_BATCH == (1 << FRI_ROUNDS)); };
 
 /// Errors emitted by PoUW linear-algebra, Freivalds, and FRI verification routines.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -38,8 +38,8 @@ pub enum PouwError {
 }
 
 /// Bounded `#![no_std]` 4-round `M31` FRI degree-halving commitment over pre-verified
-/// `ML-DSA-65` signature digests (zero heap, uniform `#[repr(C, align(8))]` ABI).
-/// For domain `16`, rounds `0..4` reach `final_eval_m31`; domains `32`/`64` fold residuals.
+/// `ML-DSA-65` signature digests (`n0 = 16`, zero heap, uniform `#[repr(C, align(8))]` ABI).
+/// Every folding round `0..4` is committed and checked directly against `final_eval_m31`.
 #[repr(C, align(8))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct StarkSignatureFoldProof {
@@ -217,16 +217,28 @@ pub fn verify_freivalds_m31(
 
 fn initial_domain_size(count: usize) -> Result<usize, PouwError> {
     if count == 0 { return Err(PouwError::InvalidDimensions); }
-    if count > MAX_FRI_BATCH { return Err(PouwError::BatchTooLarge); }
-    let mut d = 16usize;
-    while d < count { d <<= 1; }
-    Ok(d)
+    if count > (1 << FRI_ROUNDS) { return Err(PouwError::BatchTooLarge); }
+    Ok(1 << FRI_ROUNDS)
 }
 
 #[inline] fn merkle_node(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] { b3(&[b"qualia-pouw/fri-node/v1\0", left, right]) }
 #[inline] fn pair_leaf(idx: u32, even: u32, odd: u32) -> [u8; 32] { b3(&[b"qualia-pouw/fri-pair/v1\0", &idx.to_le_bytes(), &even.to_le_bytes(), &odd.to_le_bytes()]) }
 #[inline] fn derive_fri_alpha(sig_root: &[u8; 32], layer_root: &[u8; 32], epoch: u32, round: u8) -> u32 { b3_m31(&[b"qualia-pouw/fri-alpha/v1\0", sig_root, layer_root, &epoch.to_le_bytes(), &[round]]) }
 #[inline] fn final_layer_commitment(final_eval_m31: u32, challenge_digest: &[u8; 32]) -> [u8; 32] { b3(&[b"qualia-pouw/fri-final/v1\0", &final_eval_m31.to_le_bytes(), challenge_digest]) }
+
+/// Derives the Fiat-Shamir `pair_index` from `SHAKE-256` over `(sig_merkle_root, batch_count, round_idx, round_root)`.
+pub fn derive_fri_pair_index(sig_merkle_root: &[u8; 32], batch_count: u32, round_idx: u8, round_root: &[u8; 32], pair_count: usize) -> usize {
+    if pair_count == 0 { return 0; }
+    let mut h = Shake256::default();
+    h.update(b"qualia-pouw/fri-pair-idx/v1\0");
+    h.update(sig_merkle_root);
+    h.update(&batch_count.to_le_bytes());
+    h.update(&[round_idx]);
+    h.update(round_root);
+    let mut buf = [0u8; 8];
+    h.finalize_xof().read(&mut buf);
+    (u64::from_le_bytes(buf) as usize) % pair_count
+}
 
 fn compute_sig_merkle_root(sig_digests: &[[u8; 32]], domain_size: usize) -> [u8; 32] {
     let mut nodes = [[0u8; 32]; MAX_FRI_BATCH];
@@ -305,12 +317,7 @@ fn fold_fri_internal(sig_digests: &[[u8; 32]], epoch: u32, open_pair: Option<usi
         }
         cur_len = fold_layer_in_place(&mut evals, cur_len, alpha);
     }
-    let mut res_round = FRI_ROUNDS as u8;
-    while cur_len > 1 {
-        let (res_root, _, _) = pair_merkle_root_and_path(&evals[..cur_len], None, &mut path);
-        cur_len = fold_layer_in_place(&mut evals, cur_len, derive_fri_alpha(&sig_merkle_root, &res_root, epoch, res_round));
-        res_round = res_round.wrapping_add(1);
-    }
+    debug_assert_eq!(cur_len, 1);
     let final_eval_m31 = evals[0];
     let challenge_digest = compute_challenge_digest(epoch, sig_digests.len() as u32, &sig_merkle_root, &roots, final_eval_m31);
     if open_pair.is_some() {
@@ -339,21 +346,25 @@ pub fn open_fri_spot_check(sig_digests: &[[u8; 32]], epoch: u32, pair_index: usi
     Ok(fold_fri_internal(sig_digests, epoch, Some(pair_index))?.1)
 }
 
-/// Verifies 4-round FRI Merkle openings, folding collinearity, cross-round consistency,
-/// challenge binding, and final commitment without reading `sig_digests`.
+/// Verifies 4-round FRI Merkle openings, Fiat-Shamir `pair_index`, folding collinearity,
+/// cross-round consistency, challenge binding, and final commitment without reading `sig_digests`.
 pub fn verify_fri_spot_check(proof: &StarkSignatureFoldProof, queries: &[FriRoundQuery; FRI_ROUNDS]) -> Result<(), PouwError> {
     let n0 = initial_domain_size(proof.batch_count as usize)?;
-    if proof.final_eval_m31 >= M31_PRIME || proof.query_count as usize != FRI_ROUNDS || proof._pad != 0 {
+    if n0 != (1 << FRI_ROUNDS) || proof.sig_merkle_root == [0u8; 32]
+        || proof.final_eval_m31 >= M31_PRIME || proof.query_count as usize != FRI_ROUNDS || proof._pad != 0
+    {
         return Err(PouwError::InvalidStarkProof);
     }
     let exp_ch = compute_challenge_digest(proof.epoch, proof.batch_count, &proof.sig_merkle_root, &proof.fri_folding_roots, proof.final_eval_m31);
     if !ct_eq_32(&proof.challenge_digest, &exp_ch) { return Err(PouwError::InvalidStarkProof); }
+    let fs_pair0 = derive_fri_pair_index(&proof.sig_merkle_root, proof.batch_count, 0, &proof.fri_folding_roots[0], n0 / 2);
     for r in 0..FRI_ROUNDS {
         let q = &queries[r];
         let (exp_dom, pair_count) = (n0 >> r, (n0 >> r) / 2);
         let exp_depth = pair_count.trailing_zeros() as usize;
         let exp_alpha = derive_fri_alpha(&proof.sig_merkle_root, &proof.fri_folding_roots[r], proof.epoch, r as u8);
         if q.round as usize != r || q.domain_size as usize != exp_dom || q.pair_index as usize >= pair_count
+            || (r == 0 && q.pair_index as usize != fs_pair0)
             || q.sibling_len as usize != exp_depth || q.sibling_len > 6 || (q.sibling_is_left >> q.sibling_len) != 0
             || q.even_m31 >= M31_PRIME || q.odd_m31 >= M31_PRIME || q.folded_m31 >= M31_PRIME
             || q.alpha_m31 != exp_alpha || q.folded_m31 != m31_add(q.even_m31, m31_mul(q.alpha_m31, q.odd_m31))
@@ -376,7 +387,21 @@ pub fn verify_fri_spot_check(proof: &StarkSignatureFoldProof, queries: &[FriRoun
             if q.pair_index != prev.pair_index / 2 || prev.folded_m31 != linked { return Err(PouwError::InvalidStarkProof); }
         }
     }
-    if n0 == 16 && queries[FRI_ROUNDS - 1].folded_m31 != proof.final_eval_m31 { return Err(PouwError::InvalidStarkProof); }
+    if queries[FRI_ROUNDS - 1].folded_m31 != proof.final_eval_m31 { return Err(PouwError::InvalidStarkProof); }
+    Ok(())
+}
+
+/// Verifies a 4-round FRI spot-check and binds `sig_merkle_root` and round-0 leaf evals to `sig_digests`.
+pub fn verify_fri_spot_check_with_digests(
+    proof: &StarkSignatureFoldProof, queries: &[FriRoundQuery; FRI_ROUNDS], sig_digests: &[[u8; 32]],
+) -> Result<(), PouwError> {
+    if sig_digests.len() != proof.batch_count as usize { return Err(PouwError::InvalidStarkProof); }
+    let n0 = initial_domain_size(sig_digests.len())?;
+    if !ct_eq_32(&proof.sig_merkle_root, &compute_sig_merkle_root(sig_digests, n0)) { return Err(PouwError::InvalidStarkProof); }
+    verify_fri_spot_check(proof, queries)?;
+    let p0 = queries[0].pair_index as usize;
+    let eval_at = |i: usize| if i < sig_digests.len() { b3_m31(&[b"qualia-pouw/fri-eval/v1\0", &proof.epoch.to_le_bytes(), &(i as u32).to_le_bytes(), &sig_digests[i]]) } else { 0 };
+    if queries[0].even_m31 != eval_at(2 * p0) || queries[0].odd_m31 != eval_at(2 * p0 + 1) { return Err(PouwError::InvalidStarkProof); }
     Ok(())
 }
 
@@ -419,21 +444,33 @@ mod tests {
     }
 
     #[test]
-    fn fri_fold_and_spot_check_across_domains() {
-        let mut sigs = [[0u8; 32]; 35];
+    fn fri_fold_and_spot_check_bounded_domain() {
+        let mut sigs = [[0u8; 32]; 20];
         for (i, slot) in sigs.iter_mut().enumerate() { *slot = *blake3::hash(&(i as u32).to_le_bytes()).as_bytes(); }
         assert_eq!(fold_ml_dsa_batch_fri(&[], 1), Err(PouwError::InvalidDimensions));
         assert_eq!(fold_ml_dsa_batch_fri(&[[0u8; 32]; MAX_FRI_BATCH + 1], 1), Err(PouwError::BatchTooLarge));
-        for (count, pair_idx) in [(5usize, 3usize), (20usize, 11usize), (35usize, 27usize)] {
+        assert_eq!(fold_ml_dsa_batch_fri(&sigs[..20], 7), Err(PouwError::BatchTooLarge));
+        for count in [5usize, 12usize, 16usize] {
             let proof = fold_ml_dsa_batch_fri(&sigs[..count], 7).unwrap();
             verify_ml_dsa_batch_fri(&proof, &sigs[..count]).unwrap();
-            let q = open_fri_spot_check(&sigs[..count], 7, pair_idx).unwrap();
+            let fs_idx = derive_fri_pair_index(&proof.sig_merkle_root, proof.batch_count, 0, &proof.fri_folding_roots[0], 8);
+            let q = open_fri_spot_check(&sigs[..count], 7, fs_idx).unwrap();
             verify_fri_spot_check(&proof, &q).unwrap();
+            verify_fri_spot_check_with_digests(&proof, &q, &sigs[..count]).unwrap();
+            let forged_q = open_fri_spot_check(&sigs[..count], 7, (fs_idx + 1) % 8).unwrap();
+            assert_eq!(verify_fri_spot_check(&proof, &forged_q), Err(PouwError::InvalidStarkProof));
             let mut bad_q = q; bad_q[1].even_m31 = m31_add(bad_q[1].even_m31, 1);
             assert_eq!(verify_fri_spot_check(&proof, &bad_q), Err(PouwError::InvalidStarkProof));
             let mut bad_p = proof; bad_p.final_eval_m31 = m31_add(bad_p.final_eval_m31, 1);
             assert_eq!(verify_ml_dsa_batch_fri(&bad_p, &sigs[..count]), Err(PouwError::InvalidStarkProof));
             assert_eq!(verify_fri_spot_check(&bad_p, &q), Err(PouwError::InvalidStarkProof));
+            bad_p.challenge_digest = compute_challenge_digest(bad_p.epoch, bad_p.batch_count, &bad_p.sig_merkle_root, &bad_p.fri_folding_roots, bad_p.final_eval_m31);
+            assert_eq!(verify_fri_spot_check(&bad_p, &q), Err(PouwError::InvalidStarkProof));
+            let mut zero_root = proof; zero_root.sig_merkle_root = [0u8; 32];
+            zero_root.challenge_digest = compute_challenge_digest(zero_root.epoch, zero_root.batch_count, &zero_root.sig_merkle_root, &zero_root.fri_folding_roots, zero_root.final_eval_m31);
+            assert_eq!(verify_fri_spot_check(&zero_root, &q), Err(PouwError::InvalidStarkProof));
+            let mut bad_sigs = sigs; bad_sigs[0][0] ^= 1;
+            assert_eq!(verify_fri_spot_check_with_digests(&proof, &q, &bad_sigs[..count]), Err(PouwError::InvalidStarkProof));
         }
     }
 

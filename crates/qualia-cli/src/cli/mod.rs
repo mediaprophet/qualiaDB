@@ -280,10 +280,22 @@ pub enum Commands {
         #[command(subcommand)]
         action: ScienceAction,
     },
-    /// Verify an offline RFC 8949 §4.2 CBOR-LD AuditorAssurancePackage (`ML-DSA-65`).
+    /// Verify an offline RFC 8949 §4.2 CBOR-LD AuditorAssurancePackage (`ML-DSA-65`) against pinned keys.
     VerifyAssurance {
         /// Path to the CBOR-LD assurance bundle file.
         bundle: PathBuf,
+        /// Path to trusted steward ML-DSA-65 public key file (1,952 raw bytes or 3,904 hex chars).
+        #[arg(long, required_unless_present = "trusted_steward_pk_hex", conflicts_with = "trusted_steward_pk_hex")]
+        trusted_steward_pk: Option<PathBuf>,
+        /// Hex-encoded trusted steward ML-DSA-65 public key (3,904 hex chars, optional 0x prefix).
+        #[arg(long, required_unless_present = "trusted_steward_pk", conflicts_with = "trusted_steward_pk")]
+        trusted_steward_pk_hex: Option<String>,
+        /// Path to trusted fiduciary ML-DSA-65 public key file (1,952 raw bytes or 3,904 hex chars).
+        #[arg(long, required_unless_present = "trusted_fiduciary_pk_hex", conflicts_with = "trusted_fiduciary_pk_hex")]
+        trusted_fiduciary_pk: Option<PathBuf>,
+        /// Hex-encoded trusted fiduciary ML-DSA-65 public key (3,904 hex chars, optional 0x prefix).
+        #[arg(long, required_unless_present = "trusted_fiduciary_pk", conflicts_with = "trusted_fiduciary_pk")]
+        trusted_fiduciary_pk_hex: Option<String>,
     },
     /// Compile and ML-DSA-65 sign a Turtle fiscal instrument into a 4 KiB-aligned `.q42` cartridge.
     CompileInstrument {

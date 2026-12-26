@@ -15,19 +15,21 @@ pub mod frost_musig;
 
 use core::mem::{align_of, offset_of, size_of};
 use qualia_vault::{
-    compute_70_20_10_split_u128, ct_eq_32, CanonicalCborReader, HybridChannelVoucher, LeU128,
-    SettlementRailMode, M31_PRIME,
+    compute_70_20_10_split_u128, ct_eq_32, decode_mldsa65_vk, verify_hybrid_voucher,
+    CanonicalCborReader, HybridChannelVoucher, LeU128, SettlementRailMode, M31_PRIME,
+    ML_DSA_65_PK_LEN,
 };
 
 pub use cashvm::{
     build_ql42_anchor, compile_checkdatasig_clause, compile_recoupment_covenant_script,
-    encode_cashtokens_prefix, parse_ql42_anchor, plan_tax_subtracted_70_20_10_split,
-    push_minimal_data, push_script_int_u128, read_minimal_data, verify_covenant_outputs,
-    CashVmError, CovenantOutput, CovenantSplitPlan, NftRecoupmentCommitment, Ql42Anchor,
-    LOKAD_ID_QUALIA, NFT_COMMITMENT_LEN, OP_CHECKDATASIG, OP_CHECKDATASIGVERIFY, OP_INPUTINDEX,
-    OP_OUTPUTBYTECODE, OP_OUTPUTTOKENAMOUNT, OP_OUTPUTTOKENCATEGORY, OP_OUTPUTTOKENCOMMITMENT,
-    OP_OUTPUTVALUE, OP_RETURN, OP_UTXOBYTECODE, OP_UTXOTOKENAMOUNT, OP_UTXOTOKENCATEGORY,
-    OP_UTXOTOKENCOMMITMENT, OP_UTXOVALUE, PREFIX_TOKEN, QL42_ANCHOR_LEN, QL42_PAYLOAD_LEN,
+    compile_recoupment_covenant_script_with_cap, encode_cashtokens_prefix, parse_ql42_anchor,
+    plan_tax_subtracted_70_20_10_split, push_minimal_data, push_script_int_u128, read_minimal_data,
+    verify_covenant_outputs, CashVmError, CovenantOutput, CovenantSplitPlan,
+    NftRecoupmentCommitment, Ql42Anchor, LOKAD_ID_QUALIA, NFT_COMMITMENT_LEN, OP_CHECKDATASIG,
+    OP_CHECKDATASIGVERIFY, OP_INPUTINDEX, OP_OUTPUTBYTECODE, OP_OUTPUTTOKENAMOUNT,
+    OP_OUTPUTTOKENCATEGORY, OP_OUTPUTTOKENCOMMITMENT, OP_OUTPUTVALUE, OP_RETURN, OP_TXOUTPUTCOUNT,
+    OP_UTXOBYTECODE, OP_UTXOTOKENAMOUNT, OP_UTXOTOKENCATEGORY, OP_UTXOTOKENCOMMITMENT,
+    OP_UTXOVALUE, PREFIX_TOKEN, QL42_ANCHOR_LEN, QL42_PAYLOAD_LEN,
 };
 pub use frost_musig::{
     adaptor_complete, adaptor_extract_secret, adaptor_presign, adaptor_verify_presig,
@@ -163,6 +165,29 @@ pub trait SettlementRail {
     fn verify_receipt(&self, receipt: &SettlementReceipt, instruction: &PayIdInstructionCommitment) -> Result<(), UtxoError>;
 }
 
+/// Cryptographically verifies a `HybridChannelVoucher` (padding, RLN range, BIP-340 Schnorr,
+/// and FIPS 204 `ML-DSA-65` signatures) using pinned key bytes, and enforces
+/// `voucher.cumulative_units >= min_cumulative_units`.
+pub fn verify_hybrid_voucher_with_keys(
+    voucher: &HybridChannelVoucher,
+    schnorr_x_only_pk: &[u8; 32],
+    mldsa65_pk: &[u8; ML_DSA_65_PK_LEN],
+    min_cumulative_units: LeU128,
+) -> Result<(), UtxoError> {
+    let schnorr_vk = k256::schnorr::VerifyingKey::from_bytes(schnorr_x_only_pk.as_slice())
+        .map_err(|_| UtxoError::InvalidVoucher)?;
+    let mldsa_vk = decode_mldsa65_vk(mldsa65_pk).map_err(|_| UtxoError::InvalidVoucher)?;
+    verify_hybrid_voucher(voucher, &schnorr_vk, &mldsa_vk)
+        .map_err(|_| UtxoError::InvalidVoucher)?;
+    if !voucher.cumulative_units.ge(min_cumulative_units) {
+        return Err(UtxoError::VoucherUnderfunded);
+    }
+    Ok(())
+}
+
+/// Pre-signature structural and funding check only (does NOT verify Schnorr/`ML-DSA-65`
+/// signatures because `SettlementRequest` carries no verifying keys). Callers accepting a
+/// voucher MUST invoke [`verify_hybrid_voucher_with_keys`] with pinned verifying keys.
 fn validate_optional_voucher(req: &SettlementRequest<'_>) -> Result<(), UtxoError> {
     if let Some(v) = req.voucher {
         if v._trailing_padding != [0u8; 3] || v.rln_y_m31() >= M31_PRIME { return Err(UtxoError::InvalidVoucher); }
@@ -171,6 +196,9 @@ fn validate_optional_voucher(req: &SettlementRequest<'_>) -> Result<(), UtxoErro
     Ok(())
 }
 
+/// Pre-pinning rail witness check: validates anchor fields, BIP-340 signature syntax/validity,
+/// canonical CBOR-LD envelope, or non-zero DvP commitments. Callers must additionally pin
+/// quorum/custodian public keys and issuer commitments against trusted registry state.
 fn validate_rail_witness(mode: SettlementRailMode, req: &SettlementRequest<'_>) -> Result<(), UtxoError> {
     match mode {
         SettlementRailMode::NativeCovenantEscrow => {
@@ -301,7 +329,7 @@ const _: () = {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qualia_vault::{CanonicalCborWriter, VaultBranch, VaultMasterSeed, ML_DSA_65_SIG_LEN};
+    use qualia_vault::{encode_mldsa65_vk, sign_hybrid_voucher, CanonicalCborWriter, VaultBranch, VaultMasterSeed, ML_DSA_65_SIG_LEN};
 
     fn sample_instruction(mode: SettlementRailMode) -> PayIdInstructionCommitment {
         PayIdInstructionCommitment {
@@ -361,5 +389,23 @@ mod tests {
         assert_eq!(ThresholdQuorumClearingRail.verify_receipt(&r0, &i0), Err(UtxoError::RailModeMismatch {
             expected: SettlementRailMode::ThresholdQuorumClearing, got: SettlementRailMode::NativeCovenantEscrow,
         }));
+    }
+
+    #[test]
+    fn hybrid_voucher_keyed_verification_and_rejections() {
+        let master = VaultMasterSeed::from_bytes([0x88; 32]);
+        let s_sk = master.derive_schnorr_key(VaultBranch::MutualCredit, 3, b"v");
+        let (m_sk, m_vk) = master.derive_mldsa65_keypair(VaultBranch::MutualCredit, 3, b"v");
+        let mut s_pk = [0u8; 32];
+        s_pk.copy_from_slice(s_sk.verifying_key().to_bytes().as_slice());
+        let m_pk = encode_mldsa65_vk(&m_vk);
+        let slash = master.derive_rln_slash_key(VaultBranch::MutualCredit, 3, b"v");
+        let v = sign_hybrid_voucher([1; 32], [2; 32], LeU128::from_u64(1_100), 1, 7, slash, [0xAA; 32], &s_sk, &m_sk).unwrap();
+        assert_eq!(verify_hybrid_voucher_with_keys(&v, &s_pk, &m_pk, LeU128::from_u64(1_100)), Ok(()));
+        assert_eq!(verify_hybrid_voucher_with_keys(&v, &s_pk, &m_pk, LeU128::from_u64(1_101)), Err(UtxoError::VoucherUnderfunded));
+        let mut bad_sig = v; bad_sig.ml_dsa_65_sig[0] ^= 0x01;
+        assert_eq!(verify_hybrid_voucher_with_keys(&bad_sig, &s_pk, &m_pk, LeU128::from_u64(1_100)), Err(UtxoError::InvalidVoucher));
+        let mut wrong_s = s_pk; wrong_s[0] ^= 0x01;
+        assert_eq!(verify_hybrid_voucher_with_keys(&v, &wrong_s, &m_pk, LeU128::from_u64(1_100)), Err(UtxoError::InvalidVoucher));
     }
 }
