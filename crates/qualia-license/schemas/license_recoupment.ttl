@@ -1,0 +1,214 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix odrl:  <http://www.w3.org/ns/odrl/2/> .
+@prefix prov:  <http://www.w3.org/ns/prov#> .
+@prefix dct:   <http://purl.org/dc/terms/> .
+@prefix qlic:  <https://schema.qualiadb.org/license/v1#> .
+@prefix qjur:  <https://schema.qualiadb.org/juris/v1#> .
+@prefix pc:    <https://ns.webcivics.net/permissive-commons/> .
+@prefix hro:   <https://ns.webcivics.net/license-rights/> .
+
+# ==============================================================================
+# RDFS Vocabulary: Finite Recoupment, Caller Classes & Health Commons
+# ==============================================================================
+
+qlic:CallerClass a rdfs:Class ;
+    rdfs:label "license caller class"@en ;
+    rdfs:comment "Actor class evaluated by the local SHACL license gatekeeper."@en .
+
+qlic:NaturalPerson a qlic:CallerClass ;
+    rdfs:subClassOf qjur:NaturalPerson ;
+    rdfs:label "natural person caller"@en .
+
+qlic:ProtectedHumanitarianSubject a qlic:CallerClass ;
+    rdfs:subClassOf qjur:NaturalPerson ;
+    rdfs:label "protected humanitarian subject"@en .
+
+qlic:HumanitarianCommons a qlic:CallerClass ;
+    rdfs:subClassOf qjur:PersonaFictaFiduciary ;
+    rdfs:label "humanitarian and civic commons caller"@en .
+
+qlic:CommercialEntity a qlic:CallerClass ;
+    rdfs:subClassOf qjur:PersonaFictaCommercial ;
+    rdfs:label "commercial entity caller"@en .
+
+qlic:AutomatedAgent a qlic:CallerClass ;
+    rdfs:subClassOf qjur:AutomatedAgent ;
+    rdfs:label "automated agent caller"@en .
+
+qlic:LicenseProfile a rdfs:Class ;
+    rdfs:label "license profile"@en .
+
+qlic:StandardFiniteRecoupment a qlic:LicenseProfile ;
+    rdfs:label "standard finite recoupment profile"@en .
+
+qlic:HealthCommonsOpenMedicine a qlic:LicenseProfile ;
+    rdfs:label "health commons open medicine profile"@en .
+
+qlic:RuntimeLicensePhase a rdfs:Class ;
+    rdfs:label "runtime license phase"@en .
+
+qlic:ActiveCostRecovery a qlic:RuntimeLicensePhase ;
+    rdfs:label "active cost-recovery metering phase"@en .
+
+qlic:RecoupedCommonsMaintenance a qlic:RuntimeLicensePhase ;
+    rdfs:label "recouped commons maintenance ($0 offline) phase"@en .
+
+qlic:BlindedHumanitarianCredential a rdfs:Class ;
+    rdfs:subClassOf hro:IdentityRoleCredential, prov:Entity ;
+    rdfs:label "blinded ML-DSA-65 humanitarian credential"@en .
+
+qlic:RecoupmentCap a rdfs:Class ;
+    rdfs:subClassOf pc:CommonsObligation ;
+    rdfs:label "finite recoupment cap descriptor"@en .
+
+qlic:RecoupmentDeltaVertex a rdfs:Class ;
+    rdfs:subClassOf hro:LedgerRecord, prov:Activity ;
+    rdfs:label "qualia-snow recoupment delta vertex"@en .
+
+qlic:RecoupmentSplit a rdfs:Class ;
+    rdfs:subClassOf hro:RecoveryAllocation ;
+    rdfs:label "70/20/10 deterministic recoupment split"@en .
+
+qlic:commonsLicenseProfile a rdf:Property ; rdfs:range qlic:LicenseProfile .
+qlic:callerClass a rdf:Property ; rdfs:range qlic:CallerClass .
+qlic:runtimePhase a rdf:Property ; rdfs:range qlic:RuntimeLicensePhase .
+qlic:artifactMerkleRoot a rdf:Property ; rdfs:range xsd:hexBinary .
+qlic:trustedIssuerPkDigest a rdf:Property ; rdfs:domain qlic:BlindedHumanitarianCredential ; rdfs:range xsd:hexBinary .
+qlic:expiryEpoch a rdf:Property ; rdfs:range xsd:unsignedLong .
+qlic:recoupmentCapMicroUnits a rdf:Property ; rdfs:domain qlic:RecoupmentCap ; rdfs:range xsd:nonNegativeInteger .
+qlic:cumulativeRecoupedMicroUnits a rdf:Property ; rdfs:range xsd:nonNegativeInteger .
+qlic:perpetualFeesProhibited a rdf:Property ; rdfs:domain qlic:RecoupmentCap ; rdfs:range xsd:boolean .
+qlic:recoupmentFeeBps a rdf:Property ; rdfs:range xsd:unsignedInt .
+qlic:primaryAuthorSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:coreDependenciesSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:coopReserveSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:wetLabValidationReserveSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:upstreamSolverAuthorsSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:communityHealthReserveSplitBps a rdf:Property ; rdfs:range xsd:unsignedShort .
+qlic:vertexId a rdf:Property ; rdfs:domain qlic:RecoupmentDeltaVertex ; rdfs:range xsd:hexBinary .
+qlic:deltaMicroUnits a rdf:Property ; rdfs:domain qlic:RecoupmentDeltaVertex ; rdfs:range xsd:nonNegativeInteger .
+
+# ==============================================================================
+# SHACL Shapes: Fail-Closed Pinned Credentials & Finite-Recoupment Invariants
+# ==============================================================================
+
+qlic:BlindedHumanitarianCredentialShape a sh:NodeShape ;
+    sh:targetClass qlic:BlindedHumanitarianCredential ;
+    sh:property [
+        sh:path qlic:callerClass ;
+        sh:in ( qlic:NaturalPerson qlic:ProtectedHumanitarianSubject qlic:HumanitarianCommons ) ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Zero-cost credential must attest NaturalPerson, ProtectedHumanitarianSubject, or HumanitarianCommons."@en ;
+    ] ;
+    sh:property [
+        sh:path qlic:trustedIssuerPkDigest ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Humanitarian credential must bind to a pinned community fiduciary issuer PK digest."@en ;
+    ] ;
+    sh:property [
+        sh:path qlic:expiryEpoch ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] .
+
+qlic:RecoupmentCapShape a sh:NodeShape ;
+    sh:targetClass qlic:RecoupmentCap ;
+    sh:property [ sh:path qlic:artifactMerkleRoot ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path qlic:recoupmentCapMicroUnits ; sh:minExclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [
+        sh:path qlic:perpetualFeesProhibited ;
+        sh:hasValue true ; sh:minCount 1 ;
+        sh:message "Finite recoupment MUST prohibit perpetual fees and sunset to $0 RecoupedCommonsMaintenance."@en ;
+    ] .
+
+qlic:RecoupmentDeltaVertexShape a sh:NodeShape ;
+    sh:targetClass qlic:RecoupmentDeltaVertex ;
+    sh:property [ sh:path qlic:vertexId ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path qlic:artifactMerkleRoot ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path qlic:deltaMicroUnits ; sh:minInclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+qlic:HealthCommonsRecoupmentShape a sh:NodeShape ;
+    sh:targetClass qlic:HealthCommonsOpenMedicine ;
+    sh:property [
+        sh:path qlic:recoupmentFeeBps ;
+        sh:maxInclusive 500 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Commercial pharma recoupment fee MUST NOT exceed 500 bps (5.00%)."@en ;
+    ] ;
+    sh:property [ sh:path qlic:wetLabValidationReserveSplitBps ; sh:hasValue 7000 ; sh:minCount 1 ] ;
+    sh:property [ sh:path qlic:upstreamSolverAuthorsSplitBps ; sh:hasValue 2000 ; sh:minCount 1 ] ;
+    sh:property [ sh:path qlic:communityHealthReserveSplitBps ; sh:hasValue 1000 ; sh:minCount 1 ] .
+
+# ==============================================================================
+# W3C ODRL 2.2 Policies: Standard Finite Recoupment & Health Commons Open Medicine
+# ==============================================================================
+
+qlic:StandardFiniteRecoupmentPolicy a odrl:Set ;
+    odrl:profile qlic:StandardFiniteRecoupment ;
+    odrl:permission [
+        odrl:action odrl:use, odrl:reproduce, odrl:derive ;
+        odrl:assignee [ a qlic:NaturalPerson ] ,
+                      [ a qlic:ProtectedHumanitarianSubject ] ,
+                      [ a qlic:HumanitarianCommons ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:constraint [
+                odrl:leftOperand odrl:payAmount ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 0 ;
+                odrl:unit <http://qualia.org/currency/AUD> ;
+            ] ;
+        ] ;
+    ] ;
+    odrl:permission [
+        odrl:action odrl:commercialize ;
+        odrl:assignee [ a qlic:CommercialEntity ] , [ a qlic:AutomatedAgent ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:partOf [
+                qlic:primaryAuthorSplitBps    7000 ;
+                qlic:coreDependenciesSplitBps 2000 ;
+                qlic:coopReserveSplitBps      1000 ;
+            ] ;
+        ] ;
+    ] .
+
+qlic:HealthCommonsOpenMedicinePolicy a odrl:Set ;
+    odrl:profile qlic:HealthCommonsOpenMedicine ;
+    odrl:permission [
+        odrl:action odrl:use, odrl:reproduce, odrl:derive ;
+        odrl:assignee [ a qjur:NaturalPerson ] ,
+                      [ a qlic:ProtectedHumanitarianSubject ] ,
+                      [ a qlic:HumanitarianCommons ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:constraint [
+                odrl:leftOperand odrl:payAmount ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 0 ;
+                odrl:unit <http://qualia.org/currency/AUD> ;
+            ] ;
+        ] ;
+    ] ;
+    odrl:permission [
+        odrl:action odrl:commercialize ;
+        odrl:assignee [ a qjur:PersonaFictaCommercial ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:constraint [
+                odrl:leftOperand qlic:recoupmentFeeBps ;
+                odrl:operator odrl:lteq ;
+                odrl:rightOperand 500 ;
+            ] ;
+            odrl:partOf [
+                qlic:wetLabValidationReserveSplitBps 7000 ;
+                qlic:upstreamSolverAuthorsSplitBps  2000 ;
+                qlic:communityHealthReserveSplitBps 1000 ;
+            ] ;
+        ] ;
+    ] .

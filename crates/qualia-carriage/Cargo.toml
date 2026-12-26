@@ -1,0 +1,18 @@
+[package]
+name = "qualia-carriage"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] zero-surveillance QDNF packet carriage and verified human-attention CPC/CPM micro-tick clearing"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+qualia-vault = { workspace = true }

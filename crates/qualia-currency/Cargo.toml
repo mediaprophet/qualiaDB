@@ -1,0 +1,19 @@
+[package]
+name = "qualia-currency"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] vital-work semantic currency validation, 24h dignity bounds, ML-DSA-65 co-attestation, zero-heap Edmonds-Karp trust-graph max-flow, and surplus demurrage"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-vault = { workspace = true }

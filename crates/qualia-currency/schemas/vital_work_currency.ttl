@@ -1,0 +1,211 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix qcur:    <https://ns.webcivics.net/currency#> .
+@prefix qlab:    <https://ns.webcivics.net/vital-work#> .
+
+# ==============================================================================
+# 1. VITAL SOCIETAL WORK TAXONOMY (qlab:*) — Pure RDFS + SHACL
+# ==============================================================================
+
+qlab:VitalWorkDomain a rdfs:Class ;
+    rdfs:label "Vital Work Domain" ;
+    rdfs:comment "Eligible unpaid civic, ecological, care, infrastructure, and epistemic work domains; excludes sleep, passive screen time, and recreation." .
+
+qlab:DirectHumanCare a qlab:VitalWorkDomain ;
+    rdfs:label "Direct Human Care" ;
+    rdfs:comment "Elder care, disability/recovery assistance, and cooperative childcare." .
+
+qlab:EcologicalStewardship a qlab:VitalWorkDomain ;
+    rdfs:label "Ecological Stewardship" ;
+    rdfs:comment "Riparian/weed restoration, biodiversity monitoring, and soil/water repair." .
+
+qlab:RegionalResilienceDuty a qlab:VitalWorkDomain ;
+    rdfs:label "Regional Resilience Duty" ;
+    rdfs:comment "Bushfire/flood readiness, Community Grounds Basecamp maintenance, and emergency comms." .
+
+qlab:CommunityInfrastructure a qlab:VitalWorkDomain ;
+    rdfs:label "Community Infrastructure" ;
+    rdfs:comment "Solar/thermal microgrid servicing and water/sanitation upkeep." .
+
+qlab:EpistemicAndCulturalCommons a qlab:VitalWorkDomain ;
+    rdfs:label "Epistemic and Cultural Commons" ;
+    rdfs:comment "Mother-tongue datasets, open standards, and verified civic learning." .
+
+qlab:workDomain a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range qlab:VitalWorkDomain .
+
+qlab:attestedMinutesIn24hWindow a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:comment "Rolling 24h physiological dignity cap bounded to <= 1440 minutes." .
+
+# ==============================================================================
+# 2. SEMANTIC CURRENCY TRANCHES, WITNESS MODES & CONVERSION BOUNDARIES
+# ==============================================================================
+
+qcur:CurrencyTranche a rdfs:Class ;
+    rdfs:label "Currency Tranche" ;
+    rdfs:comment "Ledger separation between closed-loop community mutual credit and anchor-endorsed reserve-redeemable claims." .
+
+qcur:CommunityReciprocity a qcur:CurrencyTranche ;
+    rdfs:label "Community Reciprocity Tranche" ;
+    rdfs:comment "Peer-attested mutual credit strictly restricted to same-tranche reciprocity and cooperative utilities." ;
+    qcur:fiatConversionPermitted false ;
+    qcur:crossDomainConversionPermittedTo qcur:CommunityReciprocity .
+
+qcur:ReserveRedeemable a qcur:CurrencyTranche ;
+    rdfs:label "Reserve Redeemable Tranche" ;
+    rdfs:comment "Anchor-endorsed tranche eligible for max-flow bounded Cooperative Reserve Pool clearing." ;
+    qcur:fiatConversionPermitted true .
+
+qcur:WitnessMode a rdfs:Class ;
+    rdfs:label "Witness Mode" .
+
+qcur:BilateralBeneficiaryCoSign a qcur:WitnessMode ;
+    rdfs:label "Bilateral Beneficiary Co-Sign" .
+
+qcur:SiteStewardQuorumHmc a qcur:WitnessMode ;
+    rdfs:label "Site Steward Quorum with .hmc Site Proof" .
+
+qcur:PeerEpistemicMerge a qcur:WitnessMode ;
+    rdfs:label "Peer Epistemic Merge Acceptance" .
+
+qcur:AnchorFiduciaryEndorsement a qcur:WitnessMode ;
+    rdfs:label "Anchor Fiduciary Endorsement" .
+
+qcur:SemanticIssuanceEvent a rdfs:Class ;
+    rdfs:label "Semantic Issuance Event" ;
+    rdfs:comment "Co-attested vital work issuance vertex bearing PROV-O attribution and Dublin Core lineage." .
+
+qcur:ReserveRedemptionRequest a rdfs:Class ;
+    rdfs:label "Reserve Redemption Request" ;
+    rdfs:comment "Reserve clearing claim bounded by Anchor ML-DSA-65 endorsement and Edmonds-Karp trust-graph max-flow." .
+
+qcur:SurplusDemurragePolicy a rdfs:Class ;
+    rdfs:label "Surplus Demurrage Policy" ;
+    rdfs:comment "Anti-hoarding rule applying basis-point demurrage strictly above respiteBufferUnits and recycling to the commons pool." .
+
+qcur:hasTranche a rdf:Property ;
+    rdfs:range qcur:CurrencyTranche .
+
+qcur:hasWitnessMode a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range qcur:WitnessMode .
+
+qcur:fiatConversionPermitted a rdf:Property ;
+    rdfs:domain qcur:CurrencyTranche ;
+    rdfs:range xsd:boolean .
+
+qcur:crossDomainConversionPermittedTo a rdf:Property ;
+    rdfs:domain qcur:CurrencyTranche ;
+    rdfs:range qcur:CurrencyTranche ;
+    rdfs:comment "Strictly scoped to same-tranche mutual-credit reciprocity; never permits unauthorized cross-tranche or fiat swaps." .
+
+qcur:hmcSiteProofDigest a rdf:Property ;
+    rdfs:domain qcur:SemanticIssuanceEvent ;
+    rdfs:range xsd:hexBinary .
+
+qcur:respiteBufferUnits a rdf:Property ;
+    rdfs:domain qcur:SurplusDemurragePolicy ;
+    rdfs:range xsd:nonNegativeInteger .
+
+qcur:demurrageRateBps a rdf:Property ;
+    rdfs:domain qcur:SurplusDemurragePolicy ;
+    rdfs:range xsd:unsignedShort .
+
+qcur:recycledToCommonsPool a rdf:Property ;
+    rdfs:domain qcur:SurplusDemurragePolicy ;
+    rdfs:range xsd:nonNegativeInteger .
+
+qcur:maxTrustGraphFlowUnits a rdf:Property ;
+    rdfs:domain qcur:ReserveRedemptionRequest ;
+    rdfs:range xsd:nonNegativeInteger .
+
+qcur:anchorEndorsementSignature a rdf:Property ;
+    rdfs:domain qcur:ReserveRedemptionRequest ;
+    rdfs:range xsd:hexBinary .
+
+# ==============================================================================
+# 3. SHACL VALIDATION SHAPES (24h Dignity Cap, Co-Attestation & Same-Tranche Gate)
+# ==============================================================================
+
+qcur:VitalWorkIssuanceShape a sh:NodeShape ;
+    sh:targetClass qcur:SemanticIssuanceEvent ;
+    sh:property [
+        sh:path qlab:workDomain ;
+        sh:in (
+            qlab:DirectHumanCare
+            qlab:EcologicalStewardship
+            qlab:RegionalResilienceDuty
+            qlab:CommunityInfrastructure
+            qlab:EpistemicAndCulturalCommons
+        ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Vital work must map to an eligible qlab:VitalWorkDomain." ;
+    ] ;
+    sh:property [
+        sh:path qlab:attestedMinutesIn24hWindow ;
+        sh:datatype xsd:positiveInteger ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 1440 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Rolling 24h attested duration must be within 1..=1440 minutes." ;
+    ] ;
+    sh:property [
+        sh:path prov:qualifiedAttribution ;
+        sh:minCount 2 ;
+        sh:message "Mandatory multi-party co-attestation; unilateral self-minting is forbidden." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:created ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+qcur:CommunityReciprocityConversionShape a sh:NodeShape ;
+    sh:targetNode qcur:CommunityReciprocity ;
+    sh:property [
+        sh:path qcur:fiatConversionPermitted ;
+        sh:hasValue false ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "CommunityReciprocity mutual credit cannot convert to fiat currency." ;
+    ] ;
+    sh:property [
+        sh:path qcur:crossDomainConversionPermittedTo ;
+        sh:hasValue qcur:CommunityReciprocity ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Cross-domain conversion is strictly scoped to same-tranche CommunityReciprocity." ;
+    ] .
+
+qcur:ReserveRedemptionShape a sh:NodeShape ;
+    sh:targetClass qcur:ReserveRedemptionRequest ;
+    sh:property [
+        sh:path qcur:hasTranche ;
+        sh:hasValue qcur:ReserveRedeemable ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qcur:anchorEndorsementSignature ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Reserve redemption requires a pinned ML-DSA-65 anchor fiduciary endorsement." ;
+    ] ;
+    sh:property [
+        sh:path qcur:maxTrustGraphFlowUnits ;
+        sh:datatype xsd:nonNegativeInteger ;
+        sh:minInclusive 1 ;
+        sh:minCount 1 ;
+        sh:message "Reserve redemption is bounded by trust-graph Edmonds-Karp max-flow capacity." ;
+    ] .

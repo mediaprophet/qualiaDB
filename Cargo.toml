@@ -42,6 +42,13 @@ members = [
     "crates/qualia-tax",
     "crates/qualia-authority",
     "crates/etalon-token-crest",
+    "crates/qualia-snow",
+    "crates/qualia-qdnf",
+    "crates/qualia-license",
+    "crates/qualia-currency",
+    "crates/qualia-esg",
+    "crates/qualia-compliance",
+    "crates/qualia-carriage",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -77,6 +84,13 @@ qualia-bio-pouw = { path = "crates/qualia-bio-pouw", default-features = false }
 qualia-tax = { path = "crates/qualia-tax", default-features = false }
 qualia-authority = { path = "crates/qualia-authority", default-features = false }
 etalon-token-crest = { path = "crates/etalon-token-crest", default-features = false }
+qualia-snow = { path = "crates/qualia-snow", default-features = false }
+qualia-qdnf = { path = "crates/qualia-qdnf", default-features = false }
+qualia-license = { path = "crates/qualia-license", default-features = false }
+qualia-currency = { path = "crates/qualia-currency", default-features = false }
+qualia-esg = { path = "crates/qualia-esg", default-features = false }
+qualia-compliance = { path = "crates/qualia-compliance", default-features = false }
+qualia-carriage = { path = "crates/qualia-carriage", default-features = false }
 anvil-core = { path = "../anvil/crates/anvil-core", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
