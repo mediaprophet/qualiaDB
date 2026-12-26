@@ -218,6 +218,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::TwinVerify(args) => {
             handlers::twin_verify::handle(args)?;
         }
+        Commands::VerifyAssurance { bundle } => {
+            handlers::v22_instruments::handle_verify_assurance(bundle)?;
+        }
+        Commands::CompileInstrument {
+            input,
+            output,
+            effective_from,
+            effective_to,
+            seed_hex,
+        } => {
+            handlers::v22_instruments::handle_compile_instrument(
+                input,
+                output,
+                *effective_from,
+                *effective_to,
+                seed_hex.as_deref(),
+            )?;
+        }
     }
 
     Ok(())

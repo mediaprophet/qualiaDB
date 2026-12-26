@@ -49,6 +49,10 @@ members = [
     "crates/qualia-esg",
     "crates/qualia-compliance",
     "crates/qualia-carriage",
+    "crates/qualia-utxo",
+    "crates/qualia-tax-vault",
+    "crates/qualia-fx-bridge",
+    "crates/qualia-broker",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -91,6 +95,10 @@ qualia-currency = { path = "crates/qualia-currency", default-features = false }
 qualia-esg = { path = "crates/qualia-esg", default-features = false }
 qualia-compliance = { path = "crates/qualia-compliance", default-features = false }
 qualia-carriage = { path = "crates/qualia-carriage", default-features = false }
+qualia-utxo = { path = "crates/qualia-utxo", default-features = false }
+qualia-tax-vault = { path = "crates/qualia-tax-vault", default-features = false }
+qualia-fx-bridge = { path = "crates/qualia-fx-bridge", default-features = false }
+qualia-broker = { path = "crates/qualia-broker", default-features = false }
 anvil-core = { path = "../anvil/crates/anvil-core", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)

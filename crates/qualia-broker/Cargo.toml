@@ -1,0 +1,23 @@
+[package]
+name = "qualia-broker"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] non-custodial brokerage intents, ML-KEM-768 + ML-DSA-65 sealed RFQ quotes, and commit-reveal auction clearing"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+ml-kem = { workspace = true }
+qualia-vault = { workspace = true }
+
+[dev-dependencies]
+qualia-tax = { workspace = true }

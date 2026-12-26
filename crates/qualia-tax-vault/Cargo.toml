@@ -1,0 +1,22 @@
+[package]
+name = "qualia-tax-vault"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] Branch 4 statutory fiscal escrow vault, QL42 settlement splits, ITC offset co-signing, and FiscalSeal CBOR-LD/HMC certificates"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+hmc-kit = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-tax = { workspace = true }
+qualia-token-media = { workspace = true }
+qualia-vault = { workspace = true }

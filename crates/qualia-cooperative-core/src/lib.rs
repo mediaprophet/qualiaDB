@@ -20,6 +20,7 @@ pub mod agency_domain;
 pub mod authority_type;
 pub mod provenance;
 pub mod qapp_package;
+pub mod reserve_clearing;
 pub mod taxonomy;
 pub mod trigger;
 pub mod work_item;

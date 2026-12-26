@@ -1,0 +1,21 @@
+[package]
+name = "qualia-utxo"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] UTXO settlement rail trait, PayID instruction commitment ABI, BCH CashVM/CashTokens covenants, QL42 OP_RETURN anchor, MuSig2/BIP-340, adaptor swaps, and optional FROST-secp256k1-TR threshold signing"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = ["dep:frost-secp256k1-tr"]
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+frost-secp256k1-tr = { workspace = true, optional = true }
+k256 = { workspace = true }
+qualia-vault = { workspace = true }
+shake = { workspace = true }

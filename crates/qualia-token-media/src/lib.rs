@@ -6,10 +6,23 @@
 #![forbid(unsafe_code)]
 
 pub mod anchor128;
+pub mod sparql_registry;
+pub mod vibe_crest_studio;
 
 pub use anchor128::{
     derive_anchor128, rs_parity_encode, rs_verify_codeword, verify_anchor128, Anchor128,
     AnchorDomain, AnchorError,
+};
+pub use sparql_registry::{
+    check_public_esg_cohort_gate, filter_public_esg_cohorts, format_geosparql11_observatory_query,
+    format_sparql12_registry_query, validate_registry_entry, CommonsTokenRegistryEntry,
+    RegistryError, StackQueryBuffer, MIN_PUBLIC_COHORT_SIZE, REGISTRY_FLAG_PUBLIC_ESG_COHORT,
+    REGISTRY_FLAG_RECOUPED_COMMONS, REGISTRY_FLAG_TREATY_EXEMPT, REGISTRY_FLAG_ZERO_PHI,
+};
+pub use vibe_crest_studio::{
+    compile_vibe_crest_to_tier_a, is_valid_branch_transition, transition_crest_ref_branch_q,
+    transition_vibe_crest_state, verify_vibe_crest_anchor, CompiledCrestResult, CrestPhaseState,
+    StudioError, VibeCrestMetaBlock, VibeCrestSpec,
 };
 
 use core::mem::{align_of, offset_of, size_of};

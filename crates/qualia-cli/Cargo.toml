@@ -19,6 +19,10 @@ qualia-core-db = { workspace = true, default-features = true }
 qualia-mcp = { workspace = true }
 qualia-client-core = { workspace = true }
 qualia-solid-bridge = { workspace = true }
+qualia-tax = { workspace = true }
+qualia-esg = { workspace = true }
+ml-dsa = { workspace = true }
+blake3 = { workspace = true }
 webizen-render = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 serde = { workspace = true, features = ["derive"] }

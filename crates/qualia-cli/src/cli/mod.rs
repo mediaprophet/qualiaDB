@@ -280,4 +280,27 @@ pub enum Commands {
         #[command(subcommand)]
         action: ScienceAction,
     },
+    /// Verify an offline RFC 8949 §4.2 CBOR-LD AuditorAssurancePackage (`ML-DSA-65`).
+    VerifyAssurance {
+        /// Path to the CBOR-LD assurance bundle file.
+        bundle: PathBuf,
+    },
+    /// Compile and ML-DSA-65 sign a Turtle fiscal instrument into a 4 KiB-aligned `.q42` cartridge.
+    CompileInstrument {
+        /// Input Turtle (`.ttl`) fiscal instrument file.
+        #[arg(long)]
+        input: PathBuf,
+        /// Output signed `.q42` instrument cartridge path.
+        #[arg(long)]
+        output: PathBuf,
+        /// Effective start epoch in Unix seconds.
+        #[arg(long)]
+        effective_from: u64,
+        /// Effective end epoch in Unix seconds.
+        #[arg(long)]
+        effective_to: u64,
+        /// Optional 32-byte hex-encoded ML-DSA-65 seed (64 hex chars); uses OS entropy if omitted.
+        #[arg(long)]
+        seed_hex: Option<String>,
+    },
 }
