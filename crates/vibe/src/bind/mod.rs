@@ -5,6 +5,9 @@
 //! and tests: real catalog kernels, in-memory graph/pulse/time.
 
 mod dispatch;
+mod dispatch_ext;
+#[macro_use]
+mod host_crypto_zk;
 mod host;
 mod local;
 mod math;

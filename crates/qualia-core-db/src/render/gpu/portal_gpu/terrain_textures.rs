@@ -204,6 +204,7 @@ pub(super) fn create_terrain_samplers(
         mag_filter: etalon::FilterMode::Linear,
         min_filter: etalon::FilterMode::Linear,
         mipmap_filter: etalon::MipmapFilterMode::Linear,
+        anisotropy_clamp: 16,
         ..Default::default()
     });
     let splat_sampler = device.create_sampler(&etalon::SamplerDescriptor {
@@ -217,6 +218,27 @@ pub(super) fn create_terrain_samplers(
         ..Default::default()
     });
     (repeat_sampler, splat_sampler)
+}
+
+#[inline]
+fn srgb_u8_to_linear(v: u8) -> f32 {
+    let s = f32::from(v) / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+#[inline]
+fn linear_to_srgb_u8(l: f32) -> u8 {
+    let c = l.clamp(0.0, 1.0);
+    let s = if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    };
+    (s.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 fn downsample_rgba8_box(
@@ -256,10 +278,12 @@ fn downsample_rgba8_box(
                 dst[out + 2] = ((nz * inv * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0).round() as u8;
                 dst[out + 3] = 255;
             } else {
-                for c in 0..4 {
-                    let sum: u32 = idxs.iter().map(|&i| u32::from(src[i + c])).sum();
-                    dst[out + c] = ((sum + 2) / 4) as u8;
+                for c in 0..3 {
+                    let sum: f32 = idxs.iter().map(|&i| srgb_u8_to_linear(src[i + c])).sum();
+                    dst[out + c] = linear_to_srgb_u8(sum * 0.25);
                 }
+                let sum_a: u32 = idxs.iter().map(|&i| u32::from(src[i + 3])).sum();
+                dst[out + 3] = ((sum_a + 2) / 4) as u8;
             }
         }
     }

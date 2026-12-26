@@ -121,6 +121,7 @@ impl RefractionGlassGpu {
                 mag_filter: etalon::FilterMode::Linear,
                 min_filter: etalon::FilterMode::Linear,
                 mipmap_filter: etalon::MipmapFilterMode::Linear,
+                anisotropy_clamp: 16,
                 ..Default::default()
             })
         };

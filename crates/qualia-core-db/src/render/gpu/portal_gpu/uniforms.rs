@@ -167,18 +167,20 @@ impl PortalGpu {
         } else {
             (self.camera.zoom * 16.0).clamp(48.0, 220.0).max(near * 4.0)
         };
-        let (light_view_projection, cascade_splits) = shadows::camera_csm_4_sun_view_projections(
-            self.camera.sun_dir,
-            eye,
-            cam_fwd,
-            scene_center,
-            scene_extent,
-            aspect,
-            near,
-            far,
-            self.camera_ext.effective_fov_y_rad(aspect),
-            resolution,
-        );
+        let (light_view_projection, cascade_splits) =
+            shadows::camera_csm_4_sun_view_projections_with_fov(
+                self.camera.sun_dir,
+                eye,
+                cam_fwd,
+                scene_center,
+                scene_extent,
+                aspect,
+                near,
+                far,
+                0.65,
+                self.camera_ext.effective_fov_y_rad(aspect),
+                resolution,
+            );
         let uniform = shadows::Csm4ShadowUniform {
             light_view_projection,
             cascade_splits,

@@ -38,17 +38,27 @@ pub(super) fn create_sampler(device: &etalon::Device, state: TextureSampler) -> 
             (etalon::FilterMode::Linear, etalon::MipmapFilterMode::Linear)
         }
     };
+    let mag_filter = match state.mag_filter {
+        TextureFilterMode::Nearest => etalon::FilterMode::Nearest,
+        TextureFilterMode::Linear => etalon::FilterMode::Linear,
+    };
+    let anisotropy_clamp = if mag_filter == etalon::FilterMode::Linear
+        && min_filter == etalon::FilterMode::Linear
+        && mipmap_filter == etalon::MipmapFilterMode::Linear
+    {
+        16
+    } else {
+        1
+    };
     device.create_sampler(&etalon::SamplerDescriptor {
         label: Some("portal-material-sampler"),
         address_mode_u: address(state.wrap_s),
         address_mode_v: address(state.wrap_t),
         address_mode_w: etalon::AddressMode::ClampToEdge,
-        mag_filter: match state.mag_filter {
-            TextureFilterMode::Nearest => etalon::FilterMode::Nearest,
-            TextureFilterMode::Linear => etalon::FilterMode::Linear,
-        },
+        mag_filter,
         min_filter,
         mipmap_filter,
+        anisotropy_clamp,
         ..Default::default()
     })
 }

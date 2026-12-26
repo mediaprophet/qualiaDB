@@ -102,6 +102,7 @@ pub(super) use shadow_math::{
     MAX_LOCAL_SHADOW_SLOTS,
 };
 pub use shadow_math::{
-    camera_csm_4_sun_view_projections, compute_csm_4_splits_zero_heap, csm_cascade_blend_factor,
-    ShadowAtlasAllocator, SpotPointShadowAtlasSlot, CSM_4_CASCADE_COUNT,
+    camera_csm_4_sun_view_projections, camera_csm_4_sun_view_projections_with_fov,
+    compute_csm_4_splits_zero_heap, csm_cascade_blend_factor, ShadowAtlasAllocator,
+    SpotPointShadowAtlasSlot, CSM_4_CASCADE_COUNT,
 };

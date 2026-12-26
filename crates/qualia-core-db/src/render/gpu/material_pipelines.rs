@@ -1,7 +1,11 @@
-//! Two bounded forward variants; complete material maps retain the original sampling path.
+//! Two bounded forward variants with lazy secondary compilation for fast startup.
+use std::sync::OnceLock;
+
 pub(super) struct MaterialPipelines {
-    complete: etalon::RenderPipeline,
-    missing: etalon::RenderPipeline,
+    primary: etalon::RenderPipeline,
+    primary_is_missing: bool,
+    secondary: OnceLock<etalon::RenderPipeline>,
+    deferred: Option<Box<dyn Fn() -> etalon::RenderPipeline + Send + Sync>>,
 }
 
 pub(super) fn has_missing_maps(shading_model: u32, flags: [u32; 4], extra: [u32; 4]) -> bool {
@@ -26,14 +30,96 @@ impl MaterialPipelines {
             .compilation_options
             .constants = &[("SKIP_ABSENT_MATERIAL_MAPS", 1.0)];
         let missing = device.create_render_pipeline(&guarded);
-        Self { complete, missing }
+        let secondary = OnceLock::new();
+        let _ = secondary.set(missing);
+        Self {
+            primary: complete,
+            primary_is_missing: false,
+            secondary,
+            deferred: None,
+        }
+    }
+
+    /// Compiles only one variant eagerly at boot (`primary_missing = true` suits typical scenes
+    /// with at least one absent optional map on WebGL2) and builds the alternate variant lazily
+    /// on first draw demand.
+    pub fn new_lazy(
+        device: etalon::Device,
+        shader: etalon::ShaderModule,
+        layout: etalon::PipelineLayout,
+        label: String,
+        target_format: etalon::TextureFormat,
+        depth_stencil: Option<etalon::DepthStencilState>,
+        cull_mode: Option<etalon::Face>,
+        vertex_buffers: Vec<etalon::VertexBufferLayout<'static>>,
+        target_blend: Option<etalon::BlendState>,
+        primary_missing: bool,
+    ) -> Self {
+        let make = move |missing: bool| -> etalon::RenderPipeline {
+            let constants: &[(&str, f64)] = if missing {
+                &[("SKIP_ABSENT_MATERIAL_MAPS", 1.0)]
+            } else {
+                &[]
+            };
+            device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
+                label: Some(&label),
+                layout: Some(&layout),
+                vertex: etalon::VertexState {
+                    module: &shader,
+                    entry_point: Some("vertex_main"),
+                    compilation_options: Default::default(),
+                    buffers: &vertex_buffers
+                        .iter()
+                        .cloned()
+                        .map(Some)
+                        .collect::<Vec<_>>(),
+                },
+                fragment: Some(etalon::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fragment_main"),
+                    compilation_options: etalon::PipelineCompilationOptions {
+                        constants,
+                        ..Default::default()
+                    },
+                    targets: &[Some(etalon::ColorTargetState {
+                        format: target_format,
+                        blend: target_blend,
+                        write_mask: etalon::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: etalon::PrimitiveState {
+                    topology: etalon::PrimitiveTopology::TriangleList,
+                    cull_mode,
+                    ..Default::default()
+                },
+                depth_stencil: depth_stencil.clone(),
+                multisample: etalon::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let make = std::sync::Arc::new(make);
+        let primary = make(primary_missing);
+        let make_sec = make.clone();
+        Self {
+            primary,
+            primary_is_missing: primary_missing,
+            secondary: OnceLock::new(),
+            deferred: Some(Box::new(move || make_sec(!primary_missing))),
+        }
     }
 
     pub fn select(&self, missing_maps: bool) -> &etalon::RenderPipeline {
-        if missing_maps {
-            &self.missing
+        if missing_maps == self.primary_is_missing {
+            &self.primary
         } else {
-            &self.complete
+            self.secondary.get_or_init(|| {
+                if let Some(ref f) = self.deferred {
+                    f()
+                } else {
+                    unreachable!("non-lazy MaterialPipelines always initializes secondary")
+                }
+            })
         }
     }
 }

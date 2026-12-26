@@ -18,6 +18,7 @@
 //!   Perceus/SoA/SIMD systems (`effect.*`, `code.*`, `task.*`, `supervisor.*`, `contract.*`,
 //!   `state.*`, `value.*`, `crypto.*`, `runtime.*`, `continuation.*`, `memory.*`, `simd.*`, `channel.*`).
 
+pub mod hypermedia_pipeline;
 pub mod num_and_autodiff;
 pub mod reflect_and_types;
 pub mod text_and_collections;
@@ -27,6 +28,7 @@ pub mod ui_vec_surface;
 #[cfg(test)]
 mod tests;
 
+pub use hypermedia_pipeline::{call_hypermedia_pipeline, HYPERMEDIA_PIPELINE_BINDINGS};
 pub use num_and_autodiff::{call_num_and_autodiff, NUM_AND_AUTODIFF_BINDINGS};
 pub use reflect_and_types::{call_reflect_and_types, REFLECT_AND_TYPES_BINDINGS};
 pub use text_and_collections::{
@@ -58,6 +60,9 @@ pub fn call_stdlib_v2(
         return Ok(Some(v));
     }
     if let Some(v) = call_ui_vec_surface(path, args, span)? {
+        return Ok(Some(v));
+    }
+    if let Some(v) = call_hypermedia_pipeline(path, args, span)? {
         return Ok(Some(v));
     }
     Ok(None)

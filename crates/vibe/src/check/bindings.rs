@@ -368,6 +368,14 @@ pub(super) const BINDING_PATHS: &[&str] = &[
     "scene3d.light",
     "scene3d.instance_pga",
     "scene3d.backend_profile",
+    "scene3d.terrain_height",
+    "scene3d.terrain_normal",
+    // VibeScript v0.02 Composable Morphism Pipeline & WCTS-0002/0013 Envelope
+    "morphism.canonical_context",
+    "morphism.compose_args",
+    "morphism.extract_handle",
+    "morphism.pipeline_spec",
+    "yaml_ld.envelope",
 ];
 
 #[cfg(test)]
