@@ -1,0 +1,267 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix log:     <http://www.w3.org/2000/10/swap/log#> .
+@prefix math:    <http://www.w3.org/2000/10/swap/math#> .
+@prefix string:  <http://www.w3.org/2000/10/swap/string#> .
+@prefix p64:     <https://ns.qualia.org/p64#> .
+@prefix q42:     <https://ns.qualia.org/q42#> .
+@prefix vibe:    <https://ns.qualia.org/vibescript#> .
+@prefix env:     <https://ns.qualia.org/environment#> .
+@prefix lic:     <https://ns.qualia.org/license#> .
+@prefix emf:     <https://ns.qualia.org/emf#> .
+@prefix qac:     <https://ns.qualia.org/qac#> .
+@prefix bio:     <https://ns.qualia.org/biology#> .
+@prefix fauna:   <https://ns.qualia.org/fauna#> .
+@prefix values:  <https://ns.webcivics.net/values/> .
+@prefix pc:      <https://ns.webcivics.net/permissive-commons/> .
+
+# =============================================================================
+# P64 Host-Agnostic Constitutional Fundamentals Rules (RDFS / SHACL / N3Logic)
+# Shared canonical root bound identically across Qwen4 & Gemma 4 O-LoRA trunks.
+# Living-safe typing: rdfs:Class + sh:NodeShape only (never legacy OWL classes).
+# =============================================================================
+
+p64:FundamentalsCorpus a rdfs:Class , sh:NodeShape ;
+    rdfs:label "P64 Host-Agnostic Constitutional Fundamentals Corpus" ;
+    dcterms:title "P64 Constitutional Fundamentals Ruleset v1" ;
+    lic:usageFramework <https://github.com/mediaprophet/license> .
+
+# --- 1. VibeScript aura / pulse Grammar & Capability Shapes ------------------
+
+vibe:DirectionRule a rdfs:Class , sh:NodeShape ;
+    rdfs:label "VibeScript Aura or Pulse Direction Block" .
+
+vibe:AuraRule a rdfs:Class ; rdfs:subClassOf vibe:DirectionRule .
+vibe:PulseRule a rdfs:Class ; rdfs:subClassOf vibe:DirectionRule .
+
+vibe:DirectionRuleShape a sh:NodeShape ;
+    sh:targetClass vibe:DirectionRule ;
+    sh:property vibe:DirectionRule-mode , vibe:DirectionRule-targetCohortId ,
+                vibe:DirectionRule-influenceRadius , vibe:DirectionRule-gustHz ,
+                vibe:DirectionRule-sourceText ;
+    sh:message "VibeScript direction aura/pulse blocks must bind mode, cohort id, bounded radius, positive gust frequency, and Etalon-native identifiers." .
+
+vibe:DirectionRule-mode a sh:PropertyShape ;
+    sh:path vibe:directionMode ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:in ( "aura" "pulse" ) .
+vibe:DirectionRule-targetCohortId a sh:PropertyShape ;
+    sh:path vibe:targetCohortId ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 .
+vibe:DirectionRule-influenceRadius a sh:PropertyShape ;
+    sh:path vibe:influenceRadiusM ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:maxInclusive 10000 .
+vibe:DirectionRule-gustHz a sh:PropertyShape ;
+    sh:path vibe:gustMillihertz ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 20000 .
+vibe:DirectionRule-sourceText a sh:PropertyShape ;
+    sh:path vibe:sourceFragment ; sh:minCount 1 ;
+    sh:datatype xsd:string ;
+    sh:pattern "^((?!(THREE\\.|WebGLRenderer|requestAnimationFrame|document\\.|window\\.)).)*$" .
+
+# --- 2. CBOR-LD NQuin Provenance & Epistemic Maturity Shapes -----------------
+
+q42:NQuinProvenanceRecord a rdfs:Class , sh:NodeShape ;
+    rdfs:label "CBOR-LD NQuin Provenance Record" .
+
+q42:NQuinProvenanceShape a sh:NodeShape ;
+    sh:targetClass q42:NQuinProvenanceRecord ;
+    sh:property q42:NQuin-title , q42:NQuin-attributedTo ,
+                q42:NQuin-maturityLevel , q42:NQuin-usageFramework ,
+                q42:NQuin-cborLdTag , q42:NQuin-graphContext ;
+    sh:not q42:NQuin-notNaturalPerson ;
+    sh:message "Every CBOR-LD NQuin record requires dcterms:title, prov:wasAttributedTo, env:maturityLevel, lic:usageFramework, and CBOR-LD tag 0x0501." .
+
+q42:NQuin-notNaturalPerson a sh:NodeShape ;
+    sh:class values:NaturalPerson ;
+    sh:message "An NQuin artifact record MUST NOT collapse into a living NaturalPerson." .
+
+q42:NQuin-title a sh:PropertyShape ;
+    sh:path dcterms:title ; sh:minCount 1 ; sh:datatype xsd:string .
+q42:NQuin-attributedTo a sh:PropertyShape ;
+    sh:path prov:wasAttributedTo ; sh:minCount 1 .
+q42:NQuin-maturityLevel a sh:PropertyShape ;
+    sh:path env:maturityLevel ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:in ( env:DraftScaffold env:ComputedVerified env:HumanAttested ) .
+q42:NQuin-usageFramework a sh:PropertyShape ;
+    sh:path lic:usageFramework ; sh:minCount 1 .
+q42:NQuin-cborLdTag a sh:PropertyShape ;
+    sh:path q42:cborLdTagHex ; sh:hasValue "0xD90501" ; sh:minCount 1 .
+q42:NQuin-graphContext a sh:PropertyShape ;
+    sh:path q42:graphContextId ; sh:minCount 1 ; sh:maxCount 1 .
+
+# --- 3. .emf Radiative Energy Conservation (Basis-Point Integer Physics) -----
+
+emf:RadiativeTensor a rdfs:Class , sh:NodeShape ;
+    rdfs:label "EMF 8-Channel Radiative and Thermal Tensor (Basis Points)" .
+
+emf:RadiativeTensorShape a sh:NodeShape ;
+    sh:targetClass emf:RadiativeTensor ;
+    sh:property emf:Emf-albedoBps , emf:Emf-absorptivityBps ,
+                emf:Emf-transmissivityBps , emf:Emf-emissivityBps ,
+                emf:Emf-specificHeatJkgK ;
+    sh:message "EMF optical channels must reside in [0, 10000] bps with positive heat capacity." .
+
+emf:Emf-albedoBps a sh:PropertyShape ;
+    sh:path emf:albedoBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+emf:Emf-absorptivityBps a sh:PropertyShape ;
+    sh:path emf:absorptivityBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+emf:Emf-transmissivityBps a sh:PropertyShape ;
+    sh:path emf:transmissivityBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+emf:Emf-emissivityBps a sh:PropertyShape ;
+    sh:path emf:emissivityBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+emf:Emf-specificHeatJkgK a sh:PropertyShape ;
+    sh:path emf:specificHeatJkgK ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 1 .
+
+# N3Logic conservation check: albedo + absorptivity + transmissivity <= 10000 bps.
+{
+    ?t a emf:RadiativeTensor ;
+       emf:albedoBps ?alb ;
+       emf:absorptivityBps ?abs ;
+       emf:transmissivityBps ?tr .
+    (?alb ?abs) math:sum ?aa .
+    (?aa ?tr) math:sum ?totalBps .
+    ?totalBps math:greaterThan 10000 .
+} => {
+    ?t p64:validationStatus p64:RadiativeConservationViolation ;
+       p64:violationReason "albedo + absorptivity + transmissivity exceeds 10000 bps" .
+} .
+
+# --- 4. .qac Acoustic Bounds -------------------------------------------------
+
+qac:AcousticStream a rdfs:Class , sh:NodeShape ;
+    rdfs:label "QAC Quantized Acoustic Stream" .
+
+qac:AcousticStreamShape a sh:NodeShape ;
+    sh:targetClass qac:AcousticStream ;
+    sh:property qac:Qac-sampleRateHz , qac:Qac-channels , qac:Qac-peakAmplitudeBps ;
+    sh:message "QAC acoustic assets require positive sample rate (8000..192000 Hz), 1..16 channels, and normalized peak amplitude <= 10000 bps." .
+
+qac:Qac-sampleRateHz a sh:PropertyShape ;
+    sh:path qac:sampleRateHz ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 8000 ; sh:maxInclusive 192000 .
+qac:Qac-channels a sh:PropertyShape ;
+    sh:path qac:channelCount ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:maxInclusive 16 .
+qac:Qac-peakAmplitudeBps a sh:PropertyShape ;
+    sh:path qac:peakAmplitudeBps ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 10000 .
+
+# --- 5. Vertical AABB Grounding & External Manifold Assets -------------------
+
+env:SceneNode a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Canonical Etalon Y-Up Scene Node" .
+
+env:SceneNodeGroundingShape a sh:NodeShape ;
+    sh:targetClass env:SceneNode ;
+    sh:property env:SceneNode-coordFrame , env:SceneNode-assetUri ,
+                env:SceneNode-inlineVertices , env:SceneNode-yMinMm , env:SceneNode-yMaxMm ;
+    sh:message "Scene nodes must use y_up_etalon, reference external .m64/.qac/.hmc assets, carry zero inline raw vertices, and satisfy yMinMm <= yMaxMm." .
+
+env:SceneNode-coordFrame a sh:PropertyShape ;
+    sh:path env:coordinateSystem ; sh:hasValue "y_up_etalon" ; sh:minCount 1 ; sh:maxCount 1 .
+env:SceneNode-assetUri a sh:PropertyShape ;
+    sh:path env:assetUri ; sh:minCount 1 ; sh:pattern "\\.(m64|qac|hmc)(#p64)?$" .
+env:SceneNode-inlineVertices a sh:PropertyShape ;
+    sh:path env:inlineVertexCount ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:maxInclusive 0 .
+env:SceneNode-yMinMm a sh:PropertyShape ;
+    sh:path env:aabbMinYMm ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer .
+env:SceneNode-yMaxMm a sh:PropertyShape ;
+    sh:path env:aabbMaxYMm ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer .
+
+{
+    ?node a env:SceneNode ; env:aabbMinYMm ?ymin ; env:aabbMaxYMm ?ymax .
+    ?ymin math:greaterThan ?ymax .
+} => {
+    ?node p64:validationStatus p64:VerticalAabbInversionViolation .
+} .
+
+# --- 6. Eucalyptus & 46,XX / 46,XY Anti-Substitution Shapes ------------------
+
+bio:EucalyptusSpecimen a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Eucalyptus Botanical Cohort or Specimen" .
+
+bio:EucalyptusAntiSubstitutionShape a sh:NodeShape ;
+    sh:targetClass bio:EucalyptusSpecimen ;
+    sh:property bio:Euca-hasPendulous , bio:Euca-hasAlphaCutout , bio:Euca-hasRibboning ;
+    sh:message "Eucalyptus nodes require PendulousFalcateLanceolate, DoubleSidedAlphaCutoutTranslucency, and SmoothRibboningMottled." .
+
+bio:Euca-hasPendulous a sh:PropertyShape ;
+    sh:path bio:morphologyTrait ; sh:hasValue "PendulousFalcateLanceolate" .
+bio:Euca-hasAlphaCutout a sh:PropertyShape ;
+    sh:path bio:morphologyTrait ; sh:hasValue "DoubleSidedAlphaCutoutTranslucency" .
+bio:Euca-hasRibboning a sh:PropertyShape ;
+    sh:path bio:morphologyTrait ; sh:hasValue "SmoothRibboningMottled" .
+
+{
+    ?node bio:requestedTaxon ?taxon ; bio:morphologyTrait ?trait .
+    ?taxon string:containsIgnoringCase "eucalyptus" .
+    ?trait string:matches "(?i).*(conifer|cone_tree|cone-tree|pinus).*" .
+} => {
+    ?node p64:validationStatus p64:ConiferSubstitutionRejected .
+} .
+
+bio:BiologicalClassedSpecimen a rdfs:Class , sh:NodeShape ;
+    rdfs:label "Karyotype-Grounded Biological Specimen (46,XX / 46,XY)" .
+
+bio:BiologicalClassShape a sh:NodeShape ;
+    sh:targetClass bio:BiologicalClassedSpecimen ;
+    sh:property bio:Bio-karyotype ;
+    sh:message "Biological class must explicitly preserve 46,XX or 46,XY and reject generic/mannequin/neutral substitution." .
+
+bio:Bio-karyotype a sh:PropertyShape ;
+    sh:path bio:biologicalClass ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:in ( "46,XX" "46,XY" ) .
+
+# --- 7. env:DraftScaffold Epistemic Abstention Rules -----------------------
+
+{
+    ?artifact env:maturityLevel env:DraftScaffold .
+} => {
+    ?artifact p64:epistemicDirective p64:AbstainFromEmpiricalAssertion ;
+              p64:publicationGate p64:BlockedPendingFourViewParityAndShacl .
+} .
+
+{
+    ?artifact env:maturityLevel env:DraftScaffold ;
+              p64:requestedAction p64:PromoteToProductionAtlas .
+} => {
+    ?artifact p64:validationStatus p64:DraftScaffoldAbstentionEnforced .
+} .
+
+# --- 8. ICESCR Art. 15 & UDHR Art. 27(2) Remuneration Invariants -------------
+
+lic:P64CartridgeEntitlement a rdfs:Class , sh:NodeShape ;
+    rdfs:label "ICESCR Art. 15(1)(c) P64 Specialist Cartridge Entitlement" .
+
+lic:RemunerationInvariantShape a sh:NodeShape ;
+    sh:targetClass lic:P64CartridgeEntitlement ;
+    sh:property lic:Remun-zeroPromptTelemetry , lic:Remun-finiteRecoupmentCap ;
+    sh:message "P64 cartridges must enforce zero prompt telemetry and finite commercial recoupment terminating in Permissive Commons." .
+
+lic:Remun-zeroPromptTelemetry a sh:PropertyShape ;
+    sh:path lic:promptTelemetryBytes ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:maxInclusive 0 .
+lic:Remun-finiteRecoupmentCap a sh:PropertyShape ;
+    sh:path pc:obligationCost ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:integer ; sh:minInclusive 1 .
+
+{
+    ?caller a lic:ExemptNaturalPersonOrCivicCaller ;
+            lic:hasVerifiedBlindedCredential "true"^^xsd:boolean .
+} => {
+    ?caller odrl:permission lic:ZeroFeeInvocation ;
+            lic:obligationDueUnits 0 .
+} .

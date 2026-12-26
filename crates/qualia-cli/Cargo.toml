@@ -22,6 +22,8 @@ qualia-solid-bridge = { workspace = true }
 qualia-tax = { workspace = true }
 qualia-esg = { workspace = true }
 ml-dsa = { workspace = true }
+qualia-p64-runtime = { workspace = true }
+qualia-p64-scorer = { workspace = true }
 blake3 = { workspace = true }
 webizen-render = { workspace = true }
 tokio = { workspace = true, features = ["full"] }

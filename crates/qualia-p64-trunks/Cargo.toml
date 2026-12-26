@@ -1,0 +1,19 @@
+[package]
+name = "qualia-p64-trunks"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] host-agnostic P64 fundamentals seed corpus and O-LoRA orthogonal trunk manifest compiler"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-p64-runtime = { workspace = true }
+qualia-vault = { workspace = true }

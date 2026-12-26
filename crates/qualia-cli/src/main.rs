@@ -248,6 +248,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 seed_hex.as_deref(),
             )?;
         }
+        Commands::ScoreRollout {
+            trunk_rules,
+            domain_rules,
+            input,
+        } => {
+            handlers::p64_rollout::handle_score_rollout(trunk_rules, domain_rules, input)?;
+        }
+        Commands::PackP64 {
+            input,
+            output,
+            matryoshka_lods,
+            host_arch,
+            modality,
+            host_sha256_hex,
+            seed_hex,
+        } => {
+            handlers::p64_rollout::handle_pack_p64(
+                input,
+                output,
+                matryoshka_lods,
+                host_arch,
+                modality,
+                host_sha256_hex.as_deref(),
+                seed_hex.as_deref(),
+            )?;
+        }
     }
 
     Ok(())

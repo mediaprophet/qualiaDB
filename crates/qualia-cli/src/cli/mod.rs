@@ -315,4 +315,40 @@ pub enum Commands {
         #[arg(long)]
         seed_hex: Option<String>,
     },
+    /// Score a VibeScript/Turtle rollout deterministically in basis points (0..=10,000).
+    ScoreRollout {
+        /// Path to trunk rule set file (JSON or key=value text).
+        #[arg(long)]
+        trunk_rules: PathBuf,
+        /// Path to domain rule set file (JSON or key=value text).
+        #[arg(long)]
+        domain_rules: PathBuf,
+        /// Path to rollout input file (JSON envelope or raw `.vibe`/Turtle text).
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// Pack raw weights into a signed v5 `.p64` cartridge (`224B` header + `3,309B` ML-DSA-65 sig + weights).
+    PackP64 {
+        /// Input raw model weights file.
+        #[arg(long)]
+        input: PathBuf,
+        /// Output signed `.p64` cartridge path.
+        #[arg(long)]
+        output: PathBuf,
+        /// Comma-separated monotonic Matryoshka LoD byte offsets: `L3,L2,L1,L0`.
+        #[arg(long)]
+        matryoshka_lods: String,
+        /// Target host architecture (`qwen4`, `gemma4`, `qwen3.5`, `qualia-micro-p64`, or id `1..=4`).
+        #[arg(long)]
+        host_arch: String,
+        /// Execution modality (`host-lora-stack`, `standalone-ontology`, `behavioural-micro-model`, or id `1..=3`).
+        #[arg(long)]
+        modality: String,
+        /// Optional 32-byte hex host backbone SHA-256 digest (required for `host-lora-stack`).
+        #[arg(long)]
+        host_sha256_hex: Option<String>,
+        /// Optional 32-byte hex-encoded ML-DSA-65 seed (64 hex chars); uses OS entropy if omitted.
+        #[arg(long)]
+        seed_hex: Option<String>,
+    },
 }

@@ -11877,6 +11877,8 @@ dependencies = [
  "qualia-core-db",
  "qualia-esg",
  "qualia-mcp",
+ "qualia-p64-runtime",
+ "qualia-p64-scorer",
  "qualia-solid-bridge",
  "qualia-tax",
  "reqwest 0.13.5",
@@ -12282,6 +12284,25 @@ dependencies = [
  "blake3",
  "hmc-kit",
  "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-p64-scorer"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "qualia-p64-runtime",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-p64-trunks"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-p64-runtime",
  "qualia-vault",
 ]
 

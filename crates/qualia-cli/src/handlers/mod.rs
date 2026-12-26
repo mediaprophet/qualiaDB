@@ -13,4 +13,5 @@ pub use entity_compile as twin_compile;
 pub mod entity_verify;
 pub use entity_verify as twin_verify;
 pub mod v22_instruments;
+pub mod p64_rollout;
 pub mod webizen;

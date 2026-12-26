@@ -56,6 +56,8 @@ members = [
     "crates/qualia-p64-runtime",
     "crates/qualia-p64-remuneration",
     "crates/synth-transpile",
+    "crates/qualia-p64-scorer",
+    "crates/qualia-p64-trunks",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -105,6 +107,8 @@ qualia-broker = { path = "crates/qualia-broker", default-features = false }
 qualia-p64-runtime = { path = "crates/qualia-p64-runtime", default-features = false }
 qualia-p64-remuneration = { path = "crates/qualia-p64-remuneration", default-features = false }
 synth-transpile = { path = "crates/synth-transpile", default-features = false }
+qualia-p64-scorer = { path = "crates/qualia-p64-scorer", default-features = false }
+qualia-p64-trunks = { path = "crates/qualia-p64-trunks", default-features = false }
 anvil-core = { path = "../anvil/crates/anvil-core", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
