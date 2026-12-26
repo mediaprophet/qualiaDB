@@ -1,0 +1,22 @@
+[package]
+name = "qualia-pouw"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] low-rank blinded M31 GEMM, Freivalds verification, bounded FRI signature folding, aserti3-2d smoothing, and AERMP power scheduler"
+license-file = "../../LICENSE"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+alloc = ["dep:p3-mersenne-31"]
+std = ["alloc", "anvil-core/std"]
+
+[dependencies]
+anvil-core = { workspace = true }
+blake3 = { workspace = true }
+p3-mersenne-31 = { workspace = true, optional = true }
+shake = { workspace = true }

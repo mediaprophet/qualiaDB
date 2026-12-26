@@ -1,0 +1,295 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix time:    <http://www.w3.org/2006/time#> .
+@prefix qudt:    <http://qudt.org/schema/qudt/> .
+@prefix qjur:    <https://ns.civics.au/qualiadb/jurisprudence#> .
+@prefix qtax:    <https://ns.civics.au/qualiadb/taxation#> .
+@prefix qinst:   <https://ns.civics.au/qualiadb/instruments#> .
+@prefix qlic:    <https://ns.civics.au/qualiadb/license#> .
+@prefix qlab:    <https://ns.civics.au/qualiadb/labour#> .
+
+# ==============================================================================
+# 1. EXECUTABLE SEMANTIC INSTRUMENTS (qinst:*) — Pure RDFS + SHACL
+# ==============================================================================
+
+qinst:SemanticInstrument a rdfs:Class ;
+    rdfs:label "Semantic Instrument" ;
+    rdfs:comment "Signed 4 KiB-aligned .q42 regulatory module encoding legislative provenance, effective interval, SHACL applicability pre-sieve, fixed-point integer rules, and fiscal seal digest." .
+
+qinst:DoubleTaxAgreementInstrument a rdfs:Class ;
+    rdfs:subClassOf qinst:SemanticInstrument ;
+    rdfs:label "Double Tax Agreement Instrument" ;
+    rdfs:comment "Bilateral treaty module specifying royalty withholding caps, non-royalty business-profit treatment, and Art. 4 dual-residency tie-breaker rules." .
+
+qinst:authoritativeLegislationUri a rdf:Property ;
+    rdfs:domain qinst:SemanticInstrument ;
+    rdfs:range rdfs:Resource ;
+    rdfs:comment "Authoritative compilation URI (e.g., Federal Register of Legislation ID, ATO ruling URI, or bilateral treaty article)." .
+
+qinst:treatyInForce a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:boolean .
+
+qinst:fiduciaryWitnessCount a rdf:Property ;
+    rdfs:domain qinst:SemanticInstrument ;
+    rdfs:range xsd:nonNegativeInteger .
+
+qinst:cborLdDigest a rdf:Property ;
+    rdfs:domain qinst:SemanticInstrument ;
+    rdfs:range xsd:hexBinary .
+
+qinst:SemanticInstrumentShape a sh:NodeShape ;
+    sh:targetClass qinst:SemanticInstrument ;
+    sh:property [
+        sh:path qinst:authoritativeLegislationUri ;
+        sh:minCount 1 ;
+        sh:message "Every SemanticInstrument must cite at least one authoritative legislative URI." ;
+    ] ;
+    sh:property [
+        sh:path time:hasEffectiveInterval ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every SemanticInstrument requires exactly one bounded effective temporal interval." ;
+    ] ;
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:minCount 1 ;
+        sh:message "Every SemanticInstrument must attribute provenance to an accountable publisher." ;
+    ] ;
+    sh:property [
+        sh:path qinst:fiduciaryWitnessCount ;
+        sh:datatype xsd:nonNegativeInteger ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 4 ;
+        sh:minCount 1 ;
+        sh:message "Every verified SemanticInstrument requires 1..4 pinned ML-DSA-65 fiduciary witnesses." ;
+    ] .
+
+# ==============================================================================
+# 2. FOUR-PILLAR FISCAL ONTOLOGY (qtax:*)
+# ==============================================================================
+
+qtax:TaxObligationDomain a rdfs:Class ;
+    rdfs:label "Tax Obligation Domain" .
+
+qtax:RoyaltyAndServiceApportionment a rdfs:Class ;
+    rdfs:subClassOf qtax:TaxObligationDomain ;
+    rdfs:label "Royalty and Service Apportionment (ATO TR 2026/2)" ;
+    rdfs:comment "Separates copyright IP recoupment consideration (potential DTA RWT) from non-royalty compute, PoUW verification, QDNF carriage, and direct distribution fees." .
+
+qtax:IndirectConsumptionTax a rdfs:Class ;
+    rdfs:subClassOf qtax:TaxObligationDomain ;
+    rdfs:label "Indirect Consumption Tax (GST / VAT)" ;
+    rdfs:comment "Destination-based GST/VAT modeling B2B reverse-charge (0 bps) and B2C destination remittance into Branch 4 Statutory Fiscal Escrow." .
+
+qtax:ReciprocityBoundary a rdfs:Class ;
+    rdfs:subClassOf qtax:TaxObligationDomain ;
+    rdfs:label "Non-Market Social Reciprocity Boundary" ;
+    rdfs:comment "Distinguishes assessable commercial barter from non-commercial civic and domestic care reciprocity under qlab:DirectHumanCare." .
+
+qtax:CarfAndDcrClassification a rdfs:Class ;
+    rdfs:subClassOf qtax:TaxObligationDomain ;
+    rdfs:label "CARF and DCRR Classification" ;
+    rdfs:comment "Tags semantic token classes for OECD CARF (collection from 2027-01-01) and Australian DCRR (from 2027-07-01) reporting boundaries." .
+
+# ==============================================================================
+# 3. ATO TR 2026/2 APPORTIONMENT, DTA CAPS & LOOK-THROUGH ATTRIBUTION
+# ==============================================================================
+
+qtax:sourceState a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:unsignedShort ;
+    rdfs:comment "ISO-3166 numeric code for payer/source jurisdiction." .
+
+qtax:residenceState a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:unsignedShort ;
+    rdfs:comment "ISO-3166 numeric code for payee/residence jurisdiction." .
+
+qtax:royaltyCapBasisPoints a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:unsignedShort ;
+    rdfs:comment "Fixed-point basis-point royalty cap (0..=10000; 3000 statutory default absent treaty)." .
+
+qtax:nonRoyaltyRwtBasisPoints a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:unsignedShort ;
+    rdfs:comment "Basis-point rate applied to non-royalty compute/carriage (0 under TR 2026/2)." .
+
+qtax:indirectTaxB2cBasisPoints a rdf:Property ;
+    rdfs:domain qinst:DoubleTaxAgreementInstrument ;
+    rdfs:range xsd:unsignedShort ;
+    rdfs:comment "Destination B2C GST/VAT rate in basis points (e.g., 1000 for 10.00% AU GST)." .
+
+qtax:copyrightRecoupmentUnits a rdf:Property ;
+    rdfs:domain qlic:CommercialBatchSettlement ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:comment "Apportioned integer micro-units for copyright/IP grants (Leg A)." .
+
+qtax:pouwComputeAndCarriageUnits a rdf:Property ;
+    rdfs:domain qlic:CommercialBatchSettlement ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:comment "Apportioned integer micro-units for non-royalty compute, PoUW, and carriage (Leg B)." .
+
+qtax:LookThroughBeneficiaryAllocation a rdfs:Class ;
+    rdfs:label "Look-Through Direct Beneficiary Allocation" ;
+    rdfs:comment "Single-pass concurrent license grant preventing cascading multi-tier withholding; rounding residual assigns to beneficiary index 0." .
+
+qtax:shareBasisPoints a rdf:Property ;
+    rdfs:domain qtax:LookThroughBeneficiaryAllocation ;
+    rdfs:range xsd:unsignedShort .
+
+qtax:DtaInstrumentShape a sh:NodeShape ;
+    sh:targetClass qinst:DoubleTaxAgreementInstrument ;
+    sh:property [
+        sh:path qtax:sourceState ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qtax:residenceState ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qtax:royaltyCapBasisPoints ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 10000 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "royaltyCapBasisPoints must lie within 0..=10000 fixed-point basis points." ;
+    ] ;
+    sh:property [
+        sh:path qtax:indirectTaxB2cBasisPoints ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 10000 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "indirectTaxB2cBasisPoints must lie within 0..=10000 fixed-point basis points." ;
+    ] .
+
+# ==============================================================================
+# 4. DUAL-LEG BROKERED SETTLEMENT & BRANCH 4 STATUTORY FISCAL ESCROW
+# ==============================================================================
+
+qtax:BrokeredSettlementTaxAssessment a rdfs:Class ;
+    rdfs:label "Dual-Leg Brokered Settlement Tax Assessment" ;
+    rdfs:comment "Separates principal asset leg (TR 2026/2 IP vs compute) from brokerage agency service leg (DTA Art. 7 non-royalty business profit)." .
+
+qtax:brokerGstRegisteredDomestic a rdf:Property ;
+    rdfs:domain qtax:BrokeredSettlementTaxAssessment ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "When true, GST taxes net_proceeds (principal) and broker_fee (agency) separately so brokerage commission is never double-taxed." .
+
+qtax:Branch4StatutoryFiscalEscrow a rdfs:Class ;
+    rdfs:label "Branch 4 Statutory Fiscal Escrow" ;
+    rdfs:comment "Ring-fenced sub-vault holding RWT and GST/VAT reserves payable exclusively to verified revenue remittance endpoints or pre-remittance adjustments." .
+
+qtax:TaxEscrowAdjustment a rdfs:Class ;
+    rdfs:label "Tax Escrow Adjustment" ;
+    rdfs:comment "Pre-remittance credit-note, refund, or dispute unwind proportional to the original Branch 4 escrow split." .
+
+qtax:FiscalCrestRef a rdfs:Class ;
+    rdfs:label "Fiscal Crest Reference" ;
+    rdfs:comment "State-coupled optical seal reference: q=0 TaxEscrowed, q=1 RemittedAndSettled, q=2 TreatyOrHumanitarianExempt." .
+
+qtax:BrokeredSettlementTaxShape a sh:NodeShape ;
+    sh:targetClass qtax:BrokeredSettlementTaxAssessment ;
+    sh:property [
+        sh:path qtax:brokerGstRegisteredDomestic ;
+        sh:datatype xsd:boolean ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qtax:reconciliationVarianceUnits ;
+        sh:datatype xsd:nonNegativeInteger ;
+        sh:hasValue 0 ;
+        sh:minCount 1 ;
+        sh:message "Total buyer cash outlay must reconcile to all uses with exact zero variance." ;
+    ] .
+
+# ==============================================================================
+# 5. CARF / DCRR REPORTING POSTURES & SINGLE-INTERMEDIARY ATTRIBUTION
+# ==============================================================================
+
+qtax:CarfDcrrPosture a rdfs:Class ;
+    rdfs:label "CARF / DCRR Reporting Posture" .
+
+qtax:NonTransferableProvenanceRecord a qtax:CarfDcrrPosture ;
+    rdfs:label "Non-Transferable Provenance Record" ;
+    rdfs:comment "Civic contribution badges or permanently retired ESG certificates; non-payment, non-investment, excluded from CARF/DCRR." .
+
+qtax:ClosedLoopUtilityAllocation a qtax:CarfDcrrPosture ;
+    rdfs:label "Closed-Loop Utility Allocation" ;
+    rdfs:comment "Bounded local utility allocations (e.g., site solar kWh or hot-water units); excluded from CARF/DCRR." .
+
+qtax:ReportableSettlementExchangeEvent a qtax:CarfDcrrPosture ;
+    rdfs:label "Reportable Settlement Exchange Event" ;
+    rdfs:comment "Transferable unit exchange settled through a regulated RCASP gateway; triggers deduplicated reporting keyed by microledgerId." .
+
+qtax:RoutedUnderCrs a qtax:CarfDcrrPosture ;
+    rdfs:label "Routed Under CRS" ;
+    rdfs:comment "Fiat e-money or CBDC instruments routed under the updated Common Reporting Standard rather than CARF/DCRR." .
+
+qtax:PeerTransferNoRcasp a qtax:CarfDcrrPosture ;
+    rdfs:label "Peer Transfer Without RCASP" ;
+    rdfs:comment "Direct peer transfer without a reporting crypto-asset service provider intermediary." .
+
+qtax:carfPosture a rdf:Property ;
+    rdfs:domain qinst:SemanticInstrument ;
+    rdfs:range qtax:CarfDcrrPosture .
+
+qtax:carfCollectionFrom a rdf:Property ;
+    rdfs:domain qtax:CarfDcrrPosture ;
+    rdfs:range xsd:dateTime ;
+    rdfs:comment "OECD CARF information collection start (2027-01-01T00:00:00Z)." .
+
+qtax:dcrrEffectiveFrom a rdf:Property ;
+    rdfs:domain qtax:CarfDcrrPosture ;
+    rdfs:range xsd:dateTime ;
+    rdfs:comment "Australian Domestic Crypto Reporting Regime start (2027-07-01T00:00:00Z)." .
+
+qtax:microledgerId a rdf:Property ;
+    rdfs:domain qtax:ReportableSettlementExchangeEvent ;
+    rdfs:range xsd:hexBinary ;
+    rdfs:comment "Deduplicates reporting across non-custodial brokers and the regulated RCASP settlement gateway." .
+
+# ==============================================================================
+# 6. PARACONSISTENT DEONTIC PRECEDENCE LATTICE
+# ==============================================================================
+
+qtax:DeonticPrecedenceLevel a rdfs:Class ;
+    rdfs:label "Deontic Precedence Level" ;
+    rdfs:comment "Total lattice ordering: (1) UNSCR 2664/2761 humanitarian basic-needs floor, (2) enacting-nexus prohibition, (3) QuarantineDisputeEscrow on blocking-statute or unresolved Art. 4 dual-residency conflicts, (4) Permitted." .
+
+qtax:Permitted a qtax:DeonticPrecedenceLevel ;
+    rdfs:label "Permitted" .
+
+qtax:PermittedUnderHumanitarianCarveOut a qtax:DeonticPrecedenceLevel ;
+    rdfs:label "Permitted Under Humanitarian Carve-Out" .
+
+qtax:QuarantineDisputeEscrow a qtax:DeonticPrecedenceLevel ;
+    rdfs:label "Quarantine Dispute Escrow" .
+
+qtax:BlockedSanctionsOrProliferation a qtax:DeonticPrecedenceLevel ;
+    rdfs:label "Blocked Sanctions or Proliferation" .
+
+qtax:ReciprocityBoundaryShape a sh:NodeShape ;
+    sh:targetClass qtax:ReciprocityBoundary ;
+    sh:property [
+        sh:path qlab:reciprocityActivityClass ;
+        sh:minCount 1 ;
+        sh:message "Reciprocity assessments must classify commercial barter separately from qlab:DirectHumanCare mutual aid." ;
+    ] .

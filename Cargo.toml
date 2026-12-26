@@ -36,6 +36,12 @@ members = [
     "crates/hmc-kit",
     "crates/qualia-token-media",
     "crates/qualia-juris",
+    "crates/qualia-pouw",
+    "crates/qualia-pouw-guilds",
+    "crates/qualia-bio-pouw",
+    "crates/qualia-tax",
+    "crates/qualia-authority",
+    "crates/etalon-token-crest",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -65,6 +71,12 @@ qualia-thermodynamics = { path = "crates/qualia-thermodynamics", default-feature
 hmc-kit = { path = "crates/hmc-kit", default-features = false }
 qualia-token-media = { path = "crates/qualia-token-media", default-features = false }
 qualia-juris = { path = "crates/qualia-juris", default-features = false }
+qualia-pouw = { path = "crates/qualia-pouw", default-features = false }
+qualia-pouw-guilds = { path = "crates/qualia-pouw-guilds", default-features = false }
+qualia-bio-pouw = { path = "crates/qualia-bio-pouw", default-features = false }
+qualia-tax = { path = "crates/qualia-tax", default-features = false }
+qualia-authority = { path = "crates/qualia-authority", default-features = false }
+etalon-token-crest = { path = "crates/etalon-token-crest", default-features = false }
 anvil-core = { path = "../anvil/crates/anvil-core", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)

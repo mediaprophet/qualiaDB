@@ -1,0 +1,177 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:     <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:      <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:       <http://www.w3.org/ns/shacl#> .
+@prefix odrl:     <http://www.w3.org/ns/odrl/2/> .
+@prefix qguild:   <https://schema.qualiadb.org/guild/v1#> .
+@prefix qbio:     <https://schema.qualiadb.org/bio/v1#> .
+@prefix qjur:     <https://schema.qualiadb.org/juris/v1#> .
+@prefix wellfair: <https://schema.qualiadb.org/wellfair/v1#> .
+@prefix qlic:     <https://schema.qualiadb.org/license/v1#> .
+
+# ==============================================================================
+# 1. SHACL SHAPE: Chartered PoUW Guild Descriptor (WP-22 / PouwGuildCharter)
+# ==============================================================================
+qguild:PouwGuildShape
+    a sh:NodeShape ;
+    sh:targetClass qguild:PouwGuild ;
+    sh:property [
+        sh:path qguild:guildId ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Guild ID must be a valid 16-bit integer (0x0000..=0xFFFF)." ;
+    ] ;
+    sh:property [
+        sh:path qguild:allowedVerifierMask ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minInclusive 1 ;
+        sh:maxInclusive 15 ;
+        sh:message "Verifier mask must strictly select from canonical primitives V1..V4 (bits 0x0001..0x0008)." ;
+    ] ;
+    sh:property [
+        sh:path qguild:maxEpochShareBps ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:maxInclusive 3500 ;
+        sh:message "Single-guild consensus Quorum Ticket issuance is capped at 3,500 bps (35.00%)." ;
+    ] ;
+    sh:property [
+        sh:path qguild:maxWorkingSetBytes ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:maxInclusive 16777216 ;
+        sh:message "L3-cache working set ceiling is strictly 16 MiB (16,777,216 bytes) for CPU/GPU fairness." ;
+    ] ;
+    sh:property [
+        sh:path qguild:maxVerifyMicroseconds ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:maxInclusive 3500 ;
+        sh:message "1-core verification budget must not exceed 3,500 microseconds." ;
+    ] ;
+    sh:property [
+        sh:path qguild:stewardFiduciaryQuorum ;
+        sh:class qjur:PersonaFictaFiduciary ;
+        sh:minCount 2 ;
+        sh:message "Guild charter requires at least 2 accredited multi-fiduciary PersonaFicta endorsements." ;
+    ] ;
+    sh:property [
+        sh:path qlic:commonsLicenseProfile ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Guild must reference an active, valid mediaprophet/license open commons profile." ;
+    ] .
+
+# ==============================================================================
+# 2. SHACL SHAPE: Worker Guild Pledge & Pre-Commitment (WorkerGuildAllocation)
+# ==============================================================================
+qguild:WorkerGuildAllocationShape
+    a sh:NodeShape ;
+    sh:targetClass qguild:WorkerGuildAllocation ;
+    sh:property [
+        sh:path qguild:g0SelfCleanBps ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minInclusive 2500 ;
+        sh:message "Protocol self-cleaning floor requires at least 2,500 bps (25.00%) Tier-1 signature folding." ;
+    ] ;
+    sh:property [
+        sh:path qguild:maxDailyMillijoules ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minExclusive 0 ;
+        sh:message "Worker daily thermodynamic compute cap must be positive." ;
+    ] ;
+    sh:property [
+        sh:path qguild:effectiveFromEpoch ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Pledge must record an explicit activation epoch fulfilling the 2-epoch delay constraint." ;
+    ] ;
+    sh:property [
+        sh:path qguild:bioregionAffinityCbUsri ;
+        sh:datatype xsd:unsignedInt ;
+        sh:maxCount 1 ;
+        sh:message "Bioregion affinity must reference a valid 32-bit CB-USRI geographic cell index." ;
+    ] .
+
+# ==============================================================================
+# 3. SHACL SHAPES: Biosecurity & Zero-PHI Sanctuary Firewall (WP-21)
+# ==============================================================================
+qjur:BiosecurityClearanceShape
+    a sh:NodeShape ;
+    sh:targetClass qbio:BioPouwJobDescriptor ;
+    sh:property [
+        sh:path qjur:accreditedIbcAttestation ;
+        sh:minCount 2 ;
+        sh:message "Job payload must carry >= 2 independent ML-DSA-65 clearances from accredited IBC fiduciaries." ;
+    ] ;
+    sh:property [
+        sh:path qjur:toxinTrieIntersectionEmpty ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "Job sequence/structure must have zero intersection with IGSC, WHO, or SSBA regulated toxin tries." ;
+    ] .
+
+wellfair:ZeroPublicPhiShape
+    a sh:NodeShape ;
+    sh:targetClass qbio:BioPouwJobDescriptor ;
+    sh:property [
+        sh:path qbio:zeroHumanPhiVerified ;
+        sh:hasValue true ;
+        sh:minCount 1 ;
+        sh:message "Public PoUW workloads are strictly prohibited from exposing personal health information (PHI)." ;
+    ] .
+
+# ==============================================================================
+# 4. W3C ODRL 2.2 POLICY: Humanitarian Health Commons License
+# ==============================================================================
+qlic:HealthCommonsOpenMedicinePolicy
+    a odrl:Set ;
+    odrl:profile qlic:HealthCommonsProfile ;
+    odrl:permission [
+        odrl:action odrl:use, odrl:reproduce, odrl:derive ;
+        odrl:assignee [
+            a qjur:NaturalPerson ;
+        ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:constraint [
+                odrl:leftOperand odrl:payAmount ;
+                odrl:operator odrl:eq ;
+                odrl:rightOperand 0 ;
+                odrl:unit <http://qualia.org/currency/AUD> ;
+            ] ;
+        ] ;
+    ] ;
+    odrl:permission [
+        odrl:action odrl:commercialize ;
+        odrl:assignee [
+            a qjur:PersonaFictaCommercial ;
+        ] ;
+        odrl:duty [
+            odrl:action odrl:compensate ;
+            odrl:constraint [
+                odrl:leftOperand qlic:recoupmentFeeBps ;
+                odrl:operator odrl:lteq ;
+                odrl:rightOperand 500 ; # Capped at 5.00% gross commercial pharma proceeds
+            ] ;
+            odrl:partOf [
+                qlic:wetLabValidationReserveSplitBps  7000 ; # 70.00%
+                qlic:upstreamSolverAuthorsSplitBps   2000 ; # 20.00%
+                qlic:communityHealthReserveSplitBps  1000 ; # 10.00%
+            ] ;
+        ] ;
+    ] .

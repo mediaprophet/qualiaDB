@@ -1,0 +1,21 @@
+[package]
+name = "etalon-token-crest"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] bounded WGSL token-crest validator, hardware profile selector, 64-crest budget estimator, and watchdog fallback"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+naga-validate = ["dep:naga"]
+
+[dependencies]
+anvil-core = { workspace = true }
+hmc-kit = { workspace = true }
+qualia-token-media = { workspace = true }
+qualia-vault = { workspace = true }
+naga = { workspace = true, optional = true }

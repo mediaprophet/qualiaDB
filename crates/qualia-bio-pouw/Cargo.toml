@@ -1,0 +1,25 @@
+[package]
+name = "qualia-bio-pouw"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] computational biology and open-medicine Tier-2 PoUW kernels (BIO-A QUBO SLS, BIO-B Q16.16 grid docking, BIO-C M31/HDC)"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+hmc-kit = { workspace = true }
+qualia-juris = { workspace = true }
+qualia-pouw = { workspace = true }
+qualia-vault = { workspace = true }
+shake = { workspace = true }
+
+[dev-dependencies]
+ml-dsa = { workspace = true }

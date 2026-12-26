@@ -1,0 +1,21 @@
+[package]
+name = "qualia-pouw-guilds"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] Multi-Guild Useful PoUW Commons scheduler, Joule-normalized ASERT floors, canonical V1-V4 verifiers, and SHACL/ODRL/N3Logic cartridges"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = ["qualia-pouw/alloc"]
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-pouw = { workspace = true }
+qualia-vault = { workspace = true }
+shake = { workspace = true }
