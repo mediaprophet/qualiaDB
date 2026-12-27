@@ -464,12 +464,13 @@ pub mod text_span;
 #[cfg(all(
     target_arch = "wasm32",
     any(
-        feature = "wasm-webcivics",
-        feature = "wasm-logic",
-        feature = "wasm-scientific",
         feature = "wasm-full",
         feature = "wasm-playground",
-        feature = "wasm-webcivics"
+        feature = "wasm-webcivics",
+        all(
+            not(feature = "portal"),
+            any(feature = "wasm-logic", feature = "wasm-scientific")
+        )
     )
 ))]
 pub mod wasm_bridge;
@@ -479,9 +480,6 @@ pub mod wasm_bridge;
     target_arch = "wasm32",
     feature = "portal",
     not(any(
-        feature = "wasm-webcivics",
-        feature = "wasm-logic",
-        feature = "wasm-scientific",
         feature = "wasm-full",
         feature = "wasm-playground",
         feature = "wasm-webcivics"
@@ -502,12 +500,13 @@ pub use spatial_wasm::{
 #[cfg(all(
     target_arch = "wasm32",
     any(
-        feature = "wasm-webcivics",
-        feature = "wasm-logic",
-        feature = "wasm-scientific",
         feature = "wasm-full",
         feature = "wasm-playground",
-        feature = "wasm-webcivics"
+        feature = "wasm-webcivics",
+        all(
+            not(feature = "portal"),
+            any(feature = "wasm-logic", feature = "wasm-scientific")
+        )
     )
 ))]
 pub use wasm_bridge::{
@@ -518,9 +517,6 @@ pub use wasm_bridge::{
     target_arch = "wasm32",
     feature = "portal",
     not(any(
-        feature = "wasm-webcivics",
-        feature = "wasm-logic",
-        feature = "wasm-scientific",
         feature = "wasm-full",
         feature = "wasm-playground",
         feature = "wasm-webcivics"
@@ -1640,10 +1636,32 @@ pub mod ode_solver;
 pub mod qpu_ingress;
 pub mod quantum_dft;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(
+    target_arch = "wasm32",
+    any(
+        feature = "wasm-full",
+        feature = "wasm-playground",
+        feature = "wasm-webcivics",
+        all(
+            not(feature = "portal"),
+            any(feature = "wasm-logic", feature = "wasm-scientific")
+        )
+    )
+))]
 pub mod wasm_edge;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(
+    target_arch = "wasm32",
+    any(
+        feature = "wasm-full",
+        feature = "wasm-playground",
+        feature = "wasm-webcivics",
+        all(
+            not(feature = "portal"),
+            any(feature = "wasm-logic", feature = "wasm-scientific")
+        )
+    )
+))]
 pub mod wasm_storage;
 
 /// A zero-allocation compile-time hashing function for Q-Turtle macros.

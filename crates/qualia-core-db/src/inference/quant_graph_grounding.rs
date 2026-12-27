@@ -186,9 +186,12 @@ fn bundled_fact_candidates() -> Vec<std::path::PathBuf> {
         v.push(std::path::PathBuf::from(p));
     }
     // Crate-relative and workspace-relative paths.
-    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    v.push(manifest.join("../../bundled/grounding/facts.tsv"));
-    v.push(manifest.join("../../../bundled/grounding/facts.tsv"));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        v.push(manifest.join("../../bundled/grounding/facts.tsv"));
+        v.push(manifest.join("../../../bundled/grounding/facts.tsv"));
+    }
     if let Ok(cwd) = std::env::current_dir() {
         v.push(cwd.join("bundled/grounding/facts.tsv"));
     }
