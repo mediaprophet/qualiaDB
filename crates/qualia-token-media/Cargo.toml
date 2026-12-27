@@ -1,0 +1,19 @@
+[package]
+name = "qualia-token-media"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] semantic token crest descriptor, Anchor128 RS parity codec, and 3-of-N DA custody verification"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+hmc-kit = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-vault = { workspace = true }

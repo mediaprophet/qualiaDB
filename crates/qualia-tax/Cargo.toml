@@ -1,0 +1,19 @@
+[package]
+name = "qualia-tax"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] ATO TR 2026/2 apportionment, DTA royalty caps, dual-leg brokered GST/RWT escrow, CARF/DCRR classification, and ML-DSA-65 SemanticInstrument cartridge compiler"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-vault = { workspace = true }

@@ -7,6 +7,7 @@ pub mod companion_pairing;
 pub mod companion_sync;
 pub mod conditions;
 pub mod credentials;
+pub mod fiscal_assistant;
 pub mod guardianship;
 pub mod life_records;
 pub mod live_share;

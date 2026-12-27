@@ -778,12 +778,10 @@ dependencies = [
 [[package]]
 name = "anvil-core"
 version = "0.1.0"
-source = "git+https://github.com/mediaprophet/anvil.git?rev=4f41c2907a5ef433ab8c28d8d160a275f82c632f#4f41c2907a5ef433ab8c28d8d160a275f82c632f"
 
 [[package]]
 name = "anvil-gpu"
 version = "0.1.0"
-source = "git+https://github.com/mediaprophet/anvil.git?rev=4f41c2907a5ef433ab8c28d8d160a275f82c632f#4f41c2907a5ef433ab8c28d8d160a275f82c632f"
 dependencies = [
  "anvil-core",
 ]
@@ -1879,6 +1877,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
 dependencies = [
  "hybrid-array",
+ "zeroize",
 ]
 
 [[package]]
@@ -2538,6 +2537,12 @@ dependencies = [
  "cfg-if",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "const-crc32-nostd"
+version = "1.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "808ac43170e95b11dd23d78aa9eaac5bea45776a602955552c4e833f3f0f823d"
 
 [[package]]
 name = "const-oid"
@@ -3215,9 +3220,9 @@ dependencies = [
 
 [[package]]
 name = "ctutils"
-version = "0.4.2"
+version = "0.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d5515a3834141de9eafb9717ad39eea8247b5674e6066c404e8c4b365d2a29e"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
 dependencies = [
  "cmov",
  "subtle 2.6.1",
@@ -3656,6 +3661,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "derive-getters"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74ef43543e701c01ad77d3a5922755c6a1d71b22d942cb8042be4994b380caff"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "derive_more"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3755,6 +3771,7 @@ dependencies = [
  "const-oid 0.10.2",
  "crypto-common 0.2.2",
  "ctutils",
+ "zeroize",
 ]
 
 [[package]]
@@ -4287,7 +4304,6 @@ dependencies = [
 [[package]]
 name = "etalon"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "arrayvec 0.7.8",
  "bitflags 2.13.2",
@@ -4315,7 +4331,6 @@ dependencies = [
 [[package]]
 name = "etalon-agent"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "anvil-core",
  "anvil-gpu",
@@ -4331,7 +4346,6 @@ dependencies = [
 [[package]]
 name = "etalon-core"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "arrayvec 0.7.8",
  "bit-set",
@@ -4368,7 +4382,6 @@ dependencies = [
 [[package]]
 name = "etalon-core-deps-apple"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-hal",
 ]
@@ -4376,7 +4389,6 @@ dependencies = [
 [[package]]
 name = "etalon-core-deps-emscripten"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-hal",
 ]
@@ -4384,7 +4396,6 @@ dependencies = [
 [[package]]
 name = "etalon-core-deps-linux-android-bsd"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-hal",
 ]
@@ -4392,7 +4403,6 @@ dependencies = [
 [[package]]
 name = "etalon-core-deps-wasm"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-hal",
 ]
@@ -4400,7 +4410,6 @@ dependencies = [
 [[package]]
 name = "etalon-core-deps-windows"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-hal",
 ]
@@ -4408,7 +4417,6 @@ dependencies = [
 [[package]]
 name = "etalon-diagnostics"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "ciborium",
@@ -4422,7 +4430,6 @@ dependencies = [
 [[package]]
 name = "etalon-hal"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "android_system_properties",
  "arrayvec 0.7.8",
@@ -4474,7 +4481,6 @@ dependencies = [
 [[package]]
 name = "etalon-inference"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon",
@@ -4497,17 +4503,14 @@ dependencies = [
 [[package]]
 name = "etalon-inference-contract"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 
 [[package]]
 name = "etalon-inference-kernel"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 
 [[package]]
 name = "etalon-inference-lab"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "ciborium",
  "etalon-diagnostics",
@@ -4523,7 +4526,6 @@ dependencies = [
 [[package]]
 name = "etalon-model"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon-inference-kernel",
@@ -4534,7 +4536,6 @@ dependencies = [
 [[package]]
 name = "etalon-model-io"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "memmap2",
  "sha2 0.10.9",
@@ -4544,7 +4545,6 @@ dependencies = [
 [[package]]
 name = "etalon-nquin"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon",
@@ -4555,7 +4555,6 @@ dependencies = [
 [[package]]
 name = "etalon-prism-bridge"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-types",
  "prism",
@@ -4564,7 +4563,6 @@ dependencies = [
 [[package]]
 name = "etalon-render"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon",
@@ -4585,7 +4583,6 @@ dependencies = [
 [[package]]
 name = "etalon-resources"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "anvil-core",
  "anvil-gpu",
@@ -4595,17 +4592,14 @@ dependencies = [
 [[package]]
 name = "etalon-sense-core"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 
 [[package]]
 name = "etalon-signal"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 
 [[package]]
 name = "etalon-sim"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon-render",
@@ -4616,7 +4610,6 @@ dependencies = [
 [[package]]
 name = "etalon-sync"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "cfg-if",
  "lock_api",
@@ -4629,7 +4622,6 @@ dependencies = [
 [[package]]
 name = "etalon-tensor"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon",
@@ -4641,9 +4633,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "etalon-token-crest"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "hmc-kit",
+ "prism",
+ "qualia-token-media",
+]
+
+[[package]]
 name = "etalon-types"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -4660,7 +4661,6 @@ dependencies = [
 [[package]]
 name = "etalon-vibe"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "etalon-nquin",
  "etalon-resources",
@@ -4673,7 +4673,6 @@ dependencies = [
 [[package]]
 name = "etalon-wasm"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "etalon",
@@ -4685,7 +4684,6 @@ dependencies = [
 [[package]]
 name = "etalon-wgsl-forge"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "anvil-gpu",
  "blake3",
@@ -4977,7 +4975,7 @@ checksum = "da0e4dd2a88388a1f4ccc7c9ce104604dab68d9f408dc34cd45823d5a9069095"
 dependencies = [
  "futures-core",
  "futures-sink",
- "spin",
+ "spin 0.9.9",
 ]
 
 [[package]]
@@ -5098,6 +5096,52 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "frost-core"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81ef2787af391c7e8bedc037a3b9ea03dde803fbd93e778e6bb369547800e5cd"
+dependencies = [
+ "byteorder",
+ "const-crc32-nostd",
+ "derive-getters",
+ "document-features",
+ "hex",
+ "itertools 0.14.0",
+ "rand_core 0.6.4",
+ "thiserror 2.0.21",
+ "visibility",
+ "zeroize",
+ "zeroize_derive",
+]
+
+[[package]]
+name = "frost-rerandomized"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f4c5cedd2426728adef2c0b1720f57676354c473836d1ccc50d0f0d1c91942b"
+dependencies = [
+ "derive-getters",
+ "document-features",
+ "frost-core",
+ "hex",
+ "rand_core 0.6.4",
+]
+
+[[package]]
+name = "frost-secp256k1-tr"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6fca4ca9f057cf22066f3eb5bbda59d2af51f429f2aac5982a11a8a841c0993"
+dependencies = [
+ "document-features",
+ "frost-core",
+ "frost-rerandomized",
+ "k256 0.13.4",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -5979,6 +6023,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hmc-kit"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
 name = "home"
 version = "0.5.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6623,6 +6676,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6871,6 +6933,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kem"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01737161ba802849cfd486b5bd209d38ba4943494c249a8126005170c7621edd"
+dependencies = [
+ "crypto-common 0.2.2",
+ "rand_core 0.10.1",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6949,7 +7021,7 @@ version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 dependencies = [
- "spin",
+ "spin 0.9.9",
 ]
 
 [[package]]
@@ -8050,9 +8122,9 @@ dependencies = [
 
 [[package]]
 name = "ml-dsa"
-version = "0.1.1"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "add6b9d92e496f16f4526d68ff29da1483aba4b119baeab8bed3b9e3544a6f3d"
+checksum = "38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f"
 dependencies = [
  "const-oid 0.10.2",
  "crypto-common 0.2.2",
@@ -8062,17 +8134,34 @@ dependencies = [
  "pkcs8 0.11.0",
  "shake",
  "signature 3.0.0",
+ "zeroize",
+]
+
+[[package]]
+name = "ml-kem"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db23cb70644d33429056b818d723b97a1c4f830086d8240a6650c6e87331f7f1"
+dependencies = [
+ "hybrid-array",
+ "kem",
+ "module-lattice",
+ "rand_core 0.10.1",
+ "sha3 0.12.0",
+ "shake",
+ "zeroize",
 ]
 
 [[package]]
 name = "module-lattice"
-version = "0.2.3"
+version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c61b87c9683ab7cb1c6871d261ad5479b6b10ceb52c4352aaca3b5d35a8febe"
+checksum = "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4"
 dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+ "zeroize",
 ]
 
 [[package]]
@@ -8129,7 +8218,7 @@ dependencies = [
  "httparse",
  "memchr",
  "mime",
- "spin",
+ "spin 0.9.9",
  "version_check",
 ]
 
@@ -10719,6 +10808,290 @@ dependencies = [
 ]
 
 [[package]]
+name = "p3-air"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be7a317aa82ba3d758229db6dd1e2baa75f9aa6f1179d98b3b1e0c2c6b930d59"
+dependencies = [
+ "p3-field",
+ "p3-matrix",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-challenger"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92cccaed1c107ad279e76dfd10aa71cff1c1898eb282f406288ad556e65e5a8f"
+dependencies = [
+ "p3-field",
+ "p3-keccak",
+ "p3-maybe-rayon",
+ "p3-symmetric",
+ "p3-util",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-circle"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "988348b2075851702187a64575869a667425b798899788f864b0ab6fe81a6ebd"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-challenger",
+ "p3-commit",
+ "p3-dft",
+ "p3-field",
+ "p3-fri",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-commit"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e53fe56a74c49a5511a68d0953527b8efc7e68d729bf773be5d1f34998b81e7"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "p3-dft"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03c2282e0a50da4b65c508fdcf4b12ce9db65aa0efa9b521a361b8565815d2b8"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-util",
+ "spin 0.12.3",
+ "tracing",
+]
+
+[[package]]
+name = "p3-field"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7cc6ecaf9cd198bb7d3b07eedf0c1524ca8fff07cffe8928785e302f45156cf"
+dependencies = [
+ "itertools 0.15.0",
+ "num-bigint 0.5.1",
+ "p3-maybe-rayon",
+ "p3-util",
+ "paste",
+ "rand 0.10.3",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "p3-fri"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9571ee760e131fc7f63115ded567d3b3d0f6d587c35b16818e266c9d6bd3bc9d"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-challenger",
+ "p3-commit",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-security",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+ "spin 0.12.3",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-keccak"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "649a30fbdf0592023f0964563afc118a22c09eb7c214f87f7fd6ea9080930748"
+dependencies = [
+ "p3-symmetric",
+ "p3-util",
+ "tiny-keccak",
+]
+
+[[package]]
+name = "p3-matrix"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35016a778f1da67e06a56b26320cdb72fd000045576a92bbf942289cb8be12bb"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-field",
+ "p3-maybe-rayon",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "p3-maybe-rayon"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe1d83295d958b3d098e11b7868ac35c866c9c0432ce5266b90f7844dad513de"
+
+[[package]]
+name = "p3-mds"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b87bac3d0e7f7c5da90e833734062eaaaadf9628047b569077068fae5a2d83f3"
+dependencies = [
+ "p3-dft",
+ "p3-field",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.10.3",
+]
+
+[[package]]
+name = "p3-merkle-tree"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "004eca9836b55d68f6a9e37a4544100495249dba6ed721763c9fce61534f12cd"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-commit",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+ "spin 0.12.3",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-mersenne-31"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7c4a3aa4bfe211a15e4a73830ea1741aff11e74f5ae98759c8572824b248579"
+dependencies = [
+ "itertools 0.15.0",
+ "num-bigint 0.5.1",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-mds",
+ "p3-poseidon1",
+ "p3-poseidon2",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.10.3",
+ "serde",
+]
+
+[[package]]
+name = "p3-poseidon1"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f58309738855348b9a6d9ff1d4009f4cdd04463dfa1e27552dcd25cc75b9513f"
+dependencies = [
+ "p3-field",
+ "p3-mds",
+ "p3-symmetric",
+ "rand 0.10.3",
+]
+
+[[package]]
+name = "p3-poseidon2"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3950061c69b220c60f76c72e6de54be97e2e5dc169a5374e9b57d6118114c8cf"
+dependencies = [
+ "p3-field",
+ "p3-mds",
+ "p3-symmetric",
+ "p3-util",
+ "rand 0.10.3",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "p3-security"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c20542aa9e2a1249996d4cb0a461a236a58d2cf61fae712cec63c04b3765c03"
+dependencies = [
+ "libm",
+ "p3-air",
+ "p3-commit",
+ "p3-field",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "p3-symmetric"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb7b7cc37b4f9592c57bfceabc737de757267b23ae956b2e648d24461f93fb42"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-field",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "p3-uni-stark"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0992185743e8e406eeb1dd8ca4704d1f5246ccf2790f9b521c5455585bfa479"
+dependencies = [
+ "itertools 0.15.0",
+ "p3-air",
+ "p3-challenger",
+ "p3-commit",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-security",
+ "p3-util",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "p3-util"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2deb6b0e30be32c696ab3cd443cc6f10b2ffce0faa31d37bd59e58789dd6df1"
+dependencies = [
+ "p3-maybe-rayon",
+ "serde",
+]
+
+[[package]]
 name = "p384"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11338,7 +11711,6 @@ dependencies = [
 [[package]]
 name = "prism"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "arrayvec 0.7.8",
  "bit-set",
@@ -11363,7 +11735,6 @@ dependencies = [
 [[package]]
 name = "prism-types"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c#4f9e3e9ebb6b0cd04978b775e3b3279d123fef7c"
 dependencies = [
  "bytemuck",
  "hashbrown 0.17.1",
@@ -11649,10 +12020,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-authority"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-bio-pouw"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ctutils",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-juris",
+ "qualia-pouw",
+ "qualia-vault",
+ "shake",
+]
+
+[[package]]
+name = "qualia-broker"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "chacha20poly1305 0.10.1",
+ "ml-dsa",
+ "ml-kem",
+ "qualia-tax",
+ "qualia-vault",
+ "zeroize",
+]
+
+[[package]]
+name = "qualia-carriage"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-qdnf",
+ "qualia-vault",
+]
+
+[[package]]
 name = "qualia-cli"
 version = "0.0.41"
 dependencies = [
  "atoi 3.1.1",
+ "blake3",
  "bytemuck",
  "chrono",
  "clap",
@@ -11663,15 +12081,22 @@ dependencies = [
  "getrandom 0.4.3",
  "git2",
  "hex",
+ "hmc-kit",
  "io-uring",
  "log",
  "lz4_flex",
  "memmap2",
  "minicbor",
+ "ml-dsa",
  "qualia-client-core",
  "qualia-core-db",
+ "qualia-esg",
  "qualia-mcp",
+ "qualia-p64-runtime",
+ "qualia-p64-scorer",
+ "qualia-snow",
  "qualia-solid-bridge",
+ "qualia-tax",
  "reqwest 0.13.5",
  "rio_api",
  "rio_xml",
@@ -11750,6 +12175,18 @@ dependencies = [
  "wellfare-core",
  "winreg 0.56.0",
  "x509-parser 0.16.0",
+ "zeroize",
+]
+
+[[package]]
+name = "qualia-compliance"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "chacha20poly1305 0.10.1",
+ "ml-dsa",
+ "ml-kem",
+ "qualia-vault",
  "zeroize",
 ]
 
@@ -11917,6 +12354,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-currency"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-esg"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-snow",
+ "qualia-thermodynamics",
+ "qualia-vault",
+]
+
+[[package]]
 name = "qualia-extensions"
 version = "0.0.41"
 dependencies = [
@@ -11944,6 +12403,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-fx-bridge"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-tax",
+ "qualia-thermodynamics",
+ "qualia-token-media",
+ "qualia-vault",
+]
+
+[[package]]
 name = "qualia-geospatial"
 version = "0.0.41"
 dependencies = [
@@ -11958,6 +12429,27 @@ name = "qualia-inference-kernel"
 version = "0.0.41"
 dependencies = [
  "etalon-inference-kernel",
+]
+
+[[package]]
+name = "qualia-juris"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-license"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "k256 0.13.4",
+ "ml-dsa",
+ "qualia-juris",
+ "qualia-snow",
+ "qualia-vault",
 ]
 
 [[package]]
@@ -12001,6 +12493,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-p64-remuneration"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "blake3",
+ "ml-dsa",
+ "qualia-license",
+ "qualia-p64-runtime",
+ "qualia-p64-scorer",
+ "qualia-p64-trunks",
+ "qualia-tax",
+ "qualia-tax-vault",
+ "qualia-thermodynamics",
+ "qualia-vault",
+ "sha2 0.11.1",
+ "synth-transpile",
+]
+
+[[package]]
+name = "qualia-p64-runtime"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-p64-scorer"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "qualia-p64-runtime",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-p64-trunks"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-p64-runtime",
+ "qualia-vault",
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "qualia-peer"
 version = "0.0.41"
 dependencies = [
@@ -12008,10 +12549,60 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-pouw"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "blake3",
+ "ml-dsa",
+ "p3-air",
+ "p3-challenger",
+ "p3-circle",
+ "p3-commit",
+ "p3-field",
+ "p3-fri",
+ "p3-matrix",
+ "p3-merkle-tree",
+ "p3-mersenne-31",
+ "p3-symmetric",
+ "p3-uni-stark",
+ "qualia-vault",
+ "shake",
+]
+
+[[package]]
+name = "qualia-pouw-guilds"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "blake3",
+ "ml-dsa",
+ "qualia-bio-pouw",
+ "qualia-juris",
+ "qualia-pouw",
+ "qualia-vault",
+ "shake",
+]
+
+[[package]]
 name = "qualia-q-forge"
 version = "0.0.41"
 dependencies = [
  "qualia-core-db",
+]
+
+[[package]]
+name = "qualia-qdnf"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "lz4_flex",
+ "ml-dsa",
+ "ml-kem",
+ "qualia-vault",
+ "quinn-proto",
+ "zeroize",
 ]
 
 [[package]]
@@ -12052,6 +12643,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-snow"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
 name = "qualia-solid-bridge"
 version = "0.0.41"
 dependencies = [
@@ -12064,6 +12664,86 @@ dependencies = [
  "serde_json",
  "tokio",
  "warp",
+]
+
+[[package]]
+name = "qualia-tax"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-tax-vault"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-bio-pouw",
+ "qualia-broker",
+ "qualia-carriage",
+ "qualia-cooperative-core",
+ "qualia-esg",
+ "qualia-fx-bridge",
+ "qualia-juris",
+ "qualia-license",
+ "qualia-pouw",
+ "qualia-pouw-guilds",
+ "qualia-qdnf",
+ "qualia-snow",
+ "qualia-tax",
+ "qualia-thermodynamics",
+ "qualia-token-media",
+ "qualia-utxo",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-thermodynamics"
+version = "0.0.41"
+dependencies = [
+ "anvil-core",
+ "blake3",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-token-media"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "hmc-kit",
+ "ml-dsa",
+ "qualia-vault",
+]
+
+[[package]]
+name = "qualia-utxo"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "frost-secp256k1-tr",
+ "k256 0.13.4",
+ "ml-dsa",
+ "qualia-vault",
+ "shake",
+ "zeroize",
+]
+
+[[package]]
+name = "qualia-vault"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "ctutils",
+ "k256 0.13.4",
+ "ml-dsa",
+ "ml-kem",
+ "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -12170,9 +12850,9 @@ dependencies = [
 
 [[package]]
 name = "quinn-proto"
-version = "0.11.16"
+version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f4bfc015262b9df63c8845072ce59068853ff5872180c2ce2f13038b970e560"
+checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -13960,6 +14640,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0134f9043ed38b087ac4f7d4af44c79e2c9e5094421fe3164f435ce585953b10"
+dependencies = [
+ "lock_api",
+]
+
+[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13993,6 +14682,9 @@ name = "sponge-cursor"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "sqlx"
@@ -14395,6 +15087,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "synth-transpile"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "qualia-vault",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -15637,6 +16339,17 @@ name = "vibescript-abi"
 version = "0.0.41"
 
 [[package]]
+name = "visibility"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d674d135b4a8c1d7e813e2f8d1c9a58308aee4a680323066025e53132218bd91"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "walkdir"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16105,10 +16818,12 @@ checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
 name = "wellfare-core"
 version = "0.0.41"
 dependencies = [
+ "blake3",
  "chrono",
  "csv",
  "hex",
  "js-sys",
+ "ml-dsa",
  "qualia-cooperative-core",
  "serde",
  "serde-wasm-bindgen",

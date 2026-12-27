@@ -1,0 +1,18 @@
+[package]
+name = "qualia-authority"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "QualiaDB #![no_std] well-founded PersonaFicta UBO sieve, BODS v0.4 CBOR-LD parser, and ML-DSA-65 authority/guardianship tree compiler"
+license-file = "../../LICENSE"
+publish = false
+
+[features]
+default = []
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+blake3 = { workspace = true }
+ml-dsa = { workspace = true }
+qualia-vault = { workspace = true }

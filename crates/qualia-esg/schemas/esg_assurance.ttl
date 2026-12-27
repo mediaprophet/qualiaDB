@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix prov:  <http://www.w3.org/ns/prov#> .
+@prefix dct:   <http://purl.org/dc/terms/> .
+@prefix qcur:  <https://ns.webcivics.net/currency#> .
+@prefix qlab:  <https://ns.webcivics.net/vital-work#> .
+@prefix qesg:  <https://schema.qualiadb.org/esg/v1#> .
+@prefix qlic:  <https://schema.qualiadb.org/license/v1#> .
+@prefix qjur:  <https://schema.qualiadb.org/juris/v1#> .
+
+# ==============================================================================
+# RDFS Vocabulary: Dual-Facet ESG Assurance, Non-Netting & k >= 25 Privacy
+# Zero owl:* terms permitted in this schema.
+# ==============================================================================
+
+qcur:NonNettingAttestation a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "non-netting clean-hands attestation"@en ;
+    rdfs:comment "Immutable CSRD / AASB S2 covenant forbidding internal Scope 1/2/3 emissions netting against external ESG contribution lots."@en .
+
+qesg:DualFacetVitalIssuance a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "dual-facet vital issuance ESG contribution lot"@en ;
+    rdfs:comment "Paired human mutual-credit issuance and k-anonymous institutional ESG contribution lot."@en .
+
+qesg:Sdg3OpenMedicineLot a rdfs:Class ;
+    rdfs:subClassOf qesg:DualFacetVitalIssuance ;
+    rdfs:label "UN SDG-3 open-medicine screening campaign lot"@en .
+
+qesg:FiduciaryOverrideCredential a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "signed ML-DSA-65 fiduciary override credential"@en ;
+    rdfs:comment "Replaces raw boolean overrides for UnmatchedGridMix humanitarian or research exceptions."@en .
+
+qesg:EsgRetirementCertificate a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "irreversible ESG retirement certificate"@en .
+
+qesg:AuditorAssurancePackage a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "ASSA 5000 / ISSA 5000 CBOR-LD auditor assurance package"@en .
+
+qcur:forbidsInternalNetting a rdf:Property ; rdfs:domain qcur:NonNettingAttestation ; rdfs:range xsd:boolean .
+qcur:externalContributionOnly a rdf:Property ; rdfs:domain qcur:NonNettingAttestation ; rdfs:range xsd:boolean .
+qcur:covenantDigest a rdf:Property ; rdfs:domain qcur:NonNettingAttestation ; rdfs:range xsd:hexBinary .
+
+qesg:cohortContributorCount a rdf:Property ; rdfs:range xsd:unsignedInt .
+qesg:cohortMembershipCommitment a rdf:Property ; rdfs:range xsd:hexBinary .
+qesg:hmcAssuranceBundleRoot a rdf:Property ; rdfs:range xsd:hexBinary .
+qesg:pouwCheckpointHash a rdf:Property ; rdfs:range xsd:hexBinary .
+qesg:reportingPeriodCode a rdf:Property ; rdfs:range xsd:unsignedInt .
+qesg:sdgTaxonomyMask a rdf:Property ; rdfs:range xsd:unsignedLong .
+qesg:quorumFinalityTicketCount a rdf:Property ; rdfs:range xsd:unsignedShort .
+qesg:nonNettingAttestation a rdf:Property ; rdfs:range qcur:NonNettingAttestation .
+qesg:trustedFiduciaryPkDigest a rdf:Property ; rdfs:domain qesg:FiduciaryOverrideCredential ; rdfs:range xsd:hexBinary .
+qesg:workDomain a rdf:Property ; rdfs:domain qesg:DualFacetVitalIssuance ; rdfs:range qlab:VitalWorkDomain .
+qesg:governingLicenseProfile a rdf:Property ; rdfs:domain qesg:Sdg3OpenMedicineLot ; rdfs:range qlic:LicenseProfile .
+qesg:buyerEntityClass a rdf:Property ; rdfs:domain qesg:EsgRetirementCertificate ; rdfs:range qjur:EntityClass .
+
+# ==============================================================================
+# SHACL Validation Shapes: Clean-Hands Covenant, k >= 25 & Pinned Finality
+# ==============================================================================
+
+qcur:NonNettingAttestationShape a sh:NodeShape ;
+    sh:targetClass qcur:NonNettingAttestation ;
+    sh:property [
+        sh:path qcur:forbidsInternalNetting ;
+        sh:hasValue true ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "NonNettingAttestation MUST strictly forbid netting external ESG lots against internal harm."@en ;
+    ] ;
+    sh:property [
+        sh:path qcur:externalContributionOnly ;
+        sh:hasValue true ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qcur:covenantDigest ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "covenantDigest MUST pin to BLAKE3(qualia-esg/non-netting-attestation/v1)."@en ;
+    ] .
+
+qesg:DualFacetVitalIssuanceShape a sh:NodeShape ;
+    sh:targetClass qesg:DualFacetVitalIssuance ;
+    sh:property [
+        sh:path qesg:cohortContributorCount ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minInclusive 25 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Regional ESG contribution cohorts MUST satisfy k >= 25 anonymity."@en ;
+    ] ;
+    sh:property [
+        sh:path qesg:cohortMembershipCommitment ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Cohort membership commitment MUST attest k >= 25 distinct non-zero contributor commitments."@en ;
+    ] ;
+    sh:property [
+        sh:path qesg:hmcAssuranceBundleRoot ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:reportingPeriodCode ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minExclusive 0 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:sdgTaxonomyMask ;
+        sh:datatype xsd:unsignedLong ;
+        sh:minExclusive 0 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] .
+
+qesg:FiduciaryOverrideCredentialShape a sh:NodeShape ;
+    sh:targetClass qesg:FiduciaryOverrideCredential ;
+    sh:property [
+        sh:path qesg:trustedFiduciaryPkDigest ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "UnmatchedGridMix override MUST be signed by a pinned fiduciary ML-DSA-65 authority."@en ;
+    ] .
+
+qesg:EsgRetirementCertificateShape a sh:NodeShape ;
+    sh:targetClass qesg:EsgRetirementCertificate ;
+    sh:property [
+        sh:path qesg:nonNettingAttestation ;
+        sh:class qcur:NonNettingAttestation ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:pouwCheckpointHash ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:quorumFinalityTicketCount ;
+        sh:datatype xsd:unsignedShort ;
+        sh:minInclusive 14 ; sh:maxInclusive 20 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Irreversible retirement requires 14..=20 pinned qualia-snow finality attestations."@en ;
+    ] .
+
+qesg:AuditorAssurancePackageShape a sh:NodeShape ;
+    sh:targetClass qesg:AuditorAssurancePackage ;
+    sh:property [
+        sh:path qesg:cohortContributorCount ;
+        sh:datatype xsd:unsignedInt ;
+        sh:minInclusive 25 ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:hmcAssuranceBundleRoot ;
+        sh:datatype xsd:hexBinary ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path qesg:nonNettingAttestation ;
+        sh:class qcur:NonNettingAttestation ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path prov:qualifiedAttribution ;
+        sh:minCount 2 ;
+        sh:message "ASSA 5000 / ISSA 5000 assurance bundles require distinct steward and fiduciary ML-DSA-65 signatures."@en ;
+    ] ;
+    sh:property [
+        sh:path dct:created ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+    ] .

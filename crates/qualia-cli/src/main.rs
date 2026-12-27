@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
 mod cli;
 mod handlers;
 mod sparql;
@@ -217,6 +219,92 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::TwinVerify(args) => {
             handlers::twin_verify::handle(args)?;
+        }
+        Commands::VerifyAssurance {
+            bundle,
+            trusted_steward_pk,
+            trusted_steward_pk_hex,
+            trusted_fiduciary_pk,
+            trusted_fiduciary_pk_hex,
+            hmc_bundle,
+        } => {
+            handlers::v22_instruments::handle_verify_assurance(
+                bundle,
+                trusted_steward_pk.as_deref(),
+                trusted_steward_pk_hex.as_deref(),
+                trusted_fiduciary_pk.as_deref(),
+                trusted_fiduciary_pk_hex.as_deref(),
+                hmc_bundle.as_deref(),
+            )?;
+        }
+        Commands::CompileInstrument {
+            input,
+            output,
+            fiscal_seal,
+            effective_from,
+            effective_to,
+            seed_hex_env,
+            seed_file,
+        } => {
+            handlers::v22_instruments::handle_compile_instrument(
+                input,
+                output,
+                fiscal_seal,
+                *effective_from,
+                *effective_to,
+                seed_hex_env,
+                seed_file,
+            )?;
+        }
+        Commands::ScoreRollout {
+            stdin_json,
+            trunk_rules,
+            domain_rules,
+            input,
+        } => {
+            if *stdin_json {
+                handlers::p64_rollout::handle_score_rollout_stdin_json()?;
+            } else {
+                let (tr, dr, inp) = match (trunk_rules.as_deref(), domain_rules.as_deref(), input.as_deref()) {
+                    (Some(tr), Some(dr), Some(inp)) => (tr, dr, inp),
+                    _ => return Err("score-rollout requires --stdin-json or all of --trunk-rules, --domain-rules, --input".into()),
+                };
+                handlers::p64_rollout::handle_score_rollout(tr, dr, inp)?;
+            }
+        }
+        Commands::PackP64 {
+            input,
+            output,
+            matryoshka_lods,
+            host_arch,
+            modality,
+            host_sha256_hex,
+            cartridge_uri,
+            param_tier,
+            knowledge_q42_sha256_hex,
+            rules_q42_sha256_hex,
+            forge_energy_mwh,
+            seed_hex_env,
+            seed_file,
+        } => {
+            let meta = handlers::p64_rollout::PackP64Metadata {
+                knowledge_q42_sha256_hex: Some(knowledge_q42_sha256_hex.as_str()),
+                rules_q42_sha256_hex: Some(rules_q42_sha256_hex.as_str()),
+                forge_energy_mwh: Some(*forge_energy_mwh),
+                cartridge_uri: Some(cartridge_uri.as_str()),
+                param_tier: Some(*param_tier),
+            };
+            handlers::p64_rollout::handle_pack_p64_with_metadata(
+                input,
+                output,
+                matryoshka_lods,
+                host_arch,
+                modality,
+                host_sha256_hex.as_deref(),
+                seed_hex_env.as_deref(),
+                seed_file.as_deref(),
+                meta,
+            )?;
         }
     }
 
