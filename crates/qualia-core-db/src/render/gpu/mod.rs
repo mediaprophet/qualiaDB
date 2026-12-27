@@ -792,6 +792,9 @@ impl PortalGpu {
             return Ok((self.width, self.height));
         }
         let (width, height) = self.clamp_surface_extent(width, height);
+        if width == self.width && height == self.height {
+            return Ok((self.width, self.height));
+        }
         let offscreen = self.surface.is_none();
         let (width, height, frame_target_reservation, readback_staging_reservation) =
             reserve_view_resources(width, height, offscreen)?;

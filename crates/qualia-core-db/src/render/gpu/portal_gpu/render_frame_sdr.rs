@@ -40,7 +40,8 @@ impl PortalGpu {
                 .sota16
                 .anvil_knobs
                 .map_or(true, |k| k.profile.as_u8() >= 1);
-        let need_water_split = !aov_bypass && self.water.has_geometry();
+        let need_water_split =
+            !aov_bypass && self.water.has_geometry() && self.water.snapshot_supported();
         let can_copy_offscreen = self.offscreen_texture.is_some()
             && temporal_scene_view.is_none()
             && (low_power_wasm_sdr || self.output_chain.is_none());
@@ -68,7 +69,8 @@ impl PortalGpu {
                         self.height,
                         self.color_format,
                     )
-                    .clone()
+                    .cloned()
+                    .unwrap_or_else(|| scene_target.clone())
             } else {
                 scene_target.clone()
             };
@@ -199,7 +201,8 @@ impl PortalGpu {
                         self.height,
                         self.color_format,
                     )
-                    .clone()
+                    .cloned()
+                    .unwrap_or_else(|| scene_target.clone())
             } else {
                 scene_target.clone()
             };

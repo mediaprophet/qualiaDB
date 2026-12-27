@@ -43,7 +43,7 @@ pub(super) struct WaterGpu {
     env_buf: etalon::Buffer,
     dynamics_buf: etalon::Buffer,
     uniform_bind: etalon::BindGroup,
-    snapshot_pipelines: water_snapshot::WaterSnapshotPipelines,
+    snapshot_pipelines: Option<water_snapshot::WaterSnapshotPipelines>,
     scene_snapshot: Option<water_snapshot::WaterSceneSnapshot>,
     scene_copy_extent: (u32, u32),
     uniform: WaterUniform,
@@ -146,6 +146,7 @@ impl WaterGpu {
         mesh_model_layout: &etalon::BindGroupLayout,
         format: etalon::TextureFormat,
         hdr_supported: bool,
+        snapshot_supported: bool,
     ) -> Self {
         let uniform = WaterUniform {
             colour_alpha: [0.08, 0.34, 0.52, 0.72],
@@ -359,8 +360,8 @@ impl WaterGpu {
             })
         };
         let pipeline_hdr = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float));
-        let snapshot_pipelines =
-            water_snapshot::WaterSnapshotPipelines::new(device, format, hdr_supported);
+        let snapshot_pipelines = snapshot_supported
+            .then(|| water_snapshot::WaterSnapshotPipelines::new(device, format, hdr_supported));
         Self {
             pipeline: pipeline(format),
             pipeline_hdr,
@@ -395,6 +396,11 @@ impl WaterGpu {
     /// Disables viewport-UV-scaled screen-space underwater refraction under `H6MultiDisplay`.
     pub(super) fn set_seam_safe_refraction_disabled(&mut self, disabled: bool) {
         self.seam_safe_refraction_disabled = disabled;
+    }
+
+    /// `true` when post-opaque depth-copy / color-snapshot pipelines are compiled (disabled on WebGL2).
+    pub(in crate::render::gpu) fn snapshot_supported(&self) -> bool {
+        self.snapshot_pipelines.is_some()
     }
 
     /// Sets `viewport`.

@@ -216,7 +216,8 @@ impl WaterGpu {
         width: u32,
         height: u32,
         color_format: etalon::TextureFormat,
-    ) -> &WaterSceneSnapshot {
+    ) -> Option<&WaterSceneSnapshot> {
+        let pipes = self.snapshot_pipelines.as_ref()?;
         let w = width.max(1);
         let h = height.max(1);
         let needs_rebuild = !self
@@ -261,7 +262,7 @@ impl WaterGpu {
             let depth_view = depth_tex.create_view(&etalon::TextureViewDescriptor::default());
             let color_blit_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
                 label: Some("qualia-water-color-blit-bind"),
-                layout: &self.snapshot_pipelines.color_blit_bgl,
+                layout: &pipes.color_blit_bgl,
                 entries: &[etalon::BindGroupEntry {
                     binding: 0,
                     resource: etalon::BindingResource::TextureView(&color_view),
@@ -285,7 +286,7 @@ impl WaterGpu {
                 color_format,
             });
         }
-        self.scene_snapshot.as_ref().expect("water scene snapshot")
+        self.scene_snapshot.as_ref()
     }
 
     /// Returns a render-attachment view for the opaque pre-water pass when the final SDR target
@@ -296,10 +297,9 @@ impl WaterGpu {
         width: u32,
         height: u32,
         color_format: etalon::TextureFormat,
-    ) -> &etalon::TextureView {
-        &self
-            .ensure_scene_snapshot(device, width, height, color_format)
-            .color_view
+    ) -> Option<&etalon::TextureView> {
+        self.ensure_scene_snapshot(device, width, height, color_format)
+            .map(|s| &s.color_view)
     }
 
     /// Copies opaque scene color (when `src_opaque_color` is provided) and authoritative scene
@@ -319,8 +319,15 @@ impl WaterGpu {
     ) {
         let w = width.max(1);
         let h = height.max(1);
-        self.ensure_scene_snapshot(device, w, h, color_format);
-        let snap = self.scene_snapshot.as_ref().expect("water scene snapshot");
+        if self.ensure_scene_snapshot(device, w, h, color_format).is_none() {
+            return;
+        }
+        let Some(pipes) = self.snapshot_pipelines.as_ref() else {
+            return;
+        };
+        let Some(snap) = self.scene_snapshot.as_ref() else {
+            return;
+        };
         if let Some(src_color) = src_opaque_color {
             encoder.copy_texture_to_texture(
                 etalon::TexelCopyTextureInfo {
@@ -344,7 +351,7 @@ impl WaterGpu {
         }
         let depth_bg = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("qualia-water-depth-copy-bg"),
-            layout: &self.snapshot_pipelines.depth_copy_bgl,
+            layout: &pipes.depth_copy_bgl,
             entries: &[etalon::BindGroupEntry {
                 binding: 0,
                 resource: etalon::BindingResource::TextureView(scene_depth_view),
@@ -372,7 +379,7 @@ impl WaterGpu {
                 multiview_mask: None,
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.snapshot_pipelines.depth_copy_pipeline);
+            pass.set_pipeline(&pipes.depth_copy_pipeline);
             pass.set_bind_group(0, &depth_bg, &[]);
             pass.draw(0..3, 0..1);
         }
@@ -394,14 +401,17 @@ impl WaterGpu {
         pass: &mut etalon::RenderPass<'a>,
         hdr: bool,
     ) {
-        if let Some(snap) = self.scene_snapshot.as_ref() {
+        if let (Some(snap), Some(pipes)) = (
+            self.scene_snapshot.as_ref(),
+            self.snapshot_pipelines.as_ref(),
+        ) {
             let pipe = if hdr {
-                self.snapshot_pipelines
+                pipes
                     .color_blit_hdr_pipeline
                     .as_ref()
-                    .unwrap_or(&self.snapshot_pipelines.color_blit_sdr_pipeline)
+                    .unwrap_or(&pipes.color_blit_sdr_pipeline)
             } else {
-                &self.snapshot_pipelines.color_blit_sdr_pipeline
+                &pipes.color_blit_sdr_pipeline
             };
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, &snap.color_blit_bind, &[]);

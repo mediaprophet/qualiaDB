@@ -210,6 +210,7 @@ impl PortalGpu {
             &core.mesh_model_layout,
             format,
             hdr_supported,
+            !is_wasm_emulated_gl,
         );
         wasm_yield_init().await;
         if init_aborted() {

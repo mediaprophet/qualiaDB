@@ -142,7 +142,7 @@ impl PortalGpu {
                 .sota16
                 .anvil_knobs
                 .map_or(true, |k| k.profile.as_u8() >= 1);
-        let need_water_split = self.water.has_geometry();
+        let need_water_split = self.water.has_geometry() && self.water.snapshot_supported();
         let can_copy_hdr_tex = self.bloom.is_some() && temporal_scene_view.is_none();
         let render_opaque_to_water_snap = need_water_split && !can_copy_hdr_tex;
 
@@ -170,7 +170,8 @@ impl PortalGpu {
             let opaque_target = if render_opaque_to_water_snap {
                 self.water
                     .opaque_prepass_color_view(&self.device, self.width, self.height, HDR_FORMAT)
-                    .clone()
+                    .cloned()
+                    .unwrap_or_else(|| scene_view.clone())
             } else {
                 scene_view.clone()
             };
@@ -296,7 +297,8 @@ impl PortalGpu {
             let opaque_target = if render_opaque_to_water_snap {
                 self.water
                     .opaque_prepass_color_view(&self.device, self.width, self.height, HDR_FORMAT)
-                    .clone()
+                    .cloned()
+                    .unwrap_or_else(|| scene_view.clone())
             } else {
                 scene_view.clone()
             };
