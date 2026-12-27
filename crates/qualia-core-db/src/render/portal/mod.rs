@@ -129,6 +129,7 @@ mod graphics;
 mod part_vertices;
 use graphics::PortalGraphicsState;
 mod recovery;
+mod sota_passes;
 mod texture_upload;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
