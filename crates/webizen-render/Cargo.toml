@@ -12,8 +12,9 @@ etalon-render = { workspace = true, features = ["gpu"] }
 bytemuck = { workspace = true, features = ["derive"] }
 log = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+prism = { workspace = true, features = ["wgsl-in", "spv-out", "glsl-out"] }
 
-[dependencies.qualia-core-db]
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies.qualia-core-db]
 path = "../qualia-core-db"
 optional = true
 default-features = false

@@ -555,13 +555,15 @@ impl SceneMeshAccum {
                     let joint_count = player.skinning_palette().len();
                     let next_used =
                         (self.animation.gpu_palette_joints_used as usize).saturating_add(joint_count);
-                    let gpu_joint_offset = if joint_count > 0
-                        && next_used <= crate::render::skeletal::MAX_GPU_SKIN_UNIFORM_JOINTS
-                    {
+                    const MAX_SCENE_GPU_PALETTE_JOINTS: usize = 4_096;
+                    if joint_count > 0 && next_used > MAX_SCENE_GPU_PALETTE_JOINTS {
+                        self.assets_refused += 1;
+                        return;
+                    }
+                    let gpu_joint_offset = if joint_count > 0 {
                         let offset = self.animation.gpu_palette_joints_used;
                         self.animation.gpu_palette_joints_used = next_used as u16;
-                        let mut verts =
-                            Vec::with_capacity(mesh.positions.len());
+                        let mut verts = Vec::with_capacity(mesh.positions.len());
                         for vi in 0..mesh.positions.len() {
                             if let Some(sw) = section.skin(vi) {
                                 let max_local = (joint_count.saturating_sub(1)) as u16;
@@ -609,20 +611,38 @@ impl SceneMeshAccum {
             self.animation.actors.push(actor);
         }
         if let Some(skl2) = parsed_skl2 {
-            self.animation
-                .skl2_rigs
-                .push(super::scene_animation::Skl2RigRecord {
+            let skl2_joints = skl2.joints.len();
+            let offset = self.animation.gpu_palette_joints_used;
+            let next_used = (offset as usize).saturating_add(skl2_joints);
+            if skl2_joints > 0 && next_used > super::skl2_runtime::MAX_SKL2_GPU_PALETTE_JOINTS {
+                self.assets_refused += 1;
+                return;
+            }
+            if skl2_joints > 0 {
+                let verts = super::skl2_runtime::build_skl2_skin_morph_vertices(
+                    &skl2,
+                    &mesh.positions,
+                    &mesh.triangles,
+                    offset,
+                );
+                match super::skl2_runtime::Skl2RuntimeActor::new(
+                    skl2,
                     organ_id_hash,
                     start_vertex,
-                    vertex_count: mesh.positions.len() as u32,
-                    source_version: skl2.source_version,
-                    joint_count: skl2.joints.len().min(u16::MAX as usize) as u16,
-                    landmark_count: skl2.landmarks.len().min(u16::MAX as usize) as u16,
-                    actuation_pathway_count: skl2
-                        .actuation_pathways
-                        .len()
-                        .min(u16::MAX as usize) as u16,
-                });
+                    mesh.positions.len() as u32,
+                    offset,
+                ) {
+                    Ok(skl2_actor) => {
+                        self.animation.gpu_palette_joints_used = next_used as u16;
+                        local_skin_morph = Some(verts);
+                        self.animation.skl2_actors.push(skl2_actor);
+                    }
+                    Err(_) => {
+                        self.assets_refused += 1;
+                        return;
+                    }
+                }
+            }
         }
         for k in 0..3 {
             if mesh.min[k] < self.gmin[k] {
@@ -819,6 +839,9 @@ impl SceneMeshAccum {
         Ok(())
     }
 }
+
+#[cfg(test)]
+use super::skl2_runtime::evaluate_skl2_rig_palette;
 
 #[cfg(test)]
 #[path = "scene_mesh_tests.rs"]

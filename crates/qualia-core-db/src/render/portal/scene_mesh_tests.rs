@@ -252,3 +252,63 @@ fn translucent_layer_promotes_material_to_blend_while_keeping_organs_opaque() {
     assert!((scene.colors[3][3] - 0.25).abs() < 1e-6);
 }
 
+#[test]
+fn skl2_live_evaluation_wires_all_regimes_and_admits_2048_joints() {
+    use crate::container_10d::skeletal_section::{
+        KinematicSolverRegime, SkeletalSectionPayload, Skl2JointDescriptorV2,
+        SwingTwistConeLimits, SKL2_NONE_INDEX,
+    };
+    let limits = SwingTwistConeLimits::default();
+    let regimes = [
+        KinematicSolverRegime::ArticulatedRigidBodyDca,
+        KinematicSolverRegime::CosseratRodContinuum,
+        KinematicSolverRegime::ExoskeletalCuticleShell,
+        KinematicSolverRegime::HydrostaticMuscularContinuum,
+    ];
+    let mut joints = Vec::new();
+    for (i, regime) in regimes.iter().enumerate() {
+        let parent = if i == 0 { SKL2_NONE_INDEX } else { (i - 1) as u16 };
+        joints.push(Skl2JointDescriptorV2::new(
+            (i + 1) as u64, parent, limits, *regime,
+            240.0, 0.30, 0.35, 1.2, 0, 1, 220,
+        ));
+    }
+    let payload = SkeletalSectionPayload::new(joints);
+    let eval = evaluate_skl2_rig_palette(&payload, 1.0 / 60.0).expect("evaluate skl2");
+    assert_eq!(eval.motors.len(), 4);
+    assert_eq!(eval.gpu_motors.len(), 4);
+    assert_eq!(eval.risk_summary.joint_count, 4);
+    assert!(eval.risk_summary.stability.eigenfrequency_rad_s > 0.0);
+    for m in &eval.motors {
+        assert!(crate::render::skeletal::valid_motor(m));
+    }
+
+    // Admit 8 rigs × 256 SKL2 joints = 2,048 joints total (far above legacy 128-joint UBO cap).
+    let base = material_asset(102, 0.5, 0.0);
+    let big_joints: Vec<Skl2JointDescriptorV2> = (0..256u16)
+        .map(|i| {
+            let parent = if i == 0 { SKL2_NONE_INDEX } else { i - 1 };
+            Skl2JointDescriptorV2::new(
+                (i as u64) + 100, parent, limits,
+                KinematicSolverRegime::ArticulatedRigidBodyDca,
+                220.0, 0.28, 0.1, 0.5, 0, 1, 200,
+            )
+        })
+        .collect();
+    let big_skl2 = SkeletalSectionPayload::new(big_joints).to_bytes_v2().unwrap();
+    let mut container = vec![0u8; base.len() + big_skl2.len() + 512];
+    let len = crate::container_10d::skeletal_container::attach_skeletal_section_into(
+        &base, &big_skl2, &mut container,
+    )
+    .unwrap();
+    let mut scene = SceneMeshAccum::new();
+    for _ in 0..8 {
+        scene.append_asset_10d(&container[..len], [1.0; 4]);
+    }
+    assert_eq!(scene.assets_loaded, 8);
+    assert_eq!(scene.assets_refused, 0);
+    assert_eq!(scene.animation.gpu_palette_joints_used, 2_048);
+    assert_eq!(scene.animation.skl2_actors.len(), 8);
+    assert_eq!(scene.skin_morph.len(), scene.positions.len());
+    assert!(scene.skin_morph.last().unwrap().joints[0] >= 1_792);
+}

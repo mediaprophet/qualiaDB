@@ -156,9 +156,229 @@ pub fn ingest_portal_texture(
     ingest_portal_texture_with_max_dim(mime, bytes, DEFAULT_MAX_TEXTURE_DIMENSION, None)
 }
 
+#[cfg(feature = "gpu-runtime")]
+fn resolve_basis_hardware_target(
+    requested_srgb: bool,
+    supported_features: etalon::Features,
+) -> Option<(CompressedGpuFormat, basisu::TargetFormat)> {
+    if supported_features.contains(etalon::Features::TEXTURE_COMPRESSION_BC) {
+        let fmt = if requested_srgb {
+            CompressedGpuFormat::Bc7RgbaUnormSrgb
+        } else {
+            CompressedGpuFormat::Bc7RgbaUnorm
+        };
+        Some((fmt, basisu::TargetFormat::Bc7Rgba))
+    } else if supported_features.contains(etalon::Features::TEXTURE_COMPRESSION_ASTC) {
+        let fmt = if requested_srgb {
+            CompressedGpuFormat::Astc4x4UnormSrgb
+        } else {
+            CompressedGpuFormat::Astc4x4Unorm
+        };
+        Some((fmt, basisu::TargetFormat::Astc4x4Rgba))
+    } else if supported_features.contains(etalon::Features::TEXTURE_COMPRESSION_ETC2) {
+        let fmt = if requested_srgb {
+            CompressedGpuFormat::Etc2Rgb8A8UnormSrgb
+        } else {
+            CompressedGpuFormat::Etc2Rgb8A8Unorm
+        };
+        Some((fmt, basisu::TargetFormat::Etc2Rgba))
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "gpu-runtime")]
+fn transcode_basis_ktx2_compressed_mips(
+    document: &Ktx2Document<'_>,
+    raw_bytes: &[u8],
+    digest: [u8; 32],
+    format: CompressedGpuFormat,
+    basis_target: basisu::TargetFormat,
+    max_dim: u32,
+) -> Result<Option<CompressedKtx2Payload>, PortalTextureError> {
+    use etalon_render::texture_codec::transcode::transcode_basis_ktx2_level_to_target;
+
+    if document.pixel_width == 0
+        || document.pixel_height == 0
+        || document.pixel_width > PORTAL_TEXTURE_DECODE_LIMITS.max_width
+        || document.pixel_height > PORTAL_TEXTURE_DECODE_LIMITS.max_height
+    {
+        return Err(PortalTextureError::Decode(
+            TextureDecodeError::DimensionsExceedLimit,
+        ));
+    }
+    let level_count = (document.level_count().max(1)).min(32);
+    let base_mip = select_ktx2_resident_base_mip(document, max_dim);
+    let base_w = (document.pixel_width >> base_mip).max(1);
+    let base_h = (document.pixel_height >> base_mip).max(1);
+    if base_w < 4 || base_h < 4 || base_w % 4 != 0 || base_h % 4 != 0 {
+        return Ok(None);
+    }
+
+    let block_bytes = format.bytes_per_4x4_block();
+    let mut mips = Vec::new();
+    let mut total_bytes: u64 = 0;
+    let mut resolved_space = TextureColorSpace::from(document.dfd_color_space());
+
+    for idx in base_mip..level_count {
+        let mip_w = (document.pixel_width >> idx).max(1);
+        let mip_h = (document.pixel_height >> idx).max(1);
+        if mip_w < 4 || mip_h < 4 || mip_w % 4 != 0 || mip_h % 4 != 0 {
+            break;
+        }
+        let blocks_x = mip_w / 4;
+        let blocks_y = mip_h / 4;
+        let bytes_per_row = blocks_x
+            .checked_mul(block_bytes)
+            .ok_or(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ))?;
+        let expected_len = (bytes_per_row as usize)
+            .checked_mul(blocks_y as usize)
+            .ok_or(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ))?;
+        let remaining = PORTAL_TEXTURE_DECODE_LIMITS
+            .max_decoded_bytes
+            .saturating_sub(total_bytes as usize);
+        if expected_len > remaining {
+            return Err(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ));
+        }
+        let (tw, th, blocks, cspace) =
+            transcode_basis_ktx2_level_to_target(raw_bytes, idx as u32, basis_target, remaining)
+                .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        if tw != mip_w || th != mip_h || blocks.len() != expected_len {
+            return Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage));
+        }
+        resolved_space = TextureColorSpace::from(cspace);
+        total_bytes = total_bytes.saturating_add(expected_len as u64);
+        mips.push(CompressedMipLevel {
+            width: mip_w,
+            height: mip_h,
+            bytes_per_row,
+            block_rows: blocks_y,
+            blocks,
+        });
+    }
+
+    if mips.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(CompressedKtx2Payload {
+        digest,
+        format,
+        width: base_w,
+        height: base_h,
+        color_space: resolved_space,
+        total_resident_bytes: total_bytes,
+        mips,
+    }))
+}
+
+#[cfg(feature = "gpu-runtime")]
+fn extract_zstd_compressed_ktx2_mips(
+    document: &Ktx2Document<'_>,
+    digest: [u8; 32],
+    format: CompressedGpuFormat,
+    max_dim: u32,
+) -> Result<Option<CompressedKtx2Payload>, PortalTextureError> {
+    use etalon_render::texture_codec::transcode::decompress_zstd_exact;
+    use etalon_render::texture_codec::Ktx2Supercompression;
+
+    if document.supercompression() != Ktx2Supercompression::Zstd {
+        return Ok(None);
+    }
+    if document.pixel_width == 0
+        || document.pixel_height == 0
+        || document.pixel_width > PORTAL_TEXTURE_DECODE_LIMITS.max_width
+        || document.pixel_height > PORTAL_TEXTURE_DECODE_LIMITS.max_height
+    {
+        return Err(PortalTextureError::Decode(
+            TextureDecodeError::DimensionsExceedLimit,
+        ));
+    }
+    let level_count = (document.level_count().max(1)).min(32);
+    let base_mip = select_ktx2_resident_base_mip(document, max_dim);
+    let base_w = (document.pixel_width >> base_mip).max(1);
+    let base_h = (document.pixel_height >> base_mip).max(1);
+    if base_w < 4 || base_h < 4 || base_w % 4 != 0 || base_h % 4 != 0 {
+        return Ok(None);
+    }
+    let block_bytes = format.bytes_per_4x4_block();
+    let mut mips = Vec::new();
+    let mut total_bytes: u64 = 0;
+
+    for idx in base_mip..level_count {
+        let mip_w = (document.pixel_width >> idx).max(1);
+        let mip_h = (document.pixel_height >> idx).max(1);
+        if mip_w < 4 || mip_h < 4 || mip_w % 4 != 0 || mip_h % 4 != 0 {
+            break;
+        }
+        let Some(level) = document.level(idx) else {
+            break;
+        };
+        let blocks_x = mip_w / 4;
+        let blocks_y = mip_h / 4;
+        let bytes_per_row = blocks_x
+            .checked_mul(block_bytes)
+            .ok_or(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ))?;
+        let expected_len = (bytes_per_row as usize)
+            .checked_mul(blocks_y as usize)
+            .ok_or(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ))?;
+        let decompressed_len = usize::try_from(level.uncompressed_byte_length).map_err(|_| {
+            PortalTextureError::Decode(TextureDecodeError::DecodedImageExceedsLimit)
+        })?;
+        if decompressed_len < expected_len
+            || decompressed_len > PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes
+        {
+            return Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage));
+        }
+        let mut raw_blocks = decompress_zstd_exact(
+            level.bytes,
+            decompressed_len,
+            PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes,
+        )
+        .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        raw_blocks.truncate(expected_len);
+        total_bytes = total_bytes.saturating_add(expected_len as u64);
+        if total_bytes > PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes as u64 {
+            return Err(PortalTextureError::Decode(
+                TextureDecodeError::DecodedImageExceedsLimit,
+            ));
+        }
+        mips.push(CompressedMipLevel {
+            width: mip_w,
+            height: mip_h,
+            bytes_per_row,
+            block_rows: blocks_y,
+            blocks: raw_blocks,
+        });
+    }
+
+    if mips.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(CompressedKtx2Payload {
+        digest,
+        format,
+        width: base_w,
+        height: base_h,
+        color_space: TextureColorSpace::from(document.color_space()),
+        total_resident_bytes: total_bytes,
+        mips,
+    }))
+}
+
 /// Inspects `supported_features` (`TEXTURE_COMPRESSION_BC`, `TEXTURE_COMPRESSION_ETC2`,
 /// `TEXTURE_COMPRESSION_ASTC`) and returns a `4px` block-aligned [`PortalTextureIngest::CompressedKtx2`]
-/// mip chain when natively supported by the GPU adapter (`4–8x` VRAM savings), falling back
+/// mip chain when natively supported by the GPU adapter (`4–8x` VRAM savings) — including
+/// Basis Universal UASTC/ETC1S transcoding and cross-platform Zstd supercompression — falling back
 /// seamlessly to [`ingest_portal_texture_with_max_dim`] (`Rgba8` transcode) otherwise.
 #[cfg(feature = "gpu-runtime")]
 pub fn ingest_portal_texture_for_gpu(
@@ -182,6 +402,24 @@ pub fn ingest_portal_texture_for_gpu(
         validate_image_signature(mime_type, bytes).map_err(|_| PortalTextureError::Signature)?;
         let document = Ktx2Document::parse(bytes)
             .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        let digest: [u8; 32] = Sha256::digest(bytes).into();
+        if etalon_render::texture_codec::transcode::is_basis_universal_ktx2(&document) {
+            if let Some((comp_fmt, basis_target)) =
+                resolve_basis_hardware_target(requested_srgb, supported_features)
+            {
+                if let Some(payload) = transcode_basis_ktx2_compressed_mips(
+                    &document,
+                    bytes,
+                    digest,
+                    comp_fmt,
+                    basis_target,
+                    effective_max_dim,
+                )? {
+                    return Ok(PortalTextureIngest::CompressedKtx2(payload));
+                }
+            }
+            return ingest_portal_texture_with_max_dim(mime, bytes, max_dim, semantic);
+        }
         // Note: role 1 (`Normal`) with 2-channel BC5/EAC_RG11 requires 3-channel tangent Z in
         // `mesh.wgsl` (`sample.xyz * 2.0 - 1.0`), so 2-channel BC5/EAC normal maps transcode to
         // Z-reconstructed RGBA8 when `semantic == Some(CpuTextureMipSemantic::Normal)` while
@@ -196,8 +434,15 @@ pub fn ingest_portal_texture_for_gpu(
                 requested_srgb,
                 supported_features,
             ) {
-                let digest: [u8; 32] = Sha256::digest(bytes).into();
                 if let Some(payload) = compressed::extract_compressed_ktx2_mips(
+                    &document,
+                    digest,
+                    comp_fmt,
+                    effective_max_dim,
+                )? {
+                    return Ok(PortalTextureIngest::CompressedKtx2(payload));
+                }
+                if let Some(payload) = extract_zstd_compressed_ktx2_mips(
                     &document,
                     digest,
                     comp_fmt,
@@ -345,9 +590,13 @@ fn transcode_ktx2_resident_window(
     digest: [u8; 32],
     max_dim: u32,
 ) -> Result<Option<DecodedPortalRgba8>, PortalTextureError> {
+    use etalon_render::texture_codec::transcode::{
+        decompress_zstd_exact, is_basis_universal_ktx2, transcode_basis_ktx2_level_into,
+    };
     use etalon_render::texture_codec::{
         decode_bc5_image_into, decode_compressed_image_to_rgba8, decode_eac_rg11_image_into,
         transcode_ktx2_into, CompressedBlockFormat, Ktx2Supercompression, TranscodeTargetFormat,
+        VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
     };
 
     if document.pixel_width == 0
@@ -373,31 +622,73 @@ fn transcode_ktx2_resident_window(
             TextureDecodeError::DecodedImageExceedsLimit,
         ));
     }
+
+    // Basis Universal KTX2 (UASTC uncompressed/Zstd and ETC1S BasisLZ) -> exact RGBA8 on all targets.
+    if is_basis_universal_ktx2(document) {
+        let mut output = vec![0u8; rgba8_len];
+        let info = transcode_basis_ktx2_level_into(
+            raw_bytes,
+            base_mip as u32,
+            TranscodeTargetFormat::Rgba8,
+            &mut output,
+        )
+        .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+        if info.width != mip_w || info.height != mip_h || info.output_bytes != rgba8_len {
+            return Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage));
+        }
+        return Ok(Some(DecodedPortalRgba8 {
+            digest,
+            width: mip_w,
+            height: mip_h,
+            rgba8: output,
+            color_space: TextureColorSpace::from(info.color_space),
+        }));
+    }
+
     let Some(level) = document.level(base_mip) else {
         return Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage));
     };
 
-    #[cfg(not(target_arch = "wasm32"))]
-    let mut zstd_scratch: Vec<u8> = Vec::new();
+    let zstd_scratch: Vec<u8>;
     let uncompressed_blocks: &[u8] = match document.supercompression() {
         Ktx2Supercompression::None => level.bytes,
-        #[cfg(not(target_arch = "wasm32"))]
         Ktx2Supercompression::Zstd => {
             let decompressed_len = usize::try_from(level.uncompressed_byte_length).map_err(|_| {
                 PortalTextureError::Decode(TextureDecodeError::DecodedImageExceedsLimit)
             })?;
-            if decompressed_len > PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes {
+            if decompressed_len == 0
+                || decompressed_len > PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes
+            {
                 return Err(PortalTextureError::Decode(
                     TextureDecodeError::DecodedImageExceedsLimit,
                 ));
             }
-            zstd_scratch.resize(decompressed_len, 0);
-            zstd::bulk::decompress_to_buffer(level.bytes, &mut zstd_scratch)
-                .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
+            zstd_scratch = decompress_zstd_exact(
+                level.bytes,
+                decompressed_len,
+                PORTAL_TEXTURE_DECODE_LIMITS.max_decoded_bytes,
+            )
+            .map_err(|_| PortalTextureError::Decode(TextureDecodeError::InvalidImage))?;
             &zstd_scratch
         }
         _ => return Ok(None),
     };
+
+    // Zstd-supercompressed RGBA8 KTX2 (required on wasm32 where inspect_hmc_texture_plan routes Zstd here).
+    if document.vk_format == VK_FORMAT_R8G8B8A8_UNORM
+        || document.vk_format == VK_FORMAT_R8G8B8A8_SRGB
+    {
+        if uncompressed_blocks.len() != rgba8_len {
+            return Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage));
+        }
+        return Ok(Some(DecodedPortalRgba8 {
+            digest,
+            width: mip_w,
+            height: mip_h,
+            rgba8: uncompressed_blocks.to_vec(),
+            color_space: TextureColorSpace::from(document.color_space()),
+        }));
+    }
 
     if let Some(block_format) = CompressedBlockFormat::from_vk_format(document.vk_format) {
         let mut output = vec![0u8; rgba8_len];
@@ -797,5 +1088,136 @@ mod tests {
         };
         assert_eq!((tex0.width, tex0.height), (8, 8));
         assert_eq!(&tex0.rgba8[..4], &[255, 0, 0, 255]);
+    }
+
+    fn build_uastc_2level_8x8_ktx2(
+        mip0_rgba: [u8; 4],
+        mip1_rgba: [u8; 4],
+        zstd_compress: bool,
+    ) -> Vec<u8> {
+        let solid = |c: [u8; 4]| -> [u8; 16] {
+            let bits: u128 = 0x17u128
+                | (u128::from(c[0]) << 5)
+                | (u128::from(c[1]) << 13)
+                | (u128::from(c[2]) << 21)
+                | (u128::from(c[3]) << 29);
+            bits.to_le_bytes()
+        };
+        let mut raw_m0 = Vec::with_capacity(64);
+        let b0 = solid(mip0_rgba);
+        for _ in 0..4 {
+            raw_m0.extend_from_slice(&b0);
+        }
+        let raw_m1 = solid(mip1_rgba).to_vec();
+        let (p0, p1) = if zstd_compress {
+            (
+                ruzstd::encoding::compress_to_vec(&raw_m0[..], ruzstd::encoding::CompressionLevel::Fastest),
+                ruzstd::encoding::compress_to_vec(&raw_m1[..], ruzstd::encoding::CompressionLevel::Fastest),
+            )
+        } else {
+            (raw_m0.clone(), raw_m1.clone())
+        };
+        let dfd_ofs = 128usize; // 80 header + 2 * 24 level entries
+        let dfd_len = 44usize;
+        let l1_ofs = dfd_ofs + dfd_len; // 172 (4-byte aligned, zero pad)
+        let l0_ofs = l1_ofs + p1.len();
+        let mut bytes = vec![0u8; l0_ofs + p0.len()];
+        bytes[..12].copy_from_slice(&KTX2_IDENTIFIER);
+        bytes[12..16].copy_from_slice(&0u32.to_le_bytes());
+        bytes[16..20].copy_from_slice(&1u32.to_le_bytes());
+        bytes[20..24].copy_from_slice(&8u32.to_le_bytes());
+        bytes[24..28].copy_from_slice(&8u32.to_le_bytes());
+        bytes[36..40].copy_from_slice(&1u32.to_le_bytes());
+        bytes[40..44].copy_from_slice(&2u32.to_le_bytes());
+        bytes[44..48].copy_from_slice(&(if zstd_compress { 2u32 } else { 0u32 }).to_le_bytes());
+        bytes[48..52].copy_from_slice(&(dfd_ofs as u32).to_le_bytes());
+        bytes[52..56].copy_from_slice(&(dfd_len as u32).to_le_bytes());
+        // Level 0 (8x8 = 64 B uncompressed)
+        bytes[80..88].copy_from_slice(&(l0_ofs as u64).to_le_bytes());
+        bytes[88..96].copy_from_slice(&(p0.len() as u64).to_le_bytes());
+        bytes[96..104].copy_from_slice(&(raw_m0.len() as u64).to_le_bytes());
+        // Level 1 (4x4 = 16 B uncompressed)
+        bytes[104..112].copy_from_slice(&(l1_ofs as u64).to_le_bytes());
+        bytes[112..120].copy_from_slice(&(p1.len() as u64).to_le_bytes());
+        bytes[120..128].copy_from_slice(&(raw_m1.len() as u64).to_le_bytes());
+        // 44-byte UASTC sRGB DFD
+        bytes[dfd_ofs..dfd_ofs + 4].copy_from_slice(&44u32.to_le_bytes());
+        bytes[dfd_ofs + 8..dfd_ofs + 12].copy_from_slice(&((40u32 << 16) | 2).to_le_bytes());
+        let dfd_bits = 166u32 | (1u32 << 8) | (2u32 << 16);
+        bytes[dfd_ofs + 12..dfd_ofs + 16].copy_from_slice(&dfd_bits.to_le_bytes());
+        bytes[dfd_ofs + 16..dfd_ofs + 20].copy_from_slice(&0x0000_0303u32.to_le_bytes());
+        bytes[dfd_ofs + 20..dfd_ofs + 24].copy_from_slice(&16u32.to_le_bytes());
+        bytes[dfd_ofs + 28..dfd_ofs + 32].copy_from_slice(&((127u32 << 16) | (3u32 << 24)).to_le_bytes());
+        bytes[dfd_ofs + 40..dfd_ofs + 44].copy_from_slice(&u32::MAX.to_le_bytes());
+        bytes[l1_ofs..l1_ofs + p1.len()].copy_from_slice(&p1);
+        bytes[l0_ofs..l0_ofs + p0.len()].copy_from_slice(&p0);
+        bytes
+    }
+
+    #[test]
+    fn ktx2_uastc_and_zstd_uastc_transcode_resident_mips_and_hardware_blocks() {
+        let red = [220u8, 30, 40, 255];
+        let green = [25u8, 210, 60, 255];
+        for zstd_compress in [false, true] {
+            let bytes = build_uastc_2level_8x8_ktx2(red, green, zstd_compress);
+            let mip1 = ingest_portal_texture_with_max_dim(Some("image/ktx2"), &bytes, 4, None)
+                .expect("UASTC mip 1 transcode");
+            let PortalTextureIngest::Rgba8(tex1) = mip1 else {
+                panic!("expected Rgba8, got {mip1:?}");
+            };
+            assert_eq!((tex1.width, tex1.height), (4, 4));
+            assert_eq!(&tex1.rgba8[..4], &green);
+
+            let mip0 = ingest_portal_texture(Some("image/ktx2"), &bytes).expect("UASTC mip 0");
+            let PortalTextureIngest::Rgba8(tex0) = mip0 else {
+                panic!("expected Rgba8, got {mip0:?}");
+            };
+            assert_eq!((tex0.width, tex0.height), (8, 8));
+            assert_eq!(&tex0.rgba8[..4], &red);
+
+            #[cfg(feature = "gpu-runtime")]
+            {
+                let bc = ingest_portal_texture_for_gpu(
+                    Some("image/ktx2"),
+                    &bytes,
+                    4096,
+                    None,
+                    etalon::Features::TEXTURE_COMPRESSION_BC,
+                    true,
+                )
+                .expect("UASTC -> BC7 hardware transcode");
+                let PortalTextureIngest::CompressedKtx2(payload) = bc else {
+                    panic!("expected CompressedKtx2 BC7, got {bc:?}");
+                };
+                assert_eq!(payload.format, CompressedGpuFormat::Bc7RgbaUnormSrgb);
+                assert_eq!((payload.width, payload.height), (8, 8));
+                assert_eq!(payload.mips.len(), 2);
+
+                let astc = ingest_portal_texture_for_gpu(
+                    Some("image/ktx2"),
+                    &bytes,
+                    4096,
+                    None,
+                    etalon::Features::TEXTURE_COMPRESSION_ASTC,
+                    false,
+                )
+                .expect("UASTC -> ASTC 4x4 hardware transcode");
+                let PortalTextureIngest::CompressedKtx2(astc_payload) = astc else {
+                    panic!("expected CompressedKtx2 ASTC, got {astc:?}");
+                };
+                assert_eq!(astc_payload.format, CompressedGpuFormat::Astc4x4Unorm);
+
+                let fallback = ingest_portal_texture_for_gpu(
+                    Some("image/ktx2"),
+                    &bytes,
+                    4096,
+                    None,
+                    etalon::Features::empty(),
+                    true,
+                )
+                .expect("UASTC fallback to RGBA8 when GPU has no compressed features");
+                assert!(matches!(fallback, PortalTextureIngest::Rgba8(_)));
+            }
+        }
     }
 }

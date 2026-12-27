@@ -819,16 +819,17 @@ mod tests {
         let mut buf = vec![0u8; buf_size];
         let report = build_lod_chain(&mesh, options, &mut buf).unwrap();
 
+        let encoded = &buf[..report.total_bytes];
         let offsets = level_offsets(&report);
 
         // Parse LOD 0 and verify it matches the source.
-        let lod0 = parse_lod_level(&buf, &offsets, 0).unwrap();
+        let lod0 = parse_lod_level(encoded, &offsets, 0).unwrap();
         assert_eq!(lod0.positions.len(), mesh.positions.len());
         assert_eq!(lod0.triangles.len(), mesh.triangles.len());
 
         // Parse any additional LODs.
         for (i, lvl) in report.levels.iter().enumerate() {
-            let decoded = parse_lod_level(&buf, &offsets, i).unwrap();
+            let decoded = parse_lod_level(encoded, &offsets, i).unwrap();
             assert_eq!(
                 decoded.positions.len(),
                 lvl.vertices,

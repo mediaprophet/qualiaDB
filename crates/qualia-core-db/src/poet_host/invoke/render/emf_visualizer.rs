@@ -27,7 +27,7 @@ fn parse_cell(rec: &Value, span: Span, i: usize) -> Result<EmfFieldCell, Diagnos
     let frequency = args::rec_f64(rec, "frequency").unwrap_or(0.0) as f32;
     let scale = args::rec_f64(rec, "scale").unwrap_or(0.0) as f32;
     let attention_depth = args::rec_f64(rec, "attention_depth").unwrap_or(0.0) as f32;
-    let epistemic_weight = args::rec_f64(rec, "epistemic_weight").unwrap_or(0.0) as f32;
+    let epistemic_weight = args::rec_f64(rec, "epistemic_weight").unwrap_or(1.0) as f32;
     let topological_spin = args::rec_f64(rec, "topological_spin").unwrap_or(0.0) as f32;
     let temporal_decay = args::rec_f64(rec, "temporal_decay").unwrap_or(0.0) as f32;
     let entropy_bias = args::rec_f64(rec, "entropy_bias").unwrap_or(0.0) as f32;

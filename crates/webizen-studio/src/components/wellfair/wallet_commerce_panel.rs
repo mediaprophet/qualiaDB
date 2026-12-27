@@ -1,6 +1,5 @@
-//! Multi-Chain Sovereign Wallet & Cooperative Commerce Panel.
-//!
-//! Copyright (c) 2026 Timothy Charles Holborn. All rights reserved.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! Multi-Chain Human-Agency Wallet & Cooperative Commerce Panel.
 
 use super::host_client::add_ledger_entry;
 use aether::prelude::*;
@@ -188,7 +187,7 @@ pub fn WellfairWalletCommercePanel() -> Element {
             style: "padding:0.85rem;border:1px solid var(--qualia-border,#ddd);border-radius:10px;background:var(--qualia-surface,#fafafa);margin-bottom:0.85rem;",
             super::shared::DomainChrome { domain: "Finance", chip: "Qap · Multi-Chain Wallet & Cooperative Commerce", show_memory: true }
             div { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;flex-wrap:wrap;gap:6px;",
-                h2 { style: "margin:0;font-size:1rem;color:var(--qualia-text,#1e293b);", "Multi-Chain Sovereign Wallet & Commerce Ledger" }
+                h2 { style: "margin:0;font-size:1rem;color:var(--qualia-text,#1e293b);", "Multi-Chain Human-Agency Wallet & Commerce Ledger" }
             }
             p { style: "margin:0 0 0.75rem;font-size:0.74rem;color:var(--qualia-text-muted,#666);",
                 "Non-custodial cryptographic keys, deterministic hardware addresses, and cross-chain cooperative settlements backed by 48-byte Super-Quins."
@@ -233,7 +232,7 @@ pub fn WellfairWalletCommercePanel() -> Element {
                 div { style: "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;",
                     div {
                         strong { style: "font-size:.84rem;color:var(--accent-cyan,#0284c7);", "🌐 Permissive Commons & SDN Routing Quota" }
-                        p { style: "margin:2px 0 0;font-size:.70rem;color:var(--qualia-text-muted,#64748b);", "Hardware-enforced SDN permissive routing lanes (metadata bits 61..62) paired with sovereign wallet settlements." }
+                        p { style: "margin:2px 0 0;font-size:.70rem;color:var(--qualia-text-muted,#64748b);", "Hardware-enforced SDN permissive routing lanes (metadata bits 61..62) paired with personal-custody wallet settlements." }
                     }
                     button {
                         r#type: "button",

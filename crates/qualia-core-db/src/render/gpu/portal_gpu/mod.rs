@@ -14,6 +14,7 @@ mod gi_reflections_pipelines;
 pub(super) mod holograph;
 pub(super) mod indirect_slab;
 mod indirect_slab_cull;
+mod indirect_slab_hzb;
 mod indirect_slab_pipelines;
 mod indirect_slab_record;
 pub(super) mod init;
@@ -21,17 +22,20 @@ mod init_pipelines;
 mod init_resources;
 pub(super) mod lighting_passes;
 pub(super) mod meshlet_dag_gpu;
+pub(super) mod msaa_foliage;
 pub(super) mod picking;
 pub(super) mod post_optics;
 pub(super) mod readback;
 pub(super) mod refraction_glass;
 mod refraction_glass_pipelines;
 pub(super) mod render_frame;
+mod render_frame_bloom;
 mod render_frame_hdr;
 mod render_frame_sdr;
 mod section_plane;
 pub(super) mod settings;
 pub(super) mod skinning;
+pub(super) mod slot_buffers;
 pub(super) mod sota16_bundle;
 pub(super) mod svt;
 mod svt_atlas;
@@ -44,6 +48,7 @@ pub(super) mod uniforms;
 pub(super) mod verification;
 pub(super) mod volumetric_fog;
 mod volumetric_fog_composite;
+pub(super) mod volumetric_fog_plume;
 pub(super) mod wind_field;
 
 /// Canonical vertical field of view in radians matching `CAMERA_TAN_HALF_FOV` (`tan(pi/8)`).
@@ -51,6 +56,10 @@ pub const PORTAL_FOV_Y_RAD: f32 = core::f32::consts::FRAC_PI_4;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(super) mod tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod sota01b_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod sota01c_gpu_slot_tests;
 
 /// Effective read-only storage buffer binding limit in bytes.
 ///

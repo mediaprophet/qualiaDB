@@ -15,6 +15,13 @@ pub(super) fn create_pipeline(
         bind_group_layouts: &[Some(camera_layout)],
         immediate_size: 0,
     });
+    let encode_srgb =
+        if format != super::HDR_FORMAT && !format.has_srgb_suffix() {
+            1.0
+        } else {
+            0.0
+        };
+    let frag_constants = [("u_encode_srgb", encode_srgb)];
     device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
         label: Some("qualia-analytic-sky-pipeline"),
         layout: Some(&layout),
@@ -27,7 +34,10 @@ pub(super) fn create_pipeline(
         fragment: Some(etalon::FragmentState {
             module: &shader,
             entry_point: Some("fragment_main"),
-            compilation_options: Default::default(),
+            compilation_options: etalon::PipelineCompilationOptions {
+                constants: &frag_constants,
+                ..Default::default()
+            },
             targets: &[Some(etalon::ColorTargetState {
                 format,
                 blend: None,

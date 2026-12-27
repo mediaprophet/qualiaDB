@@ -11,6 +11,7 @@ pub(super) struct MaterialDraw {
     pub material_offset: u32,
     pub material_index: usize,
     pub opacity_mode: OpacityMode,
+    pub double_sided: bool,
     pub missing_material_maps: bool,
     pub center: [f32; 3],
     /// Conservative model-space bounds used by shadow-cascade range culling.
@@ -62,6 +63,7 @@ pub(super) fn build_material_draws(
             ));
         }
         let uniform = super::materials::MaterialUniform::from(&materials[material_index]);
+        let mat = &materials[material_index];
         draws.push(MaterialDraw {
             first_index: range.first_index,
             index_count: range.index_count,
@@ -69,7 +71,8 @@ pub(super) fn build_material_draws(
             vertex_max: vmax,
             material_offset: offset,
             material_index,
-            opacity_mode: materials[material_index].opacity_mode,
+            opacity_mode: mat.opacity_mode,
+            double_sided: mat.double_sided || mat.thin_walled,
             missing_material_maps: super::material_pipelines::has_missing_maps(
                 uniform.flags[0],
                 uniform.texture_flags,

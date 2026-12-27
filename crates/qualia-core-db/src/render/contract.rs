@@ -10,11 +10,11 @@ pub const PROJECTOR_GROUP1_BINDINGS: &[u32] = &[0];
 /// Rust ambient layout — binding 4 is reserved for `ObserverStandpoint` (not yet in WGSL).
 pub const AMBIENT_GROUP0_BINDINGS: &[u32] = &[0, 1, 2, 3, 4];
 pub const BLOOM_GROUP0_BINDINGS: &[u32] = &[0, 1, 2, 3, 4];
-/// Mesh frame group: camera/observer plus shadow, AO, atmosphere, and cubemap IBL bindings.
+/// Mesh frame group: camera/observer plus shadow, AO, atmosphere, cubemap IBL, cluster lights, DDGI, and wind grid bindings.
 pub const MESH_GROUP0_BINDINGS: &[u32] = &[
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
 ];
-pub const MESH_GROUP1_BINDINGS: &[u32] = &[0, 1];
+pub const MESH_GROUP1_BINDINGS: &[u32] = &[0, 1, 2];
 /// Dynamic material factors, six textures, six samplers, and the environment probe contract.
 pub const MESH_GROUP2_BINDINGS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 pub const MESH_GROUP3_BINDINGS: &[u32] = &[0];

@@ -1,7 +1,6 @@
-//! 2-phase HZB depth pyramid rasterizer, GPU indirect culling dispatch, GPU counter readback,
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! GPU compute HZB depth mip pyramid dispatch, GPU indirect culling, GPU counter readback,
 //! and `PortalGpu` slab API (`WP-SOTA-10`).
-//!
-//! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
 
 #[cfg(not(target_arch = "wasm32"))]
 use etalon_render::biome_scatter::SlabCullCountersGpu;
@@ -9,9 +8,9 @@ use etalon_render::biome_scatter::{
     BiomeWindUniformGpu, SlabCullInputGpu, SlabCullStats, SlabInstanceVertex, SlabShadingMode,
 };
 use etalon_render::indirect_cull::{
-    build_hzb_mip_chain_zero_heap, cull_and_select_lod_indirect_with_viewport_zero_heap,
-    CullUniformsGpu, DrawIndexedIndirectCommand, HzbPyramidView, InstanceCullDescriptor,
-    RepresentationPolicy, DEFAULT_MIN_CULL_RADIUS_PX,
+    cull_and_select_lod_indirect_with_viewport_zero_heap, CullUniformsGpu,
+    DrawIndexedIndirectCommand, InstanceCullDescriptor, RepresentationPolicy,
+    DEFAULT_MIN_CULL_RADIUS_PX,
 };
 use etalon_render::instance_culling::extract_frustum_planes;
 use etalon_render::mesh_slab::{
@@ -24,24 +23,17 @@ use super::indirect_slab::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use super::indirect_slab_pipelines::readback_gpu_bytes;
-use super::indirect_slab_pipelines::{rasterize_hzb_triangles, upload_slab_array_texture};
+use super::indirect_slab_pipelines::upload_slab_array_texture;
 
 impl IndirectSlabGpu {
     pub(in crate::render::gpu) fn set_hzb_occluders(
         &mut self,
+        device: &etalon::Device,
         positions: &[[f32; 3]],
         indices: &[u32],
     ) {
-        self.hzb_occluder_tris.clear();
-        for tri in indices.chunks_exact(3) {
-            let (Some(&a), Some(&b), Some(&c)) = (
-                positions.get(tri[0] as usize),
-                positions.get(tri[1] as usize),
-                positions.get(tri[2] as usize),
-            ) else {
-                continue;
-            };
-            self.hzb_occluder_tris.push((a, b, c));
+        if let Some(hzb) = self.hzb_builder.as_mut() {
+            hzb.upload_occluder_mesh(device, positions, indices);
         }
     }
 
@@ -58,6 +50,8 @@ impl IndirectSlabGpu {
         viewport_h: u32,
         tan_half_fov: f32,
         time: f32,
+        scene_depth_view: &etalon::TextureView,
+        scene_depth_extent: (u32, u32),
     ) -> Option<SlabCullStats> {
         let mut wind = self.wind_uniform;
         wind.time_and_params[0] = time;
@@ -69,23 +63,6 @@ impl IndirectSlabGpu {
             self.last_stats = SlabCullStats::default();
             return None;
         }
-        let enable_hzb = !self.hzb_occluder_tris.is_empty();
-        if enable_hzb {
-            rasterize_hzb_triangles(
-                &self.hzb_occluder_tris,
-                &view_proj,
-                HZB_BASE_DIM,
-                &mut self.hzb_mip0,
-            );
-        } else {
-            self.hzb_mip0.fill(1.0);
-        }
-        let (_written, mip_slices, mip_count) = build_hzb_mip_chain_zero_heap(
-            &self.hzb_mip0,
-            HZB_BASE_DIM,
-            HZB_BASE_DIM,
-            &mut self.hzb_pyramid,
-        );
         let focal_px = (0.5 * viewport_h.max(1) as f32) / tan_half_fov.max(1e-4);
         let planes = extract_frustum_planes(&view_proj);
         let mut plane_vecs = [[0.0f32; 4]; 6];
@@ -98,31 +75,46 @@ impl IndirectSlabGpu {
             ];
         }
         let total = self.instances.len().min(MAX_SLAB_INSTANCES);
-        let uniforms = CullUniformsGpu {
-            view_proj,
-            view_matrix,
-            frustum_planes: plane_vecs,
-            camera_pos_and_focal_px: [camera_pos[0], camera_pos[1], camera_pos[2], focal_px],
-            viewport_and_hzb_dims: [
-                viewport_w.max(1) as f32,
-                viewport_h.max(1) as f32,
-                HZB_BASE_DIM as f32,
-                HZB_BASE_DIM as f32,
-            ],
-            lod_thresholds_px: [
-                self.lod_thresholds_px[0],
-                self.lod_thresholds_px[1],
-                self.lod_thresholds_px[2],
-                DEFAULT_MIN_CULL_RADIUS_PX,
-            ],
-            counts_and_flags: [total as u32, mip_count as u32, u32::from(enable_hzb), 0],
-        };
-
         let arena = self.arena.as_ref().expect("arena present");
+
         if let Some(cull) = self.cull_pipeline.as_ref() {
-            // 100% GPU-driven compute cull -> compacted STORAGE|VERTEX + STORAGE|INDIRECT streams.
-            // Zero CPU culling runs on compute-capable adapters.
-            cull.upload_hzb_pyramid(queue, &self.hzb_pyramid, &mip_slices, mip_count);
+            // 100% GPU-driven compute HZB mip pyramid + compute cull -> compacted indirect streams.
+            // Zero CPU triangle rasterization runs on any adapter.
+            let depth_src = self.has_valid_gpu_depth.then_some(scene_depth_view);
+            let (enable_hzb, mip_count) = if let Some(hzb) = self.hzb_builder.as_ref() {
+                let built = hzb.record_build_pyramid(
+                    device,
+                    queue,
+                    encoder,
+                    depth_src,
+                    scene_depth_extent,
+                    view_proj,
+                    &cull.hzb_texture,
+                    false,
+                );
+                (built, hzb.mip_count())
+            } else {
+                (false, cull.hzb_mip_count)
+            };
+            let uniforms = CullUniformsGpu {
+                view_proj,
+                view_matrix,
+                frustum_planes: plane_vecs,
+                camera_pos_and_focal_px: [camera_pos[0], camera_pos[1], camera_pos[2], focal_px],
+                viewport_and_hzb_dims: [
+                    viewport_w.max(1) as f32,
+                    viewport_h.max(1) as f32,
+                    HZB_BASE_DIM as f32,
+                    HZB_BASE_DIM as f32,
+                ],
+                lod_thresholds_px: [
+                    self.lod_thresholds_px[0],
+                    self.lod_thresholds_px[1],
+                    self.lod_thresholds_px[2],
+                    DEFAULT_MIN_CULL_RADIUS_PX,
+                ],
+                counts_and_flags: [total as u32, mip_count, u32::from(enable_hzb), 0],
+            };
             let dispatches = cull.dispatch_slab_cull(
                 device,
                 queue,
@@ -147,14 +139,7 @@ impl IndirectSlabGpu {
             return Some(stats);
         }
 
-        // Strict non-compute (WebGL2 H0) CPU culling fallback.
-        let hzb_view = HzbPyramidView {
-            base_width: HZB_BASE_DIM,
-            base_height: HZB_BASE_DIM,
-            mip_texels: &self.hzb_pyramid,
-            mip_slices,
-            mip_count,
-        };
+        // Strict non-compute (WebGL2 H0) frustum-only culling fallback (zero CPU HZB rasterizer).
         let mut cmds = vec![DrawIndexedIndirectCommand::default(); total];
         let mut vis_mesh = vec![0u32; total];
         let mut vis_holo = vec![0u32; total];
@@ -168,7 +153,7 @@ impl IndirectSlabGpu {
             focal_px,
             viewport_h.max(1) as f32,
             self.lod_thresholds_px,
-            enable_hzb.then_some(&hzb_view),
+            None,
             &mut cmds,
             &mut vis_mesh,
             &mut vis_holo,
@@ -430,7 +415,7 @@ impl PortalGpu {
 
     pub fn set_slab_hzb_occluder_triangles(&mut self, positions: &[[f32; 3]], indices: &[u32]) {
         if let Some(slab) = self.indirect_slab.as_mut() {
-            slab.set_hzb_occluders(positions, indices);
+            slab.set_hzb_occluders(&self.device, positions, indices);
         } else {
             self.slab_hzb_occluders = Some((positions.to_vec(), indices.to_vec()));
         }
@@ -447,6 +432,10 @@ impl PortalGpu {
             slab.shadow_batches.clear();
             slab.gpu_active_slots = 0;
             slab.gpu_has_alpha_candidates = false;
+            slab.has_valid_gpu_depth = false;
+            if let Some(hzb) = slab.hzb_builder.as_mut() {
+                hzb.clear_occluder_mesh();
+            }
             slab.bounds = None;
             slab.last_stats = SlabCullStats::default();
             slab.generation = slab.generation.wrapping_add(1);

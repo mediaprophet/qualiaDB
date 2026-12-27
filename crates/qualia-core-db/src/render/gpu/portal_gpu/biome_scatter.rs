@@ -125,11 +125,10 @@ impl BiomeGrassGpu {
         color_format: etalon::TextureFormat,
         hdr_enabled: bool,
         mesh_frame_layout: &etalon::BindGroupLayout,
+        has_wind_grid: bool,
     ) -> Self {
         let gpu_scatter = BiomeGrassScatterGpu::try_new(
-            device,
-            MAX_BIOME_GRASS_BLADES as u32,
-            MAX_TERRAIN_SCATTER_SAMPLES,
+            device, MAX_BIOME_GRASS_BLADES as u32, MAX_TERRAIN_SCATTER_SAMPLES,
         );
         let wind_layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
             label: Some("portal-biome-grass-wind-layout"),
@@ -139,9 +138,7 @@ impl BiomeGrassGpu {
                 ty: etalon::BindingType::Buffer {
                     ty: etalon::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: etalon::BufferSize::new(
-                        std::mem::size_of::<BiomeWindUniformGpu>() as u64,
-                    ),
+                    min_binding_size: etalon::BufferSize::new(std::mem::size_of::<BiomeWindUniformGpu>() as u64),
                 },
                 count: None,
             }],
@@ -151,9 +148,21 @@ impl BiomeGrassGpu {
             bind_group_layouts: &[Some(mesh_frame_layout), Some(&wind_layout)],
             immediate_size: 0,
         });
+        let grass_wgsl: std::borrow::Cow<'_, str> = if has_wind_grid {
+            BIOME_GRASS_WGSL.into()
+        } else {
+            BIOME_GRASS_WGSL
+                .replace("@group(0) @binding(18) var<storage, read> wind_grid_buf: array<vec4<f32>>;", "")
+                .replace(
+                    "if (arrayLength(&wind_grid_buf) < 2048u) {\n        return atmosphere.wind_vel_gust.xyz;\n    }",
+                    "return atmosphere.wind_vel_gust.xyz;",
+                )
+                .replace("return wind_grid_buf[idx].xyz;", "return atmosphere.wind_vel_gust.xyz;")
+                .into()
+        };
         let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("portal-biome-grass-wgsl"),
-            source: etalon::ShaderSource::Wgsl(BIOME_GRASS_WGSL.into()),
+            source: etalon::ShaderSource::Wgsl(grass_wgsl),
         });
         let pipeline_sdr = create_grass_pipeline(
             device,
@@ -223,20 +232,29 @@ impl BiomeGrassGpu {
         self.stats
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::render::gpu) fn dispatch_compute(
         &mut self,
         queue: &etalon::Queue,
         encoder: &mut etalon::CommandEncoder,
         _eye: [f32; 3],
         _view_proj: [[f32; 4]; 4],
-        _width: u32,
-        _height: u32,
+        (_width, _height): (u32, u32),
         time: f32,
+        wind_snapshot: Option<super::volumetric_fog_plume::WindAdvectionSnapshot>,
     ) -> Option<BiomeGrassStats> {
         if !self.has_geometry() {
             return None;
         }
         let mut wind = self.wind_uniform;
+        if let Some(w) = wind_snapshot.filter(|w| w.active) {
+            let [ux, uy, uz] = w.velocity_m_s;
+            let spd = (ux * ux + uy * uy + uz * uz).sqrt();
+            if spd > 1.0e-4 {
+                wind.wind_dir_speed = [ux / spd, uy / spd, uz / spd, spd];
+                wind.time_and_params[1] = w.turbulence.clamp(0.0, 2.0);
+            }
+        }
         wind.time_and_params[0] = time;
         queue.write_buffer(&self.wind_buf, 0, bytemuck::bytes_of(&wind));
 

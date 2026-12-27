@@ -454,7 +454,7 @@ impl PortalGpu {
         };
         let occluder_positions: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| v.position).collect();
         if let Some(slab) = self.indirect_slab.as_mut() {
-            slab.set_hzb_occluders(&occluder_positions, &mesh.indices);
+            slab.set_hzb_occluders(&self.device, &occluder_positions, &mesh.indices);
         } else {
             self.slab_hzb_occluders = Some((occluder_positions, mesh.indices.clone()));
         }

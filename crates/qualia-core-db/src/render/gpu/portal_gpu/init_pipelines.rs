@@ -124,68 +124,36 @@ pub(super) fn create_sdr_mesh_pipeline(
     mesh_pipeline_layout: &etalon::PipelineLayout,
     format: etalon::TextureFormat,
     depth_state: &etalon::DepthStencilState,
-    mesh_vertex_buffers: &[Option<etalon::VertexBufferLayout<'static>>],
+    _mesh_vertex_buffers: &[Option<etalon::VertexBufferLayout<'static>>],
     mesh_vb_vec: &[etalon::VertexBufferLayout<'static>],
     transparent: bool,
     is_wasm_emulated_gl: bool,
 ) -> material_pipelines::MaterialPipelines {
-    if is_wasm_emulated_gl {
-        let label = if transparent {
-            "portal-mesh-transparent-pipeline-webgl2"
-        } else {
-            "portal-mesh-pipeline-webgl2"
-        };
-        let blend = transparent.then(|| color_target_state(format).blend).flatten();
-        material_pipelines::MaterialPipelines::new_lazy(
-            device.clone(),
-            mesh_shader.clone(),
-            mesh_pipeline_layout.clone(),
-            label.to_string(),
-            format,
-            Some(depth_state.clone()),
-            None,
-            mesh_vb_vec.to_vec(),
-            blend,
-            true,
-        )
+    let label = match (is_wasm_emulated_gl, transparent) {
+        (true, true) => "portal-mesh-transparent-pipeline-webgl2",
+        (true, false) => "portal-mesh-pipeline-webgl2",
+        (false, true) => "portal-mesh-transparent-pipeline",
+        (false, false) => "portal-mesh-pipeline",
+    };
+    let blend = transparent.then(|| color_target_state(format).blend).flatten();
+    let encode_srgb_override = if is_wasm_emulated_gl {
+        Some(if format.has_srgb_suffix() { 0.0 } else { 1.0 })
     } else {
-        let (label, target) = if transparent {
-            ("portal-mesh-transparent-pipeline", color_target_state(format))
-        } else {
-            (
-                "portal-mesh-pipeline",
-                etalon_render::targets::opaque_color_target_state(format),
-            )
-        };
-        material_pipelines::MaterialPipelines::new(
-            device,
-            &etalon::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(mesh_pipeline_layout),
-                vertex: etalon::VertexState {
-                    module: mesh_shader,
-                    entry_point: Some("vertex_main"),
-                    compilation_options: Default::default(),
-                    buffers: mesh_vertex_buffers,
-                },
-                fragment: Some(etalon::FragmentState {
-                    module: mesh_shader,
-                    entry_point: Some("fragment_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(target)],
-                }),
-                primitive: etalon::PrimitiveState {
-                    topology: etalon::PrimitiveTopology::TriangleList,
-                    cull_mode: None,
-                    ..Default::default()
-                },
-                depth_stencil: Some(depth_state.clone()),
-                multisample: etalon::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            },
-        )
-    }
+        None
+    };
+    material_pipelines::MaterialPipelines::new_variant_set(
+        device.clone(),
+        mesh_shader.clone(),
+        mesh_pipeline_layout.clone(),
+        label.to_string(),
+        format,
+        Some(depth_state.clone()),
+        mesh_vb_vec.to_vec(),
+        blend,
+        transparent,
+        is_wasm_emulated_gl,
+        encode_srgb_override,
+    )
 }
 
 pub(super) fn create_picking_and_staging(
@@ -341,40 +309,30 @@ pub(super) fn create_hdr_base_pipelines(
     (ambient_hdr, projector_hdr, sky_hdr)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn create_hdr_mesh_pipeline(
     device: &etalon::Device,
     label: &str,
     mesh_pipeline_layout: &etalon::PipelineLayout,
     mesh_shader: &etalon::ShaderModule,
-    mesh_vertex_buffers: &[Option<etalon::VertexBufferLayout<'static>>],
+    mesh_vb_vec: &[etalon::VertexBufferLayout<'static>],
     depth_state: &etalon::DepthStencilState,
+    transparent: bool,
 ) -> material_pipelines::MaterialPipelines {
-    material_pipelines::MaterialPipelines::new(
-        device,
-        &etalon::RenderPipelineDescriptor {
-            label: Some(label),
-            layout: Some(mesh_pipeline_layout),
-            vertex: etalon::VertexState {
-                module: mesh_shader,
-                entry_point: Some("vertex_main"),
-                compilation_options: Default::default(),
-                buffers: mesh_vertex_buffers,
-            },
-            fragment: Some(etalon::FragmentState {
-                module: mesh_shader,
-                entry_point: Some("fragment_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(color_target_state(HDR_FORMAT))],
-            }),
-            primitive: etalon::PrimitiveState {
-                topology: etalon::PrimitiveTopology::TriangleList,
-                cull_mode: None,
-                ..Default::default()
-            },
-            depth_stencil: Some(depth_state.clone()),
-            multisample: etalon::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        },
+    let blend = transparent
+        .then(|| color_target_state(HDR_FORMAT).blend)
+        .flatten();
+    material_pipelines::MaterialPipelines::new_variant_set(
+        device.clone(),
+        mesh_shader.clone(),
+        mesh_pipeline_layout.clone(),
+        label.to_string(),
+        HDR_FORMAT,
+        Some(depth_state.clone()),
+        mesh_vb_vec.to_vec(),
+        blend,
+        transparent,
+        false,
+        None,
     )
 }

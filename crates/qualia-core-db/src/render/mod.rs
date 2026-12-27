@@ -213,6 +213,11 @@ pub mod prism_sanitize;
 /// The `#[wasm_bindgen]` portal facade (`QualiaPortal`) driving the browser viewport.
 #[cfg(all(target_arch = "wasm32", feature = "portal"))]
 pub mod portal;
+#[cfg(all(test, not(all(target_arch = "wasm32", feature = "portal"))))]
+pub mod portal {
+    pub mod slot_residency;
+    pub mod texture_upload;
+}
 /// CPU decode for QualiaPortal `load_10d` (SurfaceReading + UV01 + MAT3/MAT4 + orbit-frame mesh).
 /// Lives outside the wasm-only `portal` facade so native tests can cover the colour/UV/MAT path.
 pub mod portal_load_10d;

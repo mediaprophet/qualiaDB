@@ -1,10 +1,8 @@
-//! Copyright (c) 2026 Timothy Charles Holborn. CC BY-NC-ND 4.0.
-//!
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! WP-SOTA-16 Tier-Adaptive Froxel Volumetric Fog & Sky-Synced Aerial Perspective Runtime
 //! (`froxel_volumetric_fog.wgsl`). Supports `160x90x64` (`H3-H6`), `64x36x24` (`H2`), and clean
 //! bypass on `H0-H1`.
 
-use super::super::PortalGpu;
 use etalon::util::DeviceExt;
 #[cfg(not(target_arch = "wasm32"))]
 use etalon_render::ReadbackChannelKind;
@@ -13,6 +11,11 @@ use etalon_render::{
 };
 
 use super::volumetric_fog_composite::FroxelCompositeGpu;
+pub use super::volumetric_fog_plume::{FogPlumeSource, WindAdvectionSnapshot};
+use super::volumetric_fog_plume::{
+    create_froxel_fog_layout, plume_volume_dims_for_tier, tier_enables_volumetric_fog,
+    upload_plume_volume_3d,
+};
 
 /// Pass telemetry recorded into `RenderPassTrace` for `volumetric_fog_pass`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,7 +35,8 @@ struct FroxelVolumeResources {
     froxel_tex: etalon::Texture,
     froxel_storage_view: etalon::TextureView,
     froxel_sampled_view: etalon::TextureView,
-    _plume_tex: etalon::Texture,
+    plume_tex: etalon::Texture,
+    plume_dims: [u32; 3],
     plume_view: etalon::TextureView,
     plume_sampler: etalon::Sampler,
 }
@@ -43,6 +47,11 @@ pub(crate) struct VolumetricFogGpu {
     composite: Option<FroxelCompositeGpu>,
     resources: Option<FroxelVolumeResources>,
     enabled: bool,
+    explicit_uniform: bool,
+    plume_dirty: bool,
+    plume_uploaded: bool,
+    ambient_plume_density: f32,
+    plume_sources: Vec<FogPlumeSource>,
     tier: FroxelHardwareTier,
     uniform: FroxelFogUniform,
     sun_cascade: FroxelSunShadowUniform,
@@ -74,6 +83,11 @@ impl VolumetricFogGpu {
                 composite: None,
                 resources: None,
                 enabled: false,
+                explicit_uniform: false,
+                plume_dirty: true,
+                plume_uploaded: false,
+                ambient_plume_density: 0.18,
+                plume_sources: Vec::new(),
                 tier: FroxelHardwareTier::H3,
                 uniform,
                 sun_cascade,
@@ -81,74 +95,7 @@ impl VolumetricFogGpu {
             };
         }
         let composite = Some(FroxelCompositeGpu::new(device, sdr_format, hdr_format));
-        let cs = etalon::ShaderStages::COMPUTE;
-        let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
-            label: Some("portal-froxel-fog-layout"),
-            entries: &[
-                etalon::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: cs,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: cs,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: cs,
-                    ty: etalon::BindingType::Texture {
-                        sample_type: etalon::TextureSampleType::Depth,
-                        view_dimension: etalon::TextureViewDimension::D2Array,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: cs,
-                    ty: etalon::BindingType::Sampler(etalon::SamplerBindingType::Comparison),
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 4,
-                    visibility: cs,
-                    ty: etalon::BindingType::Texture {
-                        sample_type: etalon::TextureSampleType::Float { filterable: true },
-                        view_dimension: etalon::TextureViewDimension::D3,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: cs,
-                    ty: etalon::BindingType::Sampler(etalon::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 6,
-                    visibility: cs,
-                    ty: etalon::BindingType::StorageTexture {
-                        access: etalon::StorageTextureAccess::WriteOnly,
-                        format: etalon::TextureFormat::Rgba16Float,
-                        view_dimension: etalon::TextureViewDimension::D3,
-                    },
-                    count: None,
-                },
-            ],
-        });
+        let layout = create_froxel_fog_layout(device);
         let pipeline_layout = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
             label: Some("portal-froxel-fog-pipeline-layout"),
             bind_group_layouts: &[Some(&layout)],
@@ -172,11 +119,30 @@ impl VolumetricFogGpu {
             composite,
             resources: None,
             enabled: false,
+            explicit_uniform: false,
+            plume_dirty: true,
+            plume_uploaded: false,
+            ambient_plume_density: 0.18,
+            plume_sources: Vec::new(),
             tier: FroxelHardwareTier::H3,
             uniform,
             sun_cascade,
             last_summary: None,
         }
+    }
+
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn plume_uploaded(&self) -> bool {
+        self.plume_uploaded
+    }
+
+    pub(crate) fn set_plume_sources(&mut self, sources: &[FogPlumeSource]) {
+        self.plume_sources = sources.to_vec();
+        self.plume_dirty = true;
     }
 
     fn ensure_resources(&mut self, device: &etalon::Device, tier: FroxelHardwareTier) -> bool {
@@ -219,12 +185,13 @@ impl VolumetricFogGpu {
         });
         let froxel_storage_view = froxel_tex.create_view(&etalon::TextureViewDescriptor::default());
         let froxel_sampled_view = froxel_tex.create_view(&etalon::TextureViewDescriptor::default());
+        let plume_dims = plume_volume_dims_for_tier(tier);
         let plume_tex = device.create_texture(&etalon::TextureDescriptor {
             label: Some("portal-froxel-wind-plume-3d"),
             size: etalon::Extent3d {
-                width: 4,
-                height: 4,
-                depth_or_array_layers: 4,
+                width: plume_dims[0],
+                height: plume_dims[1],
+                depth_or_array_layers: plume_dims[2],
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -244,6 +211,8 @@ impl VolumetricFogGpu {
             mipmap_filter: etalon::MipmapFilterMode::Nearest,
             ..Default::default()
         });
+        self.plume_dirty = true;
+        self.plume_uploaded = false;
         self.resources = Some(FroxelVolumeResources {
             tier,
             dims,
@@ -252,7 +221,8 @@ impl VolumetricFogGpu {
             froxel_tex,
             froxel_storage_view,
             froxel_sampled_view,
-            _plume_tex: plume_tex,
+            plume_tex,
+            plume_dims,
             plume_view,
             plume_sampler,
         });
@@ -269,6 +239,7 @@ impl VolumetricFogGpu {
         self.tier = tier;
         let Some(dims) = tier.froxel_dimensions() else {
             self.enabled = false;
+            self.explicit_uniform = false;
             self.resources = None;
             return Ok(());
         };
@@ -278,23 +249,36 @@ impl VolumetricFogGpu {
             .map_err(|e| format!("invalid FroxelFogUniform: {e:?}"))?;
         self.uniform = uniform;
         self.sun_cascade = sun_cascade;
-        self.enabled = self.ensure_resources(device, tier);
+        self.explicit_uniform = true;
+        self.enabled = self.pipeline.is_some() && self.ensure_resources(device, tier);
         Ok(())
     }
 
+    /// Applies `tier` directly: enables froxel volumetric fog on `H2`–`H6` (allocating tier-sized
+    /// 3D froxel + plume volumes) and disables cleanly on `H0`–`H1`.
     pub(crate) fn apply_tier(&mut self, device: &etalon::Device, tier: FroxelHardwareTier) {
         self.tier = tier;
+        let enable_volumetric_fog = tier_enables_volumetric_fog(tier);
         let Some(dims) = tier.froxel_dimensions() else {
             self.enabled = false;
             self.resources = None;
             return;
         };
-        self.uniform.grid_dims_flags[..3].copy_from_slice(&dims);
-        if self.enabled {
-            self.enabled = self.ensure_resources(device, tier);
+        if !self.explicit_uniform {
+            if let Some(mut default_u) = FroxelFogUniform::sky_synced_default(tier) {
+                default_u.grid_dims_flags[3] |= 0b11;
+                if default_u.ambient_sky_plume[3] <= 0.0 {
+                    default_u.ambient_sky_plume[3] = self.ambient_plume_density;
+                }
+                self.uniform = default_u;
+            }
         }
+        self.uniform.grid_dims_flags[..3].copy_from_slice(&dims);
+        self.enabled =
+            enable_volumetric_fog && self.pipeline.is_some() && self.ensure_resources(device, tier);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn record_pass(
         &mut self,
         device: &etalon::Device,
@@ -303,6 +287,7 @@ impl VolumetricFogGpu {
         shadow_view: &etalon::TextureView,
         shadow_sampler: &etalon::Sampler,
         live_csm0_view_proj: Option<[[f32; 4]; 4]>,
+        wind_snapshot: Option<WindAdvectionSnapshot>,
     ) -> Option<VolumetricFogPassSummary> {
         if !self.enabled {
             return None;
@@ -314,6 +299,28 @@ impl VolumetricFogGpu {
         if let Some(csm0) = live_csm0_view_proj {
             self.sun_cascade.light_view_proj = csm0;
             self.sun_cascade.params[0] = 1.0;
+        }
+        if let Some(w) = wind_snapshot.filter(|w| w.active) {
+            self.uniform.wind_vel_time =
+                [w.velocity_m_s[0], w.velocity_m_s[1], w.velocity_m_s[2], w.time_s];
+            let max_ext = w.extent_m[0].max(w.extent_m[1]).max(w.extent_m[2]).max(1.0);
+            self.uniform.wind_origin_inv = [w.origin_m[0], w.origin_m[1], w.origin_m[2], 1.0 / max_ext];
+            if !self.explicit_uniform {
+                self.uniform.grid_dims_flags[3] |= 0b10;
+            }
+            self.plume_dirty = true;
+        }
+        if self.plume_dirty || !self.plume_uploaded {
+            upload_plume_volume_3d(
+                queue,
+                &res.plume_tex,
+                res.plume_dims,
+                self.ambient_plume_density,
+                wind_snapshot,
+                &self.plume_sources,
+            );
+            self.plume_dirty = false;
+            self.plume_uploaded = true;
         }
         queue.write_buffer(&res.uniform_buf, 0, bytemuck::bytes_of(&self.uniform));
         queue.write_buffer(
@@ -448,31 +455,5 @@ impl VolumetricFogGpu {
             out.push([h(0), h(1), h(2), h(3)]);
         }
         Ok(out)
-    }
-}
-
-impl PortalGpu {
-    /// Configures tier-adaptive Froxel Volumetric Fog (`160x90x64` H3-H6, `64x36x24` H2, off H0-H1).
-    pub fn configure_volumetric_fog(
-        &mut self,
-        tier: FroxelHardwareTier,
-        uniform: FroxelFogUniform,
-        sun_cascade: FroxelSunShadowUniform,
-    ) -> Result<(), String> {
-        if tier.froxel_dimensions().is_none() {
-            if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
-                vf.apply_tier(&self.device, tier);
-            }
-            return Ok(());
-        }
-        let vf = self.sota16.ensure_volumetric_fog(&self.device);
-        vf.configure(&self.device, tier, uniform, sun_cascade)
-    }
-
-    /// Reads back one `(x, y)` column `[scatter.rgb, transmittance]` from the GPU 3D froxel volume.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn readback_froxel_column(&mut self, x: u32, y: u32) -> Result<Vec<[f32; 4]>, String> {
-        self.sota16
-            .readback_froxel_column(&self.device, &self.queue, x, y)
     }
 }

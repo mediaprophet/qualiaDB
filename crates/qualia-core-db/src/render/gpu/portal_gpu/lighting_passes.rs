@@ -309,6 +309,13 @@ impl PortalGpu {
         let brdf_or_ddgi_view = self
             .gi_ddgi
             .active_brdf_or_ddgi_view(&self.ibl_cubemap.brdf_lut_view);
+        let wind_grid_buf = self.mesh_frame_has_wind_grid.then(|| {
+            self.sota16
+                .wind_field
+                .as_ref()
+                .and_then(|wf| wf.wind_grid_buffer())
+                .unwrap_or(&self.default_wind_grid_buf)
+        });
         self.mesh_frame_bind = create_mesh_frame_bind(
             &self.device,
             &self.mesh_frame_layout,
@@ -327,16 +334,73 @@ impl PortalGpu {
             brdf_or_ddgi_view,
             &self.cluster_lights,
             self.gi_ddgi.volume_buffer(),
+            wind_grid_buf,
         );
         self.ao_targets = targets;
         self.ao_history_valid = false;
         self.ao_prev_view_projection = None;
     }
 
-    /// Convolves the diffuse irradiance and 5-mip GGX specular cubemaps whenever sun or sky parameters change.
+    /// Rebuilds `@group(0)` (`mesh_frame_bind`) without recreating AO targets (e.g. when
+    /// `CorrelatedWindField` allocates or clears its live 3D `wind_grid_buf` at `@binding(18)`).
+    pub(super) fn rebind_mesh_frame_bind(&mut self) {
+        let (ao_view, packed_surface_view) = self
+            .ao_targets
+            .as_ref()
+            .map(|t| (t.ao_view(), t.normal_view()))
+            .unwrap_or((
+                self.material_texture_defaults.view(3),
+                self.material_texture_defaults.view(1),
+            ));
+        let csm_array_view = self
+            .shadow_target
+            .as_ref()
+            .map(|t| &t.array_view)
+            .unwrap_or(&self.shadow_fallback_array_view);
+        let local_shadow_atlas_view = self
+            .local_shadow_atlas_target
+            .as_ref()
+            .map(|t| &t.view)
+            .unwrap_or(&self.shadow_fallback_d2_view);
+        let brdf_or_ddgi_view = self
+            .gi_ddgi
+            .active_brdf_or_ddgi_view(&self.ibl_cubemap.brdf_lut_view);
+        let wind_grid_buf = self.mesh_frame_has_wind_grid.then(|| {
+            self.sota16
+                .wind_field
+                .as_ref()
+                .and_then(|wf| wf.wind_grid_buffer())
+                .unwrap_or(&self.default_wind_grid_buf)
+        });
+        self.mesh_frame_bind = create_mesh_frame_bind(
+            &self.device,
+            &self.mesh_frame_layout,
+            &self.camera_buf,
+            &self.observer_buf,
+            csm_array_view,
+            local_shadow_atlas_view,
+            &self.shadow_sampler,
+            &self.shadow_uniform_buf,
+            &self.local_shadow_atlas_uniform_buf,
+            ao_view,
+            packed_surface_view,
+            &self.ao_uniform_buf,
+            &self.atmosphere_uniform_buf,
+            &self.ibl_cubemap,
+            brdf_or_ddgi_view,
+            &self.cluster_lights,
+            self.gi_ddgi.volume_buffer(),
+            wind_grid_buf,
+        );
+    }
+
+    /// Convolves the diffuse irradiance and 5-mip GGX specular cubemaps whenever sun or sky
+    /// parameters change. Uses `upload_cubemaps_cpu_fallback` on WebGL2/emulated-storage
+    /// adapters (`SHD-05`) so PBR IBL reflections and diffuse irradiance are never black.
     pub(super) fn record_ibl_cubemap_pass(
         &mut self,
         encoder: &mut etalon::CommandEncoder,
+        emulated_storage_backend: bool,
     ) -> Option<u64> {
         let params = super::super::IblCubemapParams::from_scene_lighting(
             self.camera.sun_dir,
@@ -347,9 +411,14 @@ impl PortalGpu {
         if self.ibl_last_params == Some(params) {
             return None;
         }
-        let dispatches =
+        let dispatches = if emulated_storage_backend || !self.ibl_cubemap.supports_compute() {
             self.ibl_cubemap
-                .dispatch_convolve(&self.device, &self.queue, encoder, &params);
+                .upload_cubemaps_cpu_fallback(&self.queue, &params);
+            0
+        } else {
+            self.ibl_cubemap
+                .dispatch_convolve(&self.device, &self.queue, encoder, &params)
+        };
         self.ibl_last_params = Some(params);
         Some(dispatches)
     }
@@ -402,7 +471,7 @@ impl PortalGpu {
         }
     }
 
-    /// Runs 2-phase HZB occlusion + 6-plane frustum indirect culling for `MeshSlabArenaGpu` instances.
+    /// Runs GPU compute HZB occlusion + 6-plane frustum indirect culling for `MeshSlabArenaGpu` instances.
     pub(super) fn record_hzb_indirect_cull_pass(
         &mut self,
         encoder: &mut etalon::CommandEncoder,
@@ -419,6 +488,8 @@ impl PortalGpu {
             &self.camera,
             &self.camera_ext,
         );
+        let depth_view = self.scene_depth.view();
+        let depth_ext = self.scene_depth.extent();
         self.indirect_slab.as_mut()?.run_cull(
             &self.device,
             &self.queue,
@@ -430,6 +501,8 @@ impl PortalGpu {
             self.height,
             self.camera_ext.effective_tan_half_fov_y(aspect),
             time,
+            depth_view,
+            depth_ext,
         )
     }
 
@@ -445,14 +518,19 @@ impl PortalGpu {
                 &self.camera,
                 &self.camera_ext,
             );
+        let wind_snapshot = self
+            .sota16
+            .wind_field
+            .as_ref()
+            .map(|wf| wf.active_advection_snapshot(time));
         self.biome_grass.as_mut()?.dispatch_compute(
             &self.queue,
             encoder,
             eye,
             cam_u.view_projection,
-            self.width,
-            self.height,
+            (self.width, self.height),
             time,
+            wind_snapshot,
         )
     }
 

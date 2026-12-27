@@ -1,21 +1,37 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! WebGPU holographic RDF pass on PortalGpu (desktop upgrade over WebGL2).
 //! Cinema look lives in QualiaDB `docs/shaders/rdf-holograph.wgsl` — etalon
 //! `holographic.wgsl` stays lockstep and is not mutated here.
 
 use etalon::util::DeviceExt;
 
-use super::super::{holographic::HolographicPipelineGpu, PortalGpu, HDR_FORMAT};
+use super::super::{PortalGpu, HDR_FORMAT};
 use crate::render::gpu::holographic::HolographicNodeGpu;
 
 const CINEMA_RDF_WGSL: &str = include_str!("../../../../../../docs/shaders/rdf-holograph.wgsl");
 
 pub struct RdfHolographGpu {
-    pipeline: HolographicPipelineGpu,
     pipeline_sdr: etalon::RenderPipeline,
     pipeline_hdr: etalon::RenderPipeline,
     node_buf: etalon::Buffer,
     node_bind: etalon::BindGroup,
     count: u32,
+}
+
+fn create_node_storage_layout(device: &etalon::Device) -> etalon::BindGroupLayout {
+    device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
+        label: Some("qualia-rdf-holographic-node-storage-layout"),
+        entries: &[etalon::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: etalon::ShaderStages::VERTEX_FRAGMENT,
+            ty: etalon::BindingType::Buffer {
+                ty: etalon::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    })
 }
 
 fn pipeline_for_format(
@@ -93,21 +109,17 @@ impl PortalGpu {
             return Ok(0);
         }
         let bytes: &[u8] = bytemuck::cast_slice(nodes);
-        let pipeline = HolographicPipelineGpu::new(
-            &self.device,
-            &self.projector_camera_layout,
-            self.color_format,
-        );
+        let node_storage_layout = create_node_storage_layout(&self.device);
         let pipeline_sdr = pipeline_for_format(
             &self.device,
             &self.projector_camera_layout,
-            &pipeline.node_storage_layout,
+            &node_storage_layout,
             self.color_format,
         );
         let pipeline_hdr = pipeline_for_format(
             &self.device,
             &self.projector_camera_layout,
-            &pipeline.node_storage_layout,
+            &node_storage_layout,
             HDR_FORMAT,
         );
         let node_buf = self
@@ -119,7 +131,7 @@ impl PortalGpu {
             });
         let node_bind = self.device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-rdf-holograph-nodes-bind"),
-            layout: &pipeline.node_storage_layout,
+            layout: &node_storage_layout,
             entries: &[etalon::BindGroupEntry {
                 binding: 0,
                 resource: node_buf.as_entire_binding(),
@@ -127,7 +139,6 @@ impl PortalGpu {
         });
         let count = u32::try_from(nodes.len()).map_err(|_| "holograph node count exceeds u32")?;
         self.holographic = Some(RdfHolographGpu {
-            pipeline,
             pipeline_sdr,
             pipeline_hdr,
             node_buf,
@@ -154,7 +165,6 @@ impl PortalGpu {
         } else {
             &h.pipeline_sdr
         };
-        let _ = &h.pipeline;
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.projector_camera_bind, &[]);
         pass.set_bind_group(1, &h.node_bind, &[]);

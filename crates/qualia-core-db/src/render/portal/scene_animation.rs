@@ -26,22 +26,11 @@ impl SceneActor {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Skl2RigRecord {
-    pub(crate) organ_id_hash: u64,
-    pub(crate) start_vertex: u32,
-    pub(crate) vertex_count: u32,
-    pub(crate) source_version: u16,
-    pub(crate) joint_count: u16,
-    pub(crate) landmark_count: u16,
-    pub(crate) actuation_pathway_count: u16,
-}
-
 #[derive(Default)]
 pub(crate) struct SceneAnimation {
     pub(crate) external_controlled: bool,
     pub(crate) actors: Vec<SceneActor>,
-    pub(crate) skl2_rigs: Vec<Skl2RigRecord>,
+    pub(crate) skl2_actors: Vec<super::skl2_runtime::Skl2RuntimeActor>,
     pub(crate) resident_bytes: usize,
     pub(crate) compact_gpu: bool,
     pub(crate) gpu_palette_joints_used: u16,
@@ -173,11 +162,16 @@ impl QualiaPortal {
                 }
             }
         }
-        if self.scene_animation.actors.is_empty() {
+        let has_slot_skl2 = self.slot_residency.total_skl2_palette_joints() > 0;
+        if self.scene_animation.actors.is_empty()
+            && self.scene_animation.skl2_actors.is_empty()
+            && !has_slot_skl2
+        {
             return Ok(());
         }
         let compact = self.scene_animation.compact_gpu;
-        let total_gpu_joints = self.scene_animation.gpu_palette_joints_used as usize;
+        let total_gpu_joints = (self.scene_animation.gpu_palette_joints_used as usize)
+            .max(self.slot_residency.total_skl2_palette_joints());
         let gpu_skin_ready = self.body_renderer == BodyRendererBackend::WebGpu
             && !compact
             && total_gpu_joints > 0
@@ -275,11 +269,30 @@ impl QualiaPortal {
                 }
             }
         }
-        if dirty_gpu_palette {
+        let skl2_dt = if self.scene_animation.reduced_motion { 0.0 } else { dt };
+        for skl2_actor in &mut self.scene_animation.skl2_actors {
+            skl2_actor.step(skl2_dt).map_err(|_| JsValue::from_str("live SKL2 biomechanical step failed"))?;
             if let Some(gpu) = self.gpu.as_mut() {
-                gpu.flush_rig_motor_palette();
+                if gpu.stage_rig_motor_palette_slice_f64(skl2_actor.gpu_joint_offset as usize, total_gpu_joints, skl2_actor.skin_motors()) {
+                    dirty_gpu_palette = true;
+                }
+                if !skl2_actor.morph_weights().is_empty() { gpu.set_morph_weights(skl2_actor.morph_weights()); }
+                if skl2_dt > 0.0 && gpu.exoskeletal_cuticle_compute_available() {
+                    let hinges = skl2_actor.build_exo_hinges_gpu();
+                    if !hinges.is_empty() { let _ = gpu.dispatch_exoskeletal_cuticle_hinges(&hinges, skl2_dt as f32); }
+                }
             }
         }
+        if has_slot_skl2 && self.slot_residency.step_all_skl2_actors(skl2_dt).map_err(|e| JsValue::from_str(&e.to_string()))? {
+            if let Some(gpu) = self.gpu.as_mut() {
+                for a in self.slot_residency.skl2_actors() {
+                    if gpu.stage_rig_motor_palette_slice_f64(a.gpu_joint_offset as usize, total_gpu_joints, a.skin_motors()) {
+                        dirty_gpu_palette = true;
+                    }
+                }
+            }
+        }
+        if dirty_gpu_palette { if let Some(gpu) = self.gpu.as_mut() { gpu.flush_rig_motor_palette(); } }
         // Compact backends use the replay mesh's lineage, never full-scene offsets.
         if compact && dirty_compact {
             if let Some(body) = self.cpu_body.as_ref() {
@@ -460,10 +473,12 @@ impl QualiaPortal {
             reduced_motion: bool,
         }
         let s = &self.scene_animation;
-        let skl2_joints: usize = s.skl2_rigs.iter().map(|r| r.joint_count as usize).sum();
+        let slot_skl2_rigs = self.slot_residency.skl2_actors().count();
+        let slot_skl2_joints: usize = self.slot_residency.skl2_actors().map(|a| a.joint_count()).sum();
+        let skl2_joints: usize = s.skl2_actors.iter().map(|a| a.joint_count()).sum::<usize>() + slot_skl2_joints;
         serde_wasm_bindgen::to_value(&Receipt {
             actors: s.actors.len(),
-            skl2_rigs: s.skl2_rigs.len(),
+            skl2_rigs: s.skl2_actors.len() + slot_skl2_rigs,
             skl2_joints,
             resident_bytes: s.resident_bytes,
             frames: s.frames,

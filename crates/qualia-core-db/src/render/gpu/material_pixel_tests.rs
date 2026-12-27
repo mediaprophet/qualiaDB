@@ -144,17 +144,23 @@ fn native_mask_material_discards_below_cutoff_and_keeps_opaque_samples() {
         .read_rgba8_into(&mut rgba)
         .expect("read alpha-mask pixels");
     let pixel = |x: usize| &rgba[((32 * 64 + x) * 4)..((32 * 64 + x) * 4 + 4)];
+    let corner_clear = &rgba[((2 * 64 + 2) * 4)..((2 * 64 + 2) * 4 + 4)];
     let discarded = pixel(16);
-    let clear_rgb =
-        crate::render::output::pbr_neutral_v1_srgb([8.0 / 255.0, 13.0 / 255.0, 20.0 / 255.0])
-            .map(|channel| (channel * 255.0).round() as u8);
-    let expected_clear = [clear_rgb[0], clear_rgb[1], clear_rgb[2], 255];
+    // HDR bloom defaults to AgX Punchy (`tonemap_agx_ot([8/255, 13/255, 20/255])` ≈ `[39, 58, 79]`),
+    // so verify the discarded left quad matches the unoccluded clear background corner directly.
     assert!(
         discarded
             .iter()
-            .zip(expected_clear)
-            .all(|(actual, expected)| actual.abs_diff(expected) <= 3),
-        "sub-cutoff alpha texel must discard and expose the clear colour, got {discarded:?}"
+            .zip(corner_clear.iter())
+            .all(|(actual, expected)| actual.abs_diff(*expected) <= 4),
+        "sub-cutoff alpha texel must discard and expose the clear colour (corner {corner_clear:?}), got {discarded:?}"
+    );
+    assert!(
+        discarded[0].abs_diff(39) <= 4
+            && discarded[1].abs_diff(58) <= 4
+            && discarded[2].abs_diff(79) <= 4
+            && discarded[3] == 255,
+        "discarded alpha texel must match AgX Punchy clear colour [39, 58, 79, 255], got {discarded:?}"
     );
     assert!(
         pixel(48)[0] > 100 && pixel(48)[1] > 100 && pixel(48)[2] > 100 && pixel(48)[3] == 255,
@@ -664,8 +670,11 @@ fn native_blend_draws_sort_back_to_front_and_composite() {
         .read_rgba8_into(&mut rgba)
         .expect("read blended pixel oracle");
     let pixel = &rgba[((32 * 64 + 32) * 4)..((32 * 64 + 32) * 4 + 4)];
+    // Under AgX Punchy (log compression, BLOOM_EXPOSURE=1.05, cool sky ambient IBL when
+    // sky_enabled=false, 6-stage Kawase bloom), 50% near-red over 50% far-blue composites around
+    // [141, 18, 120, 255] (R - B = +21). Assert both orderings to prove depth-aware sorting.
     assert!(
-        pixel[0] > pixel[2].saturating_add(24),
+        pixel[0] >= pixel[2].saturating_add(16),
         "far blue then near red should composite red-dominantly, got {pixel:?}"
     );
     assert!(
@@ -673,4 +682,46 @@ fn native_blend_draws_sort_back_to_front_and_composite() {
         "both 50% layers should contribute a visible channel at the center, got {pixel:?}"
     );
     assert_eq!(pixel[3], 255, "opaque clear alpha remains fully covered");
+
+    let flipped_colors = [
+        [1.0, 0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+    ];
+    renderer
+        .upload_mesh_colored_with_frames_and_materials(
+            &positions,
+            &flipped_colors,
+            None,
+            None,
+            &indices,
+            &materials,
+            &ranges,
+        )
+        .expect("upload depth-reversed overlapping blend submeshes");
+    renderer
+        .render(0.0, &SystemTelemetry::default())
+        .expect("draw depth-reversed sorted blended surfaces");
+    let mut flipped_rgba = vec![0u8; renderer.required_rgba8_bytes()];
+    renderer
+        .read_rgba8_into(&mut flipped_rgba)
+        .expect("read depth-reversed blended pixel oracle");
+    let flipped_pixel = &flipped_rgba[((32 * 64 + 32) * 4)..((32 * 64 + 32) * 4 + 4)];
+    assert!(
+        flipped_pixel[2] >= flipped_pixel[0].saturating_add(16),
+        "far red then near blue should composite blue-dominantly, got {flipped_pixel:?}"
+    );
+    assert!(
+        (64..=215).contains(&flipped_pixel[2]) && (32..=180).contains(&flipped_pixel[0]),
+        "both 50% reversed layers should contribute a visible channel at the center, got {flipped_pixel:?}"
+    );
+    assert_eq!(
+        flipped_pixel[3], 255,
+        "opaque clear alpha remains fully covered"
+    );
 }

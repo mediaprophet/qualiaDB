@@ -1,40 +1,81 @@
-//! SDR scene pass recording and scheduled temporal output methods for PortalGpu.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! SDR scene pass recording for PortalGpu.
 
-use super::super::{
-    ambient_draw_instances, output_pass, temporal_resolve_gpu, PortalGpu, TemporalProducerViews,
-};
+use super::super::{ambient_draw_instances, PortalGpu};
+use crate::container_10d::OpacityMode;
 
 impl PortalGpu {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn record_sdr_scene_passes(
         &mut self,
         encoder: &mut etalon::CommandEncoder,
         view: &etalon::TextureView,
         temporal_scene_view: Option<&etalon::TextureView>,
         aov_bypass: bool,
+        emulated_storage_backend: bool,
         low_power_wasm_sdr: bool,
         trace_counts: &mut super::verification::FramePassCounts,
     ) {
+        let scene_target = if aov_bypass || low_power_wasm_sdr {
+            view.clone()
+        } else {
+            temporal_scene_view
+                .cloned()
+                .or_else(|| {
+                    self.output_chain
+                        .as_ref()
+                        .map(|o| o.scene_view().clone())
+                })
+                .unwrap_or_else(|| view.clone())
+        };
+        let clear = if aov_bypass {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            self.clear_color
+        };
+        let use_msaa_foliage = !emulated_storage_backend
+            && !aov_bypass
+            && self.mesh_has_mask_draws()
+            && self
+                .sota16
+                .anvil_knobs
+                .map_or(true, |k| k.profile.as_u8() >= 1);
+        let need_water_split = !aov_bypass && self.water.has_geometry();
+        let can_copy_offscreen = self.offscreen_texture.is_some()
+            && temporal_scene_view.is_none()
+            && (low_power_wasm_sdr || self.output_chain.is_none());
+        let render_opaque_to_water_snap = need_water_split && !can_copy_offscreen;
+
+        if render_opaque_to_water_snap {
+            let _ = self.water.opaque_prepass_color_view(
+                &self.device,
+                self.width,
+                self.height,
+                self.color_format,
+            );
+        }
+        if use_msaa_foliage {
+            let _ = self.ensure_msaa_foliage_overlay(self.color_format);
+        }
+
+        // Step (a): Opaque (+ alpha-mask when 4x MSAA overlay is inactive) SDR scene pass.
         {
-            let scene_target = if aov_bypass || low_power_wasm_sdr {
-                view
+            let opaque_target = if render_opaque_to_water_snap {
+                self.water
+                    .opaque_prepass_color_view(
+                        &self.device,
+                        self.width,
+                        self.height,
+                        self.color_format,
+                    )
+                    .clone()
             } else {
-                temporal_scene_view
-                    .or_else(|| {
-                        self.output_chain
-                            .as_ref()
-                            .map(output_pass::OutputChain::scene_view)
-                    })
-                    .unwrap_or(view)
-            };
-            let clear = if aov_bypass {
-                [0.0, 0.0, 0.0, 1.0]
-            } else {
-                self.clear_color
+                scene_target.clone()
             };
             let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
-                label: Some("portal-phenomenal-pass"),
+                label: Some("portal-phenomenal-pass-opaque"),
                 color_attachments: &[Some(etalon::RenderPassColorAttachment {
-                    view: scene_target,
+                    view: &opaque_target,
                     depth_slice: None,
                     resolve_target: None,
                     ops: etalon::Operations {
@@ -59,14 +100,12 @@ impl PortalGpu {
                 multiview_mask: None,
                 timestamp_writes: None,
             });
-
             if !aov_bypass && self.sky_enabled {
                 pass.set_pipeline(&self.sky_pipeline);
                 pass.set_bind_group(0, &self.projector_camera_bind, &[]);
                 pass.draw(0..3, 0..1);
                 trace_counts.sky_drew = true;
             }
-
             if let Some(terrain) = self.terrain.as_ref() {
                 trace_counts.terrain_draws = trace_counts.terrain_draws.saturating_add(
                     terrain.record(
@@ -89,7 +128,6 @@ impl PortalGpu {
                     .biome_grass_draws
                     .saturating_add(bg.record(&mut pass, &self.mesh_frame_bind, false));
             }
-
             if let Some(mesh) = self.mesh.as_ref() {
                 if let Some(md) = self
                     .meshlet_dag
@@ -107,7 +145,7 @@ impl PortalGpu {
                     trace_counts.mesh_opaque_draws =
                         trace_counts.mesh_opaque_draws.saturating_add(m_draws);
                 } else {
-                    let mut material_variant = None;
+                    let mut active_key: Option<(bool, bool)> = None;
                     pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
                     pass.set_bind_group(1, &self.mesh_model_bind, &[]);
                     pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
@@ -119,12 +157,15 @@ impl PortalGpu {
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
                     pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
                     for draw in &mesh.material_gpu.draws {
-                        if draw.opacity_mode == crate::container_10d::OpacityMode::Blend {
+                        if draw.opacity_mode == OpacityMode::Blend
+                            || (use_msaa_foliage && draw.opacity_mode == OpacityMode::Mask)
+                        {
                             continue;
                         }
-                        if material_variant != Some(draw.missing_material_maps) {
-                            pass.set_pipeline(self.mesh_pipeline.select(draw.missing_material_maps));
-                            material_variant = Some(draw.missing_material_maps);
+                        let key = (draw.missing_material_maps, draw.double_sided);
+                        if active_key != Some(key) {
+                            pass.set_pipeline(self.mesh_pipeline.select_for_draw(key.0, key.1));
+                            active_key = Some(key);
                         }
                         pass.set_bind_group(
                             2,
@@ -144,13 +185,98 @@ impl PortalGpu {
                         }
                     }
                 }
+            }
+            self.record_resident_slots_opaque(&mut pass, false, trace_counts);
+        }
+
+        // Step (a2): Dedicated 4x MSAA + alpha-to-coverage foliage mask pass (SHD-09).
+        if use_msaa_foliage {
+            let opaque_target = if render_opaque_to_water_snap {
+                self.water
+                    .opaque_prepass_color_view(
+                        &self.device,
+                        self.width,
+                        self.height,
+                        self.color_format,
+                    )
+                    .clone()
+            } else {
+                scene_target.clone()
+            };
+            self.record_msaa_foliage_mask_pass(encoder, &opaque_target, false, trace_counts);
+        }
+
+        // Step (b): Copy real opaque scene color + R32Float depth snapshot for water refraction (SHD-03).
+        if need_water_split {
+            let src_tex = if can_copy_offscreen {
+                self.offscreen_texture.as_ref()
+            } else {
+                None
+            };
+            self.water.prepare_scene_snapshot(
+                &self.device,
+                &self.queue,
+                encoder,
+                self.width,
+                self.height,
+                self.color_format,
+                src_tex,
+                self.scene_depth.view(),
+            );
+        }
+
+        // Step (c): Transparent meshes, water (binding real scene color + depth), holographic, projector, ambient.
+        {
+            let color_load = if render_opaque_to_water_snap {
+                etalon::LoadOp::Clear(etalon::Color::BLACK)
+            } else {
+                etalon::LoadOp::Load
+            };
+            let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                label: Some("portal-phenomenal-pass-post-opaque"),
+                color_attachments: &[Some(etalon::RenderPassColorAttachment {
+                    view: &scene_target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: etalon::Operations {
+                        load: color_load,
+                        store: etalon::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
+                    view: self.scene_depth.view(),
+                    depth_ops: Some(etalon::Operations {
+                        load: etalon::LoadOp::Load,
+                        store: etalon::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                occlusion_query_set: None,
+                multiview_mask: None,
+                timestamp_writes: None,
+            });
+            if render_opaque_to_water_snap {
+                self.water.record_opaque_color_blit(&mut pass, false);
+            }
+            if let Some(mesh) = self.mesh.as_ref() {
                 if !mesh.material_gpu.transparent_draw_order.is_empty() {
                     let mut material_variant = None;
+                    pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
+                    pass.set_bind_group(1, &self.mesh_model_bind, &[]);
+                    pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);
+                    pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+                    pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+                    pass.set_vertex_buffer(2, mesh.normal_buf.slice(..));
+                    pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
+                    pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
+                    pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
+                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
                     for &draw_index in &mesh.material_gpu.transparent_draw_order {
                         let draw = &mesh.material_gpu.draws[draw_index];
                         if material_variant != Some(draw.missing_material_maps) {
                             pass.set_pipeline(
-                                self.mesh_pipeline_blend.select(draw.missing_material_maps),
+                                self.mesh_pipeline_blend
+                                    .select_for_draw(draw.missing_material_maps, true),
                             );
                             material_variant = Some(draw.missing_material_maps);
                         }
@@ -172,25 +298,16 @@ impl PortalGpu {
                         }
                     }
                 }
-                if !aov_bypass {
-                    trace_counts.water_drew = self.water.record(
-                        &mut pass,
-                        &self.mesh_frame_bind,
-                        &self.mesh_model_bind,
-                        false,
-                    );
-                }
-            } else if !aov_bypass {
+            }
+            self.record_resident_slots_blend(&mut pass, false, trace_counts);
+            if !aov_bypass {
                 trace_counts.water_drew = self.water.record(
                     &mut pass,
                     &self.mesh_frame_bind,
                     &self.mesh_model_bind,
                     false,
                 );
-            }
-            if !aov_bypass {
                 trace_counts.holographic_drew = self.record_holographic(&mut pass, false);
-
                 if self.tensor_projection_enabled {
                     if let (Some(tensor_bind), count) =
                         (self.projector_tensor_bind.as_ref(), self.tensor_node_count)
@@ -205,7 +322,6 @@ impl PortalGpu {
                         }
                     }
                 }
-
                 pass.set_pipeline(&self.ambient_pipeline);
                 pass.set_bind_group(0, &self.ambient_bind_group, &[]);
                 let raw_ambient = ambient_draw_instances(self.particle_count);
@@ -221,8 +337,11 @@ impl PortalGpu {
                 }
             }
         }
+        if let Some(slab) = self.indirect_slab.as_mut() {
+            slab.mark_scene_depth_valid();
+        }
         if !low_power_wasm_sdr
-                        && !aov_bypass
+            && !aov_bypass
             && self
                 .sota16
                 .refraction_glass
@@ -271,181 +390,5 @@ impl PortalGpu {
                 }
             }
         }
-    }
-
-    /// Record scheduled temporal output using internal renderer-owned motion vectors and reactive mask.
-    pub fn record_scheduled_temporal_output_auto(
-        &mut self,
-        encoder: &mut etalon::CommandEncoder,
-        target: &etalon::TextureView,
-        schedule: crate::render::frame_graph::TemporalOutputSchedule,
-    ) -> bool {
-        let schedule = self.effective_temporal_schedule(schedule);
-        if !schedule.is_valid() {
-            return false;
-        }
-        let Some(temporal_extent) = self.temporal_resolve.as_ref().map(|owner| owner.extent())
-        else {
-            return false;
-        };
-        let extent = (self.width, self.height);
-        if extent != temporal_extent || (schedule.reads_history && !self.temporal_history_valid()) {
-            return false;
-        }
-        let Some(scene) = self.temporal_scene_color_view().cloned() else {
-            return false;
-        };
-        let Some(temporal) = self.temporal_resolve.as_ref() else {
-            return false;
-        };
-        if !temporal.scheduled_output_is_admissible(
-            extent,
-            schedule,
-            self.hdr_exposure_ev,
-            self.white_balance_gains,
-        ) {
-            return false;
-        }
-        let Some(temporal) = self.temporal_resolve.as_mut() else {
-            return false;
-        };
-        let eff_near = self.camera_ext.effective_near_plane(&self.camera);
-        let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
-        if !temporal.record_linear_depth_producer(
-            &self.device,
-            &self.queue,
-            encoder,
-            self.scene_depth.view(),
-            eff_near,
-            eff_far,
-        ) {
-            return false;
-        }
-        let current_linear_depth = temporal.linear_depth_view().clone();
-        let Some(producers) = self.temporal_producers.as_ref() else {
-            return false;
-        };
-        let inputs = temporal_resolve_gpu::TemporalResolveInputs {
-            extent,
-            current_scene: &scene,
-            current_linear_depth: &current_linear_depth,
-            motion_vectors: producers.motion_view(),
-            reactive_mask: producers.reactive_view(),
-        };
-        let (taa_gamma, taa_cas, taa_jitter) = self.sota16.post_optics.taa_tuning();
-        let Some(temporal) = self.temporal_resolve.as_mut() else {
-            return false;
-        };
-        temporal.set_taa_tuning(taa_gamma, taa_cas, taa_jitter);
-        let recorded = temporal.record_scheduled_output(
-            &self.device,
-            &self.queue,
-            encoder,
-            inputs,
-            target,
-            schedule,
-            self.hdr_exposure_ev,
-            self.white_balance_gains,
-            self.color_format.has_srgb_suffix(),
-        );
-        if recorded {
-            self.temporal_reset_pending = false;
-        }
-        recorded
-    }
-
-    /// Record scheduled temporal output using explicit producer views.
-    pub fn record_scheduled_temporal_output_from_producers(
-        &mut self,
-        encoder: &mut etalon::CommandEncoder,
-        producers: TemporalProducerViews<'_>,
-        target: &etalon::TextureView,
-        schedule: crate::render::frame_graph::TemporalOutputSchedule,
-    ) -> bool {
-        let schedule = self.effective_temporal_schedule(schedule);
-        let has_motion = producers.motion_vectors.is_some();
-        let has_reactive = producers.reactive_mask.is_some();
-        if !schedule.is_valid() || !has_motion || !has_reactive {
-            return false;
-        }
-        let Some(temporal_extent) = self.temporal_resolve.as_ref().map(|owner| owner.extent())
-        else {
-            return false;
-        };
-        if producers.extent != temporal_extent
-            || (schedule.reads_history && !self.temporal_history_valid())
-        {
-            return false;
-        }
-        let Some(scene) = self.temporal_scene_color_view().cloned() else {
-            return false;
-        };
-        let Some(temporal) = self.temporal_resolve.as_ref() else {
-            return false;
-        };
-        if !temporal.scheduled_output_is_admissible(
-            producers.extent,
-            schedule,
-            self.hdr_exposure_ev,
-            self.white_balance_gains,
-        ) {
-            return false;
-        }
-        if producers.current_linear_depth.is_none() {
-            let Some(temporal) = self.temporal_resolve.as_mut() else {
-                return false;
-            };
-            let eff_near = self.camera_ext.effective_near_plane(&self.camera);
-            let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
-            if !temporal.record_linear_depth_producer(
-                &self.device,
-                &self.queue,
-                encoder,
-                self.scene_depth.view(),
-                eff_near,
-                eff_far,
-            ) {
-                return false;
-            }
-        }
-        let (taa_gamma, taa_cas, taa_jitter) = self.sota16.post_optics.taa_tuning();
-        let Some(temporal) = self.temporal_resolve.as_mut() else {
-            return false;
-        };
-        temporal.set_taa_tuning(taa_gamma, taa_cas, taa_jitter);
-        let current_linear_depth = producers
-            .current_linear_depth
-            .cloned()
-            .unwrap_or_else(|| temporal.linear_depth_view().clone());
-        let motion_vectors = match producers.motion_vectors {
-            Some(v) => v,
-            None => return false,
-        };
-        let reactive_mask = match producers.reactive_mask {
-            Some(v) => v,
-            None => return false,
-        };
-        let inputs = temporal_resolve_gpu::TemporalResolveInputs {
-            extent: producers.extent,
-            current_scene: &scene,
-            current_linear_depth: &current_linear_depth,
-            motion_vectors,
-            reactive_mask,
-        };
-        let recorded = temporal.record_scheduled_output(
-            &self.device,
-            &self.queue,
-            encoder,
-            inputs,
-            target,
-            schedule,
-            self.hdr_exposure_ev,
-            self.white_balance_gains,
-            self.color_format.has_srgb_suffix(),
-        );
-        if recorded {
-            self.temporal_reset_pending = false;
-        }
-        recorded
     }
 }

@@ -1,14 +1,13 @@
-//! Tier-scaled dual physical page atlases (`Rgba8UnormSrgb` + `Rgba8Unorm`), mipmapped
-//! `Rgba8Unorm` GPU indirection textures, and `PortalGpu` SVT facade methods for WP-SOTA-13.
-//!
-//! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! Tier-scaled dual physical page atlases (RGBA8 + native compressed BC7/ASTC/BC/ETC2),
+//! mipmapped `Rgba8Unorm` GPU indirection textures, and `PortalGpu` SVT facade methods.
 
 use super::super::materials::resolve_material_slots;
 use super::super::PortalGpu;
 use crate::render::svt_runtime::{SvtFramePassSummary, SvtTextureSource};
 use etalon_render::texture_codec::{
-    AnvilSvtTier, SvtFeedbackRequest, SvtPageSlot, SvtPyramidSpec, SvtStreamTelemetry,
-    SVT_TILE_GUTTER,
+    AnvilSvtTier, CompressedBlockFormat, Ktx2ColorSpace, SvtFeedbackRequest, SvtPageSlot,
+    SvtPyramidSpec, SvtStreamTelemetry, SVT_TILE_GUTTER,
 };
 
 pub(super) struct SvtPhysicalAtlasGpu {
@@ -17,6 +16,52 @@ pub(super) struct SvtPhysicalAtlasGpu {
     pub width_px: u32,
     pub height_px: u32,
     pub slot_stride_px: u32,
+    #[allow(dead_code)]
+    pub block_format: Option<CompressedBlockFormat>,
+}
+
+/// Resolves a native GPU block-compressed format for an SVT physical atlas when the adapter
+/// exposes the required hardware compression feature (`BC` / `ETC2` / `ASTC`).
+pub(crate) fn resolve_native_svt_block_format(
+    features: etalon::Features,
+    block_format: CompressedBlockFormat,
+    color_space: Ktx2ColorSpace,
+) -> Option<etalon::TextureFormat> {
+    let srgb = color_space == Ktx2ColorSpace::Srgb;
+    let has_bc = features.contains(etalon::Features::TEXTURE_COMPRESSION_BC);
+    let has_etc2 = features.contains(etalon::Features::TEXTURE_COMPRESSION_ETC2);
+    let has_astc = features.contains(etalon::Features::TEXTURE_COMPRESSION_ASTC);
+    match block_format {
+        CompressedBlockFormat::Bc1Rgba if has_bc => Some(if srgb {
+            etalon::TextureFormat::Bc1RgbaUnormSrgb
+        } else {
+            etalon::TextureFormat::Bc1RgbaUnorm
+        }),
+        CompressedBlockFormat::Bc3Rgba if has_bc => Some(if srgb {
+            etalon::TextureFormat::Bc3RgbaUnormSrgb
+        } else {
+            etalon::TextureFormat::Bc3RgbaUnorm
+        }),
+        CompressedBlockFormat::Bc7Rgba if has_bc => Some(if srgb {
+            etalon::TextureFormat::Bc7RgbaUnormSrgb
+        } else {
+            etalon::TextureFormat::Bc7RgbaUnorm
+        }),
+        CompressedBlockFormat::Etc2Rgba if has_etc2 => Some(if srgb {
+            etalon::TextureFormat::Etc2Rgba8UnormSrgb
+        } else {
+            etalon::TextureFormat::Etc2Rgba8Unorm
+        }),
+        CompressedBlockFormat::Astc4x4 if has_astc => Some(etalon::TextureFormat::Astc {
+            block: etalon::AstcBlock::B4x4,
+            channel: if srgb {
+                etalon::AstcChannel::UnormSrgb
+            } else {
+                etalon::AstcChannel::Unorm
+            },
+        }),
+        _ => None,
+    }
 }
 
 pub(super) fn create_dual_physical_atlases(
@@ -31,6 +76,7 @@ pub(super) fn create_dual_physical_atlases(
         rows,
         slot_stride_px,
         etalon::TextureFormat::Rgba8UnormSrgb,
+        None,
         "svt-physical-page-atlas-srgb",
     );
     let linear = create_physical_atlas(
@@ -39,9 +85,32 @@ pub(super) fn create_dual_physical_atlases(
         rows,
         slot_stride_px,
         etalon::TextureFormat::Rgba8Unorm,
+        None,
         "svt-physical-page-atlas-linear",
     );
     (srgb, linear)
+}
+
+pub(super) fn create_compressed_physical_atlas(
+    device: &etalon::Device,
+    cols: u16,
+    rows: u16,
+    slot_stride_px: u32,
+    block_format: CompressedBlockFormat,
+    gpu_format: etalon::TextureFormat,
+    label: &str,
+) -> SvtPhysicalAtlasGpu {
+    // 4x4 block-compressed textures require 4px-aligned slot stride and atlas dimensions.
+    let aligned_stride = (slot_stride_px.max(4) + 3) & !3;
+    create_physical_atlas(
+        device,
+        cols,
+        rows,
+        aligned_stride,
+        gpu_format,
+        Some(block_format),
+        label,
+    )
 }
 
 fn create_physical_atlas(
@@ -50,6 +119,7 @@ fn create_physical_atlas(
     rows: u16,
     slot_stride_px: u32,
     format: etalon::TextureFormat,
+    block_format: Option<CompressedBlockFormat>,
     label: &str,
 ) -> SvtPhysicalAtlasGpu {
     let width_px = u32::from(cols.max(1)) * slot_stride_px;
@@ -75,6 +145,7 @@ fn create_physical_atlas(
         width_px,
         height_px,
         slot_stride_px,
+        block_format,
     }
 }
 
@@ -120,6 +191,89 @@ pub(super) fn upload_tile_to_atlas(
             depth_or_array_layers: 1,
         },
     );
+}
+
+pub(super) fn upload_compressed_tile_to_atlas(
+    queue: &etalon::Queue,
+    atlas: &SvtPhysicalAtlasGpu,
+    slot: SvtPageSlot,
+    tile_size: u32,
+    block_format: CompressedBlockFormat,
+    tile_blocks: &[u8],
+) {
+    let padded_dim = tile_size.saturating_add(SVT_TILE_GUTTER * 2);
+    debug_assert_eq!(padded_dim % 4, 0);
+    let blocks_per_side = padded_dim / 4;
+    let block_bytes = block_format.bytes_per_block() as u32;
+    let ox = u32::from(slot.phys_slot_x) * atlas.slot_stride_px;
+    let oy = u32::from(slot.phys_slot_y) * atlas.slot_stride_px;
+    queue.write_texture(
+        etalon::TexelCopyTextureInfo {
+            texture: &atlas.texture,
+            mip_level: 0,
+            origin: etalon::Origin3d { x: ox, y: oy, z: 0 },
+            aspect: etalon::TextureAspect::All,
+        },
+        tile_blocks,
+        etalon::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(blocks_per_side * block_bytes),
+            rows_per_image: Some(blocks_per_side),
+        },
+        etalon::Extent3d {
+            width: padded_dim,
+            height: padded_dim,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
+#[inline]
+pub(super) const fn compressed_atlas_key(fmt: CompressedBlockFormat, cs: Ktx2ColorSpace) -> (u8, bool) {
+    let tag = match fmt {
+        CompressedBlockFormat::Bc1Rgba => 1,
+        CompressedBlockFormat::Bc3Rgba => 2,
+        CompressedBlockFormat::Bc7Rgba => 3,
+        CompressedBlockFormat::Etc2Rgba => 4,
+        CompressedBlockFormat::Astc4x4 => 5,
+    };
+    (tag, matches!(cs, Ktx2ColorSpace::Srgb))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn upload_tile_into_selected_atlas(
+    queue: &etalon::Queue,
+    srgb_atlas: &SvtPhysicalAtlasGpu,
+    linear_atlas: &SvtPhysicalAtlasGpu,
+    compressed_atlases: &std::collections::BTreeMap<(u8, bool), SvtPhysicalAtlasGpu>,
+    source: &SvtTextureSource,
+    native_compressed_key: Option<(u8, bool)>,
+    slot: SvtPageSlot,
+    mip: u8,
+    tx: u32,
+    ty: u32,
+    scratch: &mut [u8],
+) -> Result<u64, String> {
+    let spec = source.spec();
+    if let Some(key) = native_compressed_key {
+        if let Some(atlas) = compressed_atlases.get(&key) {
+            if let Some((bf, _vw, _vh, written)) =
+                source.fetch_tile_with_gutter_blocks(mip, tx, ty, SVT_TILE_GUTTER, scratch)?
+            {
+                upload_compressed_tile_to_atlas(queue, atlas, slot, spec.tile_size, bf, &scratch[..written]);
+                return Ok(written as u64);
+            }
+        }
+    }
+    let padded = spec.tile_size + SVT_TILE_GUTTER * 2;
+    let tb = (padded as usize) * (padded as usize) * 4;
+    source.fetch_tile_with_gutter(mip, tx, ty, SVT_TILE_GUTTER, &mut scratch[..tb])?;
+    let atlas = match spec.color_space {
+        Ktx2ColorSpace::Srgb => srgb_atlas,
+        Ktx2ColorSpace::Linear | Ktx2ColorSpace::Unknown => linear_atlas,
+    };
+    upload_tile_to_atlas(queue, atlas, slot, spec.tile_size, &scratch[..tb]);
+    Ok(tb as u64)
 }
 
 pub(super) fn create_indirection_texture(
@@ -224,8 +378,8 @@ impl PortalGpu {
         }
     }
 
-    /// Register an SVT virtual texture source (KTX2 pyramid, 16-bit OpenEXR, or Procedural DAG),
-    /// seeding strictly the coarse mip tail into the GPU physical atlas + indirection table.
+    /// Register an SVT virtual texture source (KTX2 RGBA8/BC7/ASTC pyramid, 16-bit OpenEXR, or
+    /// Procedural DAG), seeding the coarse mip tail into the physical atlas + indirection table.
     pub fn register_svt_texture(&mut self, source: SvtTextureSource) -> Result<u16, String> {
         self.ensure_svt();
         self.svt

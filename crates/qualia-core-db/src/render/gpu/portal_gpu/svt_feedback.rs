@@ -1,15 +1,14 @@
-//! GPU pipeline, dynamic-offset feedback pass, tier-scaled dual physical page atlases, and
-//! mipmapped `Rgba8Unorm` indirection page-table helpers for WP-SOTA-13 Sparse Virtual Texturing.
-//!
-//! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! GPU pipeline, dynamic-offset feedback pass, and non-blocking 2-frame ring-buffered
+//! `map_async` GPU feedback readback (shared identically across `wasm32` and native) for SVT.
 
 use bytemuck::{Pod, Zeroable};
-#[cfg(not(target_arch = "wasm32"))]
-use etalon_render::texture_codec::decode_gpu_feedback_rgba16u;
-use etalon_render::texture_codec::{SvtFeedbackRequest, SvtPyramidSpec};
+use etalon_render::texture_codec::{decode_gpu_feedback_rgba16u, SvtFeedbackRequest, SvtPyramidSpec};
+use std::sync::{Arc, Mutex};
 
 pub(super) const SVT_FEEDBACK_UNIFORM_STRIDE: u64 = 256;
 pub(super) const SVT_MAX_FEEDBACK_DRAWS: usize = 256;
+pub(crate) const SVT_FEEDBACK_RING_SLOTS: usize = 2;
 
 #[repr(C, align(256))]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -20,9 +19,7 @@ pub(super) struct SvtFeedbackUniformGpu {
     pub uv_rotation: [f32; 4],
     _pad: [u32; 48],
 }
-
-const _: [(); SVT_FEEDBACK_UNIFORM_STRIDE as usize] =
-    [(); std::mem::size_of::<SvtFeedbackUniformGpu>()];
+const _: [(); SVT_FEEDBACK_UNIFORM_STRIDE as usize] = [(); std::mem::size_of::<SvtFeedbackUniformGpu>()];
 
 impl SvtFeedbackUniformGpu {
     pub fn from_spec(
@@ -58,6 +55,142 @@ pub(super) struct SvtFeedbackPipelineBundle {
     pub model_bind: etalon::BindGroup,
     pub dynamic_uniform_buf: etalon::Buffer,
     pub dynamic_uniform_bind: etalon::BindGroup,
+}
+
+/// Async lifecycle state for one slot in the 2-frame non-blocking SVT readback ring.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FeedbackSlotState {
+    Idle,
+    MappingPending,
+    MappedOk,
+    MappedErr(String),
+}
+
+pub(super) struct FeedbackReadbackSlot {
+    pub buf: etalon::Buffer,
+    pub state: Arc<Mutex<FeedbackSlotState>>,
+    pub width: u32,
+    pub height: u32,
+    pub bytes_per_row: u32,
+}
+
+/// 2-frame ring-buffered non-blocking `map_async` readback queue for GPU SVT mip feedback.
+/// Never calls `PollType::wait_indefinitely()` or blocks on `mpsc::Receiver::recv()`.
+pub(super) struct SvtFeedbackReadbackRing {
+    slots: [FeedbackReadbackSlot; SVT_FEEDBACK_RING_SLOTS],
+    write_cursor: usize,
+}
+
+impl SvtFeedbackReadbackRing {
+    pub fn new(device: &etalon::Device, width: u32, height: u32, bytes_per_row: u32) -> Self {
+        let size = u64::from(bytes_per_row) * u64::from(height.max(1));
+        let make_slot = |idx: usize| FeedbackReadbackSlot {
+            buf: device.create_buffer(&etalon::BufferDescriptor {
+                label: Some(if idx == 0 {
+                    "svt-feedback-readback-ring-0"
+                } else {
+                    "svt-feedback-readback-ring-1"
+                }),
+                size,
+                usage: etalon::BufferUsages::COPY_DST | etalon::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }),
+            state: Arc::new(Mutex::new(FeedbackSlotState::Idle)),
+            width,
+            height,
+            bytes_per_row,
+        };
+        Self {
+            slots: [make_slot(0), make_slot(1)],
+            write_cursor: 0,
+        }
+    }
+
+    /// Acquires the next `Idle` slot index without blocking, or `None` if both frames are in flight.
+    pub fn acquire_idle_slot(&mut self) -> Option<usize> {
+        for offset in 0..SVT_FEEDBACK_RING_SLOTS {
+            let idx = (self.write_cursor + offset) % SVT_FEEDBACK_RING_SLOTS;
+            let is_idle = self.slots[idx]
+                .state
+                .lock()
+                .map(|g| *g == FeedbackSlotState::Idle)
+                .unwrap_or(false);
+            if is_idle {
+                self.write_cursor = (idx + 1) % SVT_FEEDBACK_RING_SLOTS;
+                return Some(idx);
+            }
+        }
+        None
+    }
+
+    pub fn slot_buffer(&self, idx: usize) -> &etalon::Buffer {
+        &self.slots[idx].buf
+    }
+
+    /// Arms a non-blocking `map_async(Read)` callback on `idx` immediately after `queue.submit`.
+    pub fn arm_async_map(&self, idx: usize) {
+        let slot = &self.slots[idx];
+        if let Ok(mut guard) = slot.state.lock() {
+            *guard = FeedbackSlotState::MappingPending;
+        }
+        let state_cb = Arc::clone(&slot.state);
+        slot.buf
+            .slice(..)
+            .map_async(etalon::MapMode::Read, move |res| {
+                if let Ok(mut guard) = state_cb.lock() {
+                    *guard = match res {
+                        Ok(()) => FeedbackSlotState::MappedOk,
+                        Err(err) => FeedbackSlotState::MappedErr(format!("{err:?}")),
+                    };
+                }
+            });
+    }
+
+    /// Polls the device once without blocking (`PollType::Poll`) and drains any completed slot.
+    pub fn poll_and_drain_ready(
+        &mut self,
+        device: &etalon::Device,
+    ) -> Result<Option<Vec<SvtFeedbackRequest>>, String> {
+        let _ = device.poll(etalon::PollType::Poll);
+        let mut latest: Option<Vec<SvtFeedbackRequest>> = None;
+        for slot in &mut self.slots {
+            let current = slot
+                .state
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or(FeedbackSlotState::Idle);
+            match current {
+                FeedbackSlotState::MappedOk => {
+                    let requests = {
+                        let mapped = slot
+                            .buf
+                            .slice(..)
+                            .get_mapped_range()
+                            .map_err(|e| format!("svt feedback mapped range failed: {e:?}"))?;
+                        decode_gpu_feedback_rgba16u(
+                            &mapped,
+                            slot.width,
+                            slot.height,
+                            slot.bytes_per_row as usize,
+                        )
+                    };
+                    slot.buf.unmap();
+                    if let Ok(mut guard) = slot.state.lock() {
+                        *guard = FeedbackSlotState::Idle;
+                    }
+                    latest = Some(requests);
+                }
+                FeedbackSlotState::MappedErr(msg) => {
+                    if let Ok(mut guard) = slot.state.lock() {
+                        *guard = FeedbackSlotState::Idle;
+                    }
+                    return Err(format!("svt feedback async map failed: {msg}"));
+                }
+                FeedbackSlotState::Idle | FeedbackSlotState::MappingPending => {}
+            }
+        }
+        Ok(latest)
+    }
 }
 
 pub(super) fn create_feedback_pipeline(
@@ -214,7 +347,7 @@ pub(super) fn create_feedback_targets(
     etalon::Texture,
     etalon::TextureView,
     etalon::TextureView,
-    etalon::Buffer,
+    SvtFeedbackReadbackRing,
     (u32, u32),
     u32,
 ) {
@@ -252,51 +385,8 @@ pub(super) fn create_feedback_targets(
     let depth_view = depth.create_view(&Default::default());
     let unpadded = fb_w * 8;
     let bpr = (unpadded + 255) & !255;
-    let readback = device.create_buffer(&etalon::BufferDescriptor {
-        label: Some("svt-feedback-readback"),
-        size: u64::from(bpr) * u64::from(fb_h),
-        usage: etalon::BufferUsages::COPY_DST | etalon::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    (color, color_view, depth_view, readback, (fb_w, fb_h), bpr)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn readback_feedback_requests(
-    device: &etalon::Device,
-    buf: &etalon::Buffer,
-    width: u32,
-    height: u32,
-    row_stride: usize,
-) -> Result<Vec<SvtFeedbackRequest>, String> {
-    let slice = buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(etalon::MapMode::Read, move |res| {
-        let _ = tx.send(res);
-    });
-    let _ = device.poll(etalon::PollType::wait_indefinitely());
-    rx.recv()
-        .map_err(|_| "svt feedback map channel closed".to_string())?
-        .map_err(|e| format!("svt feedback map failed: {e:?}"))?;
-    let requests = {
-        let mapped = slice
-            .get_mapped_range()
-            .map_err(|e| format!("svt feedback mapped range failed: {e:?}"))?;
-        decode_gpu_feedback_rgba16u(&mapped, width, height, row_stride)
-    };
-    buf.unmap();
-    Ok(requests)
-}
-
-#[cfg(target_arch = "wasm32")]
-pub(super) fn readback_feedback_requests(
-    _device: &etalon::Device,
-    _buf: &etalon::Buffer,
-    _width: u32,
-    _height: u32,
-    _row_stride: usize,
-) -> Result<Vec<SvtFeedbackRequest>, String> {
-    Ok(Vec::new())
+    let ring = SvtFeedbackReadbackRing::new(device, fb_w, fb_h, bpr);
+    (color, color_view, depth_view, ring, (fb_w, fb_h), bpr)
 }
 
 pub(super) struct FeedbackDrawItem {
@@ -331,7 +421,6 @@ pub(super) fn submit_feedback_render_pass(
     if draw_len == 0 || instance_count == 0 {
         return 0;
     }
-    // Pre-write all per-draw uniforms once BEFORE recording the render pass (no overwrite races!).
     let mut staged = Vec::with_capacity(draw_len);
     for item in &items[..draw_len] {
         staged.push(item.uniform);

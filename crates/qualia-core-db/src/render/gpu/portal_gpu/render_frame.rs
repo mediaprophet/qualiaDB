@@ -229,18 +229,31 @@ impl PortalGpu {
         };
 
         let emulated_storage_backend = self.device.limits().max_storage_buffer_binding_size == 0;
+        let compute_supported = self.device.limits().max_compute_workgroups_per_dimension > 0;
         let low_power_wasm_sdr = emulated_storage_backend
             || (cfg!(target_arch = "wasm32")
                 && self
                     .sota16
                     .anvil_knobs
                     .is_some_and(|k| k.profile.as_u8() == 0));
+        let sdr_policy = low_power_sdr_feature_policy(
+            self.color_format,
+            emulated_storage_backend,
+            compute_supported,
+        );
+        if low_power_wasm_sdr && !sdr_policy.core_pbr_contract_intact() {
+            return Err("REQ-RENDER-02: low-power SDR policy violated core PBR contract".to_string());
+        }
+        let use_cpu_ibl_fallback = emulated_storage_backend || sdr_policy.ibl_cpu_fallback;
+        if let Some(bloom) = self.bloom.as_mut() {
+            bloom.surface_is_srgb = !sdr_policy.requires_explicit_srgb_encode();
+        }
 
         let mut trace_counts = super::verification::FramePassCounts::default();
         self.record_compute_prepasses(
             &mut encoder,
             time,
-            emulated_storage_backend,
+            use_cpu_ibl_fallback,
             low_power_wasm_sdr,
             &mut trace_counts,
         )?;
@@ -261,13 +274,14 @@ impl PortalGpu {
                     .output_chain
                     .as_ref()
                     .is_some_and(output_pass::OutputChain::uses_hdr_scene));
-        let temporal_scene_view = if aov_bypass || low_power_wasm_sdr {
-            None
-        } else {
-            temporal
-                .as_ref()
-                .and_then(|_| self.temporal_scene_color_view().cloned())
-        };
+        let temporal_scene_view =
+            if aov_bypass || low_power_wasm_sdr || !sdr_policy.allows_compute_passes() {
+                None
+            } else {
+                temporal
+                    .as_ref()
+                    .and_then(|_| self.temporal_scene_color_view().cloned())
+            };
         let mut temporal_recorded = false;
         let thermal_emf_pass = self
             .thermal_emf
@@ -282,6 +296,7 @@ impl PortalGpu {
                 &mut encoder,
                 &view,
                 temporal_scene_view.as_ref(),
+                emulated_storage_backend,
                 &mut trace_counts,
             );
         } else {
@@ -290,13 +305,14 @@ impl PortalGpu {
                 &view,
                 temporal_scene_view.as_ref(),
                 aov_bypass,
+                emulated_storage_backend,
                 low_power_wasm_sdr,
                 &mut trace_counts,
             );
         }
 
         self.pass_timings.marker(&mut encoder, 4);
-        if !aov_bypass && !low_power_wasm_sdr {
+        if !aov_bypass && !low_power_wasm_sdr && sdr_policy.allows_compute_passes() {
             if let Some((schedule, host_producers)) = temporal {
                 self.record_temporal_producers(&mut encoder);
                 if let Some(producers) = host_producers {
@@ -317,41 +333,77 @@ impl PortalGpu {
         }
         trace_counts.temporal_recorded = temporal_recorded;
 
-        let oa_replaces_bloom =
-            !aov_bypass && !temporal_recorded && use_hdr_scene && self.bloom.is_some()
-                && self.sota16.post_optics.output_adapt_active();
-        if !low_power_wasm_sdr && !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
-            if use_hdr_scene {
-                if use_bloom {
+        let oa_replaces_bloom = !aov_bypass
+            && !temporal_recorded
+            && use_hdr_scene
+            && self.bloom.is_some()
+            && self.sota16.post_optics.output_adapt_active();
+        if should_execute_bloom(
+            use_hdr_scene && use_bloom,
+            low_power_wasm_sdr,
+            aov_bypass,
+            oa_replaces_bloom,
+            temporal_recorded,
+        ) {
+            if let Some(bloom) = self.bloom.as_ref() {
+                if temporal_recorded {
+                    // Forward active temporal look profile (`temporal_output.wgsl` currently runs
+                    // default `cie_xyz_space_mode = 0.0` AgX Punchy unless wide-gamut CIE XYZ is
+                    // enabled) into bloom's tonemap curve, and skip overwriting if wide-gamut is active.
+                    let temporal_cie_xyz_mode = 0.0f32;
+                    if let Some(resolved_curve) =
+                        resolve_temporal_bloom_tonemap(temporal_cie_xyz_mode, bloom.tonemap_curve)
+                    {
+                        let src_hdr = self
+                            .temporal_resolve
+                            .as_ref()
+                            .map(|t| t.resolved_view())
+                            .unwrap_or(&bloom.hdr_view);
+                        run_bloom_passes_from_view_with_curve(
+                            &mut encoder,
+                            bloom,
+                            &self.queue,
+                            &self.device,
+                            src_hdr,
+                            &view,
+                            self.clear_color,
+                            resolved_curve,
+                        );
+                        trace_counts.bloom_executed = true;
+                    }
+                } else {
                     run_bloom_passes(
                         &mut encoder,
-                        self.bloom.as_ref().expect("active bloom chain"),
+                        bloom,
                         &self.queue,
                         &self.device,
                         &view,
                         self.clear_color,
                     );
                     trace_counts.bloom_executed = true;
-                } else if let Some(output) = self.output_chain.as_ref() {
-                    output.composite(&mut encoder, &view);
-                    trace_counts.output_chain_executed = true;
                 }
-            } else if let Some(output) = self.output_chain.as_ref() {
+            }
+        } else if !low_power_wasm_sdr && !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
+            if let Some(output) = self.output_chain.as_ref() {
                 output.composite(&mut encoder, &view);
                 trace_counts.output_chain_executed = true;
             }
         }
 
         if !aov_bypass && !low_power_wasm_sdr {
-            let ae_dispatches = if let Some(b) = self.bloom.as_ref() {
-                self.sota16.post_optics.record_auto_exposure(
-                    &self.device,
-                    &self.queue,
-                    &mut encoder,
-                    &b.hdr_view,
-                    self.width,
-                    self.height,
-                )
+            let ae_dispatches = if sdr_policy.allows_compute_passes() {
+                if let Some(b) = self.bloom.as_ref() {
+                    self.sota16.post_optics.record_auto_exposure(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        &b.hdr_view,
+                        self.width,
+                        self.height,
+                    )
+                } else {
+                    0
+                }
             } else {
                 0
             };
@@ -406,3 +458,8 @@ impl PortalGpu {
         Ok(temporal_recorded)
     }
 }
+
+pub(crate) use super::render_frame_bloom::{
+    low_power_sdr_feature_policy, resolve_temporal_bloom_tonemap, should_execute_bloom,
+};
+use super::render_frame_bloom::run_bloom_passes_from_view_with_curve;

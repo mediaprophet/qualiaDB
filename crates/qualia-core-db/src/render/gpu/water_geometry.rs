@@ -115,7 +115,12 @@ impl WaterGpu {
             self.uniform.wave[3] = (shoreline.max_distance * 0.22).clamp(0.0001, 0.008);
         }
         // viewport[3] signals a valid post-opaque scene/depth snapshot (> 0.5), never shoreline distance.
-        self.uniform.viewport[3] = 0.0;
+        self.uniform.viewport[3] =
+            if !self.seam_safe_refraction_disabled && self.has_real_scene_copy() {
+                1.0
+            } else {
+                0.0
+            };
         self.index_buf = Some(index_buf);
         self.index_count =
             u32::try_from(indices.len()).map_err(|_| "water index count overflow")?;

@@ -83,9 +83,8 @@ pub(in crate::render::gpu) struct IndirectSlabGpu {
     pub(super) shadow_batches: Vec<SlabDrawBatch>,
     pub(super) gpu_active_slots: u32,
     pub(super) gpu_has_alpha_candidates: bool,
-    pub(super) hzb_occluder_tris: Vec<([f32; 3], [f32; 3], [f32; 3])>,
-    pub(super) hzb_mip0: Vec<f32>,
-    pub(super) hzb_pyramid: Vec<f32>,
+    pub(super) hzb_builder: Option<super::indirect_slab_hzb::GpuHzbPyramidBuilder>,
+    pub(super) has_valid_gpu_depth: bool,
     pub(super) wind_uniform: BiomeWindUniformGpu,
     pub(super) lod_thresholds_px: [f32; 3],
     pub(super) last_stats: SlabCullStats,
@@ -259,6 +258,9 @@ impl IndirectSlabGpu {
 
         let cull_pipeline =
             SlabIndirectCullGpu::try_new(device, MAX_SLAB_INSTANCES as u32, HZB_BASE_DIM);
+        let hzb_builder = cull_pipeline
+            .as_ref()
+            .and_then(|_| super::indirect_slab_hzb::GpuHzbPyramidBuilder::try_new(device, HZB_BASE_DIM));
         let inst_bytes = (MAX_SLAB_INSTANCES * std::mem::size_of::<SlabInstanceVertex>()) as u64;
         let instance_buf = device.create_buffer(&etalon::BufferDescriptor {
             label: Some("portal-slab-cpu-fallback-instances"),
@@ -311,15 +313,22 @@ impl IndirectSlabGpu {
             shadow_batches: Vec::new(),
             gpu_active_slots: 0,
             gpu_has_alpha_candidates: false,
-            hzb_occluder_tris: Vec::new(),
-            hzb_mip0: vec![1.0; (HZB_BASE_DIM * HZB_BASE_DIM) as usize],
-            hzb_pyramid: vec![1.0; (HZB_BASE_DIM * HZB_BASE_DIM * 2) as usize],
+            hzb_builder,
+            has_valid_gpu_depth: false,
             wind_uniform,
             lod_thresholds_px: DEFAULT_LOD_THRESHOLDS_PX,
             last_stats: SlabCullStats::default(),
             bounds: None,
             generation: 0,
         }
+    }
+
+    pub(in crate::render::gpu) fn mark_scene_depth_valid(&mut self) {
+        self.has_valid_gpu_depth = true;
+    }
+
+    pub(in crate::render::gpu) fn invalidate_scene_depth(&mut self) {
+        self.has_valid_gpu_depth = false;
     }
 
     pub(in crate::render::gpu) fn has_geometry(&self) -> bool {

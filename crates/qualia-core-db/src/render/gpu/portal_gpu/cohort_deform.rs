@@ -41,6 +41,7 @@ pub(crate) struct CohortDeformGpu {
     uniform: CohortDeformUniform,
     deform_flags: u32,
     dt_s: f32,
+    explicit_forcing: bool,
     cpu_vertex_reuploads: u64,
     last_summary: Option<CohortDeformPassSummary>,
 }
@@ -57,6 +58,7 @@ impl CohortDeformGpu {
                 uniform: CohortDeformUniform::default(),
                 deform_flags: 0,
                 dt_s: 1.0 / 60.0,
+                explicit_forcing: false,
                 cpu_vertex_reuploads: 0,
                 last_summary: None,
             };
@@ -107,6 +109,7 @@ impl CohortDeformGpu {
             uniform: CohortDeformUniform::default(),
             deform_flags: 0,
             dt_s: 1.0 / 60.0,
+            explicit_forcing: false,
             cpu_vertex_reuploads: 0,
             last_summary: None,
         }
@@ -216,6 +219,7 @@ impl CohortDeformGpu {
         gust_amp: f32,
         gust_omega: f32,
     ) {
+        self.explicit_forcing = true;
         self.uniform.wind_load_and_length = [
             wind_load_n_per_m[0],
             wind_load_n_per_m[1],
@@ -226,6 +230,34 @@ impl CohortDeformGpu {
         self.uniform.tip_load_and_time[1] = tip_load_n[1];
         self.uniform.tip_load_and_time[2] = tip_load_n[2];
         self.uniform.dynamics = [gust_amp, gust_omega, 1.25, self.dt_s];
+    }
+
+    pub(crate) fn sync_from_wind_snapshot(
+        &mut self,
+        snapshot: super::volumetric_fog_plume::WindAdvectionSnapshot,
+    ) {
+        if self.explicit_forcing || !snapshot.active {
+            return;
+        }
+        let [ux, uy, uz] = snapshot.velocity_m_s;
+        let speed = (ux * ux + uy * uy + uz * uz).sqrt();
+        if speed > 1.0e-4 {
+            // Aerodynamic drag force per unit length q = 0.5 * rho * C_d * D_ref * |u| * u.
+            let k = 0.5 * 1.225 * 1.15 * 0.08 * speed;
+            self.uniform.wind_load_and_length[0] = ux * k;
+            self.uniform.wind_load_and_length[1] = uy * k;
+            self.uniform.wind_load_and_length[2] = uz * k;
+            if self.uniform.wind_load_and_length[3] <= 1.0e-4 {
+                self.uniform.wind_load_and_length[3] = 1.0;
+            }
+            self.uniform.dynamics[0] = snapshot.turbulence.clamp(0.05, 1.5);
+            if self.uniform.dynamics[1] <= 1.0e-4 {
+                self.uniform.dynamics[1] = 2.4;
+            }
+            if self.uniform.dynamics[2] <= 1.0e-4 {
+                self.uniform.dynamics[2] = 1.25;
+            }
+        }
     }
 
     pub(crate) fn set_wind_phase_lag(&mut self, enabled: bool, dt_s: f32) {

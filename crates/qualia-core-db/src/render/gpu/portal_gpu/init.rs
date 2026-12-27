@@ -191,6 +191,7 @@ impl PortalGpu {
             &core.local_shadow_atlas_uniform_buf, ao_view, ao_packed_surface_view, &core.ao_uniform_buf,
             &core.atmosphere_uniform_buf, &core.ibl_cubemap, &core.ibl_cubemap.brdf_lut_view,
             &core.cluster_lights, core.gi_ddgi.volume_buffer(),
+            (!is_wasm_emulated_gl).then_some(&core.default_wind_grid_buf),
         );
         let mesh_pipeline_layout =
             device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
@@ -350,8 +351,9 @@ impl PortalGpu {
                 "portal-mesh-hdr",
                 &mesh_pipeline_layout,
                 &core.mesh_shader,
-                &mesh_vertex_buffers,
+                &mesh_vb_vec,
                 &core.depth_state,
+                false,
             );
             wasm_yield_init().await;
             if init_aborted() {
@@ -363,8 +365,9 @@ impl PortalGpu {
                 "portal-mesh-hdr-transparent",
                 &mesh_pipeline_layout,
                 &core.mesh_shader,
-                &mesh_vertex_buffers,
+                &mesh_vb_vec,
                 &transparent_depth_state,
+                true,
             );
             let bloom = bloom_wanted.then(|| {
                 create_bloom_chain(
@@ -479,7 +482,11 @@ impl PortalGpu {
             width, height, clear_color: [0.03, 0.05, 0.08, 1.0], sky_enabled: false,
             ibl_cubemap: core.ibl_cubemap, ibl_last_params: None, cluster_lights: core.cluster_lights,
             scene_lights: Vec::new(), cluster_lights_dirty: false, gi_ddgi: core.gi_ddgi,
-            gi_reflections: None, thermal_emf: None, cohort_deform: None, meshlet_dag: None, sota16,
+            gi_reflections: None, thermal_emf: None, cohort_deform: None, meshlet_dag: None,
+            default_wind_grid_buf: core.default_wind_grid_buf,
+            mesh_frame_has_wind_grid: !is_wasm_emulated_gl,
+            msaa_foliage_overlay: None,
+            sota16,
             atmosphere_preset: core.atmosphere_profile,
             fallback_counters: super::super::RenderFallbackCounters::default(),
             last_pass_trace: super::super::RenderPassTrace::default(),

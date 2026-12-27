@@ -40,24 +40,9 @@ pub mod cryptographic_library;
 pub mod engineering_analysis;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod financial_modeling;
-#[cfg(any(
-    not(target_arch = "wasm32"),
-    feature = "portal",
-    feature = "wasm-webcivics",
-    feature = "device-harness",
-    feature = "wasm-logic",
-    feature = "wasm-scientific"
-))]
 pub mod linear_algebra;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod machine_learning;
-#[cfg(any(
-    not(target_arch = "wasm32"),
-    feature = "device-harness",
-    feature = "portal",
-    feature = "wasm-logic",
-    feature = "wasm-scientific"
-))]
 pub mod medical_computing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub mod multivar_calculus;

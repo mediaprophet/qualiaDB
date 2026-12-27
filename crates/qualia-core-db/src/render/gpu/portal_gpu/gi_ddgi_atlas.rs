@@ -248,6 +248,13 @@ impl super::super::PortalGpu {
         let brdf_or_ddgi_view = self
             .gi_ddgi
             .active_brdf_or_ddgi_view(&self.ibl_cubemap.brdf_lut_view);
+        let wind_grid_buf = self.mesh_frame_has_wind_grid.then(|| {
+            self.sota16
+                .wind_field
+                .as_ref()
+                .and_then(|wf| wf.wind_grid_buffer())
+                .unwrap_or(&self.default_wind_grid_buf)
+        });
         self.mesh_frame_bind = super::super::create_mesh_frame_bind(
             &self.device,
             &self.mesh_frame_layout,
@@ -266,6 +273,7 @@ impl super::super::PortalGpu {
             brdf_or_ddgi_view,
             &self.cluster_lights,
             self.gi_ddgi.volume_buffer(),
+            wind_grid_buf,
         );
     }
 

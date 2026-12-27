@@ -66,7 +66,7 @@ exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect"
 license-file = "LICENSE-MASTER"
 
 [workspace.dependencies]
-etalon-diagnostics = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
+etalon-diagnostics = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
 zeroize = "1.9.1"
 # Internal workspace crates
 qualia-inference-kernel = { path = "crates/qualia-inference-kernel" }
@@ -164,7 +164,7 @@ js-sys = "0.3.106"
 log = "0.4.34"
 lz4_flex = "0.13.1"
 minicbor = "2.3.1"
-prism = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", features = [
+prism = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", features = [
     "wgsl-in",
     "spv-out",
     "msl-out",
@@ -200,23 +200,23 @@ warp = "0.4.3"
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4.79"
 web-sys = "0.3.106"
-etalon = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
-etalon-agent = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-wgsl-forge = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
-etalon-nquin = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-tensor = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-render = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
-etalon-sim = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
-etalon-signal = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
-etalon-wasm = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-model = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-resources = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-inference-kernel = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-inference = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-inference-contract = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-model-io = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-inference-lab = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478" }
-etalon-vibe = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "e0f119916f502fce00786ebaa9516d675bf77478", default-features = false }
+etalon = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
+etalon-agent = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-wgsl-forge = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
+etalon-nquin = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-tensor = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-render = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
+etalon-sim = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
+etalon-signal = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
+etalon-wasm = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-model = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-resources = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-inference-kernel = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-inference = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-inference-contract = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-model-io = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-inference-lab = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0" }
+etalon-vibe = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "f1bd650281f86d197d2c97a191fd4569256742e0", default-features = false }
 
 # Profile for WASM web builds (qualia-mobile-harness).
 # wasm-opt on Windows crashes with STATUS_STACK_BUFFER_OVERRUN when the AST is
@@ -364,4 +364,3 @@ imap-proto = { path = "vendor/imap-proto" }
 
 [patch."https://github.com/mediaprophet/vibe-script.git"]
 vibescript-abi = { path = "crates/vibescript-abi" }
-

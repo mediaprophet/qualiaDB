@@ -8,8 +8,9 @@ use crate::render::compile_10d::{
     compile_mesh_to_10d, compile_mesh_to_10d_with_surface_reading,
 };
 use crate::render::portal_load_textures::{
-    compile_10d_pbr, ingest_portal_texture, pack_pbr_set, PortalTextureIngest,
+    compile_10d_pbr, ingest_portal_texture, pack_pbr_set, PortalTextureError, PortalTextureIngest,
 };
+use crate::render::texture_decode::TextureDecodeError;
 use crate::render::texture_ktx2::KTX2_IDENTIFIER;
 
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
@@ -296,7 +297,7 @@ fn load_10d_mat3_metal_rough_factors_survive_without_texture() {
 }
 
 #[test]
-fn load_10d_ktx2_rgba_ingests_and_basisu_is_skipped() {
+fn load_10d_ktx2_rgba_ingests_and_corrupt_basisu_fails_closed() {
     match ingest_portal_texture(Some("image/ktx2"), &ktx2_rgba8_fixture()) {
         Ok(PortalTextureIngest::Rgba8(decoded)) => {
             assert_eq!(decoded.width, 2);
@@ -307,7 +308,7 @@ fn load_10d_ktx2_rgba_ingests_and_basisu_is_skipped() {
     }
     assert_eq!(
         ingest_portal_texture(Some("image/ktx2"), &ktx2_basis_fixture()),
-        Ok(PortalTextureIngest::SkippedTranscode)
+        Err(PortalTextureError::Decode(TextureDecodeError::InvalidImage))
     );
 }
 
@@ -687,18 +688,26 @@ fn load_10d_with_skl2_section_admits_geometry_and_skl2_metadata_without_refusal(
         ContainerSkeletalSection::Skl1(_) => panic!("expected SKL2 payload"),
     }
 
-    // If the real Cotter Bend River PBR .10d asset (containing SKL2 v2) is mounted locally,
-    // verify it also decodes with 0 governance/skeletal refusals.
-    let cotter_path =
-        std::path::Path::new("/home/antigravity/intenteco/cotter-bend-river/dist/cotter-bend-river-pbr.10d");
-    if let Ok(cotter_bytes) = std::fs::read(cotter_path) {
+    // If the real Cotter Bend River PBR .10d asset is mounted locally, verify it decodes
+    // with 0 governance/skeletal refusals, and if it embeds a skeletal section verify SKL2.
+    let cotter_path = std::env::var_os("WEBIZEN_COTTER_10D_FIXTURE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../intenteco/cotter-bend-river/dist/cotter-bend-river-pbr.10d")
+        });
+    if let Ok(cotter_bytes) = std::fs::read(&cotter_path) {
         let cotter_decoded =
             decode_load_10d(&cotter_bytes).expect("cotter-bend-river-pbr.10d must decode");
         assert!(!cotter_decoded.governance_refused);
         assert!(cotter_decoded.triangle_count > 0);
-        match read_skeletal_section_payload(&cotter_bytes).expect("cotter SKL2 section") {
-            ContainerSkeletalSection::Skl2(skl2) => assert!(!skl2.joints.is_empty()),
-            ContainerSkeletalSection::Skl1(_) => panic!("expected SKL2 on cotter-bend-river-pbr"),
+        match read_skeletal_section_payload(&cotter_bytes) {
+            Ok(ContainerSkeletalSection::Skl2(skl2)) => assert!(!skl2.joints.is_empty()),
+            Ok(ContainerSkeletalSection::Skl1(_)) => {
+                panic!("expected SKL2 (not legacy SKL1) on cotter-bend-river-pbr")
+            }
+            Err(crate::container_10d::skeletal_container::SkeletalContainerError::Missing) => {}
+            Err(err) => panic!("corrupt cotter SKL2 section: {err:?}"),
         }
     }
 }

@@ -67,6 +67,7 @@ pub(super) struct InitCoreResources {
     pub(super) mip_generator: texture_mips::MipGenerator,
     pub(super) ao_targets: Option<ao::AoTargets>,
     pub(super) mesh_frame_layout: etalon::BindGroupLayout,
+    pub(super) default_wind_grid_buf: etalon::Buffer,
     pub(super) ibl_cubemap: super::super::IblCubemapGenerator,
     pub(super) cluster_lights: super::super::ClusterLightPipelineGpu,
     pub(super) gi_ddgi: super::gi_ddgi::DdgiRuntimeGpu,
@@ -418,7 +419,12 @@ pub(super) fn create_core_resources(
             &ao_uniform_buf,
         )
     };
-    let mesh_frame_layout = create_mesh_frame_layout(device);
+    let mesh_frame_layout = create_mesh_frame_layout(device, !is_wasm_emulated_gl);
+    let default_wind_grid_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+        label: Some("portal-default-wind-grid-buf"),
+        contents: bytemuck::cast_slice(&[0.0f32; 4]),
+        usage: etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST,
+    });
     let ibl_cubemap = super::super::IblCubemapGenerator::new(device);
     ibl_cubemap.populate_brdf_lut(queue);
     let cluster_lights =
@@ -477,6 +483,7 @@ pub(super) fn create_core_resources(
         mip_generator,
         ao_targets,
         mesh_frame_layout,
+        default_wind_grid_buf,
         ibl_cubemap,
         cluster_lights,
         gi_ddgi,

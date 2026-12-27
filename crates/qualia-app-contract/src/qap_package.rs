@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Portable, Multi-Repo Qap Package & Host Lifecycle Contract.
 //!
 //! Defines the multi-repo distribution, repository source, and shared-service
@@ -107,7 +108,7 @@ pub fn canonical_core_qaps() -> Vec<QapPackageSpec> {
         ),
         QapPackageSpec::new(
             "wallet-crypto",
-            "Multi-Chain Sovereign Wallet & Economic Settlement",
+            "Multi-Chain Human-Agency Wallet & Economic Settlement",
             "1.0.0",
             "1.0",
             BundledCore,

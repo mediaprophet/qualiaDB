@@ -239,7 +239,7 @@ fn identifiers_service(args_v: &Value, _span: Span) -> Result<Value, Diagnostic>
 
 const CANONICAL_QAPS: &[(&str, &str, &str, &str, &str, &str, &str, &str, &str)] = &[
     ("poet", "POET Core HyperCanvas & Spatial Studio", "1.0.0", "1.0.1", "https://github.com/webizen/qap-poet", "did:git:webizen:qap-poet", "packaged_core", "installed", "scheduler,networking,permissive_commons,identifiers"),
-    ("wallet-crypto", "Multi-Chain Sovereign Wallet & Economic Settlement", "1.0.0", "1.0.1", "https://github.com/webizen/qap-wallet", "did:git:webizen:qap-wallet", "packaged_core", "installed", "identifiers,permissive_commons,networking"),
+    ("wallet-crypto", "Multi-Chain Human-Agency Wallet & Economic Settlement", "1.0.0", "1.0.1", "https://github.com/webizen/qap-wallet", "did:git:webizen:qap-wallet", "packaged_core", "installed", "identifiers,permissive_commons,networking"),
     ("cooperative-projects", "Cooperative Projects & Labor Accounting Commons", "1.0.0", "1.0.1", "https://github.com/webizen/qap-coop", "did:git:webizen:qap-coop", "packaged_core", "installed", "scheduler,communications,permissive_commons"),
     ("hypermedia-library", "Hypermedia Asset & Aspect Graph Library", "1.0.0", "1.0.1", "https://github.com/webizen/qap-hypermedia", "did:git:webizen:qap-hypermedia", "packaged_core", "installed", "networking,scheduler,permissive_commons"),
     ("llm-agents", "Local LLM Swarm & Agentic Choreography", "1.0.0", "1.1.0", "https://github.com/webizen/qap-llm-agents", "did:git:webizen:qap-llm-agents", "separate_repo_downloadable", "available_to_install", "scheduler,permissive_commons,communications"),

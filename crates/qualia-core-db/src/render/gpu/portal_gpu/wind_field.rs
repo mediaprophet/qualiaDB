@@ -296,9 +296,32 @@ impl WindFieldGpu {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wind_grid_buffer(&self) -> Option<&etalon::Buffer> {
         self.buffers.as_ref().map(|b| &b.wind_grid_buf)
+    }
+
+    pub(crate) fn active_advection_snapshot(
+        &self,
+        sim_time_s: f32,
+    ) -> super::volumetric_fog_plume::WindAdvectionSnapshot {
+        let active = self.buffers.is_some() || !self.envelopes.is_empty();
+        let extent_m = [
+            self.field.cell_dimensions[0] * (self.field.grid_resolution[0].max(1) as f32),
+            self.field.cell_dimensions[1] * (self.field.grid_resolution[1].max(1) as f32),
+            self.field.cell_dimensions[2] * (self.field.grid_resolution[2].max(1) as f32),
+        ];
+        super::volumetric_fog_plume::WindAdvectionSnapshot {
+            velocity_m_s: self.macro_wind_m_s,
+            origin_m: [
+                self.field.cell_origin[0],
+                self.field.cell_origin[1],
+                self.field.cell_origin[2],
+            ],
+            extent_m,
+            turbulence: self.turbulence,
+            time_s: sim_time_s.max(0.0),
+            active,
+        }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -322,6 +345,7 @@ impl PortalGpu {
         let wf = self.sota16.ensure_wind_field(&self.device);
         wf.configure(&self.device, field, envelopes, buoyancy_delta_t)?;
         self.sync_atmosphere_wind(0.0);
+        self.rebind_mesh_frame_bind();
         Ok(())
     }
 
@@ -338,6 +362,7 @@ impl PortalGpu {
             wf.clear();
         }
         self.sync_atmosphere_wind(0.0);
+        self.rebind_mesh_frame_bind();
     }
 
     /// Reads back up to `count` cells (`vec4<f32>` = `[ux, uy, uz, delta_P]`) via the bounded

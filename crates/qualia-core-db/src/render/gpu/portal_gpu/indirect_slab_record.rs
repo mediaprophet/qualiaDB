@@ -189,12 +189,10 @@ impl IndirectSlabGpu {
             .cull_pipeline
             .as_ref()
             .is_some_and(|c| c.uses_indirect_first_instance);
-        if uses_indirect {
-            let cmd_stride = std::mem::size_of::<DrawIndexedIndirectCommand>() as u64;
-            for i in 0..self.shadow_batches.len() {
-                pass.draw_indexed_indirect(&self.shadow_draw_cmds_buf, (i as u64) * cmd_stride);
-            }
-            self.shadow_batches.len() as u64
+        if uses_indirect && !self.shadow_batches.is_empty() {
+            let count = self.shadow_batches.len() as u32;
+            pass.multi_draw_indexed_indirect(&self.shadow_draw_cmds_buf, 0, count);
+            1
         } else {
             draw_batches(pass, &self.shadow_batches)
         }
@@ -208,21 +206,23 @@ fn record_indirect_slots(
     slot_count: u32,
     uses_first_instance: bool,
 ) -> u64 {
+    if slot_count == 0 {
+        return 0;
+    }
     let inst_stride = std::mem::size_of::<SlabInstanceVertex>() as u64;
     let cmd_stride = std::mem::size_of::<DrawIndexedIndirectCommand>() as u64;
     if uses_first_instance {
         pass.set_vertex_buffer(1, out_instances_buf.slice(..));
-        for slot in 0..slot_count {
-            pass.draw_indexed_indirect(cmd_buf, u64::from(slot) * cmd_stride);
-        }
+        pass.multi_draw_indexed_indirect(cmd_buf, 0, slot_count);
+        1
     } else {
         for slot in 0..slot_count {
             let start = u64::from(slot) * inst_stride;
             pass.set_vertex_buffer(1, out_instances_buf.slice(start..start + inst_stride));
             pass.draw_indexed_indirect(cmd_buf, u64::from(slot) * cmd_stride);
         }
+        u64::from(slot_count)
     }
-    u64::from(slot_count)
 }
 
 fn draw_batches(pass: &mut etalon::RenderPass<'_>, batches: &[SlabDrawBatch]) -> u64 {

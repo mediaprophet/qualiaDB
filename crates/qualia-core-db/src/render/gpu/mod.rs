@@ -235,8 +235,12 @@ pub(super) fn create_ao_prepass_camera_bind(
     })
 }
 
-/// Creates `mesh-frame-layout`.
-pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindGroupLayout {
+/// Creates `mesh-frame-layout`. When `include_wind_grid_storage` is true (WebGPU/Native),
+/// appends `@binding(18)` (`wind_grid_buf` `VERTEX` read-only storage buffer for foliage sway).
+pub(super) fn create_mesh_frame_layout(
+    device: &etalon::Device,
+    include_wind_grid_storage: bool,
+) -> etalon::BindGroupLayout {
     let uniform_entry = |binding, visibility, size| etalon::BindGroupLayoutEntry {
         binding,
         visibility,
@@ -277,7 +281,7 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
         },
         count: None,
     };
-    let entries = [
+    let mut entries = vec![
         uniform_128_bind_entry(0, etalon::ShaderStages::VERTEX_FRAGMENT),
         uniform_128_bind_entry(1, etalon::ShaderStages::VERTEX_FRAGMENT),
         depth_array_entry(2),
@@ -362,6 +366,18 @@ pub(super) fn create_mesh_frame_layout(device: &etalon::Device) -> etalon::BindG
             std::mem::size_of::<etalon_render::lighting::DdgiVolumeUniform>() as u64,
         ),
     ];
+    if include_wind_grid_storage {
+        entries.push(etalon::BindGroupLayoutEntry {
+            binding: 18,
+            visibility: etalon::ShaderStages::VERTEX,
+            ty: etalon::BindingType::Buffer {
+                ty: etalon::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: std::num::NonZeroU64::new(16),
+            },
+            count: None,
+        });
+    }
     device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-frame-lighting-layout"),
         entries: &entries,
@@ -388,84 +404,92 @@ pub(super) fn create_mesh_frame_bind(
     brdf_or_ddgi_view: &etalon::TextureView,
     cluster_lights: &ClusterLightPipelineGpu,
     ddgi_volume: &etalon::Buffer,
+    wind_grid_buf: Option<&etalon::Buffer>,
 ) -> etalon::BindGroup {
+    let mut entries = vec![
+        etalon::BindGroupEntry {
+            binding: 0,
+            resource: camera.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 1,
+            resource: observer.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 2,
+            resource: etalon::BindingResource::TextureView(csm_array_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 3,
+            resource: etalon::BindingResource::TextureView(local_shadow_atlas_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 4,
+            resource: etalon::BindingResource::Sampler(shadow_sampler),
+        },
+        etalon::BindGroupEntry {
+            binding: 5,
+            resource: shadow_uniform.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 6,
+            resource: etalon::BindingResource::TextureView(ao_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 7,
+            resource: etalon::BindingResource::TextureView(ao_surface_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 8,
+            resource: ao_uniform.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 9,
+            resource: atmosphere_uniform.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 10,
+            resource: etalon::BindingResource::TextureView(&ibl.irradiance_cubemap_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 11,
+            resource: etalon::BindingResource::TextureView(&ibl.specular_cubemap_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 12,
+            resource: etalon::BindingResource::TextureView(brdf_or_ddgi_view),
+        },
+        etalon::BindGroupEntry {
+            binding: 13,
+            resource: etalon::BindingResource::Sampler(&ibl.sampler),
+        },
+        etalon::BindGroupEntry {
+            binding: 14,
+            resource: cluster_lights.scene_lights_buf.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 15,
+            resource: cluster_lights.cluster_masks_buf.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 16,
+            resource: local_shadow_uniform.as_entire_binding(),
+        },
+        etalon::BindGroupEntry {
+            binding: 17,
+            resource: ddgi_volume.as_entire_binding(),
+        },
+    ];
+    if let Some(wind_buf) = wind_grid_buf {
+        entries.push(etalon::BindGroupEntry {
+            binding: 18,
+            resource: wind_buf.as_entire_binding(),
+        });
+    }
     device.create_bind_group(&etalon::BindGroupDescriptor {
         label: Some("portal-mesh-frame-lighting-bind"),
         layout,
-        entries: &[
-            etalon::BindGroupEntry {
-                binding: 0,
-                resource: camera.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 1,
-                resource: observer.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 2,
-                resource: etalon::BindingResource::TextureView(csm_array_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 3,
-                resource: etalon::BindingResource::TextureView(local_shadow_atlas_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 4,
-                resource: etalon::BindingResource::Sampler(shadow_sampler),
-            },
-            etalon::BindGroupEntry {
-                binding: 5,
-                resource: shadow_uniform.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 6,
-                resource: etalon::BindingResource::TextureView(ao_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 7,
-                resource: etalon::BindingResource::TextureView(ao_surface_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 8,
-                resource: ao_uniform.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 9,
-                resource: atmosphere_uniform.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 10,
-                resource: etalon::BindingResource::TextureView(&ibl.irradiance_cubemap_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 11,
-                resource: etalon::BindingResource::TextureView(&ibl.specular_cubemap_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 12,
-                resource: etalon::BindingResource::TextureView(brdf_or_ddgi_view),
-            },
-            etalon::BindGroupEntry {
-                binding: 13,
-                resource: etalon::BindingResource::Sampler(&ibl.sampler),
-            },
-            etalon::BindGroupEntry {
-                binding: 14,
-                resource: cluster_lights.scene_lights_buf.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 15,
-                resource: cluster_lights.cluster_masks_buf.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 16,
-                resource: local_shadow_uniform.as_entire_binding(),
-            },
-            etalon::BindGroupEntry {
-                binding: 17,
-                resource: ddgi_volume.as_entire_binding(),
-            },
-        ],
+        entries: &entries,
     })
 }
 
@@ -716,6 +740,9 @@ pub struct PortalGpu {
     thermal_emf: Option<Box<portal_gpu::thermal_emf::ThermalEmfGpu>>,
     cohort_deform: Option<Box<portal_gpu::cohort_deform::CohortDeformGpu>>,
     meshlet_dag: Option<Box<portal_gpu::meshlet_dag_gpu::MeshletDagGpu>>,
+    default_wind_grid_buf: etalon::Buffer,
+    mesh_frame_has_wind_grid: bool,
+    msaa_foliage_overlay: Option<portal_gpu::msaa_foliage::MsaaFoliageOverlay>,
     sota16: portal_gpu::sota16_bundle::Sota16PassesGpu,
     atmosphere_preset: crate::render::atmosphere::AtmospherePreset,
     fallback_counters: RenderFallbackCounters,
@@ -830,6 +857,10 @@ impl PortalGpu {
         self._frame_target_reservation = frame_target_reservation;
         self.temporal_reset_pending = true;
         self.previous_camera_view_projection = None;
+        self.msaa_foliage_overlay = None;
+        if let Some(slab) = self.indirect_slab.as_mut() {
+            slab.invalidate_scene_depth();
+        }
         self.rebuild_ao_resources();
         if let Some(gi_refl) = self.gi_reflections.as_mut() {
             gi_refl.resize(&self.device, width, height);
@@ -877,7 +908,7 @@ impl PortalGpu {
                 &self.ao_prepass_camera_layout,
             ));
             if let Some((ref pos, ref idx)) = self.slab_hzb_occluders {
-                slab.set_hzb_occluders(pos, idx);
+                slab.set_hzb_occluders(&self.device, pos, idx);
             }
             self.indirect_slab = Some(slab);
         }
@@ -899,6 +930,7 @@ impl PortalGpu {
                 self.color_format,
                 hdr_scene,
                 &self.mesh_frame_layout,
+                self.mesh_frame_has_wind_grid,
             )));
         }
         self.biome_grass

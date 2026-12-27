@@ -1,8 +1,12 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! QualiaDB Geospatial Engine (`qualia-geospatial`)
 //!
-//! Provides coordinate semantics, geodetic frames, hydro-enforced raster DEM compilation,
-//! Hilbert space-filling curve spatial indexing, OGC WFS/WMS vector and raster streaming,
-//! road/stream corridor generation, linguistic isogloss boundaries, and spatial asset manifests.
+//! Provides coordinate semantics, WGS84/GDA2020/AHD/OCS v2.2.0 geodetic frames,
+//! hydro-enforced raster DEM compilation, Hilbert space-filling curve spatial indexing,
+//! OGC WFS/WMS vector and raster streaming, road/stream corridor generation,
+//! linguistic isogloss boundaries, and spatial asset manifests.
+//! Native filesystem I/O is isolated behind `#[cfg(feature = "native-io")]` so pure
+//! geodesy, tiling, and strata logic compile cleanly on `wasm32-unknown-unknown`.
 
 pub mod corridor;
 pub mod frame;
@@ -10,25 +14,43 @@ pub mod geotiff;
 pub mod hilbert;
 pub mod isogloss;
 pub mod manifest;
+#[cfg(feature = "native-io")]
+pub mod native_io;
+pub mod ocs_geodesy;
 pub mod raster_m64;
 pub mod wfs;
 pub mod wms_streamer;
 
 pub use corridor::{CorridorKind, HermiteCorridorSegment, SplineControlPoint};
 pub use frame::{
-    GeodeticCoord, GeodeticFrame, SRID_GDA2020, SRID_MGA_ZONE_55, SRID_MGA_ZONE_56,
-    SRID_WEB_MERCATOR, SRID_WGS84, VERTICAL_DATUM_AHD, VERTICAL_DATUM_ELLIPSOIDAL,
+    FloatingOriginFrame, FrameValidationError, GeodeticCoord, GeodeticFrame,
+    TimestampedGeodeticSample, VerticalDatumTransform, SRID_GDA2020, SRID_MGA_ZONE_55,
+    SRID_MGA_ZONE_56, SRID_WEB_MERCATOR, SRID_WGS84, VERTICAL_DATUM_AHD,
+    VERTICAL_DATUM_ELLIPSOIDAL,
 };
 pub use geotiff::{
-    compile_raster_to_m64, compile_raster_to_m64_with_codec, decode_terrain_rgb_mm,
-    decode_terrarium_mm, encode_terrain_rgb, CompressionCodec, ElevationRaster, IngestionError,
-    CHUNK_CELL_COUNT, CHUNK_GRID_SIZE,
+    compile_raster_to_m64, compile_raster_to_m64_with_codec, compute_canopy_height_model_zero_heap,
+    decode_terrain_rgb_mm, decode_terrarium_mm, encode_terrain_rgb, extract_cog_f32_window_zero_heap,
+    parse_cog_ifd_header_zero_heap, CogIfdHeader, CompressionCodec, ElevationRaster,
+    IngestionError, CHUNK_CELL_COUNT, CHUNK_GRID_SIZE,
 };
 pub use hilbert::{hilbert_to_xy, xy_to_hilbert};
 pub use isogloss::{
     DiachronicIsogloss, SonicToponymStreamer, SpatioTemporalLect, TimeFrequencyBox,
 };
 pub use manifest::SpatialAssetManifest;
+#[cfg(feature = "native-io")]
+pub use native_io::{
+    read_f32_dem_file_bounded, read_m64_file_bounded, write_m64_file_bounded, NativeGeoIoError,
+};
+pub use ocs_geodesy::{
+    ausgeoid2020_undulation_m, ecef_to_heliocentric_icrf_m, galactic_to_heliocentric_icrf_m,
+    geodesic_direct, geodesic_intermediate, geodesic_inverse, heliocentric_icrf_to_ecef_m,
+    heliocentric_icrf_to_galactic_m, icrf_to_galactic_matrix, EcefCoord, GeodesicDirectResult,
+    GeodesicInverseResult, OcsDatumAnchor, OcsFloatingOrigin64, OcsGalacticPose64,
+    OcsRebaseDelta64, OcsScaleRegime,
+    Wgs84EllipsoidalCoord, DEFAULT_OCS_REBASE_THRESHOLD_M, DEFAULT_OCS_SNAP_GRID_M,
+};
 pub use wfs::{GeologicUnitRecord, GeologicVectorLayer};
 pub use wms_streamer::{
     TextureArraySlot, TileCoordinate, WmsTileStreamer, MAX_CACHE_LAYERS, TILE_BYTES,
@@ -106,22 +128,23 @@ mod tests {
 
         assert!(bytes_written > 0);
 
-        let header: &M64Header = bytemuck::from_bytes(&buffer[..std::mem::size_of::<M64Header>()]);
+        let header: M64Header =
+            bytemuck::pod_read_unaligned(&buffer[..core::mem::size_of::<M64Header>()]);
         assert_eq!(header.magic, M64_MAGIC);
         assert_eq!(header.chunk_count, 1);
         assert!(header.validate().is_ok());
 
-        let dir_offset = std::mem::size_of::<M64Header>();
-        let dir_entry: &M64ChunkDirectoryEntry = bytemuck::from_bytes(
-            &buffer[dir_offset..dir_offset + std::mem::size_of::<M64ChunkDirectoryEntry>()],
+        let dir_offset = core::mem::size_of::<M64Header>();
+        let dir_entry: M64ChunkDirectoryEntry = bytemuck::pod_read_unaligned(
+            &buffer[dir_offset..dir_offset + core::mem::size_of::<M64ChunkDirectoryEntry>()],
         );
         assert_eq!(dir_entry.srid_geodetic_code, SRID_GDA2020);
         assert_eq!(dir_entry.record_count, 4096);
         assert!(dir_entry.validate().is_ok());
 
         let payload_offset = dir_entry.byte_offset as usize;
-        let strata: &M64StrataColumnRecord = bytemuck::from_bytes(
-            &buffer[payload_offset..payload_offset + std::mem::size_of::<M64StrataColumnRecord>()],
+        let strata: M64StrataColumnRecord = bytemuck::pod_read_unaligned(
+            &buffer[payload_offset..payload_offset + core::mem::size_of::<M64StrataColumnRecord>()],
         );
         assert_eq!(strata.surface_elevation_mm, 500_000);
         assert!(strata.validate().is_ok());

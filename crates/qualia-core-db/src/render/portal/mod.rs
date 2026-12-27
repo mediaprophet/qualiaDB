@@ -41,6 +41,8 @@ mod instance_groups;
 #[path = "../portal_qac_js.rs"]
 mod qac_js;
 mod scene_loader;
+pub mod slot_residency;
+pub(crate) use slot_residency::skl2_runtime;
 use crate::render::hmc_playback::{resolve_hmc_mesh_in_bundle, HmcMeshResidency};
 use crate::render::navigation::{
     camera_frame_node, cpu_pick_node_at_camera, CameraFlyTo, Q_COLLAPSED_EPS,
@@ -259,6 +261,7 @@ pub struct QualiaPortal {
     etalon_steward: WorkerSteward,
     rdf_holograph_w_angle: f32,
     rdf_scene: Box<crate::render::rdf_holograph::RdfHolographScene>,
+    slot_residency: slot_residency::SlotResidencyStore,
 }
 
 impl QualiaPortal {
@@ -339,6 +342,7 @@ impl QualiaPortal {
             etalon_steward,
             rdf_holograph_w_angle: 0.0,
             rdf_scene: crate::render::rdf_holograph::RdfHolographScene::empty_box(),
+            slot_residency: slot_residency::SlotResidencyStore::default(),
         }
     }
 
@@ -2404,50 +2408,7 @@ impl QualiaPortal {
         system_levels: JsValue,
         disabled_parts: JsValue,
     ) -> Result<JsValue, JsValue> {
-        use crate::bundle::BundleReader;
-        use crate::render::anatomy_pack::AnatomyOrganMeta;
-
-        let levels: std::collections::HashMap<String, f32> =
-            serde_wasm_bindgen::from_value(system_levels).unwrap_or_default();
-        // Individually deselected parts (by entry key) — the parts-list checkboxes. Absent/empty = none.
-        let disabled: std::collections::HashSet<String> =
-            serde_wasm_bindgen::from_value(disabled_parts).unwrap_or_default();
-
-        let reader = BundleReader::parse(bytes)
-            .map_err(|e| JsValue::from_str(&format!("qualia bundle: {e}")))?;
-
-        let mut accum = BodyMeshAccum::new();
-        for entry in reader.entries() {
-            if entry.kind != "10d" {
-                continue;
-            }
-            if disabled.contains(&entry.key) {
-                continue;
-            }
-            let Some(meta) = entry.meta.as_deref().and_then(AnatomyOrganMeta::from_cbor) else {
-                continue;
-            };
-            let level = levels.get(&meta.system).copied().unwrap_or(1.0);
-            if level <= 0.0 {
-                continue;
-            }
-            let Some(organ_bytes) = reader.get(&entry.key) else {
-                continue;
-            };
-            // Single Rust-side copy for CRC verify (mutates header CRC field in-place).
-            // Never crosses the JS heap — critical on Android Chrome (~100 MB packs).
-            accum.append_organ_10d_with_id(
-                organ_bytes,
-                [
-                    meta.rgba[0],
-                    meta.rgba[1],
-                    meta.rgba[2],
-                    meta.rgba[3] * level,
-                ],
-                Some(entry.key.as_str()),
-            );
-        }
-        self.finish_body_mesh_upload(accum)
+        self.load_bundle_mixed_impl(bytes, system_levels, disabled_parts)
     }
 
     /// Replace the person-authored body fit. Pass JSON matching wellfare `BodyFit`.
@@ -2554,6 +2515,18 @@ impl QualiaPortal {
                             ) {
                                 seeded = true;
                             }
+                        }
+                    }
+                    for skl2_actor in &accum.animation.skl2_actors {
+                        if gpu.stage_rig_motor_palette_slice_f64(
+                            skl2_actor.gpu_joint_offset as usize,
+                            total_gpu_joints,
+                            skl2_actor.skin_motors(),
+                        ) {
+                            seeded = true;
+                        }
+                        if !skl2_actor.morph_weights().is_empty() {
+                            gpu.set_morph_weights(skl2_actor.morph_weights());
                         }
                     }
                     if seeded {
@@ -3243,6 +3216,7 @@ impl QualiaPortal {
                     }
                     self.gpu = Some(gpu);
                     self.etalon_steward.mark_ready();
+                    self.flush_dirty_slots_to_gpu();
                 }
             }
             if self.anatomy_webgl2.is_none() {
@@ -3253,6 +3227,7 @@ impl QualiaPortal {
                     if self.gpu.is_none() {
                         self.last_emf.invalidate(false);
                     }
+                    self.flush_dirty_slots_to_gpu();
                 }
             }
         }

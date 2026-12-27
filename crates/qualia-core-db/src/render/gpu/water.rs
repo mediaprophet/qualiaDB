@@ -37,10 +37,15 @@ struct WaterVertex {
 pub(super) struct WaterGpu {
     pipeline: etalon::RenderPipeline,
     pipeline_hdr: Option<etalon::RenderPipeline>,
+    uniform_layout: etalon::BindGroupLayout,
+    refract_sampler: etalon::Sampler,
     uniform_buf: etalon::Buffer,
     env_buf: etalon::Buffer,
     dynamics_buf: etalon::Buffer,
     uniform_bind: etalon::BindGroup,
+    snapshot_pipelines: water_snapshot::WaterSnapshotPipelines,
+    scene_snapshot: Option<water_snapshot::WaterSceneSnapshot>,
+    scene_copy_extent: (u32, u32),
     uniform: WaterUniform,
     env_uniform: etalon_render::water_surface::AquaEnvironmentUniform,
     env_dirty: bool,
@@ -315,7 +320,15 @@ impl WaterGpu {
                 },
             ],
         };
-        let pipeline = |target_format| {
+        let pipeline = |target_format: etalon::TextureFormat| {
+            let encode_srgb = if target_format != etalon::TextureFormat::Rgba16Float
+                && !target_format.has_srgb_suffix()
+            {
+                1.0
+            } else {
+                0.0
+            };
+            let frag_constants = [("u_encode_srgb", encode_srgb)];
             device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
                 label: Some("qualia-water-pipeline"),
                 layout: Some(&pipeline_layout),
@@ -328,7 +341,10 @@ impl WaterGpu {
                 fragment: Some(etalon::FragmentState {
                     module: &shader,
                     entry_point: Some("fragment_main"),
-                    compilation_options: Default::default(),
+                    compilation_options: etalon::PipelineCompilationOptions {
+                        constants: &frag_constants,
+                        ..Default::default()
+                    },
                     targets: &[Some(colour_target(target_format))],
                 }),
                 primitive: etalon::PrimitiveState {
@@ -343,13 +359,20 @@ impl WaterGpu {
             })
         };
         let pipeline_hdr = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float));
+        let snapshot_pipelines =
+            water_snapshot::WaterSnapshotPipelines::new(device, format, hdr_supported);
         Self {
             pipeline: pipeline(format),
             pipeline_hdr,
+            uniform_layout: layout,
+            refract_sampler,
             uniform_buf,
             env_buf,
             dynamics_buf,
             uniform_bind,
+            snapshot_pipelines,
+            scene_snapshot: None,
+            scene_copy_extent: (1, 1),
             uniform,
             env_uniform,
             env_dirty: false,
@@ -393,6 +416,9 @@ impl WaterGpu {
             "hdr_pipeline": self.pipeline_hdr.is_some(),
             "vertex_buffer": self.vertex_buf.is_some(),
             "index_buffer": self.index_buf.is_some(),
+            "has_real_scene_copy": self.has_real_scene_copy(),
+            "scene_copy_extent": [self.scene_copy_extent.0, self.scene_copy_extent.1],
+            "refraction_enabled": self.refraction_viewport_flag() > 0.5,
         })
     }
 
@@ -408,8 +434,10 @@ impl WaterGpu {
         encoder: &mut etalon::CommandEncoder,
     ) {
         let mut uniform = self.uniform;
-        if self.seam_safe_refraction_disabled {
+        if self.seam_safe_refraction_disabled || !self.has_real_scene_copy() {
             uniform.viewport[3] = 0.0;
+        } else {
+            uniform.viewport[3] = 1.0;
         }
         belt.write_and_unmap(bytemuck::bytes_of(&uniform));
         belt.record_copy(encoder, &self.uniform_buf, 0);
@@ -431,8 +459,9 @@ impl WaterGpu {
             self.dynamics_dirty = false;
         }
     }
-
 }
 
 #[path = "water_geometry.rs"]
 mod water_geometry;
+#[path = "water_snapshot.rs"]
+mod water_snapshot;

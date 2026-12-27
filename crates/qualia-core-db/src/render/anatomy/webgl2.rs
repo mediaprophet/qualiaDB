@@ -114,6 +114,19 @@ impl MeshDraw {
     }
 }
 
+struct WebGl2ResidentSlot {
+    vao: WebGlVertexArrayObject,
+    position_buffer: WebGlBuffer,
+    color_buffer: WebGlBuffer,
+    uv_buffer: WebGlBuffer,
+    index_buffer: WebGlBuffer,
+    instance_buffer: Option<WebGlBuffer>,
+    instance_count: i32,
+    draws: Vec<MeshDraw>,
+    resident_bytes: u64,
+    _reservation: VramReservation<'static>,
+}
+
 pub struct AnatomyWebGl2 {
     gl: WebGl2RenderingContext,
     program: WebGlProgram,
@@ -135,6 +148,7 @@ pub struct AnatomyWebGl2 {
     u_uv_offset_scale: Option<WebGlUniformLocation>,
     u_uv_rot_cs: Option<WebGlUniformLocation>,
     mesh_draws: Vec<MeshDraw>,
+    resident_slots: std::collections::BTreeMap<String, WebGl2ResidentSlot>,
     resident_textures: std::collections::BTreeMap<[u8; 32], WebGl2ResidentTexture>,
     instance_groups: Vec<WebGl2InstanceGroup>,
     instance_source_records: Vec<crate::render::instance_culling::GpuInstanceRecord>,
@@ -302,6 +316,7 @@ impl AnatomyWebGl2 {
             u_uv_offset_scale,
             u_uv_rot_cs,
             mesh_draws: Vec::new(),
+            resident_slots: std::collections::BTreeMap::new(),
             resident_textures: std::collections::BTreeMap::new(),
             instance_groups: Vec::new(),
             instance_source_records: Vec::new(),
@@ -942,9 +957,10 @@ impl AnatomyWebGl2 {
                 false
             }
         };
+        let has_slots = !self.resident_slots.is_empty();
         // RDF holograph is a self-emissive field. The HDR mesh compositor
         // swallows it, so holograph-only frames present to the canvas.
-        let holograph_direct = has_holograph && self.index_count == 0;
+        let holograph_direct = has_holograph && self.index_count == 0 && !has_slots;
         let output_active = if holograph_direct {
             self.gl
                 .bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
@@ -994,7 +1010,7 @@ impl AnatomyWebGl2 {
                 )?;
             }
         }
-        if self.index_count == 0 && !has_holograph {
+        if self.index_count == 0 && !has_slots && !has_holograph {
             if output_active {
                 if let Some(output) = &self.output {
                     output.finish_scene(&self.gl);
@@ -1005,9 +1021,8 @@ impl AnatomyWebGl2 {
 
         let matrix = effective_view_projection(&cam_state, &self.camera_ext, aspect);
         let flat: &[f32] = bytemuck::cast_slice(&matrix);
-        if self.index_count > 0 {
+        if self.index_count > 0 || has_slots {
             self.gl.use_program(Some(&self.program));
-            self.gl.bind_vertex_array(Some(&self.vao));
             self.gl
                 .uniform_matrix4fv_with_f32_array(Some(&self.view_projection), false, flat);
             self.gl
@@ -1041,29 +1056,56 @@ impl AnatomyWebGl2 {
                 self.gl
                     .uniform1i(Some(loc), standpoint_shader_mode(self.active_standpoint) as i32);
             }
-            if self.mesh_draws.is_empty() {
-                self.gl.uniform2f(Some(&self.native_material), -1.0, 0.0);
-                if let Some(loc) = self.u_has_tex.as_ref() {
-                    self.gl.uniform1i(Some(loc), 0);
+            if self.index_count > 0 {
+                self.gl.bind_vertex_array(Some(&self.vao));
+                if self.mesh_draws.is_empty() {
+                    self.gl.uniform2f(Some(&self.native_material), -1.0, 0.0);
+                    if let Some(loc) = self.u_has_tex.as_ref() {
+                        self.gl.uniform1i(Some(loc), 0);
+                    }
+                    if let Some(loc) = self.u_instanced.as_ref() {
+                        self.gl.uniform1i(Some(loc), 0);
+                    }
+                    self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
+                        self.index_count, WebGl2RenderingContext::UNSIGNED_INT, 0);
+                } else {
+                    for draw in self
+                        .mesh_draws
+                        .iter()
+                        .filter(|draw| !draw.blend && !self.draw_is_cutaway_translucent(draw))
+                    {
+                        self.draw_native_range(draw);
+                    }
+                    if self
+                        .mesh_draws
+                        .iter()
+                        .any(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
+                    {
+                        self.gl.enable(WebGl2RenderingContext::BLEND);
+                        self.gl.blend_equation(WebGl2RenderingContext::FUNC_ADD);
+                        self.gl.blend_func_separate(
+                            WebGl2RenderingContext::SRC_ALPHA,
+                            WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
+                            WebGl2RenderingContext::ONE,
+                            WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
+                        );
+                        self.gl.depth_mask(false);
+                        for draw in self
+                            .mesh_draws
+                            .iter()
+                            .filter(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
+                        {
+                            self.draw_native_range(draw);
+                        }
+                        self.gl.depth_mask(true);
+                        self.gl.disable(WebGl2RenderingContext::BLEND);
+                    }
                 }
-                if let Some(loc) = self.u_instanced.as_ref() {
-                    self.gl.uniform1i(Some(loc), 0);
-                }
-                self.gl.draw_elements_with_i32(WebGl2RenderingContext::TRIANGLES,
-                    self.index_count, WebGl2RenderingContext::UNSIGNED_INT, 0);
-            } else {
-                for draw in self
-                    .mesh_draws
-                    .iter()
-                    .filter(|draw| !draw.blend && !self.draw_is_cutaway_translucent(draw))
-                {
-                    self.draw_native_range(draw);
-                }
-                if self
-                    .mesh_draws
-                    .iter()
-                    .any(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
-                {
+                self.gl.bind_vertex_array(None);
+            }
+            if has_slots {
+                self.draw_resident_slots(false);
+                if self.resident_slots.values().any(|s| s.draws.iter().any(|d| d.blend)) {
                     self.gl.enable(WebGl2RenderingContext::BLEND);
                     self.gl.blend_equation(WebGl2RenderingContext::FUNC_ADD);
                     self.gl.blend_func_separate(
@@ -1073,18 +1115,12 @@ impl AnatomyWebGl2 {
                         WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
                     );
                     self.gl.depth_mask(false);
-                    for draw in self
-                        .mesh_draws
-                        .iter()
-                        .filter(|draw| draw.blend || self.draw_is_cutaway_translucent(draw))
-                    {
-                        self.draw_native_range(draw);
-                    }
+                    self.draw_resident_slots(true);
                     self.gl.depth_mask(true);
                     self.gl.disable(WebGl2RenderingContext::BLEND);
                 }
+                self.gl.bind_vertex_array(None);
             }
-            self.gl.bind_vertex_array(None);
         }
         #[cfg(feature = "gpu-runtime")]
         if let Some(holograph) = &self.holograph {
@@ -1222,6 +1258,178 @@ impl AnatomyWebGl2 {
                 offset,
                 &values,
             );
+        }
+    }
+
+    /// Uploads or replaces a single asset slot's independent WebGL2 VAO and VBOs (`SOTA-01C`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn upsert_resident_slot(
+        &mut self,
+        slot_id: &str,
+        positions: &[[f32; 3]],
+        colors: &[[f32; 4]],
+        indices: &[u32],
+        normals: &[[f32; 3]],
+        uv0: Option<&[[f32; 2]]>,
+        materials: &[MaterialRecord],
+        ranges: &[SubmeshRange],
+    ) -> Result<u64, JsValue> {
+        let id = slot_id.trim();
+        if id.is_empty() || positions.is_empty() || indices.is_empty() || positions.len() != colors.len() || normals.len() != positions.len() {
+            return Err(JsValue::from_str("webgl2_slot_mesh_invalid"));
+        }
+        let pos_bytes = i32::try_from(std::mem::size_of_val(positions))
+            .map_err(|_| JsValue::from_str("webgl2_slot_pos_overflow"))?;
+        let frame_bytes = pos_bytes.checked_mul(2).ok_or_else(|| JsValue::from_str("webgl2_slot_frame_overflow"))?;
+        let uv_bytes = uv0.map_or(0usize, std::mem::size_of_val);
+        let bytes = (frame_bytes as usize)
+            .saturating_add(std::mem::size_of_val(colors))
+            .saturating_add(uv_bytes)
+            .saturating_add(indices.len().saturating_mul(4)) as u64;
+        let reservation = global_vram_ledger()
+            .try_reserve_graphics(VramResourceClass::Geometry, bytes)
+            .map_err(|_| JsValue::from_str("webgl2_slot_budget_exceeded"))?;
+        let mut draws = Vec::with_capacity(ranges.len().max(1));
+        if ranges.is_empty() {
+            let fallback = MaterialRecord::legacy_default();
+            let mat = materials.first().unwrap_or(&fallback);
+            let cnt = i32::try_from(indices.len()).map_err(|_| JsValue::from_str("webgl2_slot_idx"))?;
+            draws.push(MeshDraw::new(0, 0, cnt, mat));
+        } else {
+            let fallback = MaterialRecord::legacy_default();
+            for r in ranges {
+                let mat = materials.iter().find(|m| m.id == r.material_id).unwrap_or(&fallback);
+                let off = i32::try_from(u64::from(r.first_index) * 4).map_err(|_| JsValue::from_str("webgl2_slot_off"))?;
+                let cnt = i32::try_from(r.index_count).map_err(|_| JsValue::from_str("webgl2_slot_cnt"))?;
+                draws.push(MeshDraw::new(r.first_index, off, cnt, mat));
+            }
+        }
+        let vao = self.gl.create_vertex_array().ok_or_else(|| JsValue::from_str("webgl2_slot_vao"))?;
+        let position_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_pos"))?;
+        let color_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_col"))?;
+        let uv_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_uv"))?;
+        let index_buffer = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_idx"))?;
+        self.gl.bind_vertex_array(Some(&vao));
+        self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&position_buffer));
+        unsafe {
+            self.gl.buffer_data_with_i32(WebGl2RenderingContext::ARRAY_BUFFER, frame_bytes, WebGl2RenderingContext::STATIC_DRAW);
+            self.gl.buffer_sub_data_with_i32_and_array_buffer_view(WebGl2RenderingContext::ARRAY_BUFFER, 0, &Float32Array::view(bytemuck::cast_slice(positions)));
+            self.gl.buffer_sub_data_with_i32_and_array_buffer_view(WebGl2RenderingContext::ARRAY_BUFFER, pos_bytes, &Float32Array::view(bytemuck::cast_slice(normals)));
+        }
+        self.gl.enable_vertex_attrib_array(0);
+        self.gl.vertex_attrib_pointer_with_i32(0, 3, WebGl2RenderingContext::FLOAT, false, 0, 0);
+        self.gl.enable_vertex_attrib_array(2);
+        self.gl.vertex_attrib_pointer_with_i32(2, 3, WebGl2RenderingContext::FLOAT, false, 0, pos_bytes);
+        self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&color_buffer));
+        unsafe { self.gl.buffer_data_with_array_buffer_view(WebGl2RenderingContext::ARRAY_BUFFER, &Float32Array::view(bytemuck::cast_slice(colors)), WebGl2RenderingContext::STATIC_DRAW); }
+        self.gl.enable_vertex_attrib_array(1);
+        self.gl.vertex_attrib_pointer_with_i32(1, 4, WebGl2RenderingContext::FLOAT, false, 0, 0);
+        self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&uv_buffer));
+        if let Some(uvs) = uv0.filter(|u| u.len() == positions.len()) {
+            unsafe { self.gl.buffer_data_with_array_buffer_view(WebGl2RenderingContext::ARRAY_BUFFER, &Float32Array::view(bytemuck::cast_slice(uvs)), WebGl2RenderingContext::STATIC_DRAW); }
+            self.gl.enable_vertex_attrib_array(3);
+            self.gl.vertex_attrib_pointer_with_i32(3, 2, WebGl2RenderingContext::FLOAT, false, 0, 0);
+        } else {
+            self.gl.disable_vertex_attrib_array(3);
+            self.gl.vertex_attrib2f(3, 0.0, 0.0);
+        }
+        self.gl.bind_buffer(WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, Some(&index_buffer));
+        unsafe { self.gl.buffer_data_with_array_buffer_view(WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, &Uint32Array::view(indices), WebGl2RenderingContext::STATIC_DRAW); }
+        self.gl.bind_vertex_array(None);
+
+        let (prev_inst_buf, prev_inst_count) = if let Some(old) = self.resident_slots.remove(id) {
+            self.gl.delete_buffer(Some(&old.position_buffer));
+            self.gl.delete_buffer(Some(&old.color_buffer));
+            self.gl.delete_buffer(Some(&old.uv_buffer));
+            self.gl.delete_buffer(Some(&old.index_buffer));
+            self.gl.delete_vertex_array(Some(&old.vao));
+            (old.instance_buffer, old.instance_count)
+        } else { (None, 0) };
+        self.resident_slots.insert(id.to_string(), WebGl2ResidentSlot {
+            vao, position_buffer, color_buffer, uv_buffer, index_buffer,
+            instance_buffer: prev_inst_buf, instance_count: prev_inst_count,
+            draws, resident_bytes: bytes, _reservation: reservation,
+        });
+        Ok(bytes)
+    }
+
+    /// Updates per-slot WebGL2 instanced `mat4` buffer (`O(instances)`).
+    pub(crate) fn set_resident_slot_instances(&mut self, slot_id: &str, matrices: &[[[f32; 4]; 4]]) -> Result<(), JsValue> {
+        let Some(slot) = self.resident_slots.get_mut(slot_id.trim()) else {
+            return Err(JsValue::from_str("webgl2_slot_not_found"));
+        };
+        if matrices.is_empty() {
+            if let Some(buf) = slot.instance_buffer.take() { self.gl.delete_buffer(Some(&buf)); }
+            slot.instance_count = 0;
+            return Ok(());
+        }
+        let buf = match slot.instance_buffer.as_ref() {
+            Some(b) => b.clone(),
+            None => {
+                let b = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_inst_buf"))?;
+                slot.instance_buffer = Some(b.clone());
+                b
+            }
+        };
+        self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&buf));
+        unsafe {
+            let flat: &[f32] = bytemuck::cast_slice(matrices);
+            self.gl.buffer_data_with_array_buffer_view(WebGl2RenderingContext::ARRAY_BUFFER, &Float32Array::view(flat), WebGl2RenderingContext::DYNAMIC_DRAW);
+        }
+        self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, None);
+        slot.instance_count = i32::try_from(matrices.len()).unwrap_or(i32::MAX);
+        Ok(())
+    }
+
+    /// Physically deletes `slot_id`'s WebGL2 VAO and buffers and releases its VRAM reservation (`ENF-08`).
+    pub(crate) fn remove_resident_slot(&mut self, slot_id: &str) -> u64 {
+        let Some(old) = self.resident_slots.remove(slot_id.trim()) else { return 0; };
+        self.gl.delete_buffer(Some(&old.position_buffer));
+        self.gl.delete_buffer(Some(&old.color_buffer));
+        self.gl.delete_buffer(Some(&old.uv_buffer));
+        self.gl.delete_buffer(Some(&old.index_buffer));
+        if let Some(inst) = old.instance_buffer.as_ref() { self.gl.delete_buffer(Some(inst)); }
+        self.gl.delete_vertex_array(Some(&old.vao));
+        let freed = old.resident_bytes;
+        drop(old);
+        freed
+    }
+
+    fn draw_resident_slots(&self, blend_pass: bool) {
+        for slot in self.resident_slots.values() {
+            if !slot.draws.iter().any(|d| d.blend == blend_pass) { continue; }
+            self.gl.bind_vertex_array(Some(&slot.vao));
+            let instanced = slot.instance_count > 0 && slot.instance_buffer.is_some();
+            if instanced {
+                if let Some(loc) = self.u_instanced.as_ref() { self.gl.uniform1i(Some(loc), 1); }
+                self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, slot.instance_buffer.as_ref());
+                for col in 0..4u32 {
+                    self.gl.enable_vertex_attrib_array(4 + col);
+                    self.gl.vertex_attrib_divisor(4 + col, 1);
+                    self.gl.vertex_attrib_pointer_with_i32(4 + col, 4, WebGl2RenderingContext::FLOAT, false, 64, (col as i32) * 16);
+                }
+            } else if let Some(loc) = self.u_instanced.as_ref() {
+                self.gl.uniform1i(Some(loc), 0);
+            }
+            for draw in slot.draws.iter().filter(|d| d.blend == blend_pass) {
+                self.bind_draw_material_state(draw);
+                if instanced {
+                    self.gl.draw_elements_instanced_with_i32(
+                        WebGl2RenderingContext::TRIANGLES, draw.count, WebGl2RenderingContext::UNSIGNED_INT, draw.byte_offset, slot.instance_count,
+                    );
+                } else {
+                    self.gl.draw_elements_with_i32(
+                        WebGl2RenderingContext::TRIANGLES, draw.count, WebGl2RenderingContext::UNSIGNED_INT, draw.byte_offset,
+                    );
+                }
+            }
+            if instanced {
+                for col in 0..4u32 {
+                    self.gl.vertex_attrib_divisor(4 + col, 0);
+                    self.gl.disable_vertex_attrib_array(4 + col);
+                }
+                self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, None);
+            }
         }
     }
 }

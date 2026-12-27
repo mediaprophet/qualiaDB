@@ -235,6 +235,8 @@ fn-dsa = { version = "0.4.0", optional = true }
 hqc-kem = { version = "0.1.0-rc.0", default-features = false, features = ["kgen", "ecap", "dcap", "alloc"], optional = true }
 quick-xml = "0.41"
 png = "0.17"
+basisu = { version = "0.1", default-features = false, features = ["std", "zstd"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 jpeg-decoder = "0.3"
 regex = { workspace = true }
 crossbeam-channel = { workspace = true }
