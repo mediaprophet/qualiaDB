@@ -384,24 +384,31 @@ impl QualiaPortal {
     /// mesh and full semantic tensor on the next frame.
     #[cfg(target_arch = "wasm32")]
     pub fn complete_graphics_recovery(&mut self, backend: &str) {
+        let is_gpu = matches!(backend, "webgpu" | "webgl2");
         self.graphics_recovery_requested = false;
-        self.graphics_recovery_pending = matches!(backend, "webgpu" | "webgl2");
+        self.graphics_recovery_pending = is_gpu;
         if backend == "canvas2d" || backend == "unavailable" {
             self.graphics_recovery_canvas_only = false;
         }
-        self.gpu_init_failed = backend != "webgpu";
-        self.last_emf.invalidate(backend == "webgpu");
+        self.gpu_init_failed = !is_gpu;
+        self.last_emf.invalidate(is_gpu);
         self.present_misses = 0;
-        if backend == "canvas2d" || backend == "unavailable" {
+        if !is_gpu {
             self.tier = 0;
             self.body_renderer = BodyRendererBackend::CpuCanvas;
             self.etalon_steward.notify_device_lost();
         } else {
+            self.body_renderer = if backend == "webgpu" {
+                BodyRendererBackend::WebGpu
+            } else {
+                BodyRendererBackend::WebGl2
+            };
             if let Some(new_gen) = self.etalon_steward.generation().checked_add(1) {
                 let _ = self.etalon_steward.recover(new_gen);
             } else {
                 self.etalon_steward.terminate();
             }
+            self.adopt_pending_gpu();
         }
     }
 

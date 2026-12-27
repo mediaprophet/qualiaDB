@@ -24,6 +24,11 @@ impl QualiaPortal {
             return false;
         }
 
+        self.drop_invalid_graphics_for_recovery();
+        true
+    }
+
+    pub(crate) fn drop_invalid_graphics_for_recovery(&mut self) {
         self.gpu = None;
         self.last_emf.invalidate(true);
         self.anatomy_webgl2 = None;
@@ -39,6 +44,22 @@ impl QualiaPortal {
         ) {
             self.body_renderer = BodyRendererBackend::CpuCanvas;
         }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+impl QualiaPortal {
+    /// Notify the portal that the browser fired `webglcontextlost` (or an external
+    /// surface teardown) on the active canvas so `PortalGpu` is dropped and rebuilt.
+    pub fn notify_graphics_context_lost(&mut self) -> bool {
+        if self.gpu.is_none()
+            && self.anatomy_webgl2.is_none()
+            && self.graphics_recovery_requested
+        {
+            return false;
+        }
+        self.drop_invalid_graphics_for_recovery();
         true
     }
 }

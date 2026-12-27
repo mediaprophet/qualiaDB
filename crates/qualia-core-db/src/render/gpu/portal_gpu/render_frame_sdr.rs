@@ -11,11 +11,13 @@ impl PortalGpu {
         encoder: &mut etalon::CommandEncoder,
         view: &etalon::TextureView,
         temporal_scene_view: Option<&etalon::TextureView>,
+        time: f32,
         aov_bypass: bool,
         emulated_storage_backend: bool,
         low_power_wasm_sdr: bool,
         trace_counts: &mut super::verification::FramePassCounts,
     ) {
+        trace_counts.biome_grass_stats = self.record_biome_grass_compute_pass(encoder, time);
         let scene_target = if aov_bypass || low_power_wasm_sdr {
             view.clone()
         } else {

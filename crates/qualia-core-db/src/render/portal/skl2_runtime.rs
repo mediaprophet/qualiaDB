@@ -235,7 +235,26 @@ impl Skl2RuntimeActor {
                     );
                     node.tau = (base * (0.6 + 0.4 * phase)).clamp(-250.0, 250.0);
                 }
-                es::solve_dca_parallel_chain_zero_heap(&self.dca_nodes, [0.0, -9.80665, 0.0], &mut qdd)?;
+                let is_linear_chain = self.dca_nodes.iter().enumerate().all(|(i, nd)| {
+                    if i == 0 {
+                        nd.parent.is_none()
+                    } else {
+                        nd.parent == Some((i - 1) as u16)
+                    }
+                });
+                if is_linear_chain {
+                    es::solve_dca_parallel_chain_zero_heap(
+                        &self.dca_nodes,
+                        [0.0, -9.80665, 0.0],
+                        &mut qdd,
+                    )?;
+                } else {
+                    es::solve_aba_zero_heap(
+                        &self.dca_nodes,
+                        [0.0, -9.80665, 0.0],
+                        &mut qdd,
+                    )?;
+                }
                 for (i, node) in self.dca_nodes.iter_mut().enumerate() {
                     let lim = f64::from(self.payload.joints[i].swing_twist.swing_z_rad.max(0.15));
                     node.qd = (node.qd + qdd[i].clamp(-25.0, 25.0) * step_dt) * 0.96;
@@ -438,5 +457,20 @@ mod tests {
         let t0 = actor.gpu_motors().to_vec();
         for _ in 0..8 { actor.step(1.0 / 60.0).expect("step"); }
         assert!(t0.iter().zip(actor.gpu_motors().iter()).any(|(a, b)| a.r != b.r || a.d != b.d));
+    }
+
+    #[test]
+    fn skl2_runtime_actor_steps_branching_tree_without_invalid_input() {
+        let limits = SwingTwistConeLimits::default();
+        let joints = vec![
+            Skl2JointDescriptorV2::new(1, SKL2_NONE_INDEX, limits, KinematicSolverRegime::ArticulatedRigidBodyDca, 260.0, 0.34, 0.30, 1.2, 0, 1, 230),
+            Skl2JointDescriptorV2::new(2, 0, limits, KinematicSolverRegime::ArticulatedRigidBodyDca, 240.0, 0.32, 0.28, 0.9, 0, 1, 220),
+            Skl2JointDescriptorV2::new(3, 0, limits, KinematicSolverRegime::ArticulatedRigidBodyDca, 240.0, 0.32, 0.28, 0.9, 0, 1, 220),
+        ];
+        let payload = SkeletalSectionPayload::new(joints);
+        let mut actor = Skl2RuntimeActor::new(payload, 9, 0, 0, 0).expect("branching actor");
+        for _ in 0..4 {
+            actor.step(0.016).expect("branching SKL2 step must succeed via ABA");
+        }
     }
 }

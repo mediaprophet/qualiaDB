@@ -304,6 +304,7 @@ impl PortalGpu {
                 &mut encoder,
                 &view,
                 temporal_scene_view.as_ref(),
+                time,
                 aov_bypass,
                 emulated_storage_backend,
                 low_power_wasm_sdr,

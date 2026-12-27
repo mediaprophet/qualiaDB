@@ -216,12 +216,14 @@ impl QualiaPortal {
         } else {
             "Sink0_TristimulusSdrDithered"
         };
+        let wgsl_active = active_gpu && !is_webgl2;
         let _ = Reflect::set(&obj, &"gpu_active".into(), &active_gpu.into());
         let _ = Reflect::set(&obj, &"backend".into(), &JsValue::from_str(backend_name));
         let _ = Reflect::set(&obj, &"hdr_scene_rgba16f".into(), &hdr_scene.into());
-        let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"mesh_wgsl".into(), &wgsl_active.into());
+        let _ = Reflect::set(&obj, &"glsl_es300_pbr_active".into(), &(active_gpu && is_webgl2).into());
         let _ = Reflect::set(&obj, &"foliage_wind_sggx".into(), &active_gpu.into());
-        let _ = Reflect::set(&obj, &"water_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"water_wgsl".into(), &wgsl_active.into());
         let _ = Reflect::set(&obj, &"water_regime".into(), &JsValue::from_str(regime));
         let _ = Reflect::set(
             &obj,
@@ -240,10 +242,12 @@ impl QualiaPortal {
             &"stokes_analyzer_angle_rad".into(),
             &(stokes_angle_rad as f64).into(),
         );
-        let _ = Reflect::set(&obj, &"sky_wgsl".into(), &active_gpu.into());
-        let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &shadows.into());
-        let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &ao.into());
-        let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &active_gpu.into());
+        let _ = Reflect::set(&obj, &"sky_wgsl".into(), &wgsl_active.into());
+        let _ = Reflect::set(&obj, &"shadows_active".into(), &shadows.into());
+        let _ = Reflect::set(&obj, &"ao_active".into(), &ao.into());
+        let _ = Reflect::set(&obj, &"sun_shadow_wgsl".into(), &(shadows && !is_webgl2).into());
+        let _ = Reflect::set(&obj, &"ao_prepass_wgsl".into(), &(ao && !is_webgl2).into());
+        let _ = Reflect::set(&obj, &"emf_volumetric_wgsl".into(), &wgsl_active.into());
         let _ = Reflect::set(
             &obj,
             &"emf_volumetric_field_mounted".into(),
