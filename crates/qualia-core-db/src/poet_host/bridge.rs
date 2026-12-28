@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Vibe-host execution capability contract.
 //!
 //! This module describes *where* a Vibe capability runs; it does not change
@@ -169,6 +171,22 @@ pub fn negotiation_document(native_available: bool) -> serde_json::Value {
         "SHACL.validate",
         "SHACL.extensions",
         "N3.evaluate",
+        "HID.poll",
+        "HID.wait",
+        "HID.clear",
+        "HID.pointer_capture",
+        "HID.pointer_release",
+        "HID.set_cursor",
+        "HID.gamepad_poll",
+        "HID.gamepad_vibrate",
+        "HID.midi_send",
+        "HID.midi_poll",
+        "HID.haptic_pulse",
+        "HID.haptic_pattern",
+        "HID.spatial_head_pose",
+        "HID.spatial_hand_skeleton",
+        "HID.spatial_gaze_ray",
+        "HID.biosignal_poll",
     ]
     .iter()
     .map(|id| capability_json(id, native_available))

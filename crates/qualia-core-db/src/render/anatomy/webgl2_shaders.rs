@@ -15,23 +15,55 @@ layout(location = 4) in vec4 a_inst_col0;
 layout(location = 5) in vec4 a_inst_col1;
 layout(location = 6) in vec4 a_inst_col2;
 layout(location = 7) in vec4 a_inst_col3;
+layout(location = 8) in uvec4 a_joints;
+layout(location = 9) in vec4 a_weights;
 uniform mat4 u_view_projection;
 uniform vec2 u_native_material;
 uniform float u_zero_to_one_clip;
 uniform int u_instanced;
+uniform int u_skinned;
+uniform int u_joint_offset;
+uniform sampler2D u_bone_palette_tex;
 uniform vec4 u_uv_offset_scale;
 uniform vec2 u_uv_rot_cs;
 out vec3 v_world;
 out vec4 v_color;
 out vec3 v_normal;
 out vec2 v_uv;
+
+mat4 fetch_bone_mat4(int j) {
+    int clamped = clamp(j, 0, 2047);
+    int y = clamped >> 6;
+    int x = (clamped & 63) << 2;
+    vec4 c0 = texelFetch(u_bone_palette_tex, ivec2(x + 0, y), 0);
+    vec4 c1 = texelFetch(u_bone_palette_tex, ivec2(x + 1, y), 0);
+    vec4 c2 = texelFetch(u_bone_palette_tex, ivec2(x + 2, y), 0);
+    vec4 c3 = texelFetch(u_bone_palette_tex, ivec2(x + 3, y), 0);
+    return mat4(c0, c1, c2, c3);
+}
+
 void main() {
-    vec3 world_pos = a_position;
-    vec3 world_nrm = a_normal;
+    vec3 local_pos = a_position;
+    vec3 local_nrm = a_normal;
+    if (u_skinned != 0) {
+        float w_sum = a_weights.x + a_weights.y + a_weights.z + a_weights.w;
+        if (w_sum > 1e-5) {
+            vec4 w = a_weights / w_sum;
+            mat4 skin_m =
+                w.x * fetch_bone_mat4(u_joint_offset + int(a_joints.x)) +
+                w.y * fetch_bone_mat4(u_joint_offset + int(a_joints.y)) +
+                w.z * fetch_bone_mat4(u_joint_offset + int(a_joints.z)) +
+                w.w * fetch_bone_mat4(u_joint_offset + int(a_joints.w));
+            local_pos = (skin_m * vec4(a_position, 1.0)).xyz;
+            local_nrm = mat3(skin_m) * a_normal;
+        }
+    }
+    vec3 world_pos = local_pos;
+    vec3 world_nrm = local_nrm;
     if (u_instanced != 0) {
         mat4 inst_m = mat4(a_inst_col0, a_inst_col1, a_inst_col2, a_inst_col3);
-        world_pos = (inst_m * vec4(a_position, 1.0)).xyz;
-        world_nrm = mat3(inst_m) * a_normal;
+        world_pos = (inst_m * vec4(local_pos, 1.0)).xyz;
+        world_nrm = mat3(inst_m) * local_nrm;
     }
     v_world = world_pos;
     v_color = a_color;
@@ -264,6 +296,10 @@ mod tests {
         assert!(VERTEX_SHADER.starts_with("#version 300 es"));
         assert!(VERTEX_SHADER.contains("layout(location = 3) in vec2 a_uv;"));
         assert!(VERTEX_SHADER.contains("layout(location = 4) in vec4 a_inst_col0;"));
+        assert!(VERTEX_SHADER.contains("layout(location = 8) in uvec4 a_joints;"));
+        assert!(VERTEX_SHADER.contains("layout(location = 9) in vec4 a_weights;"));
+        assert!(VERTEX_SHADER.contains("uniform sampler2D u_bone_palette_tex;"));
+        assert!(VERTEX_SHADER.contains("texelFetch(u_bone_palette_tex"));
         assert!(VERTEX_SHADER.contains("out vec2 v_uv;"));
         assert!(FRAGMENT_SHADER.starts_with("#version 300 es"));
         assert!(FRAGMENT_SHADER.contains("uniform sampler2D u_base_tex;"));

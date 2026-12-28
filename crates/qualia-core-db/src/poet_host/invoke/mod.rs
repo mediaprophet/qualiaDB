@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! capability.invoke.
 //!
 //! Folders are **future crate seams** (D16). Do not extract workspace crates yet.

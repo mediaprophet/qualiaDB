@@ -222,6 +222,7 @@ impl PortalGpu {
     ) {
         if self.skinning.slot_buffers.slots.is_empty() { return; }
         let Some(mesh_pipe) = (if hdr { self.mesh_pipeline_hdr.as_ref() } else { Some(&self.mesh_pipeline) }) else { return; };
+        let rev_z = self.camera_ext.reverse_z_infinite;
         pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
         pass.set_bind_group(1, &self.mesh_model_bind, &[]);
         let mut active_key: Option<(bool, bool)> = None;
@@ -233,7 +234,7 @@ impl PortalGpu {
                 if draw.opacity_mode == OpacityMode::Blend { continue; }
                 let key = (draw.missing_material_maps, draw.double_sided);
                 if active_key != Some(key) {
-                    pass.set_pipeline(mesh_pipe.select_for_draw(key.0, key.1));
+                    pass.set_pipeline(mesh_pipe.select_for_draw_depth(key.0, key.1, rev_z));
                     active_key = Some(key);
                 }
                 pass.set_bind_group(2, &slot.material_gpu.material_bind_groups[draw.material_index], &[draw.material_offset]);
@@ -249,6 +250,7 @@ impl PortalGpu {
     ) {
         if self.skinning.slot_buffers.slots.is_empty() { return; }
         let Some(blend_pipe) = (if hdr { self.mesh_pipeline_hdr_blend.as_ref() } else { Some(&self.mesh_pipeline_blend) }) else { return; };
+        let rev_z = self.camera_ext.reverse_z_infinite;
         let mut active_variant: Option<bool> = None;
         for slot in self.skinning.slot_buffers.slots.values() {
             let inst_count = slot.instances.count();
@@ -259,7 +261,7 @@ impl PortalGpu {
             for &draw_idx in &slot.material_gpu.transparent_draw_order {
                 let draw = &slot.material_gpu.draws[draw_idx];
                 if active_variant != Some(draw.missing_material_maps) {
-                    pass.set_pipeline(blend_pipe.select_for_draw(draw.missing_material_maps, true));
+                    pass.set_pipeline(blend_pipe.select_for_draw_depth(draw.missing_material_maps, true, rev_z));
                     active_variant = Some(draw.missing_material_maps);
                 }
                 pass.set_bind_group(2, &slot.material_gpu.material_bind_groups[draw.material_index], &[draw.material_offset]);

@@ -38,6 +38,21 @@ pub(super) fn create_terrain_pipeline(
     format: etalon::TextureFormat,
     label: &str,
 ) -> etalon::RenderPipeline {
+    create_terrain_pipeline_with_depth(device, layout, module, format, label, None)
+}
+
+pub(super) fn create_terrain_pipeline_with_depth(
+    device: &etalon::Device,
+    layout: &etalon::PipelineLayout,
+    module: &etalon::ShaderModule,
+    format: etalon::TextureFormat,
+    label: &str,
+    depth_compare_override: Option<etalon::CompareFunction>,
+) -> etalon::RenderPipeline {
+    let mut ds = depth_stencil_state(etalon::TextureFormat::Depth32Float);
+    if let Some(cmp) = depth_compare_override {
+        ds.depth_compare = Some(cmp);
+    }
     device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
@@ -63,7 +78,7 @@ pub(super) fn create_terrain_pipeline(
             cull_mode: None,
             ..Default::default()
         },
-        depth_stencil: Some(depth_stencil_state(etalon::TextureFormat::Depth32Float)),
+        depth_stencil: Some(ds),
         multisample: etalon::MultisampleState::default(),
         multiview_mask: None,
         cache: None,

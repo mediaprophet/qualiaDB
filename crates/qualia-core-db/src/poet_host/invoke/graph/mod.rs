@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Future seam: `qualia-graph` (`query/`, `sparql_library/`, `daemon_graph`).
 
 mod lexicon;

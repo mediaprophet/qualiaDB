@@ -435,7 +435,11 @@ impl super::super::PortalGpu {
                 }
                 let key = (draw.missing_material_maps, draw.double_sided);
                 if active_key != Some(key) {
-                    pass.set_pipeline(mesh_pipe.select_mask_msaa4_a2c(key.0, key.1));
+                    pass.set_pipeline(mesh_pipe.select_mask_msaa4_a2c_depth(
+                        key.0,
+                        key.1,
+                        self.camera_ext.reverse_z_infinite,
+                    ));
                     active_key = Some(key);
                 }
                 pass.set_bind_group(

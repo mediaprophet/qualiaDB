@@ -6,7 +6,7 @@
 use super::*;
 use crate::render::portal_camera_ext::{
     camera_pose_vectors, effective_eye_forward_up_target, effective_view_projection,
-    unproject_screen_ray_from_vp, MAX_CAMERA_NEAR_PLANE_M,
+    unproject_screen_ray_from_vp_with_reverse_z, MAX_CAMERA_NEAR_PLANE_M,
 };
 
 #[wasm_bindgen]
@@ -118,6 +118,75 @@ impl QualiaPortal {
         }
     }
 
+    /// Enables or disables Reverse-Z infinite far-plane projection (`near -> 1.0`, `inf -> 0.0`,
+    /// `GreaterEqual` depth test, `0.0` depth clear) on WebGPU and on WebGL2 when `EXT_clip_control`
+    /// (`ZERO_TO_ONE_EXT`) is active.
+    pub fn set_reverse_z_infinite(&mut self, enabled: bool) {
+        self.camera_ext.reverse_z_infinite = enabled;
+        #[cfg(target_arch = "wasm32")]
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.set_reverse_z_infinite(enabled);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(webgl2) = self.anatomy_webgl2.as_mut() {
+            webgl2.set_camera_ext(self.camera_ext);
+            self.camera_ext.reverse_z_infinite = webgl2.is_reverse_z_infinite();
+        }
+    }
+
+    /// Returns `true` strictly when Reverse-Z infinite far-plane projection is genuinely active on
+    /// the bound hardware backend (WebGPU, or WebGL2 with `EXT_clip_control` `ZERO_TO_ONE_EXT`).
+    /// Never returns `true` when `EXT_clip_control` is absent or no hardware backend is bound.
+    pub fn is_reverse_z_infinite(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(gpu) = self.gpu.as_ref() {
+            return gpu.is_reverse_z_infinite();
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(webgl2) = self.anatomy_webgl2.as_ref() {
+            return webgl2.is_reverse_z_infinite();
+        }
+        false
+    }
+
+    /// Returns live JSON telemetry for GPU `SKL2` skinning reflecting actual active GPU uploads:
+    /// `{ "active": bool, "backend": "webgpu_ssbo" | "webgl2_rgba32f_texture", "palette_tex_dims": [u32; 2], "joint_count": usize, "cpu_fallback": bool }`.
+    pub fn skl2_gpu_skinning_telemetry_json(&self) -> String {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(gpu) = self.gpu.as_ref() {
+            let (active, backend, tex_dims, joint_count, cpu_fallback) =
+                gpu.skl2_skinning_telemetry_summary();
+            return serde_json::json!({
+                "active": active,
+                "backend": backend,
+                "palette_tex_dims": tex_dims,
+                "joint_count": joint_count,
+                "cpu_fallback": cpu_fallback,
+            })
+            .to_string();
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(gl) = self.anatomy_webgl2.as_ref() {
+            let (active, tex_dims, joint_count, _uploads) = gl.skl2_bone_palette_telemetry();
+            return serde_json::json!({
+                "active": active,
+                "backend": "webgl2_rgba32f_texture",
+                "palette_tex_dims": tex_dims,
+                "joint_count": joint_count,
+                "cpu_fallback": false,
+            })
+            .to_string();
+        }
+        serde_json::json!({
+            "active": false,
+            "backend": "webgl2_rgba32f_texture",
+            "palette_tex_dims": [0u32, 0u32],
+            "joint_count": self.slot_residency.total_skl2_palette_joints(),
+            "cpu_fallback": false,
+        })
+        .to_string()
+    }
+
     /// Unprojects viewport pixel `(px_x, px_y)` in `[0..width] x [0..height]` into a 6-float
     /// world-space ray `[ox, oy, oz, dx, dy, dz]` using the active `Hor+` / 6-DOF `view_projection`.
     pub fn screen_ray(&self, px_x: f32, px_y: f32, width: u32, height: u32) -> Vec<f32> {
@@ -131,6 +200,16 @@ impl QualiaPortal {
         let vp = effective_view_projection(&self.camera, &self.camera_ext, aspect);
         let (eye, forward, _up, _target) =
             effective_eye_forward_up_target(&self.camera, &self.camera_ext);
-        unproject_screen_ray_from_vp(vp, eye, forward, px_x, px_y, w, h).to_vec()
+        unproject_screen_ray_from_vp_with_reverse_z(
+            vp,
+            eye,
+            forward,
+            px_x,
+            px_y,
+            w,
+            h,
+            self.is_reverse_z_infinite(),
+        )
+        .to_vec()
     }
 }

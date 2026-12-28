@@ -426,6 +426,22 @@ impl PortalGpu {
          self.skinning.palette_uploads, self.skinning.vertex_buffer_reuploads)
     }
 
+    /// Returns `(active, backend_str, palette_tex_dims, joint_count, cpu_fallback)` reflecting actual GPU uploads.
+    pub fn skl2_skinning_telemetry_summary(&self) -> (bool, &'static str, [u32; 2], usize, bool) {
+        let joint_count = self.skinning.joint_count() as usize;
+        let active =
+            self.skinning.is_active() && self.skinning.palette_uploads > 0 && joint_count > 0;
+        let (backend, tex_dims) = match self.skinning.plan.backend {
+            SkinPaletteBackendKind::WebGpuStorageBuffer => ("webgpu_ssbo", [0, 0]),
+            SkinPaletteBackendKind::WebGl2Rgba32fTexture => (
+                "webgl2_rgba32f_texture",
+                [self.skinning.plan.tex_width, self.skinning.plan.tex_height],
+            ),
+        };
+        let cpu_fallback = !active && self.skinning.vertex_buffer_reuploads > 0;
+        (active, backend, tex_dims, joint_count, cpu_fallback)
+    }
+
     /// Dispatches `etalon_render::skeletal::ExoskeletalCuticlePipelineGpu` over live hinges.
     pub fn dispatch_exoskeletal_cuticle_hinges(&mut self, hinges: &[ExoHingeGpu], dt_s: f32) -> Result<u32, String> {
         if hinges.is_empty() || !dt_s.is_finite() || dt_s <= 0.0 { return Ok(0); }

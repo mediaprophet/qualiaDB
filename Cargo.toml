@@ -166,9 +166,6 @@ lz4_flex = "0.13.1"
 minicbor = "2.3.1"
 prism = { version = "0.0.3", git = "https://github.com/mediaprophet/etalon.git", rev = "9bd1fecc0d46fa023429d821d757bc33cedde693", features = [
     "wgsl-in",
-    "spv-out",
-    "msl-out",
-    "hlsl-out"
 ] }
 oxiri = "0.2"
 ort = { version = "=2.0.0-rc.15", features = ["download-binaries"] }

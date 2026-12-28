@@ -27,6 +27,7 @@ pub struct ExtendedCameraSettings {
     pub far_plane: f32,
     pub near_plane_m: Option<f32>,
     pub pose_6dof: Option<([f32; 3], [f32; 4])>,
+    pub reverse_z_infinite: bool,
 }
 
 impl Default for ExtendedCameraSettings {
@@ -37,6 +38,7 @@ impl Default for ExtendedCameraSettings {
             far_plane: DEFAULT_CAMERA_FAR_PLANE,
             near_plane_m: None,
             pose_6dof: None,
+            reverse_z_infinite: false,
         }
     }
 }
@@ -274,6 +276,25 @@ pub fn effective_view_matrix(
     }
 }
 
+/// Right-handed Reverse-Z infinite far-plane perspective matrix (`near -> 1.0`, `inf -> 0.0`)
+/// matching WebGPU `[0, 1]` NDC and WebGL2 `EXT_clip_control` `ZERO_TO_ONE_EXT`.
+#[inline]
+pub fn reverse_z_infinite_perspective_rh(
+    tan_half_fov_y: f32,
+    aspect: f32,
+    near: f32,
+) -> [[f32; 4]; 4] {
+    let f = 1.0 / tan_half_fov_y.max(1.0e-4);
+    let a = aspect.max(0.05);
+    let n = near.max(1.0e-5);
+    [
+        [f / a, 0.0, 0.0, 0.0],
+        [0.0, f, 0.0, 0.0],
+        [0.0, 0.0, 0.0, -1.0],
+        [0.0, 0.0, n, 0.0],
+    ]
+}
+
 #[inline]
 pub fn effective_view_projection(
     camera: &CameraState,
@@ -284,7 +305,11 @@ pub fn effective_view_projection(
     let near = ext.effective_near_plane(camera);
     let far = ext.far_plane.max(near * 4.0 + 10.0);
     let tan_half_fov = ext.effective_tan_half_fov_y(aspect);
-    let proj = perspective_rh_zo(tan_half_fov, aspect.max(0.05), near, far);
+    let proj = if ext.reverse_z_infinite {
+        reverse_z_infinite_perspective_rh(tan_half_fov, aspect.max(0.05), near)
+    } else {
+        perspective_rh_zo(tan_half_fov, aspect.max(0.05), near, far)
+    };
     mat4_mul_col(proj, view)
 }
 
@@ -420,16 +445,42 @@ pub fn unproject_screen_ray_from_vp(
     width: u32,
     height: u32,
 ) -> [f32; 6] {
+    unproject_screen_ray_from_vp_with_reverse_z(
+        view_projection,
+        fallback_eye,
+        fallback_forward,
+        px_x,
+        px_y,
+        width,
+        height,
+        false,
+    )
+}
+
+/// Unprojects viewport pixel `(px_x, px_y)` into `[ox, oy, oz, dx, dy, dz]`, selecting NDC depth
+/// planes `(1.0 -> 0.5)` when `reverse_z_infinite` is active or `(0.0 -> 0.5)` for standard `[0, 1]`.
+#[allow(clippy::too_many_arguments)]
+pub fn unproject_screen_ray_from_vp_with_reverse_z(
+    view_projection: [[f32; 4]; 4],
+    fallback_eye: [f32; 3],
+    fallback_forward: [f32; 3],
+    px_x: f32,
+    px_y: f32,
+    width: u32,
+    height: u32,
+    reverse_z_infinite: bool,
+) -> [f32; 6] {
     let w = width.max(1) as f32;
     let h = height.max(1) as f32;
     let sx = if px_x.is_finite() { px_x } else { 0.5 * w };
     let sy = if px_y.is_finite() { px_y } else { 0.5 * h };
     let ndc_x = (2.0 * sx / w) - 1.0;
     let ndc_y = 1.0 - (2.0 * sy / h);
+    let z_near = if reverse_z_infinite { 1.0 } else { 0.0 };
 
     if let Some(inv_vp) = invert_mat4_col_f64(view_projection) {
         if let (Some(p_near), Some(p_mid)) = (
-            unproject_point(inv_vp, [ndc_x, ndc_y, 0.0]),
+            unproject_point(inv_vp, [ndc_x, ndc_y, z_near]),
             unproject_point(inv_vp, [ndc_x, ndc_y, 0.5]),
         ) {
             let raw = [
@@ -502,5 +553,38 @@ mod tests {
         assert!((ray[3]).abs() < 1.0e-4);
         assert!((ray[4]).abs() < 1.0e-4);
         assert!((ray[5] + 1.0).abs() < 1.0e-4, "center ray must point down -Z: {ray:?}");
+    }
+
+    #[test]
+    fn reverse_z_infinite_maps_near_to_one_lunar_positive_and_unprojects_ray() {
+        let cam = CameraState::default();
+        let mut ext = ExtendedCameraSettings::default();
+        ext.set_pose_6dof([0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], 60.0)
+            .expect("identity quat");
+        ext.set_near_plane_m(0.1, 0.01);
+        ext.reverse_z_infinite = true;
+
+        let vp = effective_view_projection(&cam, &ext, 16.0 / 9.0);
+        // View-space z = -near -> clip_z = near, clip_w = near -> ndc_z = 1.0
+        let clip_z_near = vp[2][2] * (-0.1) + vp[3][2];
+        let clip_w_near = vp[2][3] * (-0.1) + vp[3][3];
+        assert!((clip_z_near / clip_w_near - 1.0).abs() < 1e-6);
+
+        // Lunar distance (384,400 km = 3.844e8 m) stays strictly > 0.0 in f32
+        let clip_z_moon = vp[2][2] * (-3.844e8_f32) + vp[3][2];
+        let clip_w_moon = vp[2][3] * (-3.844e8_f32) + vp[3][3];
+        assert!(clip_z_moon / clip_w_moon > 0.0);
+
+        let ray = unproject_screen_ray_from_vp_with_reverse_z(
+            vp,
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, -1.0],
+            640.0,
+            360.0,
+            1280,
+            720,
+            true,
+        );
+        assert!(ray[3].abs() < 1e-4 && ray[4].abs() < 1e-4 && (ray[5] + 1.0).abs() < 1e-4);
     }
 }

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! List engine families and bound invoke ids.
 
 #[cfg(feature = "vibe-host-full")]
@@ -8,7 +10,7 @@ use std::collections::BTreeMap;
 use vibe::Value;
 
 #[cfg(not(feature = "vibe-host-full"))]
-const CORE_SLIM_BOUND: &[(&str, &str)] = &[
+pub(crate) const CORE_SLIM_BOUND: &[(&str, &str)] = &[
     ("CapabilityDiscovery.list", "runtime"),
     ("Hash.iri", "runtime"),
     ("GraphDatabase.stats", "graph"),
@@ -23,6 +25,19 @@ const CORE_SLIM_BOUND: &[(&str, &str)] = &[
     ("HID.poll", "hid"),
     ("HID.wait", "hid"),
     ("HID.clear", "hid"),
+    ("HID.pointer_capture", "hid"),
+    ("HID.pointer_release", "hid"),
+    ("HID.set_cursor", "hid"),
+    ("HID.gamepad_poll", "hid"),
+    ("HID.gamepad_vibrate", "hid"),
+    ("HID.midi_send", "hid"),
+    ("HID.midi_poll", "hid"),
+    ("HID.haptic_pulse", "hid"),
+    ("HID.haptic_pattern", "hid"),
+    ("HID.spatial_head_pose", "hid"),
+    ("HID.spatial_hand_skeleton", "hid"),
+    ("HID.spatial_gaze_ray", "hid"),
+    ("HID.biosignal_poll", "hid"),
 ];
 
 /// VibeScript seam: runtime discovery list.

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Vibe 0.1 binding table over Qualia's existing capability registry.
 //!
 //! Humans and apps reach the engine through these IDs. MCP is a separate

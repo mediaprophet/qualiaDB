@@ -175,6 +175,7 @@ impl PortalGpu {
             } else {
                 scene_view.clone()
             };
+            let rev_z = self.camera_ext.reverse_z_infinite;
             let mesh_hdr = self.mesh_pipeline_hdr.as_ref();
             let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
                 label: Some("portal-hdr-scene-opaque"),
@@ -195,7 +196,7 @@ impl PortalGpu {
                 depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
                     view: self.scene_depth.view(),
                     depth_ops: Some(etalon::Operations {
-                        load: etalon::LoadOp::Clear(1.0),
+                        load: etalon::LoadOp::Clear(if rev_z { 0.0 } else { 1.0 }),
                         store: etalon::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -216,7 +217,13 @@ impl PortalGpu {
             }
             if let Some(terrain) = self.terrain.as_ref() {
                 trace_counts.terrain_draws = trace_counts.terrain_draws.saturating_add(
-                    terrain.record(&mut pass, &self.mesh_frame_bind, &self.mesh_model_bind, true),
+                    terrain.record(
+                        &mut pass,
+                        &self.mesh_frame_bind,
+                        &self.mesh_model_bind,
+                        true,
+                        rev_z,
+                    ),
                 );
             }
             if let Some(slab) = self.indirect_slab.as_ref() {
@@ -267,7 +274,7 @@ impl PortalGpu {
                         }
                         let key = (draw.missing_material_maps, draw.double_sided);
                         if active_key != Some(key) {
-                            pass.set_pipeline(mesh_pipe.select_for_draw(key.0, key.1));
+                            pass.set_pipeline(mesh_pipe.select_for_draw_depth(key.0, key.1, rev_z));
                             active_key = Some(key);
                         }
                         pass.set_bind_group(
@@ -377,9 +384,11 @@ impl PortalGpu {
                     for &draw_index in &mesh.material_gpu.transparent_draw_order {
                         let draw = &mesh.material_gpu.draws[draw_index];
                         if material_variant != Some(draw.missing_material_maps) {
-                            pass.set_pipeline(
-                                blend_pipe.select_for_draw(draw.missing_material_maps, true),
-                            );
+                            pass.set_pipeline(blend_pipe.select_for_draw_depth(
+                                draw.missing_material_maps,
+                                true,
+                                self.camera_ext.reverse_z_infinite,
+                            ));
                             material_variant = Some(draw.missing_material_maps);
                         }
                         pass.set_bind_group(

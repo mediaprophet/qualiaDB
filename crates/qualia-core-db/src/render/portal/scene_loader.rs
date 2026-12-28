@@ -95,6 +95,11 @@ impl QualiaPortal {
                     }
                 } else if let Some(ref mut gl) = self.anatomy_webgl2 {
                     let uv_slice = (mesh.uvs.len() == mesh.positions.len()).then_some(mesh.uvs.as_slice());
+                    let sm = (mesh.skin_morph.len() == mesh.positions.len())
+                        .then_some(mesh.skin_morph.as_slice());
+                    let skl2_actor = self.slot_residency.slot_skl2_actor(id);
+                    let joint_offset = skl2_actor.map_or(0, |a| a.gpu_joint_offset);
+                    let has_skl2 = mesh.skl2_payload.is_some() && sm.is_some();
                     if gl
                         .upsert_resident_slot(
                             id,
@@ -103,6 +108,9 @@ impl QualiaPortal {
                             &mesh.indices,
                             &mesh.normals,
                             uv_slice,
+                            sm,
+                            has_skl2,
+                            u32::from(joint_offset),
                             &mesh.materials,
                             &mesh.submesh_ranges,
                         )
@@ -112,6 +120,15 @@ impl QualiaPortal {
                             let mats: Vec<[[f32; 4]; 4]> = trs.iter().map(|&(t, r, s)| trs_to_mat4(t, r, s)).collect();
                             let _ = gl.set_resident_slot_instances(id, &mats);
                         }
+                        if let Some(actor) = skl2_actor {
+                            if gl.stage_skl2_bone_palette_slice_f64(
+                                actor.gpu_joint_offset as usize,
+                                total_skl2_joints,
+                                actor.skin_motors(),
+                            ) {
+                                staged_skl2 = true;
+                            }
+                        }
                         uploaded_gl = true;
                         cleaned.push(id.clone());
                     }
@@ -120,6 +137,8 @@ impl QualiaPortal {
             if staged_skl2 {
                 if let Some(ref mut gpu) = self.gpu {
                     gpu.flush_rig_motor_palette();
+                } else if let Some(ref mut gl) = self.anatomy_webgl2 {
+                    gl.flush_skl2_bone_palette();
                 }
             }
             for id in cleaned {

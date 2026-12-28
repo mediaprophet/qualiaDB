@@ -13,7 +13,8 @@ use etalon_render::terrain::{
 use super::super::{shadows, PortalGpu, HDR_FORMAT};
 use super::terrain_textures::{
     create_terrain_ao_prepass_pipeline, create_terrain_material_layout, create_terrain_pipeline,
-    create_terrain_samplers, create_terrain_shadow_pipeline, upload_texture_2d_array,
+    create_terrain_pipeline_with_depth, create_terrain_samplers, create_terrain_shadow_pipeline,
+    upload_texture_2d_array,
 };
 
 const MAX_TERRAIN_VERTICES: usize = 1_048_576;
@@ -22,6 +23,8 @@ const MAX_TERRAIN_INDICES: usize = 3_145_728;
 pub(in crate::render::gpu) struct TerrainGpu {
     pipeline_sdr: etalon::RenderPipeline,
     pipeline_hdr: Option<etalon::RenderPipeline>,
+    pipeline_sdr_rev_z: etalon::RenderPipeline,
+    pipeline_hdr_rev_z: Option<etalon::RenderPipeline>,
     shadow_pipelines: [etalon::RenderPipeline; shadows::CSM_4_CASCADE_COUNT],
     local_shadow_pipeline: etalon::RenderPipeline,
     ao_prepass_pipeline: etalon::RenderPipeline,
@@ -85,6 +88,24 @@ impl TerrainGpu {
                 "portal-terrain-hdr",
             )
         });
+        let pipeline_sdr_rev_z = create_terrain_pipeline_with_depth(
+            device,
+            &pipeline_layout,
+            &shader,
+            color_format,
+            "portal-terrain-sdr-rev-z",
+            Some(etalon::CompareFunction::GreaterEqual),
+        );
+        let pipeline_hdr_rev_z = hdr_enabled.then(|| {
+            create_terrain_pipeline_with_depth(
+                device,
+                &pipeline_layout,
+                &shader,
+                HDR_FORMAT,
+                "portal-terrain-hdr-rev-z",
+                Some(etalon::CompareFunction::GreaterEqual),
+            )
+        });
 
         let shadow_module = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("portal-terrain-shadow-wgsl"),
@@ -141,6 +162,8 @@ impl TerrainGpu {
         Self {
             pipeline_sdr,
             pipeline_hdr,
+            pipeline_sdr_rev_z,
+            pipeline_hdr_rev_z,
             shadow_pipelines,
             local_shadow_pipeline,
             ao_prepass_pipeline,
@@ -188,6 +211,7 @@ impl TerrainGpu {
         frame_bind: &etalon::BindGroup,
         model_bind: &etalon::BindGroup,
         hdr: bool,
+        reverse_z: bool,
     ) -> u64 {
         let (Some(vb), Some(ib), Some(mat_bind)) = (
             self.vertex_buf.as_ref(),
@@ -199,10 +223,14 @@ impl TerrainGpu {
         if self.index_count == 0 {
             return 0;
         }
-        let pipeline = if hdr {
-            self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline_sdr)
-        } else {
-            &self.pipeline_sdr
+        let pipeline = match (hdr, reverse_z) {
+            (true, true) => self
+                .pipeline_hdr_rev_z
+                .as_ref()
+                .unwrap_or(&self.pipeline_sdr_rev_z),
+            (false, true) => &self.pipeline_sdr_rev_z,
+            (true, false) => self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline_sdr),
+            (false, false) => &self.pipeline_sdr,
         };
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, frame_bind, &[]);

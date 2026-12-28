@@ -52,7 +52,7 @@ pub(crate) const fn resolve_material_pipeline_policy(
 }
 
 type VariantBuilder =
-    Arc<dyn Fn(bool, MaterialPipelinePolicy) -> etalon::RenderPipeline + Send + Sync>;
+    Arc<dyn Fn(bool, MaterialPipelinePolicy, bool) -> etalon::RenderPipeline + Send + Sync>;
 
 pub(super) struct MaterialPipelines {
     is_transparent: bool,
@@ -60,6 +60,8 @@ pub(super) struct MaterialPipelines {
     primary: etalon::RenderPipeline,
     // [missing_maps: 0|1][double_sided: 0|1][msaa4_a2c: 0|1]
     variants: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2],
+    // Reverse-Z (`CompareFunction::GreaterEqual`) lazy variants with identical indexing.
+    variants_rev_z: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2],
     builder: VariantBuilder,
 }
 
@@ -76,7 +78,7 @@ pub(super) fn has_missing_maps(shading_model: u32, flags: [u32; 4], extra: [u32;
 
 impl MaterialPipelines {
     /// Builds a lazy variant set covering backface-culled opaque, `double_sided` (`cull_mode: None`),
-    /// and `4×` MSAA + `alpha_to_coverage_enabled: true` foliage mask pipelines.
+    /// `4×` MSAA + `alpha_to_coverage_enabled: true` foliage mask, and Reverse-Z `GreaterEqual` pipelines.
     #[allow(clippy::too_many_arguments)]
     pub fn new_variant_set(
         device: etalon::Device,
@@ -92,7 +94,7 @@ impl MaterialPipelines {
         encode_srgb_override: Option<f64>,
     ) -> Self {
         let builder: VariantBuilder =
-            Arc::new(move |missing: bool, policy: MaterialPipelinePolicy| {
+            Arc::new(move |missing: bool, policy: MaterialPipelinePolicy, reverse_z: bool| {
                 let mut constants_vec: Vec<(&str, f64)> = Vec::with_capacity(2);
                 if missing {
                     constants_vec.push(("SKIP_ABSENT_MATERIAL_MAPS", 1.0));
@@ -112,6 +114,12 @@ impl MaterialPipelines {
                     mask: !0,
                     alpha_to_coverage_enabled: policy.alpha_to_coverage_enabled,
                 };
+                let effective_depth = depth_stencil.clone().map(|mut ds| {
+                    if reverse_z {
+                        ds.depth_compare = Some(etalon::CompareFunction::GreaterEqual);
+                    }
+                    ds
+                });
                 device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
                     label: Some(&label),
                     layout: Some(&layout),
@@ -140,7 +148,7 @@ impl MaterialPipelines {
                         cull_mode: policy.cull_mode,
                         ..Default::default()
                     },
-                    depth_stencil: depth_stencil.clone(),
+                    depth_stencil: effective_depth,
                     multisample,
                     multiview_mask: None,
                     cache: None,
@@ -152,23 +160,25 @@ impl MaterialPipelines {
             OpacityMode::Opaque
         };
         let primary_policy = resolve_material_pipeline_policy(default_opacity, is_transparent, false);
-        let primary = (builder)(primary_missing, primary_policy);
+        let primary = (builder)(primary_missing, primary_policy, false);
         let variants: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2] = Default::default();
+        let variants_rev_z: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2] = Default::default();
         Self {
             is_transparent,
             primary_missing,
             primary,
             variants,
+            variants_rev_z,
             builder,
         }
     }
 
-    /// Selects the single-sample pipeline for a draw honoring `double_sided` (`cull_mode: None`
-    /// strictly when `double_sided || is_transparent`, `Some(Face::Back)` for closed opaque meshes).
-    pub fn select_for_draw(
+    /// Selects the single-sample pipeline for a draw honoring `double_sided` and `reverse_z`.
+    pub fn select_for_draw_depth(
         &self,
         missing_maps: bool,
         double_sided: bool,
+        reverse_z: bool,
     ) -> &etalon::RenderPipeline {
         let opacity_mode = if self.is_transparent {
             OpacityMode::Blend
@@ -177,24 +187,53 @@ impl MaterialPipelines {
         };
         let policy = resolve_material_pipeline_policy(opacity_mode, double_sided, false);
         let effective_ds = policy.cull_mode.is_none();
-        if missing_maps == self.primary_missing && effective_ds == self.is_transparent {
+        if !reverse_z && missing_maps == self.primary_missing && effective_ds == self.is_transparent {
             return &self.primary;
         }
-        self.variants[usize::from(missing_maps)][usize::from(effective_ds)][0]
-            .get_or_init(|| (self.builder)(missing_maps, policy))
+        let table = if reverse_z {
+            &self.variants_rev_z
+        } else {
+            &self.variants
+        };
+        table[usize::from(missing_maps)][usize::from(effective_ds)][0]
+            .get_or_init(|| (self.builder)(missing_maps, policy, reverse_z))
     }
 
-    /// Selects the `4×` MSAA + `alpha_to_coverage_enabled: true` pipeline for `OpacityMode::Mask`
-    /// foliage draws on MSAA-capable tiers.
+    /// Selects the single-sample standard-Z pipeline for a draw honoring `double_sided`.
+    pub fn select_for_draw(
+        &self,
+        missing_maps: bool,
+        double_sided: bool,
+    ) -> &etalon::RenderPipeline {
+        self.select_for_draw_depth(missing_maps, double_sided, false)
+    }
+
+    /// Selects the `4×` MSAA + `alpha_to_coverage_enabled: true` pipeline honoring `reverse_z`.
+    pub fn select_mask_msaa4_a2c_depth(
+        &self,
+        missing_maps: bool,
+        double_sided: bool,
+        reverse_z: bool,
+    ) -> &etalon::RenderPipeline {
+        let policy = resolve_material_pipeline_policy(OpacityMode::Mask, double_sided, true);
+        let effective_ds = policy.cull_mode.is_none();
+        let table = if reverse_z {
+            &self.variants_rev_z
+        } else {
+            &self.variants
+        };
+        table[usize::from(missing_maps)][usize::from(effective_ds)][1]
+            .get_or_init(|| (self.builder)(missing_maps, policy, reverse_z))
+    }
+
+    /// Selects the `4×` MSAA + `alpha_to_coverage_enabled: true` standard-Z pipeline.
+    #[allow(dead_code)]
     pub fn select_mask_msaa4_a2c(
         &self,
         missing_maps: bool,
         double_sided: bool,
     ) -> &etalon::RenderPipeline {
-        let policy = resolve_material_pipeline_policy(OpacityMode::Mask, double_sided, true);
-        let effective_ds = policy.cull_mode.is_none();
-        self.variants[usize::from(missing_maps)][usize::from(effective_ds)][1]
-            .get_or_init(|| (self.builder)(missing_maps, policy))
+        self.select_mask_msaa4_a2c_depth(missing_maps, double_sided, false)
     }
 
     /// Compatibility selector using default single-sample backface culling state.

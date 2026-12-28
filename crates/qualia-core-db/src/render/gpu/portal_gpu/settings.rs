@@ -335,6 +335,23 @@ impl PortalGpu {
         }
     }
 
+    /// Enables or disables Reverse-Z infinite far-plane projection (`near -> 1.0`, `inf -> 0.0`,
+    /// `CompareFunction::GreaterEqual`, depth clear `0.0`).
+    pub fn set_reverse_z_infinite(&mut self, enabled: bool) -> bool {
+        if self.camera_ext.reverse_z_infinite != enabled {
+            self.camera_ext.reverse_z_infinite = enabled;
+            self.pick_readback.invalidate(true);
+            self.pick_semantic_result = None;
+            self.temporal_reset_pending = true;
+        }
+        self.camera_ext.reverse_z_infinite
+    }
+
+    /// Returns `true` when Reverse-Z infinite far-plane projection is active on `PortalGpu`.
+    pub fn is_reverse_z_infinite(&self) -> bool {
+        self.camera_ext.reverse_z_infinite
+    }
+
     /// Unprojects viewport pixel `(px_x, px_y)` in `[0..width] x [0..height]` into a world-space
     /// ray `[ox, oy, oz, dx, dy, dz]` using the active `Hor+` / 6-DOF `view_projection` matrix.
     pub fn screen_ray(&self, px_x: f32, px_y: f32, width: u32, height: u32) -> [f32; 6] {
@@ -367,8 +384,15 @@ impl PortalGpu {
                 &self.camera,
                 &self.camera_ext,
             );
-        crate::render::portal_camera_ext::unproject_screen_ray_from_vp(
-            vp, eye, forward, px_x, px_y, w, h,
+        crate::render::portal_camera_ext::unproject_screen_ray_from_vp_with_reverse_z(
+            vp,
+            eye,
+            forward,
+            px_x,
+            px_y,
+            w,
+            h,
+            self.camera_ext.reverse_z_infinite && self.sota16.off_axis_frustum.is_none(),
         )
     }
 

@@ -95,7 +95,11 @@ impl PortalGpu {
                 depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
                     view: self.scene_depth.view(),
                     depth_ops: Some(etalon::Operations {
-                        load: etalon::LoadOp::Clear(1.0),
+                        load: etalon::LoadOp::Clear(if self.camera_ext.reverse_z_infinite {
+                            0.0
+                        } else {
+                            1.0
+                        }),
                         store: etalon::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -104,6 +108,7 @@ impl PortalGpu {
                 multiview_mask: None,
                 timestamp_writes: None,
             });
+            let rev_z = self.camera_ext.reverse_z_infinite;
             if !aov_bypass && self.sky_enabled {
                 pass.set_pipeline(&self.sky_pipeline);
                 pass.set_bind_group(0, &self.projector_camera_bind, &[]);
@@ -117,6 +122,7 @@ impl PortalGpu {
                         &self.mesh_frame_bind,
                         &self.mesh_model_bind,
                         false,
+                        rev_z,
                     ),
                 );
             }
@@ -168,7 +174,9 @@ impl PortalGpu {
                         }
                         let key = (draw.missing_material_maps, draw.double_sided);
                         if active_key != Some(key) {
-                            pass.set_pipeline(self.mesh_pipeline.select_for_draw(key.0, key.1));
+                            pass.set_pipeline(
+                                self.mesh_pipeline.select_for_draw_depth(key.0, key.1, rev_z),
+                            );
                             active_key = Some(key);
                         }
                         pass.set_bind_group(
@@ -279,10 +287,11 @@ impl PortalGpu {
                     for &draw_index in &mesh.material_gpu.transparent_draw_order {
                         let draw = &mesh.material_gpu.draws[draw_index];
                         if material_variant != Some(draw.missing_material_maps) {
-                            pass.set_pipeline(
-                                self.mesh_pipeline_blend
-                                    .select_for_draw(draw.missing_material_maps, true),
-                            );
+                            pass.set_pipeline(self.mesh_pipeline_blend.select_for_draw_depth(
+                                draw.missing_material_maps,
+                                true,
+                                self.camera_ext.reverse_z_infinite,
+                            ));
                             material_variant = Some(draw.missing_material_maps);
                         }
                         pass.set_bind_group(

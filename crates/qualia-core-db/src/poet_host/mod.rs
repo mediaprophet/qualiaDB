@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Vibe execution host over a caller-owned Quin snapshot (P5).
 //!
 //! Scripts never write `parity`. The host seals via `NQuin::calculate_parity`.

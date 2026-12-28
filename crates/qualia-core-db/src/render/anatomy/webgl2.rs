@@ -28,10 +28,12 @@ use super::webgl2_instancing_textures::{
 };
 use super::webgl2_output::WebGl2Output;
 use super::webgl2_shaders::{FRAGMENT_SHADER, VERTEX_SHADER};
+use super::webgl2_skinning::WebGl2BonePalette;
 use super::webgl2_sky::WebGl2Sky;
 use crate::render::portal_camera_ext::{
     effective_eye_forward_up_target, effective_view_projection, ExtendedCameraSettings,
 };
+use crate::render::skeletal::{GpuSkinMorphVertex, Motor};
 #[cfg(feature = "gpu-runtime")]
 use super::webgl2_holograph::WebGl2Holograph;
 #[cfg(feature = "gpu-runtime")]
@@ -119,6 +121,9 @@ struct WebGl2ResidentSlot {
     position_buffer: WebGlBuffer,
     color_buffer: WebGlBuffer,
     uv_buffer: WebGlBuffer,
+    skin_buffer: Option<WebGlBuffer>,
+    skinned: bool,
+    joint_offset: i32,
     index_buffer: WebGlBuffer,
     instance_buffer: Option<WebGlBuffer>,
     instance_count: i32,
@@ -145,8 +150,12 @@ pub struct AnatomyWebGl2 {
     u_has_tex: Option<WebGlUniformLocation>,
     u_alpha_cutoff: Option<WebGlUniformLocation>,
     u_instanced: Option<WebGlUniformLocation>,
+    u_skinned: Option<WebGlUniformLocation>,
+    u_joint_offset: Option<WebGlUniformLocation>,
+    u_bone_palette_tex: Option<WebGlUniformLocation>,
     u_uv_offset_scale: Option<WebGlUniformLocation>,
     u_uv_rot_cs: Option<WebGlUniformLocation>,
+    bone_palette: Option<WebGl2BonePalette>,
     mesh_draws: Vec<MeshDraw>,
     resident_slots: std::collections::BTreeMap<String, WebGl2ResidentSlot>,
     resident_textures: std::collections::BTreeMap<[u8; 32], WebGl2ResidentTexture>,
@@ -282,6 +291,9 @@ impl AnatomyWebGl2 {
         let u_has_tex = gl.get_uniform_location(&program, "u_has_tex");
         let u_alpha_cutoff = gl.get_uniform_location(&program, "u_alpha_cutoff");
         let u_instanced = gl.get_uniform_location(&program, "u_instanced");
+        let u_skinned = gl.get_uniform_location(&program, "u_skinned");
+        let u_joint_offset = gl.get_uniform_location(&program, "u_joint_offset");
+        let u_bone_palette_tex = gl.get_uniform_location(&program, "u_bone_palette_tex");
         let u_uv_offset_scale = gl.get_uniform_location(&program, "u_uv_offset_scale");
         let u_uv_rot_cs = gl.get_uniform_location(&program, "u_uv_rot_cs");
         let zero_to_one_clip = gl.get_uniform_location(&program, "u_zero_to_one_clip");
@@ -290,6 +302,7 @@ impl AnatomyWebGl2 {
         gl.enable(WebGl2RenderingContext::DEPTH_TEST);
         gl.depth_func(WebGl2RenderingContext::LEQUAL);
         gl.disable(WebGl2RenderingContext::BLEND);
+        let bone_palette = WebGl2BonePalette::try_new(&gl).ok();
         let sky = WebGl2Sky::try_new(&gl).ok();
         let output = WebGl2Output::try_new(&gl).ok();
         #[cfg(feature = "gpu-runtime")]
@@ -313,8 +326,12 @@ impl AnatomyWebGl2 {
             u_has_tex,
             u_alpha_cutoff,
             u_instanced,
+            u_skinned,
+            u_joint_offset,
+            u_bone_palette_tex,
             u_uv_offset_scale,
             u_uv_rot_cs,
+            bone_palette,
             mesh_draws: Vec::new(),
             resident_slots: std::collections::BTreeMap::new(),
             resident_textures: std::collections::BTreeMap::new(),
@@ -782,9 +799,52 @@ impl AnatomyWebGl2 {
         })
     }
 
-    /// Syncs extended `Hor+` FOV, configurable far plane, and 6-DOF pose settings.
-    pub fn set_camera_ext(&mut self, ext: ExtendedCameraSettings) {
+    /// Syncs extended `Hor+` FOV, configurable far plane, 6-DOF pose, and Reverse-Z settings.
+    /// Reverse-Z is only activated when `EXT_clip_control` (`ZERO_TO_ONE_EXT`) is genuinely active.
+    pub fn set_camera_ext(&mut self, mut ext: ExtendedCameraSettings) {
+        if !self.zero_to_one_clip_active {
+            ext.reverse_z_infinite = false;
+        }
         self.camera_ext = ext;
+    }
+
+    /// Returns `true` strictly when Reverse-Z infinite projection is active on this WebGL2 context
+    /// (`EXT_clip_control` `ZERO_TO_ONE_EXT` enabled AND `reverse_z_infinite` requested).
+    pub fn is_reverse_z_infinite(&self) -> bool {
+        self.camera_ext.reverse_z_infinite && self.zero_to_one_clip_active
+    }
+
+    /// Stages a slice of evaluated `SKL2` joint motors into the `256 x 32` `RGBA32F` bone palette.
+    pub fn stage_skl2_bone_palette_slice_f64(
+        &mut self,
+        joint_offset: usize,
+        total_scene_joints: usize,
+        skin_motors: &[Motor],
+    ) -> bool {
+        self.bone_palette
+            .as_mut()
+            .is_some_and(|p| p.stage_motors_f64(joint_offset, total_scene_joints, skin_motors))
+    }
+
+    /// Uploads dirty rows of the `256 x 32` `RGBA32F` bone palette texture via `gl.texSubImage2D`.
+    pub fn flush_skl2_bone_palette(&mut self) -> bool {
+        let gl = &self.gl;
+        self.bone_palette.as_mut().is_some_and(|p| p.flush(gl))
+    }
+
+    /// Resets the `RGBA32F` bone palette texture back to identity matrices.
+    pub fn clear_skl2_bone_palette(&mut self) {
+        if let Some(p) = self.bone_palette.as_mut() {
+            p.clear();
+            let _ = p.flush(&self.gl);
+        }
+    }
+
+    /// Returns `(active, [tex_w, tex_h], joint_count, palette_uploads)` for live SKL2 telemetry.
+    pub fn skl2_bone_palette_telemetry(&self) -> (bool, [u32; 2], usize, u64) {
+        self.bone_palette
+            .as_ref()
+            .map_or((false, [0, 0], 0, 0), WebGl2BonePalette::telemetry)
     }
 
     /// Records the index-buffer boundary (`0 .. end_index`) of base terrain organ `0`.
@@ -974,10 +1034,16 @@ impl AnatomyWebGl2 {
             self.gl
                 .bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
         }
+        let rev_z = self.is_reverse_z_infinite();
+        self.gl.depth_func(if rev_z {
+            WebGl2RenderingContext::GEQUAL
+        } else {
+            WebGl2RenderingContext::LEQUAL
+        });
         self.gl.viewport(0, 0, width as i32, height as i32);
         self.gl
             .clear_color(self.clear[0], self.clear[1], self.clear[2], self.clear[3]);
-        self.gl.clear_depth(1.0);
+        self.gl.clear_depth(if rev_z { 0.0 } else { 1.0 });
         self.gl.clear(
             WebGl2RenderingContext::COLOR_BUFFER_BIT | WebGl2RenderingContext::DEPTH_BUFFER_BIT,
         );
@@ -1055,6 +1121,18 @@ impl AnatomyWebGl2 {
             if let Some(loc) = self.standpoint_mode.as_ref() {
                 self.gl
                     .uniform1i(Some(loc), standpoint_shader_mode(self.active_standpoint) as i32);
+            }
+            if let Some(palette) = self.bone_palette.as_ref() {
+                palette.bind(&self.gl, WebGl2RenderingContext::TEXTURE1);
+                if let Some(loc) = self.u_bone_palette_tex.as_ref() {
+                    self.gl.uniform1i(Some(loc), 1);
+                }
+            }
+            if let Some(loc) = self.u_skinned.as_ref() {
+                self.gl.uniform1i(Some(loc), 0);
+            }
+            if let Some(loc) = self.u_joint_offset.as_ref() {
+                self.gl.uniform1i(Some(loc), 0);
             }
             if self.index_count > 0 {
                 self.gl.bind_vertex_array(Some(&self.vao));
@@ -1271,6 +1349,9 @@ impl AnatomyWebGl2 {
         indices: &[u32],
         normals: &[[f32; 3]],
         uv0: Option<&[[f32; 2]]>,
+        skin_morph: Option<&[GpuSkinMorphVertex]>,
+        has_skl2: bool,
+        joint_offset: u32,
         materials: &[MaterialRecord],
         ranges: &[SubmeshRange],
     ) -> Result<u64, JsValue> {
@@ -1282,9 +1363,12 @@ impl AnatomyWebGl2 {
             .map_err(|_| JsValue::from_str("webgl2_slot_pos_overflow"))?;
         let frame_bytes = pos_bytes.checked_mul(2).ok_or_else(|| JsValue::from_str("webgl2_slot_frame_overflow"))?;
         let uv_bytes = uv0.map_or(0usize, std::mem::size_of_val);
+        let valid_skin = skin_morph.filter(|s| s.len() == positions.len() && has_skl2);
+        let skin_bytes = valid_skin.map_or(0usize, std::mem::size_of_val);
         let bytes = (frame_bytes as usize)
             .saturating_add(std::mem::size_of_val(colors))
             .saturating_add(uv_bytes)
+            .saturating_add(skin_bytes)
             .saturating_add(indices.len().saturating_mul(4)) as u64;
         let reservation = global_vram_ledger()
             .try_reserve_graphics(VramResourceClass::Geometry, bytes)
@@ -1333,6 +1417,42 @@ impl AnatomyWebGl2 {
             self.gl.disable_vertex_attrib_array(3);
             self.gl.vertex_attrib2f(3, 0.0, 0.0);
         }
+        let (skin_buffer, skinned) = if let Some(sm) = valid_skin {
+            let sb = self.gl.create_buffer().ok_or_else(|| JsValue::from_str("webgl2_slot_skin"))?;
+            self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&sb));
+            unsafe {
+                let raw: &[u8] = bytemuck::cast_slice(sm);
+                self.gl.buffer_data_with_array_buffer_view(
+                    WebGl2RenderingContext::ARRAY_BUFFER,
+                    &js_sys::Uint8Array::view(raw),
+                    WebGl2RenderingContext::STATIC_DRAW,
+                );
+            }
+            let stride = std::mem::size_of::<GpuSkinMorphVertex>() as i32;
+            self.gl.enable_vertex_attrib_array(8);
+            self.gl.vertex_attrib_i_pointer_with_i32(
+                8,
+                4,
+                WebGl2RenderingContext::UNSIGNED_SHORT,
+                stride,
+                0,
+            );
+            self.gl.enable_vertex_attrib_array(9);
+            self.gl.vertex_attrib_pointer_with_i32(
+                9,
+                4,
+                WebGl2RenderingContext::FLOAT,
+                false,
+                stride,
+                8,
+            );
+            (Some(sb), true)
+        } else {
+            self.gl.disable_vertex_attrib_array(8);
+            self.gl.disable_vertex_attrib_array(9);
+            self.gl.vertex_attrib4f(9, 0.0, 0.0, 0.0, 0.0);
+            (None, false)
+        };
         self.gl.bind_buffer(WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, Some(&index_buffer));
         unsafe { self.gl.buffer_data_with_array_buffer_view(WebGl2RenderingContext::ELEMENT_ARRAY_BUFFER, &Uint32Array::view(indices), WebGl2RenderingContext::STATIC_DRAW); }
         self.gl.bind_vertex_array(None);
@@ -1341,12 +1461,17 @@ impl AnatomyWebGl2 {
             self.gl.delete_buffer(Some(&old.position_buffer));
             self.gl.delete_buffer(Some(&old.color_buffer));
             self.gl.delete_buffer(Some(&old.uv_buffer));
+            if let Some(sb) = old.skin_buffer.as_ref() {
+                self.gl.delete_buffer(Some(sb));
+            }
             self.gl.delete_buffer(Some(&old.index_buffer));
             self.gl.delete_vertex_array(Some(&old.vao));
             (old.instance_buffer, old.instance_count)
         } else { (None, 0) };
         self.resident_slots.insert(id.to_string(), WebGl2ResidentSlot {
-            vao, position_buffer, color_buffer, uv_buffer, index_buffer,
+            vao, position_buffer, color_buffer, uv_buffer, skin_buffer, skinned,
+            joint_offset: joint_offset as i32,
+            index_buffer,
             instance_buffer: prev_inst_buf, instance_count: prev_inst_count,
             draws, resident_bytes: bytes, _reservation: reservation,
         });
@@ -1387,6 +1512,9 @@ impl AnatomyWebGl2 {
         self.gl.delete_buffer(Some(&old.position_buffer));
         self.gl.delete_buffer(Some(&old.color_buffer));
         self.gl.delete_buffer(Some(&old.uv_buffer));
+        if let Some(sb) = old.skin_buffer.as_ref() {
+            self.gl.delete_buffer(Some(sb));
+        }
         self.gl.delete_buffer(Some(&old.index_buffer));
         if let Some(inst) = old.instance_buffer.as_ref() { self.gl.delete_buffer(Some(inst)); }
         self.gl.delete_vertex_array(Some(&old.vao));
@@ -1396,9 +1524,17 @@ impl AnatomyWebGl2 {
     }
 
     fn draw_resident_slots(&self, blend_pass: bool) {
+        let palette_ready = self.bone_palette.is_some();
         for slot in self.resident_slots.values() {
             if !slot.draws.iter().any(|d| d.blend == blend_pass) { continue; }
             self.gl.bind_vertex_array(Some(&slot.vao));
+            let use_skin = slot.skinned && palette_ready;
+            if let Some(loc) = self.u_skinned.as_ref() {
+                self.gl.uniform1i(Some(loc), i32::from(use_skin));
+            }
+            if let Some(loc) = self.u_joint_offset.as_ref() {
+                self.gl.uniform1i(Some(loc), if use_skin { slot.joint_offset } else { 0 });
+            }
             let instanced = slot.instance_count > 0 && slot.instance_buffer.is_some();
             if instanced {
                 if let Some(loc) = self.u_instanced.as_ref() { self.gl.uniform1i(Some(loc), 1); }
@@ -1430,6 +1566,9 @@ impl AnatomyWebGl2 {
                 }
                 self.gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, None);
             }
+        }
+        if let Some(loc) = self.u_skinned.as_ref() {
+            self.gl.uniform1i(Some(loc), 0);
         }
     }
 }

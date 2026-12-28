@@ -179,9 +179,11 @@ impl QualiaPortal {
                 .gpu
                 .as_ref()
                 .is_some_and(|gpu| gpu.gpu_skinning_active());
+        let has_any_skl2 = has_slot_skl2 || !self.scene_animation.skl2_actors.is_empty();
         let cpu_step_dt = if !gpu_skin_ready && !compact {
             self.scene_animation.cpu_skin_accum_s += dt;
-            if self.scene_animation.uploaded_vertices > 0
+            if !has_any_skl2
+                && self.scene_animation.uploaded_vertices > 0
                 && self.scene_animation.cpu_skin_accum_s < 0.085
             {
                 return Ok(());
@@ -270,29 +272,33 @@ impl QualiaPortal {
             }
         }
         let skl2_dt = if self.scene_animation.reduced_motion { 0.0 } else { dt };
+        let mut dirty_gl_palette = false;
         for skl2_actor in &mut self.scene_animation.skl2_actors {
             skl2_actor.step(skl2_dt).map_err(|_| JsValue::from_str("live SKL2 biomechanical step failed"))?;
             if let Some(gpu) = self.gpu.as_mut() {
-                if gpu.stage_rig_motor_palette_slice_f64(skl2_actor.gpu_joint_offset as usize, total_gpu_joints, skl2_actor.skin_motors()) {
-                    dirty_gpu_palette = true;
-                }
+                if gpu.stage_rig_motor_palette_slice_f64(skl2_actor.gpu_joint_offset as usize, total_gpu_joints, skl2_actor.skin_motors()) { dirty_gpu_palette = true; }
                 if !skl2_actor.morph_weights().is_empty() { gpu.set_morph_weights(skl2_actor.morph_weights()); }
                 if skl2_dt > 0.0 && gpu.exoskeletal_cuticle_compute_available() {
                     let hinges = skl2_actor.build_exo_hinges_gpu();
                     if !hinges.is_empty() { let _ = gpu.dispatch_exoskeletal_cuticle_hinges(&hinges, skl2_dt as f32); }
                 }
+            } else if let Some(gl) = self.anatomy_webgl2.as_mut() {
+                dirty_gl_palette |= gl.stage_skl2_bone_palette_slice_f64(skl2_actor.gpu_joint_offset as usize, total_gpu_joints, skl2_actor.skin_motors());
             }
         }
         if has_slot_skl2 && self.slot_residency.step_all_skl2_actors(skl2_dt).map_err(|e| JsValue::from_str(&e.to_string()))? {
             if let Some(gpu) = self.gpu.as_mut() {
                 for a in self.slot_residency.skl2_actors() {
-                    if gpu.stage_rig_motor_palette_slice_f64(a.gpu_joint_offset as usize, total_gpu_joints, a.skin_motors()) {
-                        dirty_gpu_palette = true;
-                    }
+                    dirty_gpu_palette |= gpu.stage_rig_motor_palette_slice_f64(a.gpu_joint_offset as usize, total_gpu_joints, a.skin_motors());
+                }
+            } else if let Some(gl) = self.anatomy_webgl2.as_mut() {
+                for a in self.slot_residency.skl2_actors() {
+                    dirty_gl_palette |= gl.stage_skl2_bone_palette_slice_f64(a.gpu_joint_offset as usize, total_gpu_joints, a.skin_motors());
                 }
             }
         }
         if dirty_gpu_palette { if let Some(gpu) = self.gpu.as_mut() { gpu.flush_rig_motor_palette(); } }
+        if dirty_gl_palette { if let Some(gl) = self.anatomy_webgl2.as_mut() { gl.flush_skl2_bone_palette(); } }
         // Compact backends use the replay mesh's lineage, never full-scene offsets.
         if compact && dirty_compact {
             if let Some(body) = self.cpu_body.as_ref() {

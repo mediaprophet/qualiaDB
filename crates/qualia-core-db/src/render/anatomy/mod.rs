@@ -17,6 +17,8 @@ mod webgl2_output_shaders;
 mod webgl2_sky;
 /// GLSL ES 300 surface shaders for `AnatomyWebGl2` (native-compilable for validation).
 mod webgl2_shaders;
+/// WebGL2 `SKL2` GPU `RGBA32F` `256 x 32` bone palette texture (`2,048` 4×4 matrices).
+pub(crate) mod webgl2_skinning;
 /// GLSL ES 300 holograph shaders (native-compilable for validation).
 mod webgl2_holograph_shaders;
 /// WebGL2 RGBA32F holographic RDF pass (mobile-required path).

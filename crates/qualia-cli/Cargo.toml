@@ -68,7 +68,7 @@ qualia-snow = { workspace = true }
 qualia-core-db = { workspace = true, default-features = true }
 
 [target.'cfg(not(windows))'.dependencies]
-qualia-core-db = { workspace = true, default-features = false, features = ["profile_target_1024", "qdnf", "sanctuary-crypto"] }
+qualia-core-db = { workspace = true, default-features = false, features = ["profile_target_1024", "qdnf", "sanctuary-crypto", "vibe-host-full"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 io-uring = "0.7.12"
