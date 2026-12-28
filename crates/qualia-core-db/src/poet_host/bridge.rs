@@ -151,10 +151,28 @@ const fn str_eq(left: &str, right: &str) -> bool {
 
 /// The JSON-shaped, allocation-permitted cold-path view of the contract.
 pub fn negotiation_document(native_available: bool) -> serde_json::Value {
+    #[cfg(feature = "vibe-host-full")]
     let capabilities: Vec<serde_json::Value> = crate::poet_host::invoke::ids::ALL_BOUND
         .iter()
         .map(|id| capability_json(id, native_available))
         .collect();
+    #[cfg(not(feature = "vibe-host-full"))]
+    let capabilities: Vec<serde_json::Value> = [
+        "CapabilityDiscovery.list",
+        "Hash.iri",
+        "GraphDatabase.stats",
+        "GraphDatabase.sparql",
+        "GraphDatabase.volume_open",
+        "GraphDatabase.admit_pack_slice",
+        "GraphDatabase.volume_commit",
+        "GraphDatabase.lexicon_manifest",
+        "SHACL.validate",
+        "SHACL.extensions",
+        "N3.evaluate",
+    ]
+    .iter()
+    .map(|id| capability_json(id, native_available))
+    .collect();
 
     serde_json::json!({
         "protocol": BRIDGE_PROTOCOL,
@@ -178,7 +196,6 @@ pub fn negotiation_document(native_available: bool) -> serde_json::Value {
 /// One capability entry for both machine and human tooling.
 pub fn capability_json(id: &str, native_available: bool) -> serde_json::Value {
     let boundary = boundary_for(id);
-    let schema = crate::poet_host::invoke::coverage::schema_for(id);
     let (route, semantics, available) = if native_available {
         (boundary.native_route, boundary.native_semantics, true)
     } else {
@@ -188,6 +205,31 @@ pub fn capability_json(id: &str, native_available: bool) -> serde_json::Value {
             boundary.standalone_semantics != SemanticGuarantee::Unavailable,
         )
     };
+    #[cfg(feature = "vibe-host-full")]
+    let (family, honesty, effect_class, arg_schema, return_schema) = {
+        let schema = crate::poet_host::invoke::coverage::schema_for(id);
+        (
+            schema.map(|value| value.family).unwrap_or("unclassified"),
+            schema.map(|value| value.honesty).unwrap_or("unclassified"),
+            schema.map(|value| value.effect_class).unwrap_or("unknown"),
+            schema
+                .and_then(|value| serde_json::from_str::<serde_json::Value>(value.arg_shape).ok())
+                .unwrap_or(serde_json::Value::Null),
+            schema
+                .and_then(|value| {
+                    serde_json::from_str::<serde_json::Value>(value.return_shape).ok()
+                })
+                .unwrap_or(serde_json::Value::Null),
+        )
+    };
+    #[cfg(not(feature = "vibe-host-full"))]
+    let (family, honesty, effect_class, arg_schema, return_schema) = (
+        "unclassified",
+        "unclassified",
+        "unknown",
+        serde_json::Value::Null,
+        serde_json::Value::Null,
+    );
     serde_json::json!({
         "id": id,
         "mode": route.as_str(),
@@ -195,15 +237,11 @@ pub fn capability_json(id: &str, native_available: bool) -> serde_json::Value {
         "available": available,
         "requires_native": boundary.standalone_semantics == SemanticGuarantee::Unavailable,
         "transport": if route == CapabilityRoute::NativeBridge { "browser-loopback-http" } else { "none" },
-        "family": schema.map(|value| value.family).unwrap_or("unclassified"),
-        "honesty": schema.map(|value| value.honesty).unwrap_or("unclassified"),
-        "effect_class": schema.map(|value| value.effect_class).unwrap_or("unknown"),
-        "arg_schema": schema
-            .and_then(|value| serde_json::from_str::<serde_json::Value>(value.arg_shape).ok())
-            .unwrap_or(serde_json::Value::Null),
-        "return_schema": schema
-            .and_then(|value| serde_json::from_str::<serde_json::Value>(value.return_shape).ok())
-            .unwrap_or(serde_json::Value::Null),
+        "family": family,
+        "honesty": honesty,
+        "effect_class": effect_class,
+        "arg_schema": arg_schema,
+        "return_schema": return_schema,
     })
 }
 
@@ -226,6 +264,7 @@ mod tests {
         assert_eq!(model["requires_native"], true);
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn negotiation_uses_versioned_protocol_and_vibe_host_name() {
         let document = negotiation_document(true);

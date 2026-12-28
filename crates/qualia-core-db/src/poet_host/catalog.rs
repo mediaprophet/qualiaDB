@@ -133,8 +133,10 @@ pub fn resolve_id(id: &str) -> Value {
 /// Resolves `id` with `attached` flag.
 pub fn resolve_id_with(id: &str, attached: bool) -> Value {
     let binding = VIBE_0_1.iter().find(|b| b.id == id);
-    let family = binding.map(|b| b.family);
-    let desc = family.and_then(|name| CAPABILITY_DESCRIPTORS.iter().find(|d| d.name == name));
+    #[cfg(feature = "vibe-host-full")]
+    let desc = binding
+        .map(|b| b.family)
+        .and_then(|name| CAPABILITY_DESCRIPTORS.iter().find(|d| d.name == name));
     let honesty = dynamic_honesty(id, attached);
     let mut rec = BTreeMap::new();
     rec.insert("id".into(), Value::String(id.into()));
@@ -162,6 +164,7 @@ pub fn resolve_id_with(id: &str, attached: bool) -> Value {
         rec.insert("required".into(), Value::Bool(b.required));
         rec.insert("family".into(), Value::String(b.family.into()));
     }
+    #[cfg(feature = "vibe-host-full")]
     if let Some(d) = desc {
         rec.insert("maturity".into(), Value::String(d.maturity.into()));
         rec.insert(

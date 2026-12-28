@@ -1751,6 +1751,7 @@ mod tests {
         assert_eq!(v.as_f64(), Some(4.0));
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn lamp_evals_on_poet_snapshot() {
         let src = include_str!("../../../vibe/fixtures/lamp.vibe");
@@ -1761,6 +1762,7 @@ mod tests {
         assert_eq!(snap.acceleration_tier(), vibe::AccelerationTier::ScalarCpu);
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn obligate_term_lowers_to_nquin_on_poet_host() {
         let src = r#"
@@ -1794,6 +1796,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn knows_term_lowers_to_nquin_on_poet_host() {
         let src = r#"
@@ -2734,6 +2737,33 @@ on pulse:message(topic: string) {
 
     // ── Phase G: Golden corpus — capability.invoke fixtures ──────────────
 
+    #[cfg(not(feature = "vibe-host-full"))]
+    #[test]
+    fn slim_portal_keeps_sparql_and_rejects_gated_domain_rpc_honestly() {
+        let mut snap = PoetSnapshot::with_demo_seed();
+        let sparql_ok = snap
+            .invoke_id(
+                "GraphDatabase.sparql",
+                Value::String("ASK WHERE { ?s ?p ?o }".into()),
+            )
+            .expect("core GraphDatabase.sparql must remain live in slim portal");
+        match sparql_ok {
+            Value::Record(r) => assert_eq!(r.get("ask"), Some(&Value::Bool(true))),
+            other => panic!("expected SPARQL record, got {other:?}"),
+        }
+        let err = snap
+            .invoke_id("Physics.wave_1d", Value::Null)
+            .expect_err("domain RPC must fail honestly when vibe-host-full is disabled");
+        assert_eq!(err.code, vibe::DiagCode::E300);
+        assert!(
+            err.message
+                .contains("rpc requires vibe-host-full feature or lazy studio chunk"),
+            "unexpected diagnostic: {}",
+            err.message
+        );
+    }
+
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_physics_wave_1d_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2766,6 +2796,7 @@ effect fn go() {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_physics_harmonic_oscillator_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2795,6 +2826,7 @@ effect fn go() {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_spectral_emf_to_rgb_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2824,6 +2856,7 @@ effect fn go() {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_render_svg_path_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2860,6 +2893,7 @@ effect fn go() {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_render_css_animation_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2898,6 +2932,7 @@ effect fn go() {
         }
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_render_svg_circle_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -2997,6 +3032,7 @@ effect fn go() {
 
     // ── T53/W11: GBNF constrained sampler invoke fixtures ──────────────────
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_sampler_configure_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -3015,6 +3051,7 @@ effect fn go() {
         assert_eq!(v, Value::Bool(true));
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_sampler_sample_greedy_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -3029,6 +3066,7 @@ effect fn go() {
         assert_eq!(v, Value::U64(1));
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_sampler_constrain_disable_invoke() {
         let mut snap = PoetSnapshot::default();
@@ -3042,6 +3080,7 @@ effect fn go() {
         assert_eq!(v, Value::Bool(true));
     }
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn g_sampler_constrain_reset_invoke() {
         let mut snap = PoetSnapshot::default();

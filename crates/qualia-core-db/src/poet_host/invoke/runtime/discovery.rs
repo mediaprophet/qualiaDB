@@ -1,60 +1,102 @@
 //! List engine families and bound invoke ids.
 
+#[cfg(feature = "vibe-host-full")]
 use super::super::ids;
+#[cfg(feature = "vibe-host-full")]
 use crate::CAPABILITY_DESCRIPTORS;
 use std::collections::BTreeMap;
 use vibe::Value;
 
+#[cfg(not(feature = "vibe-host-full"))]
+const CORE_SLIM_BOUND: &[(&str, &str)] = &[
+    ("CapabilityDiscovery.list", "runtime"),
+    ("Hash.iri", "runtime"),
+    ("GraphDatabase.stats", "graph"),
+    ("GraphDatabase.sparql", "graph"),
+    ("GraphDatabase.volume_open", "graph"),
+    ("GraphDatabase.admit_pack_slice", "graph"),
+    ("GraphDatabase.volume_commit", "graph"),
+    ("GraphDatabase.lexicon_manifest", "graph"),
+    ("SHACL.validate", "graph"),
+    ("SHACL.extensions", "graph"),
+    ("N3.evaluate", "graph"),
+    ("HID.poll", "hid"),
+    ("HID.wait", "hid"),
+    ("HID.clear", "hid"),
+];
+
 /// VibeScript seam: runtime discovery list.
 pub fn list() -> Value {
-    let families: Vec<Value> = CAPABILITY_DESCRIPTORS
-        .iter()
-        .map(|d| {
-            let mut rec = BTreeMap::new();
-            rec.insert("name".into(), Value::String(d.name.into()));
-            rec.insert("domain".into(), Value::String(d.domain.into()));
-            rec.insert("maturity".into(), Value::String(d.maturity.into()));
-            rec.insert(
-                "mcp_tools".into(),
-                Value::List(
-                    d.mcp_tools
-                        .iter()
-                        .map(|t| Value::String((*t).into()))
-                        .collect(),
-                ),
-            );
-            rec.insert(
-                "surfaces".into(),
-                Value::List(
-                    d.surfaces
-                        .iter()
-                        .map(|t| Value::String((*t).into()))
-                        .collect(),
-                ),
-            );
-            Value::Record(rec)
-        })
-        .collect();
-    let bound: Vec<Value> = ids::ALL_BOUND
-        .iter()
-        .map(|id| {
-            let mut rec = BTreeMap::new();
-            rec.insert("id".into(), Value::String((*id).into()));
-            rec.insert("seam".into(), Value::String(ids::seam_for(id).into()));
-            Value::Record(rec)
-        })
-        .collect();
-    let mut out = BTreeMap::new();
-    out.insert("families".into(), Value::List(families));
-    out.insert("invoke".into(), Value::List(bound));
-    out.insert("surface".into(), Value::String("vibe".into()));
-    Value::Record(out)
+    #[cfg(feature = "vibe-host-full")]
+    {
+        let families: Vec<Value> = CAPABILITY_DESCRIPTORS
+            .iter()
+            .map(|d| {
+                let mut rec = BTreeMap::new();
+                rec.insert("name".into(), Value::String(d.name.into()));
+                rec.insert("domain".into(), Value::String(d.domain.into()));
+                rec.insert("maturity".into(), Value::String(d.maturity.into()));
+                rec.insert(
+                    "mcp_tools".into(),
+                    Value::List(
+                        d.mcp_tools
+                            .iter()
+                            .map(|t| Value::String((*t).into()))
+                            .collect(),
+                    ),
+                );
+                rec.insert(
+                    "surfaces".into(),
+                    Value::List(
+                        d.surfaces
+                            .iter()
+                            .map(|t| Value::String((*t).into()))
+                            .collect(),
+                    ),
+                );
+                Value::Record(rec)
+            })
+            .collect();
+        let bound: Vec<Value> = ids::ALL_BOUND
+            .iter()
+            .map(|id| {
+                let mut rec = BTreeMap::new();
+                rec.insert("id".into(), Value::String((*id).into()));
+                rec.insert("seam".into(), Value::String(ids::seam_for(id).into()));
+                Value::Record(rec)
+            })
+            .collect();
+        let mut out = BTreeMap::new();
+        out.insert("families".into(), Value::List(families));
+        out.insert("invoke".into(), Value::List(bound));
+        out.insert("surface".into(), Value::String("vibe".into()));
+        Value::Record(out)
+    }
+    #[cfg(not(feature = "vibe-host-full"))]
+    {
+        let bound: Vec<Value> = CORE_SLIM_BOUND
+            .iter()
+            .map(|(id, seam)| {
+                let mut rec = BTreeMap::new();
+                rec.insert("id".into(), Value::String((*id).into()));
+                rec.insert("seam".into(), Value::String((*seam).into()));
+                Value::Record(rec)
+            })
+            .collect();
+        let mut out = BTreeMap::new();
+        out.insert("families".into(), Value::List(Vec::new()));
+        out.insert("invoke".into(), Value::List(bound));
+        out.insert("surface".into(), Value::String("vibe".into()));
+        out.insert("profile".into(), Value::String("portal-slim".into()));
+        Value::Record(out)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn list_includes_seams() {
         match list() {
@@ -68,6 +110,21 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "vibe-host-full"))]
+    #[test]
+    fn slim_list_includes_graph_sparql() {
+        match list() {
+            Value::Record(r) => match r.get("invoke") {
+                Some(Value::List(xs)) => {
+                    assert!(xs.iter().any(|v| matches!(v, Value::Record(m) if m.get("id") == Some(&Value::String("GraphDatabase.sparql".into())))));
+                }
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[cfg(feature = "vibe-host-full")]
     #[test]
     fn list_includes_experimental_nlp_family() {
         match list() {

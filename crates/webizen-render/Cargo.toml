@@ -7,18 +7,18 @@ license-file.workspace = true
 
 [dependencies]
 # Must match qualia-core-db: native rendering and inference share one physical device.
-etalon = { workspace = true, default-features = false, features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu", "spirv"] }
+etalon = { workspace = true, default-features = false, features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu"] }
 etalon-render = { workspace = true, features = ["gpu"] }
 bytemuck = { workspace = true, features = ["derive"] }
 log = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-prism = { workspace = true, features = ["wgsl-in", "spv-out", "glsl-out"] }
+prism = { workspace = true, features = ["wgsl-in", "glsl-out"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.qualia-core-db]
 path = "../qualia-core-db"
 optional = true
 default-features = false
-features = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "cuda", "privacy-he"]
+features = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "cuda", "privacy-he", "vibe-host-full"]
 
 [dependencies.vibe]
 path = "../vibe"
@@ -28,6 +28,8 @@ optional = true
 # via WebGPU/WebGL instead of reading pixels back. png codec only, to keep the
 # dependency lean (image@0.25 is already in the workspace lock).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+etalon = { workspace = true, default-features = false, features = ["spirv"] }
+prism = { workspace = true, features = ["spv-out"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 base64 = "0.23.1"
 pollster = "1.0.1"
