@@ -41,6 +41,7 @@ mod instance_groups;
 #[path = "../portal_qac_js.rs"]
 mod qac_js;
 mod scene_loader;
+mod terrain_bridge;
 pub mod slot_residency;
 pub(crate) use slot_residency::skl2_runtime;
 use crate::render::hmc_playback::{resolve_hmc_mesh_in_bundle, HmcMeshResidency};
