@@ -57,6 +57,7 @@ pub fn call_layout_virtual(
             let viewport_h = extract_f64(args, 2, "layout.solve_flex", span)?.max(0.0);
             let direction = opt_str(args, 3, "row");
             let gap = opt_f64(args, 4, 0.0).max(0.0);
+            let wrap = matches!(args.get(5), Some(Value::Bool(true)));
             let is_col = matches!(direction.as_str(), "column" | "col" | "vertical");
             if !is_col && !matches!(direction.as_str(), "row" | "horizontal") {
                 return Err(Diagnostic::new(
@@ -75,7 +76,7 @@ pub fn call_layout_virtual(
             let mut flex_sum = 0.0;
             for item in &items {
                 if let Value::Record(m) = item {
-                    let main_sz = item_dim(m, if is_col { "h" } else { "w" });
+                    let main_sz = item_dim_clamped(m, if is_col { "h" } else { "w" });
                     if main_sz > 0.0 {
                         fixed_sum += main_sz;
                     } else {
@@ -90,6 +91,9 @@ pub fn call_layout_virtual(
             }
             let remaining = (main_cap - fixed_sum - total_gap).max(0.0);
             let mut cursor = 0.0;
+            let mut cross_cursor = 0.0;
+            let mut line_cross = 0.0_f64;
+            let mut line = 0_i64;
             let mut out = Vec::with_capacity(n);
             for item in items {
                 if let Value::Record(mut m) = item {
@@ -102,33 +106,48 @@ pub fn call_layout_virtual(
                         .max(1.0);
                     let (x, y, w, h) = if is_col {
                         let h = if raw_h > 0.0 {
-                            raw_h
+                            clamp_dim(&m, "h", raw_h)
                         } else if flex_sum > 0.0 {
-                            remaining * (fl / flex_sum)
+                            clamp_dim(&m, "h", remaining * (fl / flex_sum))
                         } else {
                             0.0
                         };
-                        let w = if raw_w > 0.0 { raw_w } else { cross_cap };
+                        let w = clamp_dim(&m, "w", if raw_w > 0.0 { raw_w } else { cross_cap });
+                        if wrap && cursor > 0.0 && cursor + h > main_cap + 0.5 {
+                            cursor = 0.0;
+                            cross_cursor += line_cross + gap;
+                            line_cross = 0.0;
+                            line += 1;
+                        }
                         let y = cursor;
                         cursor += h + gap;
-                        (0.0, y, w, h)
+                        line_cross = line_cross.max(w);
+                        (cross_cursor, y, w, h)
                     } else {
                         let w = if raw_w > 0.0 {
-                            raw_w
+                            clamp_dim(&m, "w", raw_w)
                         } else if flex_sum > 0.0 {
-                            remaining * (fl / flex_sum)
+                            clamp_dim(&m, "w", remaining * (fl / flex_sum))
                         } else {
                             0.0
                         };
-                        let h = if raw_h > 0.0 { raw_h } else { cross_cap };
+                        let h = clamp_dim(&m, "h", if raw_h > 0.0 { raw_h } else { cross_cap });
+                        if wrap && cursor > 0.0 && cursor + w > main_cap + 0.5 {
+                            cursor = 0.0;
+                            cross_cursor += line_cross + gap;
+                            line_cross = 0.0;
+                            line += 1;
+                        }
                         let x = cursor;
                         cursor += w + gap;
-                        (x, 0.0, w, h)
+                        line_cross = line_cross.max(h);
+                        (x, cross_cursor, w, h)
                     };
                     m.insert("x".into(), Value::F64(x));
                     m.insert("y".into(), Value::F64(y));
                     m.insert("w".into(), Value::F64(w));
                     m.insert("h".into(), Value::F64(h));
+                    m.insert("line".into(), Value::I64(line));
                     out.push(Value::Record(m));
                 }
             }
@@ -292,4 +311,21 @@ fn item_dim(m: &BTreeMap<String, Value>, key: &str) -> f64 {
         .or_else(|| m.get(alt))
         .and_then(Value::as_f64)
         .unwrap_or(0.0)
+}
+
+fn clamp_dim(m: &BTreeMap<String, Value>, key: &str, raw: f64) -> f64 {
+    let min_k = if key == "w" { "min_w" } else { "min_h" };
+    let max_k = if key == "w" { "max_w" } else { "max_h" };
+    let lo = m.get(min_k).and_then(Value::as_f64).unwrap_or(0.0).max(0.0);
+    let hi = m
+        .get(max_k)
+        .and_then(Value::as_f64)
+        .filter(|v| *v >= lo)
+        .unwrap_or(f64::INFINITY);
+    raw.clamp(lo, hi)
+}
+
+fn item_dim_clamped(m: &BTreeMap<String, Value>, key: &str) -> f64 {
+    let raw = item_dim(m, key);
+    if raw > 0.0 { clamp_dim(m, key, raw) } else { 0.0 }
 }
