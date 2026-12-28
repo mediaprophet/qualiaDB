@@ -318,4 +318,30 @@ mod tests {
             assert!((got[i] - expected[i]).abs() < 1e-5, "axis {i}: got {} vs {}", got[i], expected[i]);
         }
     }
+
+    #[test]
+    fn baked_global_joint_indices_use_zero_shader_offset_without_double_offsetting() {
+        // Mirrors `slot_residency::init_slot_skl2`, which bakes `gpu_joint_offset` into
+        // vertex `a_joints` before uploading to `AnatomyWebGl2` with `u_joint_offset == 0`.
+        let gpu_joint_offset = 64u32;
+        let local_joint = 3u32;
+        let baked_vertex_joint = gpu_joint_offset + local_joint;
+        let shader_joint_offset = 0u32;
+
+        let mut motors = vec![Motor::identity(); (gpu_joint_offset as usize) + 8];
+        let target_motor = Motor::from_rotation_translation([1.0, 0.0, 0.0, 0.0], [7.5, -3.0, 2.25]);
+        motors[baked_vertex_joint as usize] = target_motor;
+        let packed = pack_bone_matrices_rgba32f(&motors).expect("pack palette");
+
+        let sampled_index = shader_joint_offset + baked_vertex_joint;
+        assert_eq!(sampled_index, 67);
+        let [x, y] = bone_matrix_texel_origin(sampled_index);
+        let base = (y * WEBGL2_BONE_PALETTE_TEX_WIDTH + x) as usize;
+        // Column 3 holds the translation vector [7.5, -3.0, 2.25, 1.0]
+        assert_eq!(packed[base + 3], [7.5, -3.0, 2.25, 1.0]);
+        // A double-offset bug (64 + 67 = 131) would read an untouched identity matrix instead.
+        let [bad_x, bad_y] = bone_matrix_texel_origin(gpu_joint_offset + baked_vertex_joint);
+        let bad_base = (bad_y * WEBGL2_BONE_PALETTE_TEX_WIDTH + bad_x) as usize;
+        assert_eq!(packed[bad_base + 3], [0.0, 0.0, 0.0, 1.0]);
+    }
 }

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Hardware WebGL2 fallback for browser Anatomy.
 //!
 //! This backend exists for browsers which expose accelerated WebGL2 while

@@ -127,7 +127,7 @@ impl PortalGpu {
                 );
             }
             if let Some(slab) = self.indirect_slab.as_ref() {
-                let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, false);
+                let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, false, rev_z);
                 trace_counts.slab_opaque_draws =
                     trace_counts.slab_opaque_draws.saturating_add(slab_op);
                 trace_counts.slab_alpha_draws =
@@ -136,7 +136,7 @@ impl PortalGpu {
             if let Some(bg) = self.biome_grass.as_ref() {
                 trace_counts.biome_grass_draws = trace_counts
                     .biome_grass_draws
-                    .saturating_add(bg.record(&mut pass, &self.mesh_frame_bind, false));
+                    .saturating_add(bg.record(&mut pass, &self.mesh_frame_bind, false, rev_z));
             }
             if let Some(mesh) = self.mesh.as_ref() {
                 if let Some(md) = self
@@ -320,6 +320,7 @@ impl PortalGpu {
                     &self.mesh_frame_bind,
                     &self.mesh_model_bind,
                     false,
+                    self.camera_ext.reverse_z_infinite,
                 );
                 trace_counts.holographic_drew = self.record_holographic(&mut pass, false);
                 if self.tensor_projection_enabled {

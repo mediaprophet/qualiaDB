@@ -123,6 +123,22 @@ pub(super) fn create_slab_render_pipeline(
     cull_back: bool,
     label: &str,
 ) -> etalon::RenderPipeline {
+    create_slab_render_pipeline_with_depth(device, layout, module, format, cull_back, label, false)
+}
+
+pub(super) fn create_slab_render_pipeline_with_depth(
+    device: &etalon::Device,
+    layout: &etalon::PipelineLayout,
+    module: &etalon::ShaderModule,
+    format: etalon::TextureFormat,
+    cull_back: bool,
+    label: &str,
+    reverse_z: bool,
+) -> etalon::RenderPipeline {
+    let mut ds = depth_stencil_state(etalon::TextureFormat::Depth32Float);
+    if reverse_z {
+        ds.depth_compare = Some(etalon::CompareFunction::GreaterEqual);
+    }
     device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
@@ -152,7 +168,7 @@ pub(super) fn create_slab_render_pipeline(
             },
             ..Default::default()
         },
-        depth_stencil: Some(depth_stencil_state(etalon::TextureFormat::Depth32Float)),
+        depth_stencil: Some(ds),
         multisample: etalon::MultisampleState::default(),
         multiview_mask: None,
         cache: None,

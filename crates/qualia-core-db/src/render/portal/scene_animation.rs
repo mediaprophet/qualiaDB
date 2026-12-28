@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Scene ownership, frame ticking and backend upload of admitted SKL1 actors and SKL2 rig metadata.
 use super::{BodyRendererBackend, QualiaPortal};
 use crate::render::skeletal::activity::{ActivityCue, ActivityTimeline, MAX_ACTIVITY_CUES};

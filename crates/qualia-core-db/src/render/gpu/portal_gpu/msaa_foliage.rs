@@ -25,6 +25,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @builtin(frag_depth) f32 {
 "#;
 
 const MSAA_FOLIAGE_COMPOSITE_WGSL: &str = r#"
+override REVERSE_Z: f32 = 0.0;
 @group(0) @binding(0) var resolved_color: texture_2d<f32>;
 @group(0) @binding(1) var msaa_depth: texture_depth_multisampled_2d;
 
@@ -53,7 +54,8 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> FragOut {
     let d2 = textureLoad(msaa_depth, px, 2);
     let d3 = textureLoad(msaa_depth, px, 3);
     let d_min = min(min(d0, d1), min(d2, d3));
-    return FragOut(col, d_min);
+    let d_max = max(max(d0, d1), max(d2, d3));
+    return FragOut(col, select(d_min, d_max, REVERSE_Z > 0.5));
 }
 "#;
 
@@ -70,6 +72,7 @@ pub(in crate::render::gpu) struct MsaaFoliageOverlay {
     depth_seed_bgl: etalon::BindGroupLayout,
     depth_seed_pipeline: etalon::RenderPipeline,
     composite_pipeline: etalon::RenderPipeline,
+    composite_pipeline_rev_z: etalon::RenderPipeline,
     composite_bind: etalon::BindGroup,
 }
 
@@ -212,49 +215,55 @@ impl MsaaFoliageOverlay {
             label: Some("portal-msaa4-composite-wgsl"),
             source: etalon::ShaderSource::Wgsl(MSAA_FOLIAGE_COMPOSITE_WGSL.into()),
         });
-        let composite_pipeline = device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
-            label: Some("portal-msaa4-composite-pipe"),
-            layout: Some(&composite_pl),
-            vertex: etalon::VertexState {
-                module: &comp_sh,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(etalon::FragmentState {
-                module: &comp_sh,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(etalon::ColorTargetState {
-                    format: color_format,
-                    blend: Some(etalon::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: etalon::ColorWrites::ALL,
-                })],
-            }),
-            primitive: etalon::PrimitiveState::default(),
-            depth_stencil: Some(etalon::DepthStencilState {
-                format: etalon::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(etalon::CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: etalon::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_composite = |label: &str, rev_z: bool| {
+            let constants = [("REVERSE_Z", if rev_z { 1.0 } else { 0.0 })];
+            device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&composite_pl),
+                vertex: etalon::VertexState {
+                    module: &comp_sh,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(etalon::FragmentState {
+                    module: &comp_sh,
+                    entry_point: Some("fs_main"),
+                    compilation_options: etalon::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
+                    },
+                    targets: &[Some(etalon::ColorTargetState {
+                        format: color_format,
+                        blend: Some(etalon::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: etalon::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: etalon::PrimitiveState::default(),
+                depth_stencil: Some(etalon::DepthStencilState {
+                    format: etalon::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(if rev_z {
+                        etalon::CompareFunction::GreaterEqual
+                    } else {
+                        etalon::CompareFunction::LessEqual
+                    }),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: etalon::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let composite_pipeline = make_composite("portal-msaa4-composite-pipe", false);
+        let composite_pipeline_rev_z = make_composite("portal-msaa4-composite-pipe-rev-z", true);
         let composite_bind = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-msaa4-composite-bind"),
             layout: &composite_bgl,
             entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: etalon::BindingResource::TextureView(&resolved_color_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: etalon::BindingResource::TextureView(&msaa_depth_view),
-                },
+                etalon::BindGroupEntry { binding: 0, resource: etalon::BindingResource::TextureView(&resolved_color_view) },
+                etalon::BindGroupEntry { binding: 1, resource: etalon::BindingResource::TextureView(&msaa_depth_view) },
             ],
         });
 
@@ -271,6 +280,7 @@ impl MsaaFoliageOverlay {
             depth_seed_bgl,
             depth_seed_pipeline,
             composite_pipeline,
+            composite_pipeline_rev_z,
             composite_bind,
         }
     }
@@ -291,6 +301,7 @@ impl MsaaFoliageOverlay {
         device: &etalon::Device,
         encoder: &mut etalon::CommandEncoder,
         scene_depth_view: &etalon::TextureView,
+        reverse_z: bool,
     ) {
         let seed_bg = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-msaa4-depth-seed-bg"),
@@ -306,7 +317,7 @@ impl MsaaFoliageOverlay {
             depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
                 view: &self.msaa_depth_view,
                 depth_ops: Some(etalon::Operations {
-                    load: etalon::LoadOp::Clear(1.0),
+                    load: etalon::LoadOp::Clear(if reverse_z { 0.0 } else { 1.0 }),
                     store: etalon::StoreOp::Store,
                 }),
                 stencil_ops: None,
@@ -337,6 +348,7 @@ impl MsaaFoliageOverlay {
         encoder: &mut etalon::CommandEncoder,
         target_view: &etalon::TextureView,
         scene_depth_view: &etalon::TextureView,
+        reverse_z: bool,
     ) {
         let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
             label: Some("portal-msaa4-foliage-composite"),
@@ -361,7 +373,11 @@ impl MsaaFoliageOverlay {
             multiview_mask: None,
             timestamp_writes: None,
         });
-        pass.set_pipeline(&self.composite_pipeline);
+        pass.set_pipeline(if reverse_z {
+            &self.composite_pipeline_rev_z
+        } else {
+            &self.composite_pipeline
+        });
         pass.set_bind_group(0, &self.composite_bind, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -369,7 +385,7 @@ impl MsaaFoliageOverlay {
 
 impl super::super::PortalGpu {
     /// Records the dedicated `4×` MSAA + `alpha_to_coverage_enabled: true` pass for all
-    /// `OpacityMode::Mask` foliage draws, then composites color and min-depth onto `target_view`.
+    /// `OpacityMode::Mask` foliage draws, then composites color and resolved depth onto `target_view`.
     pub(super) fn record_msaa_foliage_mask_pass(
         &self,
         encoder: &mut etalon::CommandEncoder,
@@ -389,7 +405,8 @@ impl super::super::PortalGpu {
         else {
             return;
         };
-        overlay.seed_msaa_depth(&self.device, encoder, self.scene_depth.view());
+        let rev_z = self.camera_ext.reverse_z_infinite;
+        overlay.seed_msaa_depth(&self.device, encoder, self.scene_depth.view(), rev_z);
         {
             let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
                 label: Some(if hdr {
@@ -435,11 +452,7 @@ impl super::super::PortalGpu {
                 }
                 let key = (draw.missing_material_maps, draw.double_sided);
                 if active_key != Some(key) {
-                    pass.set_pipeline(mesh_pipe.select_mask_msaa4_a2c_depth(
-                        key.0,
-                        key.1,
-                        self.camera_ext.reverse_z_infinite,
-                    ));
+                    pass.set_pipeline(mesh_pipe.select_mask_msaa4_a2c_depth(key.0, key.1, rev_z));
                     active_key = Some(key);
                 }
                 pass.set_bind_group(
@@ -460,7 +473,7 @@ impl super::super::PortalGpu {
                 }
             }
         }
-        overlay.record_composite(encoder, target_view, self.scene_depth.view());
+        overlay.record_composite(encoder, target_view, self.scene_depth.view(), rev_z);
     }
 }
 

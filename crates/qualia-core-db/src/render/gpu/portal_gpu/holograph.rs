@@ -13,6 +13,8 @@ const CINEMA_RDF_WGSL: &str = include_str!("../../../../../../docs/shaders/rdf-h
 pub struct RdfHolographGpu {
     pipeline_sdr: etalon::RenderPipeline,
     pipeline_hdr: etalon::RenderPipeline,
+    pipeline_sdr_rev_z: etalon::RenderPipeline,
+    pipeline_hdr_rev_z: etalon::RenderPipeline,
     node_buf: etalon::Buffer,
     node_bind: etalon::BindGroup,
     count: u32,
@@ -39,6 +41,7 @@ fn pipeline_for_format(
     camera_layout: &etalon::BindGroupLayout,
     node_layout: &etalon::BindGroupLayout,
     format: etalon::TextureFormat,
+    depth_compare: etalon::CompareFunction,
 ) -> etalon::RenderPipeline {
     let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
         label: Some("qualia-rdf-cinema-wgsl"),
@@ -88,7 +91,7 @@ fn pipeline_for_format(
         depth_stencil: Some(etalon::DepthStencilState {
             format: etalon::TextureFormat::Depth32Float,
             depth_write_enabled: Some(false),
-            depth_compare: Some(etalon::CompareFunction::LessEqual),
+            depth_compare: Some(depth_compare),
             stencil: etalon::StencilState::default(),
             bias: etalon::DepthBiasState::default(),
         }),
@@ -115,12 +118,28 @@ impl PortalGpu {
             &self.projector_camera_layout,
             &node_storage_layout,
             self.color_format,
+            etalon::CompareFunction::LessEqual,
         );
         let pipeline_hdr = pipeline_for_format(
             &self.device,
             &self.projector_camera_layout,
             &node_storage_layout,
             HDR_FORMAT,
+            etalon::CompareFunction::LessEqual,
+        );
+        let pipeline_sdr_rev_z = pipeline_for_format(
+            &self.device,
+            &self.projector_camera_layout,
+            &node_storage_layout,
+            self.color_format,
+            etalon::CompareFunction::GreaterEqual,
+        );
+        let pipeline_hdr_rev_z = pipeline_for_format(
+            &self.device,
+            &self.projector_camera_layout,
+            &node_storage_layout,
+            HDR_FORMAT,
+            etalon::CompareFunction::GreaterEqual,
         );
         let node_buf = self
             .device
@@ -141,6 +160,8 @@ impl PortalGpu {
         self.holographic = Some(RdfHolographGpu {
             pipeline_sdr,
             pipeline_hdr,
+            pipeline_sdr_rev_z,
+            pipeline_hdr_rev_z,
             node_buf,
             node_bind,
             count,
@@ -160,10 +181,11 @@ impl PortalGpu {
         if h.count == 0 {
             return false;
         }
-        let pipeline = if hdr {
-            &h.pipeline_hdr
-        } else {
-            &h.pipeline_sdr
+        let pipeline = match (hdr, self.camera_ext.reverse_z_infinite) {
+            (true, true) => &h.pipeline_hdr_rev_z,
+            (false, true) => &h.pipeline_sdr_rev_z,
+            (true, false) => &h.pipeline_hdr,
+            (false, false) => &h.pipeline_sdr,
         };
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.projector_camera_bind, &[]);

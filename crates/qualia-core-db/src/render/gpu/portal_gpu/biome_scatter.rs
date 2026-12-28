@@ -69,7 +69,12 @@ fn create_grass_pipeline(
     module: &etalon::ShaderModule,
     format: etalon::TextureFormat,
     label: &str,
+    reverse_z: bool,
 ) -> etalon::RenderPipeline {
+    let mut ds = depth_stencil_state(etalon::TextureFormat::Depth32Float);
+    if reverse_z {
+        ds.depth_compare = Some(etalon::CompareFunction::GreaterEqual);
+    }
     device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
@@ -95,7 +100,7 @@ fn create_grass_pipeline(
             cull_mode: None,
             ..Default::default()
         },
-        depth_stencil: Some(depth_stencil_state(etalon::TextureFormat::Depth32Float)),
+        depth_stencil: Some(ds),
         multisample: etalon::MultisampleState::default(),
         multiview_mask: None,
         cache: None,
@@ -108,6 +113,8 @@ pub(in crate::render::gpu) struct BiomeGrassGpu {
     gpu_scatter_active: bool,
     pipeline_sdr: etalon::RenderPipeline,
     pipeline_hdr: Option<etalon::RenderPipeline>,
+    pipeline_sdr_rev_z: etalon::RenderPipeline,
+    pipeline_hdr_rev_z: Option<etalon::RenderPipeline>,
     wind_buf: etalon::Buffer,
     wind_bind: etalon::BindGroup,
     blade_vertex_buf: etalon::Buffer,
@@ -164,22 +171,10 @@ impl BiomeGrassGpu {
             label: Some("portal-biome-grass-wgsl"),
             source: etalon::ShaderSource::Wgsl(grass_wgsl),
         });
-        let pipeline_sdr = create_grass_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            color_format,
-            "portal-biome-grass-sdr",
-        );
-        let pipeline_hdr = hdr_enabled.then(|| {
-            create_grass_pipeline(
-                device,
-                &pipeline_layout,
-                &shader,
-                HDR_FORMAT,
-                "portal-biome-grass-hdr",
-            )
-        });
+        let pipeline_sdr = create_grass_pipeline(device, &pipeline_layout, &shader, color_format, "portal-biome-grass-sdr", false);
+        let pipeline_hdr = hdr_enabled.then(|| create_grass_pipeline(device, &pipeline_layout, &shader, HDR_FORMAT, "portal-biome-grass-hdr", false));
+        let pipeline_sdr_rev_z = create_grass_pipeline(device, &pipeline_layout, &shader, color_format, "portal-biome-grass-sdr-rev-z", true);
+        let pipeline_hdr_rev_z = hdr_enabled.then(|| create_grass_pipeline(device, &pipeline_layout, &shader, HDR_FORMAT, "portal-biome-grass-hdr-rev-z", true));
         let wind_uniform = BiomeWindUniformGpu::default();
         let wind_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-biome-grass-wind-buf"),
@@ -211,6 +206,8 @@ impl BiomeGrassGpu {
             gpu_scatter_active: false,
             pipeline_sdr,
             pipeline_hdr,
+            pipeline_sdr_rev_z,
+            pipeline_hdr_rev_z,
             wind_buf,
             wind_bind,
             blade_vertex_buf,
@@ -289,11 +286,13 @@ impl BiomeGrassGpu {
         pass: &mut etalon::RenderPass<'_>,
         frame_bind: &etalon::BindGroup,
         hdr: bool,
+        reverse_z: bool,
     ) -> u64 {
-        let pipeline = if hdr {
-            self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline_sdr)
-        } else {
-            &self.pipeline_sdr
+        let pipeline = match (hdr, reverse_z) {
+            (true, true) => self.pipeline_hdr_rev_z.as_ref().unwrap_or(&self.pipeline_sdr_rev_z),
+            (false, true) => &self.pipeline_sdr_rev_z,
+            (true, false) => self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline_sdr),
+            (false, false) => &self.pipeline_sdr,
         };
         if self.gpu_scatter_active {
             let Some(scatter) = self.gpu_scatter.as_ref() else {

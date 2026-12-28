@@ -13,19 +13,27 @@ impl IndirectSlabGpu {
         pass: &mut etalon::RenderPass<'_>,
         frame_bind: &etalon::BindGroup,
         hdr: bool,
+        reverse_z: bool,
     ) -> (u64, u64) {
         let Some(arena) = self.arena.as_ref() else {
             return (0, 0);
+        };
+        let op_pipe = match (hdr, reverse_z) {
+            (true, true) => self.opaque_hdr_rev_z.as_ref().unwrap_or(&self.opaque_sdr_rev_z),
+            (false, true) => &self.opaque_sdr_rev_z,
+            (true, false) => self.opaque_hdr.as_ref().unwrap_or(&self.opaque_sdr),
+            (false, false) => &self.opaque_sdr,
+        };
+        let al_pipe = match (hdr, reverse_z) {
+            (true, true) => self.alpha_hdr_rev_z.as_ref().unwrap_or(&self.alpha_sdr_rev_z),
+            (false, true) => &self.alpha_sdr_rev_z,
+            (true, false) => self.alpha_hdr.as_ref().unwrap_or(&self.alpha_sdr),
+            (false, false) => &self.alpha_sdr,
         };
         if let Some(cull) = self.cull_pipeline.as_ref() {
             if self.gpu_active_slots == 0 {
                 return (0, 0);
             }
-            let op_pipe = if hdr {
-                self.opaque_hdr.as_ref().unwrap_or(&self.opaque_sdr)
-            } else {
-                &self.opaque_sdr
-            };
             pass.set_pipeline(op_pipe);
             pass.set_bind_group(0, frame_bind, &[]);
             pass.set_bind_group(1, &self.material_bind, &[]);
@@ -40,11 +48,6 @@ impl IndirectSlabGpu {
             );
             let mut alpha_draws = 0u64;
             if self.gpu_has_alpha_candidates {
-                let al_pipe = if hdr {
-                    self.alpha_hdr.as_ref().unwrap_or(&self.alpha_sdr)
-                } else {
-                    &self.alpha_sdr
-                };
                 pass.set_pipeline(al_pipe);
                 pass.set_bind_group(0, frame_bind, &[]);
                 pass.set_bind_group(1, &self.material_bind, &[]);
@@ -65,12 +68,7 @@ impl IndirectSlabGpu {
         let mut opaque_draws = 0u64;
         let mut alpha_draws = 0u64;
         if !self.visible_opaque.is_empty() {
-            let pipe = if hdr {
-                self.opaque_hdr.as_ref().unwrap_or(&self.opaque_sdr)
-            } else {
-                &self.opaque_sdr
-            };
-            pass.set_pipeline(pipe);
+            pass.set_pipeline(op_pipe);
             pass.set_bind_group(0, frame_bind, &[]);
             pass.set_bind_group(1, &self.material_bind, &[]);
             pass.set_vertex_buffer(0, arena.vertex_buffer.slice(..));
@@ -79,12 +77,7 @@ impl IndirectSlabGpu {
             opaque_draws = draw_batches(pass, &self.visible_opaque);
         }
         if !self.visible_alpha.is_empty() {
-            let pipe = if hdr {
-                self.alpha_hdr.as_ref().unwrap_or(&self.alpha_sdr)
-            } else {
-                &self.alpha_sdr
-            };
-            pass.set_pipeline(pipe);
+            pass.set_pipeline(al_pipe);
             pass.set_bind_group(0, frame_bind, &[]);
             pass.set_bind_group(1, &self.material_bind, &[]);
             pass.set_vertex_buffer(0, arena.vertex_buffer.slice(..));

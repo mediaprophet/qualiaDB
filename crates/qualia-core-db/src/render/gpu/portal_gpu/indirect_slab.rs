@@ -63,6 +63,10 @@ pub(in crate::render::gpu) struct IndirectSlabGpu {
     pub(super) opaque_hdr: Option<etalon::RenderPipeline>,
     pub(super) alpha_sdr: etalon::RenderPipeline,
     pub(super) alpha_hdr: Option<etalon::RenderPipeline>,
+    pub(super) opaque_sdr_rev_z: etalon::RenderPipeline,
+    pub(super) opaque_hdr_rev_z: Option<etalon::RenderPipeline>,
+    pub(super) alpha_sdr_rev_z: etalon::RenderPipeline,
+    pub(super) alpha_hdr_rev_z: Option<etalon::RenderPipeline>,
     pub(super) shadow_pipelines: [etalon::RenderPipeline; shadows::CSM_4_CASCADE_COUNT],
     pub(super) local_shadow_pipeline: etalon::RenderPipeline,
     pub(super) ao_prepass_pipeline: etalon::RenderPipeline,
@@ -114,42 +118,14 @@ impl IndirectSlabGpu {
             label: Some("portal-slab-mesh-wgsl"),
             source: etalon::ShaderSource::Wgsl(SLAB_MESH_WGSL.into()),
         });
-        let opaque_sdr = create_slab_render_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            color_format,
-            true,
-            "portal-slab-opaque-sdr",
-        );
-        let opaque_hdr = hdr_enabled.then(|| {
-            create_slab_render_pipeline(
-                device,
-                &pipeline_layout,
-                &shader,
-                HDR_FORMAT,
-                true,
-                "portal-slab-opaque-hdr",
-            )
-        });
-        let alpha_sdr = create_slab_render_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            color_format,
-            false,
-            "portal-slab-alpha-sdr",
-        );
-        let alpha_hdr = hdr_enabled.then(|| {
-            create_slab_render_pipeline(
-                device,
-                &pipeline_layout,
-                &shader,
-                HDR_FORMAT,
-                false,
-                "portal-slab-alpha-hdr",
-            )
-        });
+        let opaque_sdr = create_slab_render_pipeline(device, &pipeline_layout, &shader, color_format, true, "portal-slab-opaque-sdr");
+        let opaque_hdr = hdr_enabled.then(|| create_slab_render_pipeline(device, &pipeline_layout, &shader, HDR_FORMAT, true, "portal-slab-opaque-hdr"));
+        let alpha_sdr = create_slab_render_pipeline(device, &pipeline_layout, &shader, color_format, false, "portal-slab-alpha-sdr");
+        let alpha_hdr = hdr_enabled.then(|| create_slab_render_pipeline(device, &pipeline_layout, &shader, HDR_FORMAT, false, "portal-slab-alpha-hdr"));
+        let opaque_sdr_rev_z = super::indirect_slab_pipelines::create_slab_render_pipeline_with_depth(device, &pipeline_layout, &shader, color_format, true, "portal-slab-opaque-sdr-rev-z", true);
+        let opaque_hdr_rev_z = hdr_enabled.then(|| super::indirect_slab_pipelines::create_slab_render_pipeline_with_depth(device, &pipeline_layout, &shader, HDR_FORMAT, true, "portal-slab-opaque-hdr-rev-z", true));
+        let alpha_sdr_rev_z = super::indirect_slab_pipelines::create_slab_render_pipeline_with_depth(device, &pipeline_layout, &shader, color_format, false, "portal-slab-alpha-sdr-rev-z", true);
+        let alpha_hdr_rev_z = hdr_enabled.then(|| super::indirect_slab_pipelines::create_slab_render_pipeline_with_depth(device, &pipeline_layout, &shader, HDR_FORMAT, false, "portal-slab-alpha-hdr-rev-z", true));
 
         let shadow_mod = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("portal-slab-shadow-wgsl"),
@@ -293,6 +269,10 @@ impl IndirectSlabGpu {
             opaque_hdr,
             alpha_sdr,
             alpha_hdr,
+            opaque_sdr_rev_z,
+            opaque_hdr_rev_z,
+            alpha_sdr_rev_z,
+            alpha_hdr_rev_z,
             shadow_pipelines,
             local_shadow_pipeline,
             ao_prepass_pipeline,

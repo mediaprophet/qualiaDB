@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! Viewport state settings, camera transforms, lighting presets, and temporal resolve configuration.
 
 use super::super::{

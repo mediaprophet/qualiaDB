@@ -154,17 +154,23 @@ impl WaterGpu {
         mesh_frame_bind: &'a etalon::BindGroup,
         mesh_model_bind: &'a etalon::BindGroup,
         hdr: bool,
+        reverse_z: bool,
     ) -> bool {
         let (Some(vertex_buf), Some(index_buf)) =
             (self.vertex_buf.as_ref(), self.index_buf.as_ref())
         else {
             return false;
         };
-        pass.set_pipeline(if hdr {
-            self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline)
-        } else {
-            &self.pipeline
-        });
+        let pipeline = match (hdr, reverse_z) {
+            (true, true) => self
+                .pipeline_hdr_rev_z
+                .as_ref()
+                .unwrap_or(&self.pipeline_rev_z),
+            (false, true) => &self.pipeline_rev_z,
+            (true, false) => self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline),
+            (false, false) => &self.pipeline,
+        };
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, mesh_frame_bind, &[]);
         pass.set_bind_group(1, mesh_model_bind, &[]);
         pass.set_bind_group(2, &self.uniform_bind, &[]);

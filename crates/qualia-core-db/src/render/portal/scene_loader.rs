@@ -98,7 +98,6 @@ impl QualiaPortal {
                     let sm = (mesh.skin_morph.len() == mesh.positions.len())
                         .then_some(mesh.skin_morph.as_slice());
                     let skl2_actor = self.slot_residency.slot_skl2_actor(id);
-                    let joint_offset = skl2_actor.map_or(0, |a| a.gpu_joint_offset);
                     let has_skl2 = mesh.skl2_payload.is_some() && sm.is_some();
                     if gl
                         .upsert_resident_slot(
@@ -110,7 +109,9 @@ impl QualiaPortal {
                             uv_slice,
                             sm,
                             has_skl2,
-                            u32::from(joint_offset),
+                            // `slot_residency::init_slot_skl2` already bakes `actor.gpu_joint_offset`
+                            // into `mesh.skin_morph[v].joints[0..4]`.
+                            0u32,
                             &mesh.materials,
                             &mesh.submesh_ranges,
                         )

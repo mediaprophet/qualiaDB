@@ -37,6 +37,8 @@ struct WaterVertex {
 pub(super) struct WaterGpu {
     pipeline: etalon::RenderPipeline,
     pipeline_hdr: Option<etalon::RenderPipeline>,
+    pipeline_rev_z: etalon::RenderPipeline,
+    pipeline_hdr_rev_z: Option<etalon::RenderPipeline>,
     uniform_layout: etalon::BindGroupLayout,
     refract_sampler: etalon::Sampler,
     uniform_buf: etalon::Buffer,
@@ -321,7 +323,7 @@ impl WaterGpu {
                 },
             ],
         };
-        let pipeline = |target_format: etalon::TextureFormat| {
+        let pipeline = |target_format: etalon::TextureFormat, reverse_z: bool| {
             let encode_srgb = if target_format != etalon::TextureFormat::Rgba16Float
                 && !target_format.has_srgb_suffix()
             {
@@ -330,8 +332,16 @@ impl WaterGpu {
                 0.0
             };
             let frag_constants = [("u_encode_srgb", encode_srgb)];
+            let mut ds = depth_stencil_state_read_only();
+            if reverse_z {
+                ds.depth_compare = Some(etalon::CompareFunction::GreaterEqual);
+            }
             device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
-                label: Some("qualia-water-pipeline"),
+                label: Some(if reverse_z {
+                    "qualia-water-pipeline-rev-z"
+                } else {
+                    "qualia-water-pipeline"
+                }),
                 layout: Some(&pipeline_layout),
                 vertex: etalon::VertexState {
                     module: &shader,
@@ -353,18 +363,21 @@ impl WaterGpu {
                     cull_mode: None,
                     ..Default::default()
                 },
-                depth_stencil: Some(depth_stencil_state_read_only()),
+                depth_stencil: Some(ds),
                 multisample: etalon::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipeline_hdr = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float));
+        let pipeline_hdr = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float, false));
+        let pipeline_hdr_rev_z = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float, true));
         let snapshot_pipelines = snapshot_supported
             .then(|| water_snapshot::WaterSnapshotPipelines::new(device, format, hdr_supported));
         Self {
-            pipeline: pipeline(format),
+            pipeline: pipeline(format, false),
             pipeline_hdr,
+            pipeline_rev_z: pipeline(format, true),
+            pipeline_hdr_rev_z,
             uniform_layout: layout,
             refract_sampler,
             uniform_buf,
