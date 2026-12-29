@@ -1,8 +1,8 @@
 # Web Civics Technical Specifications (WCTS) Registry & Governance Policy
 
-- **Registry Version:** 1.0.0 (20 December 2026)
+- **Registry Version:** 1.1.0 (29 December 2026)
 - **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA — no external submissions made)*
-- **Ecosystem Code Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `anvil@0.0.41.6`, `hypermedia-production@0.0.41.6`, `synth@0.0.41.6`, `poet@0.0.41.6`, `qap-compiler@main`, `license@main`, `vibe-script@main`, `wellfair@master`, `Aether`, `chora` (MPL-2.0 isolated)
+- **Ecosystem Code Baseline:** `qualiaDB@0.0.41.7`, `etalon@0.0.41.7`, `anvil@0.0.41.7`, `hypermedia-production@0.0.41.7`, `synth@v0.0.41.35`, `poet@feat/v25-bio-pouw-guilds`, `qap-compiler@main`, `license@main`, `vibe-script@main`, `wellfair@master`, `Aether`, `chora` (MPL-2.0 isolated)
 - **License & Moral Rights:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`), aligned with `mediaprophet/license` finite-recoupment commercial licensing (`PC-PAYDOWN-1.0`, free for natural persons).
 
 ---
@@ -71,7 +71,7 @@
 | `WCTS-0030` | [pqc-cryptographic-suite-standard.md](pqc-cryptographic-suite-standard.md) | 1.0.0 | Normative Specification | Full FIPS 203/204/205, X-Wing, CNSA 2.0, QECP, PQ-HPKE, COSE-PQ, FN-DSA/HQC/LMS, Threshold, PQ-SD, STARK ZK |
 | `WCTS-0031` | [pc-paydown-licensing-standard.md](pc-paydown-licensing-standard.md) | 1.0.0 | Normative Specification | `PC-PAYDOWN-1.0` Two-Pathway Gate, `hro:` ODRL rights ontology, `CommonsObligation`, credit allocations |
 | `WCTS-0032` | [semantic-instrument-unification-standard.md](semantic-instrument-unification-standard.md) | 1.0.0 | Normative Specification | `qinst:SemanticInstrument rdfs:subClassOf si:SemanticInstrument`, v1.0.0 manifest, guardianship & currencies |
-| `WCTS-0033` | [qprod-production-maturity-pipeline-standard.md](qprod-production-maturity-pipeline-standard.md) | 1.0.0 | Normative Specification | 9-stage `qprod:*` workflow, `M0–M3` maturity claims, Synth 1,186-morphism / validator / Story Bible |
+| `WCTS-0033` | [qprod-production-maturity-pipeline-standard.md](qprod-production-maturity-pipeline-standard.md) | 1.0.0 | Normative Specification | 9-stage `qprod:*` workflow, `M0–M3` maturity claims, Synth 1,300-morphism / validator / Story Bible |
 | `WCTS-0034` | [geometry-asset-ontology.md](geometry-asset-ontology.md) | 1.0.0 | Normative Specification | Characterized Form (`STEM-E`) vs Engineered Twin `.10d` v2 ontology & SHACL bridge |
 
 ### Series 0040–0049: Hardware, GPU Shaders, Sensing, Inference & Rendering

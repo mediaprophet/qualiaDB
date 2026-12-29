@@ -1222,6 +1222,15 @@ LIMIT 100
 
 </div>
 
+<section class="max-w-screen-xl mx-auto px-6 pb-12">
+    <div class="glass-strong rounded-3xl p-6 border border-sky-500/30">
+        <h2 class="text-2xl font-semibold text-sky-300 mb-2">0.0.41.7 Native UTF-8 / UTF-16 TIFF, BigTIFF, Cloud-Optimized GeoTIFF &amp; JPEG2000</h2>
+        <p class="text-white/75 text-sm leading-relaxed">
+            <code>locus-geospatial-codecs</code> (<code>42/42</code> tests), <code>qualia-core-db</code> texture ingestion, and <code>world-gis-chunk</code> provide native pure-Rust decoding and streaming for <strong>TIFF</strong>, 64-bit <strong>BigTIFF</strong>, <strong>Cloud-Optimized GeoTIFF (<code>OGC 19-008r4</code>)</strong> with LZW/Deflate/Predictor 2&amp;3 and overview pyramid selection, and <strong>JPEG2000 / GeoJP2 / GMLJP2</strong> (5/3 lossless and 9/7 irreversible DWT + MQ arithmetic coding). In compliance with the ecosystem No-ASCII internationalization policy, text tags and GeoKeys support full <strong>UTF-8 and UTF-16</strong> (<code>TiffFieldType::Utf8Text = 2</code>, UTF-16LE/BE BOM, <code>GEO_TEXT_PARAMS</code>, <code>GeoKeyValue::Text</code>).
+        </p>
+    </div>
+</section>
+
 <script type="module">
     function showSpatialBootError(err) {
         console.error('Spatial demo boot failed:', err);

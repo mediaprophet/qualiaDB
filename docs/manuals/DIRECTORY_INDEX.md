@@ -1,6 +1,6 @@
 ﻿---
 created: 2026-06-30
-updated: 2026-08-15
+updated: 2026-12-29
 update_scope: Comprehensive
 ---
 
@@ -42,6 +42,7 @@ Comprehensive index of functionality for manuals. This document serves as the gr
 - 📄 wgsl-forge.md
 
 ## Changelog
+- **2026-12-29**: Aligned manuals, WCTS standards, and `p64-q42-inference-pipeline.md` to `0.0.41.7` (QualiaDB v2.5, Multi-Host `.p64` v5.0, Synth `v0.0.41.35` / `1,300` morphisms, UTF-8/UTF-16 GeoTIFF/BigTIFF/COG/JPEG2000, `QMSH v2`, `MAT6`, and Track A/C rendering).
 - **2026-08-15**: Added i-agent-vibescript-readiness.md and poet-mindware-workbench-ui.md.
 - **2026-09-30**: Q42 manuals/standards aligned to unified v4 + namespaced Q42LEX (ADR 0015); v3 documented as read-compatible generation.
 - **2026-08-15**: Q42 manuals/glossary/GETTING_STARTED aligned to unified v3 (no .c.q42 twin; five-field ECC; fail-closed magnets). Spec sizes unchanged.

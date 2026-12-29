@@ -1,10 +1,10 @@
 # QualiaDB Binary File-Format Standards Overview
 
 - **Spec ID:** `WCTS-0010`
-- **Version:** `2.0.0` (20 December 2026)
+- **Version:** `2.1.0` (29 December 2026)
 - **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
 - **Maturity Status:** `Normative Specification`
-- **Code Alignment Baseline:** `qualiaDB@0.0.41.6`, `etalon@0.0.41.6`, `qap-compiler@main`
+- **Code Alignment Baseline:** `qualiaDB@0.0.41.7`, `etalon@0.0.41.7`, `hypermedia-production@0.0.41.7`, `synth@v0.0.41.35`, `qap-compiler@main`
   - **Implemented:** `.q42` v4 (incl. `PCAT`/`GTOP` v1/v2, `Q42VOL` v2, `Q42KSH01`, `Q42AST`), `yaml-ld-q42` v2.1 compiler (with tracked parity/`owl:sameAs` debt in `WCTS-0011`), `.10d` v2 (Sec `1..=24` `SDFB`, `MAT5`/`MM64`, `MID2` `15` built-in kinds `0x0001..=0x0307` + reserved `0x0308`), `.m64` v2 Modes `0–5` (incl. `BioTissue` `M64BioTissueRecord`) + frozen 64 B `Matter64Record` + `.e64` compat + `GRM3` v3, `.emf` `Q42EMF64` v4 (128 B common envelope, Mode `0x0100..=0x0107`, Schema 133 coupling, frozen 80 B `EmfWaveState`, v2/v3 compat), `.qac` v1 (128 B common envelope, PCM/STFT/Elastic/Haptic/HOA/HRIR/Modal/Perceptual/Ultrasound profiles, Schema 200 coupling), `.p64` v4 (`etalon-model`), `.hmc` `QBDL` v1 (bounded 4096-aligned reader, `CborLdManifest`, `CommonsObligation`; `qhmc:OntologicalIndex` live in `etalon-sense-core`, `M0–M3` live in `v19_validation.rs`), `.qap` v1 (`QAP\0`) & `.qar` v1 (`QAR\0`).
   - **Proposed:** `WP-SOTA-13B` `qhmc:OntologicalIndex` / `parcel_key` wiring inside `bundle/cbor_ld_manifest.rs`; `WP-SOTA-14` `MSHL` v2 cohort-tagged meshlet codec; `.qnf` networking container (`WCTS-0026`); QDNF streaming range proofs.
 - **Canonical Namespaces:** `https://ns.civics.au/*` (`qfmt:`, `qdb:`, `qhmc:`, `qrel:`, `qprod:`, `etalon:`)
@@ -54,7 +54,7 @@ Names and filename extensions NEVER override magic, version, and profile checks.
 
 The advisory brief and [supplied proposal](references/qbdl-streaming-advisor-proposal-2026-11-12.md) (SHA-256 `39b472f2d62630155693cea6b57ca9ee504962c5508147b8938fef47c5686561`) remain archival design inputs and do not amend container wire bytes:
 
-| Proposal Topic | Current `0.0.41.6` Standard Boundary |
+| Proposal Topic | Current `0.0.41.7` Standard Boundary |
 |---|---|
 | `.10d` section-table stride | Implemented descriptor size is **24 bytes** (`WCTS-0014`), not 32 |
 | `QBDL` alignment flags & reserved bytes | Current flags are `0` (64 B) or `0x0001` (4096 B, now admitted by bounded reader); bytes `40..64` stay zero |
@@ -67,3 +67,14 @@ The advisory brief and [supplied proposal](references/qbdl-streaming-advisor-pro
 ## 5. Conformance & Maintenance
 
 Consult [`file-format-conformance.md`](file-format-conformance.md) (`WCTS-0011`) for verified test counts, migration rules, resolved defects, and open code debt.
+
+---
+
+## 6. `0.0.41.7` Format Additions (`29 December 2026`)
+
+- **`QMSH v2` (`.10d` meshlet arena):** Bit-level delta-encoded + Zstd-compressed meshlet streaming arena with WGSL compute unpack.
+- **`MAT6` (`.10d` material contract):** 6-layer spectral/thermal material extension over `MAT5`.
+- **`HMC1` Merkle Range & `VibeCrestMetaBlock` (`.hmc` v1.1):** Merkle-authenticated HTTP 206 Range failover + tamper rejection and stream `0x20`/`0x21` `CREST_BRANCH_MATTED_RELIEF` (`Anchor128`).
+- **`.p64` v5.0 Specialist Runtime:** Multi-host `HostResidencySlot` (64 B), `MatryoshkaPrefetchPlan` (32 B), O-LoRA + vocab-pruned Matryoshka slices, and pinned `ML-DSA-65` energy/effort attestations.
+- **UTF-8 / UTF-16 Geospatial Raster Codecs:** Pure-Rust TIFF, BigTIFF, Cloud-Optimized GeoTIFF (`OGC 19-008r4`), and JPEG2000/GeoJP2/GMLJP2 supporting `TiffFieldType::Utf8Text = 2`, UTF-16LE/BE BOM, `GEO_TEXT_PARAMS`, and `GeoKeyValue::Text` (No-ASCII internationalization policy).
+- **`QL42` Anchor / `QdnfCarriageMicroTick` / `HDC1` / `HDCW`:** Canonical 83 B `QL42` anchor, 128 B `QdnfCarriageMicroTick`, 64 B Zero-PHI `HDC1` Bio-PoUW header, and dual-2027 CARF/DCRR `HDCW`.

@@ -1660,3 +1660,12 @@ Implemented across branch `feat/v25-bio-pouw-guilds` (zero `Co-authored-by` trai
 - **Red-Team Auditor 1 (`c354f10e2ec307947a8fa02fd2ea4243`, QualiaDB v2.5)**: **`MAJOR=0, MEDIUM=3, MINOR=4`**.
 - **Red-Team Auditor 2 (`c9a571322a0690b084e1d02fe13c3b3a`, Multi-Host `.p64` v5.0)**: **`MAJOR=0, MEDIUM=8, MINOR=6`** (final check confirming Path C2 inverse-mapped teacher distillation + `_PrunedTokenizerWrapper` tensor fix).
 - **Isolated sibling boundary**: `mediaprophet/hypermedia-production` remained clean and unmodified at `967db6b0fcbf7e7c93a2126041c3a5b35d42ae13`.
+
+---
+
+## `0.0.41.7` Track A/C, No-ASCII (`UTF-8`/`UTF-16`) & `O(delta)` GPU Slot Residency Checkpoint (2026-12-29)
+
+- **Code Checkpoint:** `ef2892bc04ee1ffd034b9fa3d5d8f146738aa7ac` (pinned against `etalon@b91fdf3052fd27a23b3b7a0bfb8ce99fc8704589`), paired with `hypermedia-production` (`bb1cad6c7abf680c2c93b2e3b540cf3192e884e3`), `vibe-script` (`50c8b186443f687772430d4194b326a9e3614465`), `webizen-website` (`297924ea701d78a0b073b9e29abe25415d6bb2ee`), and Webizen AI Synth **`v0.0.41.35`** (`1,300` morphisms / `84` categories / `3,900` `NQuin48` triples).
+- **`O(delta)` `SlotResidencyStore` Fix:** Split `dirty: bool` into `mesh_dirty`, `instances_dirty`, and `instances_explicit` in `crates/qualia-core-db/src/render/portal/slot_residency.rs` (`490` lines), added `set_resident_slot_instances_culled` in `slot_buffers.rs`, added `O(instances)` fast path in `scene_loader.rs`, and removed per-frame `gl.get_error()` in `webgl2_sky.rs` (`sota01c_gpu_slot_tests` `8/8`). Measured RTX 5070 FPS: WebGL2 `2.0 -> 39.4 FPS` (`70` animated `SKL2` actors), WebGPU `15.1 -> 33.8 FPS` (`76` animated `SKL2` actors).
+- **No-ASCII Internationalization (`UTF-8` / `UTF-16`):** Unicode natural-person creator IRI slugging in `compile_10d.rs`, full Unicode `certified_wesl_graph.rs` names in `etalon`, and explicit `TiffFieldType::Utf8Text = 2` / UTF-16LE-BE BOM / `GEO_TEXT_PARAMS` / `GeoKeyValue::Text` in `locus-geospatial-codecs` (`42/42`).
+- **Release Documentation:** [`docs/releases/0.0.41.7-sota-v25-p64v5-release.md`](docs/releases/0.0.41.7-sota-v25-p64v5-release.md). Track B local asset authoring & `HG-1`–`HG-4` art sign-off remain `PENDING_HUMAN_REVIEW`.

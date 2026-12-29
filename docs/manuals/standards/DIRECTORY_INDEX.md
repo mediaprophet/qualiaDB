@@ -1,13 +1,13 @@
 ---
 created: 2026-06-30
-updated: 2026-12-20
-update_scope: Comprehensive (WCTS 1.0 / 0.0.41.6)
+updated: 2026-12-29
+update_scope: Comprehensive (WCTS 1.0 / 0.0.41.7)
 ---
 
 # Web Civics Technical Specifications (`docs/manuals/standards/`) Index
 
 ## Overview
-Canonical ground-truth index of the **Web Civics Technical Specifications (`WCTS`)** suite for the QualiaDB, Etalon, Anvil, Aether, Chora, Synth, Poet, WellFair, `qap-compiler`, `license`, and `vibe-script` ecosystem on branch `0.0.41.6`.
+Canonical ground-truth index of the **Web Civics Technical Specifications (`WCTS`)** suite for the QualiaDB, Etalon, Anvil, Aether, Chora, Synth, Poet, WellFair, `qap-compiler`, `license`, and `vibe-script` ecosystem on branch `0.0.41.7`.
 
 Start with [WCTS-REGISTRY.md](WCTS-REGISTRY.md) for governance rules, maturity states (`Working Draft` / `Candidate Specification` / `Normative Specification`), and `WCTS-0001`..`WCTS-0062` numbering. Working sprint plans live in [docs/plans/standards-working-plans/](../../plans/standards-working-plans/), point-in-time reviews in [docs/reviews/standards-reviews/](../../reviews/standards-reviews/), QDNF implementation evidence in [docs/plans/qdnf-imp/](../../plans/qdnf-imp/), and superseded historical drafts in [docs/archive/](../../archive/ARCHIVE_NOTICE.md).
 
@@ -58,7 +58,7 @@ Start with [WCTS-REGISTRY.md](WCTS-REGISTRY.md) for governance rules, maturity s
 - [pqc-cryptographic-suite-standard.md](pqc-cryptographic-suite-standard.md) (`WCTS-0030`, v1.0.0) — Full FIPS 203/204/205, X-Wing, CNSA 2.0, `QECP`, PQ-HPKE, COSE-PQ, FN-DSA/HQC/LMS, Threshold, PQ-SD, STARK ZK.
 - [pc-paydown-licensing-standard.md](pc-paydown-licensing-standard.md) (`WCTS-0031`, v1.0.0) — `PC-PAYDOWN-1.0` Two-Pathway Gate, `hro:` ODRL rights ontology, `CommonsObligation`, credit allocations.
 - [semantic-instrument-unification-standard.md](semantic-instrument-unification-standard.md) (`WCTS-0032`, v1.0.0) — `qinst:SemanticInstrument rdfs:subClassOf si:SemanticInstrument`, v1.0.0 manifest, guardianship & currencies.
-- [qprod-production-maturity-pipeline-standard.md](qprod-production-maturity-pipeline-standard.md) (`WCTS-0033`, v1.0.0) — 9-stage `qprod:*` workflow, `M0–M3` maturity claims, Synth 1,186-morphism / validator / Story Bible.
+- [qprod-production-maturity-pipeline-standard.md](qprod-production-maturity-pipeline-standard.md) (`WCTS-0033`, v1.0.0) — 9-stage `qprod:*` workflow, `M0–M3` maturity claims, Synth 1,300-morphism / validator / Story Bible.
 - [geometry-asset-ontology.md](geometry-asset-ontology.md) (`WCTS-0034`, v1.0.0) — Characterized Form (`STEM-E`) vs Engineered Twin `.10d` v2 ontology & SHACL bridge.
 
 ## Series 0040–0049: Hardware, GPU Shaders, Sensing, Inference & Rendering
@@ -91,10 +91,10 @@ Start with [WCTS-REGISTRY.md](WCTS-REGISTRY.md) for governance rules, maturity s
 - [sparql-conformance-and-audit-ontology-standard.md](sparql-conformance-and-audit-ontology-standard.md) (`WCTS-0062`, v1.0.0) — QualiaDB SPARQL supported subset, `rust-audit` `audit:` ontology & Open-World/Cooperative module boundaries.
 
 ## Portal & Verification
-- [index.html](index.html) — Static HTML standards portal (`0.0.41.6`).
+- [index.html](index.html) — Static HTML standards portal (`0.0.41.7`).
 - Automated hygiene & index verifier: `python3 scripts/verify_standards_hygiene.py`.
 
 ## Changelog
-- **2026-12-20**: Completed full `0.0.41.6` WCTS overhaul (Phases 0–3): relocated non-standards & logs to `docs/{plans,reviews,archive}/`, fixed ABI/parity/acronym defects across 50 existing specs, authored 18 new ecosystem specs, added `WCTS-REGISTRY.md` and `scripts/verify_standards_hygiene.py`.
+- **2026-12-20**: Completed full `0.0.41.7` WCTS overhaul (Phases 0–3): relocated non-standards & logs to `docs/{plans,reviews,archive}/`, fixed ABI/parity/acronym defects across 50 existing specs, authored 18 new ecosystem specs, added `WCTS-REGISTRY.md` and `scripts/verify_standards_hygiene.py`.
 - **2026-11-12**: Completed six format standards and conformance register reflecting full BLAKE3 repairs.
 - **2026-06-30**: Initial automated index generation.

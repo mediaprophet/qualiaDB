@@ -1,6 +1,6 @@
 ---
 created: 2026-06-30
-updated: 2026-11-15
+updated: 2026-12-29
 update_scope: Comprehensive
 ---
 
@@ -115,6 +115,7 @@ Comprehensive index of functionality for `docs`. This document serves as the gro
 - 📄 `zero-heap-compliance.html`
 
 ## Changelog
+- **2026-12-29**: Added `releases/0.0.41.7-sota-v25-p64v5-release.md` and updated `index.html`, `menu.json`, `progress-0.0.41.html`, `release-matrix.html`, `release-showcase-0.0.41.html`, `hypermedia-studio.html`, `data-formats.html`, `graphics.html`, `spatial.html`, `geography-superiority-reference.md`, `pqc-suite-showcase.html`, `wesl-emf-storytelling-studio.html`, `visual-physical-anchors.html`, `comparative_benchmarks.html`, `emf-qac-architecture.html`, and `manuals/` for `0.0.41.7` (`v2.5`, `.p64` v5.0, Synth `v0.0.41.35`, `1,300` morphisms / `3,900` `NQuin48`, UTF-8/UTF-16 GeoTIFF/BigTIFF/COG/JPEG2000, `QMSH v2`, `MAT6`, Track C `R1`–`R5`, and `O(delta)` `SlotResidencyStore`).
 - **2026-11-15**: Added `qbdl-streaming.html` operator showcase for mixed QBDL-profile HMC streaming over QDNF (many entries per family, Q42 HTTP Range, native/HTTP/WSS). Linked from `menu.json`, `qdnf.html`, `qdnf-status.html`, `index.html`, `data-formats.html`, `progress-0.0.41.html`, `release-showcase-0.0.41.html`, and EMF/QAC pages.
 - **2026-10-19**: Updated documentation index to showcase 0.0.40.16 release milestones: qualia-sim multi-physics simulation, qualia-geospatial GIS streaming, holographic 3D differential video codec, qualia-mcp Model Context Protocol server, and VibeScript value-producing if-else expressions.
 - **2026-06-30**: Automated full index generation, extracting code definitions.

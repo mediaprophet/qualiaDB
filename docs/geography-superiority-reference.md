@@ -70,3 +70,12 @@ The `GEO-SUPERIORITY-v2.1` implementation across `qualia-core-db::domains::geosp
 - [`geo_tessellation_capped.rs`](file:///C:/github/qualiaDB/crates/webizen-render/src/geo_viewport/geo_tessellation_capped.rs) — `tessellate_polyline_capped_miter`, `tessellate_polygon_earclip`, `select_cdlod_quadtree_nodes`, `build_cdlod_patch_with_skirts`.
 - [`mvt_pmtiles_curved_labels.rs`](file:///C:/github/qualiaDB/crates/webizen-render/src/geo_viewport/mvt_pmtiles_curved_labels.rs) — `evaluate_mvt_feature_style`, `layout_curved_bezier_glyphs`, `place_point_labels_spiral`, `LabelCollisionGrid`.
 - [`sky_atmosphere_limb.rs`](file:///C:/github/qualiaDB/crates/webizen-render/src/geo_viewport/sky_atmosphere_limb.rs) — `evaluate_sky_atmosphere_limb`, `evaluate_gerstner_water_surface`, `extract_realtime_contour_segments`, `raycast_pick_terrain_and_features`.
+
+---
+
+## 3. `0.0.41.7` Extension — UTF-8 / UTF-16 TIFF, BigTIFF, COG (`OGC 19-008r4`) & JPEG2000 (`GeoJP2`/`GMLJP2`)
+
+- **`hypermedia-production/crates/locus-geospatial-codecs` (`42/42` tests):** Added native pure-Rust **TIFF**, 64-bit **BigTIFF**, **Cloud-Optimized GeoTIFF (`OGC 19-008r4`)** (tiled/striped LZW, Deflate, Predictor 2 & 3, overview pyramid selection), and **JPEG2000 / GeoJP2 / GMLJP2** (5/3 lossless and 9/7 irreversible DWT + MQ arithmetic coding).
+- **Internationalization (No-ASCII Policy):** Explicit `TiffFieldType::Utf8Text = 2`, `IfdEntry::read_text` (decoding UTF-8, UTF-16LE BOM, UTF-16BE BOM, and `Short` UTF-16 code units), `tags::GEO_TEXT_PARAMS`, and `GeoKeyValue::Text` (`geotiff_utf8_and_utf16_international_citations_roundtrip` verified).
+- **Integration:** Wired into `qualia-core-db` texture ingestion and `webizen-website` `world-gis-chunk` with `HMC1` Merkle Range proofs.
+

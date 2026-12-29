@@ -206,6 +206,15 @@
             </div>
         </section>
 
+        <!-- 0.0.41.7 v2.5 HARDENING UPDATE -->
+        <section class="glass rounded-3xl p-6 sm:p-8 border border-emerald-500/30 space-y-3">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">Release 0.0.41.7 · QualiaDB v2.5 Adversarial Hardening (MAJOR = 0)</div>
+            <h2 class="text-xl sm:text-2xl font-bold text-white">24-Round Poseidon-M31 ZKBoo <code>RLN-ZK</code>, Non-Custodial Sanctuary Issuer &amp; Zero Steward Backdoors</h2>
+            <p class="text-white/75 text-sm leading-relaxed">
+                Upgrades <code>qualia-vault</code> to <strong>24-round width-4 Hades/Poseidon-M31 Davies-Meyer</strong> (<code>8</code> full [4+4] + <code>16</code> partial rounds, circulant MDS with all 69 minors verified non-zero mod <code>M31_PRIME</code>, 288 NUMS constants, <code>219</code> PQ ZKBoo rounds, <code>407,436</code> B proof, <code>RLN-ZK/v3</code>). Splits <code>qualia-carriage</code> presentation signing into client-side <code>prepare_session_commitment</code> and issuer-side <code>issue_session_delegation</code> so the Sanctuary Issuer never receives private slash/blinding/Schnorr keys. Replaces test key derivation in <code>qualia-pouw-guilds</code> with 12 constant NUMS <code>FOUNDING_STEWARD_PK_DIGESTS</code> and enforces independent <code>expected_policy_hash</code> verification in <code>qualia-utxo</code> alongside real <code>MuSig2</code> and stateful <code>FROST</code> DKG.
+            </p>
+        </section>
+
         <!-- NAVIGATION FOOTER -->
         <section class="glass rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
             <div class="text-xs sm:text-sm text-white/70">

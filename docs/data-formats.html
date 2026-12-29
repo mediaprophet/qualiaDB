@@ -524,6 +524,40 @@ qualia-cli ingest-job continue ./jobs/catalog</code></pre>
             </div>
         </section>
 
+        <!-- 0.0.41.7 Format Additions: QMSH v2, MAT6, .p64 v5.0, HMC1 & UTF-8/UTF-16 GeoTIFF/J2K -->
+        <section class="glass-strong rounded-3xl p-8 mb-12 border border-emerald-500/30" id="formats-0-0-41-7">
+            <div class="layer-pill bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-4">
+                <i class="fas fa-sparkles"></i> 0.0.41.7 Format Extensions · Full UTF-8 / UTF-16 (No-ASCII Policy)
+            </div>
+            <h2 class="text-2xl font-semibold mb-4">Track C &amp; v2.5 / <code>.p64</code> v5.0 Container Additions</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-white/75">
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-cyan-300 mb-2"><code>QMSH v2</code> Meshlet Arena (<code>.10d</code>)</h3>
+                    <p>Bit-level delta-encoded + Zstd-compressed meshlet streaming arena inside <code>.10d</code> v2 paired with GPU WGSL compute unpack and <code>HOLO 0x0306</code> fallback lenses.</p>
+                </div>
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-violet-300 mb-2"><code>MAT6</code> Spectral/Thermal Material</h3>
+                    <p>6-layer material contract extending <code>MAT5</code> with closed-loop optical/thermal emission coupling and hardware-specialized shader flags.</p>
+                </div>
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-emerald-300 mb-2"><code>.p64</code> v5.0 Specialist Trunks</h3>
+                    <p>Multi-host Matryoshka LoD specialist slices (Path C1 O-LoRA + Path C2 tokenizer-pruned vocabularies), 64 B <code>HostResidencySlot</code>, 32 B <code>MatryoshkaPrefetchPlan</code>, and pinned <code>ML-DSA-65</code> energy/effort attestations.</p>
+                </div>
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-amber-300 mb-2"><code>HMC1</code> Merkle &amp; <code>VibeCrestMetaBlock</code></h3>
+                    <p>Merkle-authenticated HTTP 206 Range streaming with mirror failover and tamper rejection, plus Tier-B <code>.hmc</code> v1.1 stream <code>0x20</code>/<code>0x21</code> <code>CREST_BRANCH_MATTED_RELIEF</code> verification (<code>Anchor128</code>).</p>
+                </div>
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-sky-300 mb-2"><code>QL42</code> Anchor &amp; <code>HDCW</code> / <code>HDC1</code></h3>
+                    <p>Canonical 83 B versioned/kind-tagged <code>QL42</code> anchor (<code>0x11</code> EpochRoot, <code>0x12</code> TaxEscrow), 128 B <code>QdnfCarriageMicroTick</code>, 64 B Zero-PHI <code>HDC1</code> Bio-PoUW header, and dual-2027 CARF/DCRR <code>HDCW</code>.</p>
+                </div>
+                <div class="glass-subtle rounded-2xl p-5">
+                    <h3 class="font-semibold text-rose-300 mb-2">UTF-8 / UTF-16 GeoTIFF, BigTIFF, COG &amp; JPEG2000</h3>
+                    <p>Pure-Rust TIFF, 64-bit BigTIFF, Cloud-Optimized GeoTIFF (<code>OGC 19-008r4</code> LZW/Deflate/Predictor 2&amp;3), and JPEG2000/GeoJP2/GMLJP2 (5/3 &amp; 9/7 DWT + MQ) with explicit <code>Utf8Text</code> and UTF-16LE/BE BOM text tags.</p>
+                </div>
+            </div>
+        </section>
+
         <!-- Reproducibility and Verification -->
         <div class="glass-strong rounded-3xl p-8">
             <h2 class="text-2xl font-semibold mb-4 flex items-center gap-3">

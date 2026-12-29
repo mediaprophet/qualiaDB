@@ -2,7 +2,7 @@
 
 Build, test, benchmark, and contribute to QualiaDB / Webizen.
 
-_Branch: `0.0.41.6` | Last updated: 2026-12-21_
+_Branch: `0.0.41.7` | Last updated: 2026-12-29_
 
 ---
 

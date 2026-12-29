@@ -5,7 +5,7 @@
 - **Standards Body:** Web Civics Standards Track *(External SDO Liaison: None / TBA)*
 - **Maturity Status:** Normative Specification
 - **Code Alignment Baseline:**
-  - **Implemented:** `qualiaDB/core-ontologies/{v19-nomenclature-lexicon.n3,v19-shacl-shapes.n3,synth-story-bible.n3,synth-story-bible.shacl.n3}`, `synth/src/model_validation.rs` (`FORM_VALIDATION_SCHEMA = "synth.computational-form-validation/v1"`, `OUTPUT_VERIFICATION_SCHEMA = "synth.output-verification/v1"`, `PLENUM_ASSET_SCHEMA_V2 = "hmc-asset-schema/v2"`, `KinematicLodTier` `KLOD0..3`, `RadialLayerSample`, `ShExNodeSample`, `verify_shex_shapemap_and_cyclic_topology`, `synth_convert_3d`), `synth/AGENTS.md` (1,186 catalog morphisms across 84 categories / 3,558 `NQuin48` contract facts, `production16` quality profile), `wellfair/wellfare-core/src/fiduciary.rs::ProductionStage`, `mediaprophet/license/src/paydown_gate.py` (`HIGH_MATURITY_TIERS` fail-closed checks).
+  - **Implemented:** `qualiaDB/core-ontologies/{v19-nomenclature-lexicon.n3,v19-shacl-shapes.n3,synth-story-bible.n3,synth-story-bible.shacl.n3}`, `synth/src/model_validation.rs` (`FORM_VALIDATION_SCHEMA = "synth.computational-form-validation/v1"`, `OUTPUT_VERIFICATION_SCHEMA = "synth.output-verification/v1"`, `PLENUM_ASSET_SCHEMA_V2 = "hmc-asset-schema/v2"`, `KinematicLodTier` `KLOD0..3`, `RadialLayerSample`, `ShExNodeSample`, `verify_shex_shapemap_and_cyclic_topology`, `synth_convert_3d`), `synth/AGENTS.md` (1,300 catalog morphisms across 84 categories / 3,900 `NQuin48` contract facts, `production16` quality profile), `wellfair/wellfare-core/src/fiduciary.rs::ProductionStage`, `mediaprophet/license/src/paydown_gate.py` (`HIGH_MATURITY_TIERS` fail-closed checks).
   - **Proposed:** Automated native CI/runtime enforcement of the full `ecopunk.model-completion-claims/v1` tri-target completion gate (`TOOL-12` / engine `G78`, currently instruction-level in `ecopunk/docs/planning/tech/assets/model-completion-claims.md`), and end-to-end consumer adoption of differential 3D codecs (`qualia-sim/src/differential_codec.rs`) and operator lossless tiles (`inference/operator_package/lossless_tile.rs`) documented in `hypermedia-production/docs/codec-boundaries.md`.
 - **Canonical Namespaces:** `https://ns.civics.au/qualiadb/production#` (`qprod:`), `https://ns.civics.au/qualiadb/core#` (`qdb:`), `https://ns.civics.au/qualiadb/hmc-index#` (`qhmc:`), `https://ns.civics.au/qualiadb/adaptive-streaming#` (`qstream:`), `https://ns.civics.au/qualia-poiesis/biosphere-techne#` (`poiesis:`), plus Story Bible `https://ns.webcivics.net/synth-story#` (`story:`) and `https://ns.webcivics.net/sanctuary#` (`sanctuary:`)
 - **License:** Copyright (c) 2026 Timothy Charles Holborn — Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`) / `PC-PAYDOWN-1.0`
@@ -14,7 +14,7 @@
 
 ## 1. Scope & Production Authority Boundaries
 
-This specification standardizes the end-to-end production lifecycle for **Characterized Forms (`STEM-E`)**, **Engineered Twins**, **Characterized Places (`STEP`)**, **Weaves (`CTH`)**, and **Chronicles (`.hmc`)** across Webizen AI Synth (`0.0.41.34`), Hypermedia-Production, Ecopunk, Poet, and QualiaDB:
+This specification standardizes the end-to-end production lifecycle for **Characterized Forms (`STEM-E`)**, **Engineered Twins**, **Characterized Places (`STEP`)**, **Weaves (`CTH`)**, and **Chronicles (`.hmc`)** across Webizen AI Synth (`0.0.41.35`), Hypermedia-Production, Ecopunk, Poet, and QualiaDB:
 - **Producer vs. Visitor Runtime Separation:** Webizen AI Synth is the development/production tool (produce, preview, compile, validate). QualiaPortal + the world host is the visitor runtime. Per-scene Rust files are prohibited; assets are authored as N3 ontologies + `.vibe` scripts + external `.10d`/`.m64`/`.emf`/`.qac`/`.q42`/`.hmc` files.
 - **Repository Domain Split:** Made-world manufactured artifacts (`domain=made_world`) live under `qualia-poiesis`; biosphere taxa (`domain=biosphere`) live under `intenteco` and require an admitted evidence `.q42` before production when `fiction=false`.
 
@@ -70,13 +70,13 @@ No complete species/thing embodiment may be declared done without a pinned per-m
 
 ---
 
-## 5. Synth 1,186-Morphism Catalog & `synth.computational-form-validation/v1` (**Implemented**)
+## 5. Synth 1,300-Morphism Catalog & `synth.computational-form-validation/v1` (**Implemented**)
 
 Reference implementations: `synth/AGENTS.md`, `synth/src/model_validation.rs`.
 
 ### 5.1 Catalog, Quality Profiles & Holographic 10D v2 Primacy
 
-- **Catalog Count:** **1,186 live morphisms** (`150` legacy seed + `1,036` expansion across `84` categories and `3,558` `NQuin48` contract facts).
+- **Catalog Count:** **1,300 live morphisms** (`150` legacy seed + `1,150` expansion across `84` categories and `3,900` `NQuin48` contract facts).
 - **Determinism & Create-Only Safety:** Repeated `synth produce` runs on identical source MUST yield matching SHA-256 HMC digests; unknown argument keys fail closed; output paths are strictly create-only.
 - **Quality Profiles & Memory Separation:** Default `production16` / `authoring` allows `128 MiB` per `.10d` ring, `2 GiB` aggregate resources, `2,304 MiB` package budget (`2e9` work units; mesh caps 200k verts / 400k tris) — strictly separate from the **42 MiB Prolog Sentinel** (`.q42` symbolic hot-path) and the `.p64` VRAM ledger (6 GiB default).
 - **Holographic Primacy & 7-Layer Hierarchy (`L0`–`L6`):** Every sealed `.10d` v2 MUST include `HOLO` (`0x0306`), `AREF`/`IOVR`/`INST` two-tier constituency for assemblies, `CBLD` CBOR-LD (`0x0305`), `PRV1` provenance, and `L0`–`L6` (`L6 = L6QuantumPhysics`) strata declarations.

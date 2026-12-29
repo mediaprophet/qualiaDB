@@ -628,3 +628,14 @@ Browser P64 release checks:
 - [WASM API](wasm-api.md)
 - [Architecture Manual](ARCHITECTURE.md)
 - [LLM on Forge/Q42/P64 Plan](../plans/llm-on-forge-q42-p64.md)
+
+## 17. Multi-Host `.p64` Specialist Runtime v5.0 (`0.0.41.7`, `P64-WP-1`–`P64-WP-8`)
+
+Release `0.0.41.7` extends `.p64` from single-host inference into a verified multi-host specialist runtime:
+
+- **Residency & Telemetry (`anvil-core`):** 64-byte `HostResidencySlot`, 32-byte `MatryoshkaPrefetchPlan`, `AnvilP64ResidencyScheduler` with hardware VRAM caps & LoD offset checks, `VecDotI32M31 = 0x0104`, and Linux `RAPL`/`hwmon` power telemetry.
+- **`prism`-Validated Kernels (`etalon-inference-kernel`):** WGSL + `Q16.16` kernels for all 9 `P64PrimitiveOp` operators validated under `prism` `ValidationFlags::all()` with balanced pointer-deref write guards (`49/49` tests).
+- **Runtime, Remuneration, Scorer & Trunks (`qualiaDB`):** `qualia-p64-runtime` (rational 60 Hz clock, `<= 30,000 ms` cue horizon, `mark_lod_prefetched`), `qualia-p64-remuneration` (pinned `ML-DSA-65` metering-energy and validation-effort attestations, `ThresholdRecoupmentCertificate` sunset), `qualia-p64-scorer` (92 forbidden tokens, nested `/* */` comment scanner), `qualia-p64-trunks` (`Q16.16` LoRA orthogonality), and `synth-transpile` (`Q16.16` 4-view `64×64` rasterizer + 3-scale MS-SSIM + transient solar heating across 50 reference scenes).
+- **5-Gate Arena & Distillation (`synth-p64-forge`, `vendor/colab/synth_forge_train.py`):** External `--energy-authority-pk-digest <64-hex>` pinning, deterministic Gate 3 (`exact_ticks=125`, `exact_clock_us=2_083_333`), 8-profile Path C1 O-LoRA, and Path C2 tokenizer-derived vocab pruning with inverse-mapped teacher distillation (`_build_teacher_inputs_from_pruned`, `17/17` tests).
+- **Flywheel & Licensing (`poet`, `license`):** `P64AttestationFlywheel` (`seen_reuse_proofs`, `ML-DSA-65` `credit_reuse_signed`) and `qlic:P64SpecialistRemunerationPolicy` (4 bps weights summing to `10_000`).
+

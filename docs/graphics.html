@@ -128,6 +128,12 @@
       <p class="text-white/70">See the <a class="text-emerald-300 underline" href="progress-0.0.41.html#migration-closeout">0.0.41 release architecture overview</a> and the interactive <a class="text-cyan-300 underline" href="playground/etalon-vibe-harness.html">Etalon &amp; Vibe Browser Harness</a>.</p>
     </section>
 
+    <section class="glass-strong rounded-3xl p-6 mb-8 border border-cyan-500/30" aria-labelledby="track-c-graphics">
+      <h2 id="track-c-graphics" class="text-2xl font-semibold mb-3 text-cyan-300">0.0.41.7 Track C Rendering Pipelines (<code>R1</code>–<code>R5</code>) &amp; <code>O(delta)</code> Slot Residency</h2>
+      <p class="text-white/75 mb-3">Across <code>etalon</code>, <code>qualia-core-db</code>, and <code>webizen-website</code>, release <code>0.0.41.7</code> adds: <strong><code>QMSH v2</code></strong> bit-level delta/Zstd meshlet arena with WGSL unpack; <strong><code>MAT6</code></strong> 6-layer spectral/thermal materials; the <strong>Certified Unicode WESL Effect Graph</strong> sandbox (validated via <code>prism</code> with full Unicode graph identifiers); <strong>ReSTIR DI</strong>, Virtual Shadow Maps (<strong>VSM</strong>), <strong>VisBuffer</strong>, and <strong>Radiance Cascades</strong>; <strong>4D Stokes</strong> polarized transport, FDTD, and Plenoptic fields; <strong>NTC</strong>, <strong>4DGS</strong> autodiff, and topology-agnostic <strong><code>H6MultiDisplay</code></strong>; astronomical/aurora/diagnostic lenses; and <strong>VRS</strong>, stereo/foveated XR, and fulldome projections.</p>
+      <p class="text-white/75"><strong>Measured RTX 5070 <code>O(delta)</code> <code>SlotResidencyStore</code> Residency Fix:</strong> Splitting <code>dirty: bool</code> into <code>mesh_dirty</code>, <code>instances_dirty</code>, and <code>instances_explicit</code> (plus <code>O(instances)</code> culled instance sync and removing per-frame <code>gl.get_error()</code>) raised live animated <code>SKL2</code> frame rates from <strong>2.0 &rarr; 39.4 FPS</strong> on WebGL2 (70 actors, 1,644/2,048 joints) and <strong>15.1 &rarr; 33.8 FPS</strong> on WebGPU (76 actors, 1,692/4,096 joints). See <a class="text-emerald-300 underline" href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md">0.0.41.7 Release Report</a>.</p>
+    </section>
+
     <!-- Tab Controls -->
     <div class="flex flex-wrap items-center gap-2 mb-8 p-1.5 bg-black/40 border border-white/10 rounded-full w-fit tab-nav">
       <button class="tab-btn active" onclick="switchTab('temporal')" id="btn-temporal">
