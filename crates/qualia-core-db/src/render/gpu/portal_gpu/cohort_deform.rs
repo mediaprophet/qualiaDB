@@ -43,6 +43,7 @@ pub(crate) struct CohortDeformGpu {
     dt_s: f32,
     explicit_forcing: bool,
     cpu_vertex_reuploads: u64,
+    deform_generation: u64,
     last_summary: Option<CohortDeformPassSummary>,
 }
 
@@ -60,6 +61,7 @@ impl CohortDeformGpu {
                 dt_s: 1.0 / 60.0,
                 explicit_forcing: false,
                 cpu_vertex_reuploads: 0,
+                deform_generation: 0,
                 last_summary: None,
             };
         }
@@ -111,9 +113,13 @@ impl CohortDeformGpu {
             dt_s: 1.0 / 60.0,
             explicit_forcing: false,
             cpu_vertex_reuploads: 0,
+            deform_generation: 0,
             last_summary: None,
         }
     }
+
+    pub(crate) fn is_active(&self) -> bool { self.buffers.is_some() }
+    pub(crate) fn deform_generation(&self) -> u64 { self.deform_generation }
 
     pub(crate) fn clear(&mut self) {
         self.buffers = None;
@@ -321,6 +327,7 @@ impl CohortDeformGpu {
             cohort_count: bufs.cohort_count,
             cpu_vertex_reuploads: self.cpu_vertex_reuploads,
         };
+        self.deform_generation = self.deform_generation.wrapping_add(1);
         self.last_summary = Some(summary);
         Some(summary)
     }
@@ -335,9 +342,7 @@ impl CohortDeformGpu {
 }
 
 impl PortalGpu {
-    /// Configures frozen 32-byte `CohortDescriptor` and rest-pose vertex streams on GPU so
-    /// `cohort_deform.wgsl` deforms the resident mesh vertex/normal buffers in-place with zero
-    /// CPU vertex re-uploads.
+    /// Configures frozen 32-byte `CohortDescriptor` and rest-pose vertex streams on GPU (zero CPU re-uploads).
     pub fn configure_structural_cohorts(
         &mut self,
         cohorts: &[CohortDescriptor],
@@ -348,18 +353,12 @@ impl PortalGpu {
         }
         self.ensure_cohort_deform();
         let mesh = self.mesh.as_ref().expect("mesh checked");
-        self.cohort_deform
-            .as_mut()
-            .expect("cohort_deform initialized")
-            .configure(
-                &self.device,
-                cohorts,
-                rest_vertices,
-                &mesh.vertex_buf,
-                &mesh.normal_buf,
-                mesh.vertex_count,
-                self.mesh_generation,
-            )
+        let res = self.cohort_deform.as_mut().expect("cohort_deform initialized").configure(
+            &self.device, cohorts, rest_vertices, &mesh.vertex_buf, &mesh.normal_buf,
+            mesh.vertex_count, self.mesh_generation,
+        );
+        if res.is_ok() { self.mark_dynamic_shadow_dirty(); }
+        res
     }
 
     /// Updates wind/tip forcing uniform for `cohort_deform.wgsl` (zero CPU vertex re-uploads).
@@ -424,9 +423,8 @@ impl PortalGpu {
 
     /// Clears resident structural cohort deformation state.
     pub fn clear_structural_cohorts(&mut self) {
-        if let Some(cd) = self.cohort_deform.as_mut() {
-            cd.clear();
-        }
+        if let Some(cd) = self.cohort_deform.as_mut() { cd.clear(); }
+        self.mark_dynamic_shadow_dirty();
     }
 
     /// Returns cumulative CPU vertex re-uploads performed since cohort configuration (always 0).

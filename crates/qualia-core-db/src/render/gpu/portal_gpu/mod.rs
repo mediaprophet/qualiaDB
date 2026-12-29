@@ -4,6 +4,7 @@ pub(super) mod anvil_profile;
 pub(super) mod biome_scatter;
 pub(super) mod cohort_deform;
 pub(super) mod constructors;
+pub(super) mod frame_graph_driver;
 pub(super) mod gi_ddgi;
 mod gi_ddgi_atlas;
 mod gi_ddgi_pipelines;
@@ -21,10 +22,19 @@ pub(super) mod init;
 mod init_pipelines;
 mod init_resources;
 pub(super) mod lighting_passes;
+pub(super) mod material_variants;
 pub(super) mod meshlet_dag_gpu;
+#[allow(unused_imports)]
+pub use material_variants::{
+    count_state_switches, resolve_iovr_override_flags, sort_draw_calls, BoundedPsoKeyRegistry,
+    DrawSortKey, MaterialVariantError, MaterialVariantKey, MaterialVariantSlot,
+    MaterialVariantTable, PsoKeyRegistryError, StateSwitchStats, UberShaderFeatureMask,
+    MAX_UBER_PSO_KEYS, MAX_VARIANT_SLOTS,
+};
 pub(super) mod msaa_foliage;
 pub(super) mod picking;
 pub(super) mod post_optics;
+pub(super) mod pso_cache;
 pub(super) mod readback;
 pub(super) mod refraction_glass;
 mod refraction_glass_pipelines;
@@ -42,6 +52,7 @@ mod svt_atlas;
 mod svt_feedback;
 pub(super) mod tensor_data;
 pub(super) mod terrain;
+pub(super) mod terrain_rvt;
 mod terrain_textures;
 pub(super) mod thermal_emf;
 pub(super) mod uniforms;

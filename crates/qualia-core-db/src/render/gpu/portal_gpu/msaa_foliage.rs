@@ -445,7 +445,7 @@ impl super::super::PortalGpu {
             pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
             pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
             pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-            pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+            pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
             for draw in &mesh.material_gpu.draws {
                 if draw.opacity_mode != crate::container_10d::OpacityMode::Mask {
                     continue;

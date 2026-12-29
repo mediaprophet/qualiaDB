@@ -268,7 +268,7 @@ impl PortalGpu {
             pass.set_vertex_buffer(1, mesh.normal_buf.slice(..));
             pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
             pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
-            pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+            pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
             for draw in &mesh.material_gpu.draws {
                 if draw.opacity_mode == OpacityMode::Blend {
                     continue;

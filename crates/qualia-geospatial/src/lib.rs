@@ -13,6 +13,7 @@ pub mod frame;
 pub mod geotiff;
 pub mod hilbert;
 pub mod isogloss;
+pub mod jp2_wavelet;
 pub mod manifest;
 #[cfg(feature = "native-io")]
 pub mod native_io;
@@ -29,10 +30,15 @@ pub use frame::{
     VERTICAL_DATUM_ELLIPSOIDAL,
 };
 pub use geotiff::{
-    compile_raster_to_m64, compile_raster_to_m64_with_codec, compute_canopy_height_model_zero_heap,
-    decode_terrain_rgb_mm, decode_terrarium_mm, encode_terrain_rgb, extract_cog_f32_window_zero_heap,
+    compile_raster_to_m64, compile_raster_to_m64_htj2k_lossy, compile_raster_to_m64_with_codec,
+    compute_canopy_height_model_zero_heap, decode_m64_htj2k_chunk, decode_terrain_rgb_mm,
+    decode_terrarium_mm, encode_terrain_rgb, extract_cog_f32_window_zero_heap,
     parse_cog_ifd_header_zero_heap, CogIfdHeader, CompressionCodec, ElevationRaster,
     IngestionError, CHUNK_CELL_COUNT, CHUNK_GRID_SIZE,
+};
+pub use jp2_wavelet::{
+    decode_htj2k_strata_chunk, dwt2d_53_forward, dwt2d_53_inverse, dwt2d_97_forward,
+    dwt2d_97_inverse, encode_htj2k_strata_chunk, Htj2kError, WaveletMode, HTJ2K_CHUNK_MAGIC,
 };
 pub use hilbert::{hilbert_to_xy, xy_to_hilbert};
 pub use isogloss::{

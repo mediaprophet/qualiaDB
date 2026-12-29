@@ -81,7 +81,7 @@ impl PortalGpu {
         height: u32,
         rgba8: &[u8],
     ) -> Result<Option<AlphaCoverageDiagnostics>, TextureUploadError> {
-        etalon_render::texture_residency::upload_rgba8(
+        let out = etalon_render::texture_residency::upload_rgba8(
             &self.device,
             &self.queue,
             &self.mip_generator,
@@ -106,7 +106,18 @@ impl PortalGpu {
                     .try_reserve_graphics(class, bytes)
                     .ok()
             },
-        )
+        )?;
+        if self.webgl2_material_layout.is_some() {
+            self.webgl2_rgba8_cache.insert(
+                source_digest,
+                super::material_webgl2::WebGl2Rgba8Source {
+                    width,
+                    height,
+                    rgba8: rgba8.to_vec(),
+                },
+            );
+        }
+        Ok(out)
     }
 
     /// Returns the active `etalon::Features` enabled on this GPU device (including hardware
@@ -249,6 +260,13 @@ impl PortalGpu {
         self.resident_textures.retain(|identity, _| {
             identity.source_digest != *source_digest || identity.color_space != color_space
         });
+        if !self
+            .resident_textures
+            .keys()
+            .any(|id| id.source_digest == *source_digest)
+        {
+            self.webgl2_rgba8_cache.remove(source_digest);
+        }
         self.resident_textures.len() != previous_len
     }
 
@@ -259,13 +277,23 @@ impl PortalGpu {
         color_space: TextureColorSpace,
         mip_semantic: super::texture_mips::TextureMipSemantic,
     ) -> bool {
-        self.resident_textures
+        let removed = self
+            .resident_textures
             .remove(&TextureIdentity {
                 source_digest: *source_digest,
                 color_space,
                 mip_semantic,
             })
-            .is_some()
+            .is_some();
+        if removed
+            && !self
+                .resident_textures
+                .keys()
+                .any(|id| id.source_digest == *source_digest)
+        {
+            self.webgl2_rgba8_cache.remove(source_digest);
+        }
+        removed
     }
 
     /// Evicts every resident GPU texture entry matching `source_digest` across all color spaces
@@ -274,6 +302,7 @@ impl PortalGpu {
         let previous_len = self.resident_textures.len();
         self.resident_textures
             .retain(|identity, _| identity.source_digest != *source_digest);
+        self.webgl2_rgba8_cache.remove(source_digest);
         self.resident_textures.len() != previous_len
     }
 }

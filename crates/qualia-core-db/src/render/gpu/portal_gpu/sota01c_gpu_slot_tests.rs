@@ -285,3 +285,51 @@ fn gpu_skl2_live_actor_advances_joint_motors_and_dispatches_exoskeletal_compute(
     }
     gpu.render(0.4, &SystemTelemetry::default()).expect("render live SKL2 skinned slot");
 }
+
+#[test]
+fn slot_instances_update_skips_mesh_dirty_short_circuits_unchanged_and_culls_empty() {
+    use crate::render::portal::slot_residency::SlotTransform;
+
+    let mut store = SlotResidencyStore::new(1024 * 1024);
+    store.add_asset_slot("slot-a", tri_payload(0.0, 0)).unwrap();
+    assert_eq!(store.dirty_slot_ids(), vec!["slot-a"]);
+    store.mark_clean("slot-a");
+    assert!(store.dirty_slot_ids().is_empty() && store.instance_dirty_slot_ids().is_empty());
+
+    let xf = vec![SlotTransform { translation: [1.0, 2.0, 3.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] }];
+    store.set_slot_instances("slot-a", xf.clone()).unwrap();
+    assert!(store.dirty_slot_ids().is_empty());
+    assert_eq!(store.instance_dirty_slot_ids(), vec!["slot-a"]);
+    assert!(store.slot_instances_explicit("slot-a"));
+    store.mark_instances_clean("slot-a");
+    assert!(store.instance_dirty_slot_ids().is_empty());
+
+    // Identical transform set must short-circuit with zero uploaded bytes and stay clean.
+    store.set_slot_instances("slot-a", xf).unwrap();
+    assert_eq!(store.metrics().last_op_bytes_uploaded, 0);
+    assert!(store.dirty_slot_ids().is_empty() && store.instance_dirty_slot_ids().is_empty());
+
+    let Ok(mut gpu) = PortalGpu::new_offscreen(64, 64, 0) else { return; };
+    gpu.set_clear_color(0.0, 0.0, 0.0, 1.0);
+    gpu.set_camera_target(0.0, 0.0, 2.5, 0.0, 0.0, 0.0);
+    let red = SlotPayload::Encoded10d {
+        bytes: compiled_quad_10d(-0.8, 0.8, -0.8, 0.8, 55, [0.95, 0.05, 0.05]),
+        rgba: [1.0, 0.1, 0.1, 1.0], lod_level: 0,
+    }.decode().unwrap();
+    assert_eq!(upload_decoded_slot(&mut gpu, "slot-red", &red), 1);
+
+    // Empty transform list must cull to 0 drawn instances (zero phantom identity draw).
+    assert_eq!(gpu.set_resident_slot_instances_culled("slot-red", &[]).unwrap(), 0);
+    let mut rgba = vec![0u8; gpu.required_rgba8_bytes()];
+    gpu.render(0.1, &SystemTelemetry::default()).expect("render culled slot");
+    gpu.read_rgba8_into(&mut rgba).expect("readback culled slot");
+    assert_eq!(count_channel_dominant_pixels(&rgba, 0), 0);
+
+    // Re-populating instances restores visible pixels without re-uploading mesh (generation stays 1).
+    let identity = [([0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0])];
+    assert_eq!(gpu.set_resident_slot_instances_culled("slot-red", &identity).unwrap(), 1);
+    assert_eq!(gpu.resident_slot_generation("slot-red"), Some(1));
+    gpu.render(0.2, &SystemTelemetry::default()).expect("render restored slot");
+    gpu.read_rgba8_into(&mut rgba).expect("readback restored slot");
+    assert!(count_channel_dominant_pixels(&rgba, 0) > 50);
+}

@@ -126,7 +126,9 @@ pub enum SectionType {
     ClusterDag = 23,
     /// Sparse signed-distance bricks (`SDFB`).
     SignedDistanceBrick = 24,
-    // Slots 25–27 are reserved for new typed field sections.
+    /// `QMSH v2` (`b"QMS2"`) SIMD-delta + FIFO triangle-coded quantized mesh.
+    QuantizedMeshV2 = 25,
+    // Slots 26–27 are reserved for new typed field sections.
 }
 
 impl SectionType {
@@ -140,7 +142,7 @@ impl SectionType {
     #[allow(non_upper_case_globals)]
     pub const SpecReservedCorrespondenceMap: Self = Self::CorrespondenceMap;
 
-    /// Decode a section-type tag (0–23); `None` for unknown values.
+    /// Decode a section-type tag (0–25); `None` for unknown values.
     #[inline]
     pub const fn from_u8(raw: u8) -> Option<SectionType> {
         match raw {
@@ -169,6 +171,7 @@ impl SectionType {
             22 => Some(SectionType::VoxelLattice),
             23 => Some(SectionType::ClusterDag),
             24 => Some(SectionType::SignedDistanceBrick),
+            25 => Some(SectionType::QuantizedMeshV2),
             _ => None,
         }
     }
@@ -200,6 +203,7 @@ impl SectionType {
                 | SectionType::VoxelLattice
                 | SectionType::ClusterDag
                 | SectionType::SignedDistanceBrick
+                | SectionType::QuantizedMeshV2
         )
     }
 }
@@ -210,7 +214,10 @@ fn sdfb_section_slot_is_registered_without_consuming_neighboring_slots() {
     assert_eq!(SectionType::SignedDistanceBrick as u8, 24);
     assert_eq!(SectionType::from_u8(24), Some(SectionType::SignedDistanceBrick));
     assert!(SectionType::SignedDistanceBrick.is_implemented());
-    assert!((25..=27).all(|slot| SectionType::from_u8(slot).is_none()));
+    assert_eq!(SectionType::QuantizedMeshV2 as u8, 25);
+    assert_eq!(SectionType::from_u8(25), Some(SectionType::QuantizedMeshV2));
+    assert!(SectionType::QuantizedMeshV2.is_implemented());
+    assert!((26..=27).all(|slot| SectionType::from_u8(slot).is_none()));
 }
 
 /// Alignment tier for a section's start offset. The tier determines the

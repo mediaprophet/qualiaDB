@@ -4,6 +4,7 @@
 //! Human-rights, fiduciary, guardianship, and human-agency vocabulary exclusively.
 //! Zero hardcoded caps on adapter or display counts; naive AFR is disallowed fail-closed.
 
+pub mod frame_graph_affinity;
 pub mod residency;
 pub mod scheduler;
 #[cfg(test)]

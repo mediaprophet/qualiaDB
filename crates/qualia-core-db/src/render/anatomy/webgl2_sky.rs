@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Fullscreen analytic sky for the WebGL2 fallback renderer.
 
 use wasm_bindgen::JsValue;
@@ -188,12 +189,6 @@ impl WebGl2Sky {
         gl.draw_arrays(WebGl2RenderingContext::TRIANGLES, 0, 3);
         gl.bind_vertex_array(None);
         gl.enable(WebGl2RenderingContext::DEPTH_TEST);
-        let error = gl.get_error();
-        if error != WebGl2RenderingContext::NO_ERROR {
-            return Err(JsValue::from_str(&format!(
-                "webgl2_sky_draw_error_{error:#x}"
-            )));
-        }
         Ok(())
     }
 }

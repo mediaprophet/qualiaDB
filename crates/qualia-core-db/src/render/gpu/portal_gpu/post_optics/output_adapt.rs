@@ -1,9 +1,9 @@
-//! Copyright (c) 2026 Timothy Charles Holborn. CC BY-NC-ND 4.0.
-//!
-//! WP-SOTA-16 Output Adaptation (`output_adaptation_out01_06.wgsl`) runtime:
-//! executes `ObserverLensUniform` (Modes 0..=5), 32^3 3D LUT color grading, and post-LUT
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! Output Adaptation (`output_adaptation_out01_06.wgsl`) runtime:
+//! executes `ObserverLensUniform` (Modes 0..=5), 3D LUT color grading, and post-LUT
 //! `OUT-05` Harding `< 3.0 Hz` temporal flash regulation directly on GPU (`4/14` WebGL2 TUs).
 
+use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass};
 use etalon::util::DeviceExt;
 use etalon_render::output_adaptation::{
     OutputAdaptationMode, OutputAdaptationUniforms, OutputTonemapCurve, OUTPUT_ADAPTATION_WGSL,
@@ -14,12 +14,14 @@ use etalon_render::{ObserverLensMode, ObserverLensUniform};
 struct OutputAdaptTargets {
     width: u32,
     height: u32,
+    format: etalon::TextureFormat,
     prev_tex: etalon::Texture,
     prev_view: etalon::TextureView,
     scratch_tex: etalon::Texture,
     scratch_view: etalon::TextureView,
     aux_tex: etalon::Texture,
     aux_view: etalon::TextureView,
+    _reservation: VramReservation<'static>,
     has_prev: bool,
 }
 
@@ -30,6 +32,7 @@ pub(super) struct OutputAdaptGpu {
     lens_buf: etalon::Buffer,
     _lut_tex: etalon::Texture,
     lut_view: etalon::TextureView,
+    _lut_reservation: VramReservation<'static>,
     sampler: etalon::Sampler,
     targets: Option<OutputAdaptTargets>,
     pub(super) params: OutputAdaptationUniforms,
@@ -46,7 +49,7 @@ impl OutputAdaptGpu {
         width: u32,
         height: u32,
         sdr_format: etalon::TextureFormat,
-    ) -> Self {
+    ) -> Result<Self, String> {
         let frag = etalon::ShaderStages::FRAGMENT;
         let tex2d = |binding| etalon::BindGroupLayoutEntry {
             binding,
@@ -140,7 +143,7 @@ impl OutputAdaptGpu {
             contents: bytemuck::bytes_of(&lens),
             usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
         });
-        let (lut_tex, lut_view) = create_identity_lut_3d(device, queue, 8);
+        let (lut_tex, lut_view, lut_reservation) = create_identity_lut_3d(device, queue, 8)?;
         let sampler = device.create_sampler(&etalon::SamplerDescriptor {
             label: Some("portal-oa-linear-clamp"),
             address_mode_u: etalon::AddressMode::ClampToEdge,
@@ -151,13 +154,14 @@ impl OutputAdaptGpu {
             mipmap_filter: etalon::MipmapFilterMode::Nearest,
             ..Default::default()
         });
-        Self {
+        Ok(Self {
             layout,
             pipe,
             params_buf,
             lens_buf,
             _lut_tex: lut_tex,
             lut_view,
+            _lut_reservation: lut_reservation,
             sampler,
             targets: None,
             params,
@@ -165,7 +169,7 @@ impl OutputAdaptGpu {
             enabled: false,
             harding_enabled: false,
             frame_counter: 0,
-        }
+        })
     }
 
     pub(super) fn is_active(&self) -> bool {
@@ -184,22 +188,30 @@ impl OutputAdaptGpu {
         width: u32,
         height: u32,
         format: etalon::TextureFormat,
-    ) {
+    ) -> Result<(), String> {
         if self
             .targets
             .as_ref()
-            .is_some_and(|t| t.width == width && t.height == height)
+            .is_some_and(|t| t.width == width && t.height == height && t.format == format)
         {
-            return;
+            return Ok(());
         }
+        // Release previous reservation before admitting resized targets.
+        self.targets = None;
+        let bpp = u64::from(format.block_copy_size(None).unwrap_or(8));
+        let pixels = u64::from(width)
+            .checked_mul(u64::from(height))
+            .ok_or_else(|| "output_adapt target pixel count overflow".to_string())?;
+        let target_bytes = pixels
+            .checked_mul(bpp.saturating_mul(2).saturating_add(4))
+            .ok_or_else(|| "output_adapt target byte size overflow".to_string())?;
+        let reservation = global_vram_ledger()
+            .try_reserve_graphics(VramResourceClass::FrameTarget, target_bytes)
+            .map_err(|e| format!("output_adapt target VRAM admission failed: {e}"))?;
         let mk = |label, fmt| {
             device.create_texture(&etalon::TextureDescriptor {
                 label: Some(label),
-                size: etalon::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
+                size: etalon::Extent3d { width, height, depth_or_array_layers: 1 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: etalon::TextureDimension::D2,
@@ -217,14 +229,17 @@ impl OutputAdaptGpu {
         self.targets = Some(OutputAdaptTargets {
             width,
             height,
+            format,
             prev_tex,
             prev_view,
             scratch_tex,
             scratch_view,
             aux_tex,
             aux_view,
+            _reservation: reservation,
             has_prev: false,
         });
+        Ok(())
     }
 
     pub(super) fn upload_aux_emf_rgba8(
@@ -238,12 +253,9 @@ impl OutputAdaptGpu {
     ) -> Result<(), String> {
         let expected = (width as usize) * (height as usize) * 4;
         if rgba8.len() != expected {
-            return Err(format!(
-                "aux EMF buffer len {} != expected {expected}",
-                rgba8.len()
-            ));
+            return Err(format!("aux EMF buffer len {} != expected {expected}", rgba8.len()));
         }
-        self.ensure_targets(device, width, height, format);
+        self.ensure_targets(device, width, height, format)?;
         if let Some(t) = self.targets.as_ref() {
             queue.write_texture(
                 t.aux_tex.as_image_copy(),
@@ -253,11 +265,7 @@ impl OutputAdaptGpu {
                     bytes_per_row: Some(width * 4),
                     rows_per_image: Some(height),
                 },
-                etalon::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
+                etalon::Extent3d { width, height, depth_or_array_layers: 1 },
             );
         }
         Ok(())
@@ -279,99 +287,53 @@ impl OutputAdaptGpu {
         let w = target_tex.width();
         let h = target_tex.height();
         let fmt = target_tex.format();
-        self.ensure_targets(device, w, h, fmt);
+        if let Err(err) = self.ensure_targets(device, w, h, fmt) {
+            log::warn!("output_adapt target allocation refused: {err}");
+            return false;
+        }
         let Some(targets) = self.targets.as_mut() else {
             return false;
         };
-
+        let ext = etalon::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
         let (src_view, tonemap_curve) = if let Some(hdr_v) = linear_hdr_src {
             let curve = if self.lens.mode == ObserverLensMode::HumanPhotopic as u32 {
                 OutputTonemapCurve::Agx
             } else {
-                // False-color / spectral / assistive lenses output display-range linear sRGB.
                 OutputTonemapCurve::Bypass
             };
             (hdr_v, curve)
         } else {
-            encoder.copy_texture_to_texture(
-                target_tex.as_image_copy(),
-                targets.scratch_tex.as_image_copy(),
-                etalon::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-            );
+            encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.scratch_tex.as_image_copy(), ext);
             (&targets.scratch_view, OutputTonemapCurve::Bypass)
         };
         if !targets.has_prev {
-            encoder.copy_texture_to_texture(
-                target_tex.as_image_copy(),
-                targets.prev_tex.as_image_copy(),
-                etalon::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-            );
+            encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.prev_tex.as_image_copy(), ext);
         }
-
         let requested_mode = OutputAdaptationMode::from_u32(self.params.mode_flags[0]);
         let mode = match requested_mode {
             Some(OutputAdaptationMode::Out06WebGl2Atlas) => OutputAdaptationMode::Out06WebGl2Atlas,
-            Some(OutputAdaptationMode::Out07MultiFrustumDisplay) => {
-                OutputAdaptationMode::Out07MultiFrustumDisplay
-            }
-            _ if self.harding_enabled && targets.has_prev => {
-                OutputAdaptationMode::Out05HardingTemporal
-            }
+            Some(OutputAdaptationMode::Out07MultiFrustumDisplay) => OutputAdaptationMode::Out07MultiFrustumDisplay,
+            _ if self.harding_enabled && targets.has_prev => OutputAdaptationMode::Out05HardingTemporal,
             _ => OutputAdaptationMode::Out01Rec2020Hdr,
         };
         self.frame_counter = self.frame_counter.wrapping_add(1);
         self.params = self.params.with_tonemap(tonemap_curve);
         self.params.mode_flags[0] = mode.as_u32();
         self.params.exposure_dither_nits_frame[3] = self.frame_counter as f32;
-        self.params.viewport_px_inv = [
-            w as f32,
-            h as f32,
-            1.0 / (w.max(1) as f32),
-            1.0 / (h.max(1) as f32),
-        ];
+        self.params.viewport_px_inv = [w as f32, h as f32, 1.0 / (w.max(1) as f32), 1.0 / (h.max(1) as f32)];
         queue.write_buffer(&self.params_buf, 0, bytemuck::bytes_of(&self.params));
         queue.write_buffer(&self.lens_buf, 0, bytemuck::bytes_of(&self.lens));
-
         let bg = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-oa-bind"),
             layout: &self.layout,
             entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: etalon::BindingResource::Sampler(&self.sampler),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: etalon::BindingResource::TextureView(src_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 2,
-                    resource: etalon::BindingResource::TextureView(&targets.prev_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 3,
-                    resource: self.params_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 5,
-                    resource: self.lens_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 6,
-                    resource: etalon::BindingResource::TextureView(&targets.aux_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 7,
-                    resource: etalon::BindingResource::TextureView(&self.lut_view),
-                },
+                etalon::BindGroupEntry { binding: 0, resource: etalon::BindingResource::Sampler(&self.sampler) },
+                etalon::BindGroupEntry { binding: 1, resource: etalon::BindingResource::TextureView(src_view) },
+                etalon::BindGroupEntry { binding: 2, resource: etalon::BindingResource::TextureView(&targets.prev_view) },
+                etalon::BindGroupEntry { binding: 3, resource: self.params_buf.as_entire_binding() },
+                etalon::BindGroupEntry { binding: 5, resource: self.lens_buf.as_entire_binding() },
+                etalon::BindGroupEntry { binding: 6, resource: etalon::BindingResource::TextureView(&targets.aux_view) },
+                etalon::BindGroupEntry { binding: 7, resource: etalon::BindingResource::TextureView(&self.lut_view) },
             ],
         });
         {
@@ -381,10 +343,7 @@ impl OutputAdaptGpu {
                     view: target_view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: etalon::Operations {
-                        load: etalon::LoadOp::Clear(etalon::Color::BLACK),
-                        store: etalon::StoreOp::Store,
-                    },
+                    ops: etalon::Operations { load: etalon::LoadOp::Clear(etalon::Color::BLACK), store: etalon::StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
@@ -395,15 +354,7 @@ impl OutputAdaptGpu {
             rpass.set_bind_group(0, &bg, &[]);
             rpass.draw(0..3, 0..1);
         }
-        encoder.copy_texture_to_texture(
-            target_tex.as_image_copy(),
-            targets.prev_tex.as_image_copy(),
-            etalon::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
+        encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.prev_tex.as_image_copy(), ext);
         targets.has_prev = true;
         true
     }
@@ -413,9 +364,17 @@ fn create_identity_lut_3d(
     device: &etalon::Device,
     queue: &etalon::Queue,
     dim: u32,
-) -> (etalon::Texture, etalon::TextureView) {
+) -> Result<(etalon::Texture, etalon::TextureView, VramReservation<'static>), String> {
+    let bytes = u64::from(dim)
+        .checked_mul(u64::from(dim))
+        .and_then(|v| v.checked_mul(u64::from(dim)))
+        .and_then(|v| v.checked_mul(4))
+        .ok_or_else(|| "output_adapt LUT size overflow".to_string())?;
+    let reservation = global_vram_ledger()
+        .try_reserve_graphics(VramResourceClass::FrameTarget, bytes)
+        .map_err(|e| format!("output_adapt LUT VRAM admission failed: {e}"))?;
     let mut data = Vec::with_capacity((dim * dim * dim * 4) as usize);
-    let denom = (dim.saturating_sub(1)).max(1) as f32;
+    let denom = dim.saturating_sub(1).max(1) as f32;
     for b in 0..dim {
         for g in 0..dim {
             for r in 0..dim {
@@ -426,13 +385,10 @@ fn create_identity_lut_3d(
             }
         }
     }
+    let size = etalon::Extent3d { width: dim, height: dim, depth_or_array_layers: dim };
     let tex = device.create_texture(&etalon::TextureDescriptor {
         label: Some("portal-lut-3d-identity"),
-        size: etalon::Extent3d {
-            width: dim,
-            height: dim,
-            depth_or_array_layers: dim,
-        },
+        size,
         mip_level_count: 1,
         sample_count: 1,
         dimension: etalon::TextureDimension::D3,
@@ -443,17 +399,9 @@ fn create_identity_lut_3d(
     queue.write_texture(
         tex.as_image_copy(),
         &data,
-        etalon::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(dim * 4),
-            rows_per_image: Some(dim),
-        },
-        etalon::Extent3d {
-            width: dim,
-            height: dim,
-            depth_or_array_layers: dim,
-        },
+        etalon::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(dim * 4), rows_per_image: Some(dim) },
+        size,
     );
     let view = tex.create_view(&etalon::TextureViewDescriptor::default());
-    (tex, view)
+    Ok((tex, view, reservation))
 }

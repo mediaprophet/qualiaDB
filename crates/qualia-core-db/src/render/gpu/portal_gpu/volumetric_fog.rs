@@ -11,7 +11,9 @@ use etalon_render::{
 };
 
 use super::volumetric_fog_composite::FroxelCompositeGpu;
-pub use super::volumetric_fog_plume::{FogPlumeSource, WindAdvectionSnapshot};
+pub use super::volumetric_fog_plume::{
+    FogPlumeSource, FroxelLocalEmitterGpu, FroxelLocalEmitterUniformGpu, WindAdvectionSnapshot,
+};
 use super::volumetric_fog_plume::{
     create_froxel_fog_layout, plume_volume_dims_for_tier, tier_enables_volumetric_fog,
     upload_plume_volume_3d,
@@ -31,6 +33,7 @@ struct FroxelVolumeResources {
     dims: [u32; 3],
     uniform_buf: etalon::Buffer,
     sun_cascade_buf: etalon::Buffer,
+    local_emitter_buf: etalon::Buffer,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     froxel_tex: etalon::Texture,
     froxel_storage_view: etalon::TextureView,
@@ -55,6 +58,7 @@ pub(crate) struct VolumetricFogGpu {
     tier: FroxelHardwareTier,
     uniform: FroxelFogUniform,
     sun_cascade: FroxelSunShadowUniform,
+    local_emitters: FroxelLocalEmitterUniformGpu,
     last_summary: Option<VolumetricFogPassSummary>,
 }
 
@@ -91,6 +95,7 @@ impl VolumetricFogGpu {
                 tier: FroxelHardwareTier::H3,
                 uniform,
                 sun_cascade,
+                local_emitters: FroxelLocalEmitterUniformGpu::default(),
                 last_summary: None,
             };
         }
@@ -127,6 +132,7 @@ impl VolumetricFogGpu {
             tier: FroxelHardwareTier::H3,
             uniform,
             sun_cascade,
+            local_emitters: FroxelLocalEmitterUniformGpu::default(),
             last_summary: None,
         }
     }
@@ -143,6 +149,15 @@ impl VolumetricFogGpu {
     pub(crate) fn set_plume_sources(&mut self, sources: &[FogPlumeSource]) {
         self.plume_sources = sources.to_vec();
         self.plume_dirty = true;
+    }
+
+    pub(crate) fn set_local_emitters(&mut self, emitters: &[FroxelLocalEmitterGpu]) {
+        self.local_emitters = FroxelLocalEmitterUniformGpu::from_slice(emitters);
+        if self.local_emitters.counts_and_pad[0] > 0 {
+            self.uniform.grid_dims_flags[3] |= 0b100;
+        } else {
+            self.uniform.grid_dims_flags[3] &= !0b100;
+        }
     }
 
     fn ensure_resources(&mut self, device: &etalon::Device, tier: FroxelHardwareTier) -> bool {
@@ -165,6 +180,11 @@ impl VolumetricFogGpu {
         let sun_cascade_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
             label: Some("portal-froxel-sun-cascade"),
             contents: bytemuck::bytes_of(&self.sun_cascade),
+            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
+        });
+        let local_emitter_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
+            label: Some("portal-froxel-local-emitters"),
+            contents: bytemuck::bytes_of(&self.local_emitters),
             usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
         });
         let froxel_tex = device.create_texture(&etalon::TextureDescriptor {
@@ -218,6 +238,7 @@ impl VolumetricFogGpu {
             dims,
             uniform_buf,
             sun_cascade_buf,
+            local_emitter_buf,
             froxel_tex,
             froxel_storage_view,
             froxel_sampled_view,
@@ -328,6 +349,11 @@ impl VolumetricFogGpu {
             0,
             bytemuck::bytes_of(&self.sun_cascade),
         );
+        queue.write_buffer(
+            &res.local_emitter_buf,
+            0,
+            bytemuck::bytes_of(&self.local_emitters),
+        );
         let bind_group = device.create_bind_group(&etalon::BindGroupDescriptor {
             label: Some("portal-froxel-fog-bind"),
             layout,
@@ -359,6 +385,10 @@ impl VolumetricFogGpu {
                 etalon::BindGroupEntry {
                     binding: 6,
                     resource: etalon::BindingResource::TextureView(&res.froxel_storage_view),
+                },
+                etalon::BindGroupEntry {
+                    binding: 7,
+                    resource: res.local_emitter_buf.as_entire_binding(),
                 },
             ],
         });

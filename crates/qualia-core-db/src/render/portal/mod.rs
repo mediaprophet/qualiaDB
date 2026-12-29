@@ -125,6 +125,11 @@ pub(crate) use scene_mesh::BodyMeshAccum;
 pub(crate) use scene_mesh::SceneMeshAccum;
 mod capabilities;
 pub use capabilities::probe_portal_graphics;
+pub mod headless_stepper;
+pub use headless_stepper::{
+    HeadlessFrameState, HeadlessFrameStepper, HeadlessStepperConfig, HeadlessStepperError,
+    HeadlessSubframeState,
+};
 mod exposure;
 mod graphics;
 mod part_vertices;

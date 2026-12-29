@@ -38,6 +38,7 @@ pub mod manifold_identity_container;
 pub mod material_container;
 pub mod material_m64_emf;
 pub mod material_mat5;
+pub mod material_mat6;
 pub mod material_section;
 mod material_section_codec;
 pub use manifold_identity_container::{
@@ -55,6 +56,7 @@ pub mod multiscale_strata_section;
 pub mod node_section;
 pub mod normal_section;
 pub mod provenance_section;
+pub mod qmsh_v2;
 pub mod sdf_brick_section;
 pub mod section;
 pub mod skeletal_container;
@@ -215,6 +217,17 @@ pub use material_mat5::{
     MAT5_FLAG_NORMAL_ALPHA_HEIGHT, MAT5_FLAG_OCCLUSION_RED_HEIGHT, MAT5_FLAG_THIN_WALLED,
     MAT5_KNOWN_FLAGS, MATERIAL_V5_EXTENSION_SIZE, MATERIAL_V5_RECORD_SIZE,
     MATERIAL_V5_SECTION_VERSION,
+};
+pub use material_mat6::{
+    decode_mat6_section_into, encode_mat6_section, mat6_encoded_len, pack_emissive_role_and_unit,
+    DecodedMat6Section, Mat6EmissiveRole, Mat6EmissiveUnit, Mat6MaterialHeader, Mat6MaterialInput,
+    Mat6SectionError, Mat6SectionHeader, Mat6SlabKind, Mat6SlabRecord, MAGIC_MAT6,
+    MATERIAL_V6_SECTION_VERSION, MAT6_COLD_CBLD_ABSENT, MAT6_COLD_CBLD_PRESENT,
+    MAT6_EMISSIVE_KNOWN_BITS, MAT6_EMISSIVE_ROLE_MASK, MAT6_EMISSIVE_UNIT_MASK,
+    MAT6_EMISSIVE_UNIT_SHIFT, MAT6_MATERIAL_HEADER_SIZE, MAT6_SECTION_HEADER_SIZE,
+    MAT6_SLAB_FLAG_DOUBLE_SIDED, MAT6_SLAB_FLAG_EMISSIVE_ROLE_MASK,
+    MAT6_SLAB_FLAG_EMISSIVE_ROLE_SHIFT, MAT6_SLAB_FLAG_THIN_WALLED, MAT6_SLAB_KNOWN_FLAGS,
+    MAT6_SLAB_RECORD_SIZE, MAX_MAT6_MATERIALS, MAX_MAT6_SLABS_PER_MATERIAL,
 };
 pub use material_section::{
     decode_mat4_emf_companion_bindings_into, decode_material_section_into,

@@ -23,6 +23,7 @@ pub(super) struct ResidentSlotGpuMesh {
     pub(super) generation: u64,
     pub(super) buffers: etalon_render::mesh::MeshBuffers<VramReservation<'static>>,
     pub(super) material_gpu: MaterialGpu,
+    pub(super) webgl2_material_bgs: Option<super::super::material_webgl2::WebGl2MaterialGpuSet>,
     pub(super) instances: GpuInstanceStream,
     pub(super) resident_bytes: u64,
     pub(super) instance_bytes: u64,
@@ -82,7 +83,7 @@ fn bind_slot_geometry<'a>(pass: &mut etalon::RenderPass<'a>, slot: &'a ResidentS
     pass.set_vertex_buffer(3, slot.buffers.tangent_buf.slice(..));
     pass.set_vertex_buffer(4, slot.buffers.uv_buf.slice(..));
     pass.set_vertex_buffer(5, slot.buffers.skin_morph_buf.slice(..));
-    pass.set_index_buffer(slot.buffers.index_buf.slice(..), etalon::IndexFormat::Uint32);
+    pass.set_index_buffer(slot.buffers.index_buf.slice(..), slot.buffers.index_format);
 }
 
 impl PortalGpu {
@@ -147,6 +148,21 @@ impl PortalGpu {
                 &self.device, positions, colors, normals, tangent_slice, uvs, indices, reservation,
             )?
         };
+        let webgl2_material_bgs = if let Some(gl_layout) = self.webgl2_material_layout.as_ref() {
+            Some(super::super::material_webgl2::build_webgl2_material_set_checked(
+                &self.device,
+                &self.queue,
+                gl_layout,
+                &self.material_texture_defaults,
+                &self.resident_textures,
+                &self.webgl2_rgba8_cache,
+                &sorted_mats,
+                &material_gpu,
+                &mut self.fallback_counters,
+            )?)
+        } else {
+            None
+        };
         let table = &mut self.skinning.slot_buffers;
         let (generation, instances, instance_bytes) = if let Some(prev) = table.slots.remove(id) {
             table.total_resident_bytes = table.total_resident_bytes.saturating_sub(prev.resident_bytes.saturating_add(prev.instance_bytes));
@@ -158,7 +174,7 @@ impl PortalGpu {
         };
         table.total_resident_bytes = table.total_resident_bytes.saturating_add(geom_bytes.saturating_add(instance_bytes));
         table.slots.insert(id.to_string(), ResidentSlotGpuMesh {
-            generation, buffers, material_gpu, instances, resident_bytes: geom_bytes, instance_bytes, lod_level,
+            generation, buffers, material_gpu, webgl2_material_bgs, instances, resident_bytes: geom_bytes, instance_bytes, lod_level,
         });
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
@@ -189,6 +205,31 @@ impl PortalGpu {
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
         Ok(slot.instances.count())
+    }
+
+    /// Updates `slot_id`'s GPU instance buffer, drawing `0` instances when `transforms` is empty.
+    pub fn set_resident_slot_instances_culled(
+        &mut self,
+        slot_id: &str,
+        transforms: &[([f32; 3], [f32; 4], [f32; 3])],
+    ) -> Result<u32, String> {
+        let id = slot_id.trim();
+        if !transforms.is_empty() {
+            return self.set_resident_slot_instances(id, transforms);
+        }
+        let table = &mut self.skinning.slot_buffers;
+        let slot = table
+            .slots
+            .get_mut(id)
+            .ok_or_else(|| format!("resident slot not found on GPU: {id}"))?;
+        slot.instances
+            .replace_culled_packed(&self.device, &self.queue, &self.mesh_instance_layout, &[])
+            .map_err(|e| format!("slot instance cull update failed: {e:?}"))?;
+        table.total_resident_bytes = table.total_resident_bytes.saturating_sub(slot.instance_bytes);
+        slot.instance_bytes = 0;
+        self.shadow_map_dirty = true;
+        self.local_shadow_dirty = true;
+        Ok(0)
     }
 
     /// Physically drops `slot_id`'s `etalon::Buffer`s and `VramReservation<'static>` (`ENF-08`).
@@ -237,7 +278,16 @@ impl PortalGpu {
                     pass.set_pipeline(mesh_pipe.select_for_draw_depth(key.0, key.1, rev_z));
                     active_key = Some(key);
                 }
-                pass.set_bind_group(2, &slot.material_gpu.material_bind_groups[draw.material_index], &[draw.material_offset]);
+                let mat_bg = if !hdr {
+                    slot.webgl2_material_bgs
+                        .as_ref()
+                        .map_or(&slot.material_gpu.material_bind_groups[draw.material_index], |g| {
+                            &g.bind_groups[draw.material_index]
+                        })
+                } else {
+                    &slot.material_gpu.material_bind_groups[draw.material_index]
+                };
+                pass.set_bind_group(2, mat_bg, &[draw.material_offset]);
                 pass.draw_indexed(draw.first_index..draw.first_index.saturating_add(draw.index_count), 0, 0..inst_count);
                 trace_counts.mesh_opaque_draws = trace_counts.mesh_opaque_draws.saturating_add(1);
             }
@@ -264,7 +314,16 @@ impl PortalGpu {
                     pass.set_pipeline(blend_pipe.select_for_draw_depth(draw.missing_material_maps, true, rev_z));
                     active_variant = Some(draw.missing_material_maps);
                 }
-                pass.set_bind_group(2, &slot.material_gpu.material_bind_groups[draw.material_index], &[draw.material_offset]);
+                let mat_bg = if !hdr {
+                    slot.webgl2_material_bgs
+                        .as_ref()
+                        .map_or(&slot.material_gpu.material_bind_groups[draw.material_index], |g| {
+                            &g.bind_groups[draw.material_index]
+                        })
+                } else {
+                    &slot.material_gpu.material_bind_groups[draw.material_index]
+                };
+                pass.set_bind_group(2, mat_bg, &[draw.material_offset]);
                 pass.draw_indexed(draw.first_index..draw.first_index.saturating_add(draw.index_count), 0, 0..inst_count);
                 trace_counts.mesh_blend_draws = trace_counts.mesh_blend_draws.saturating_add(1);
             }

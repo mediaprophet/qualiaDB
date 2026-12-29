@@ -9,6 +9,7 @@ pub mod effects;
 pub mod identity;
 pub mod lifecycle;
 pub mod memory;
+pub mod render_fx_sdk;
 pub mod sdk;
 pub mod ui_vec_sdk;
 pub mod version;
@@ -30,6 +31,11 @@ pub use lifecycle::{
     SentinelPolicyGate, VibeTrap,
 };
 pub use memory::{BorrowedSliceView, CallerOutputSlice, NQuin48, PrimitiveKind, ResourceHandle};
+pub use render_fx_sdk::{
+    lint_vibe_cartridge_source, strip_preview_rig_for_scope, AnvilTier, EffectScope,
+    EffectSheetEntry, EmissiveResolution, EmissiveRole, FxPolicyError, LintViolation,
+    VIBE_RENDER_FX_NAMESPACES, VIBE_RENDER_FX_TARGETS,
+};
 pub use sdk::{
     VIBE_HAS_POSTCONDITION_IRI, VIBE_HAS_PRECONDITION_IRI, VIBE_PRESERVES_INVARIANT_IRI,
     VIBE_PUBLIC_CONTEXT_IRI,

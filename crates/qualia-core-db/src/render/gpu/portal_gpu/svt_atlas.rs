@@ -411,33 +411,30 @@ impl PortalGpu {
             .unwrap_or(&[])
     }
 
+    /// Active `@group(1) @binding(3..=5)` SVT bindings (1x1 defaults when SVT is inactive).
+    #[allow(dead_code)]
+    pub(crate) fn svt_group1_bindings(&self) -> super::super::material_textures::SvtGroup1Bindings<'_> {
+        self.svt.as_ref().map_or_else(
+            || self.material_texture_defaults.svt_default_group1_bindings(),
+            |s| s.active_group1_bindings(&self.material_texture_defaults),
+        )
+    }
+
+    /// Rebinds `@group(2)` material texture slots without overwriting `emissive_map` (`@binding(5)`).
     pub(super) fn rebind_svt_materials_if_needed(&mut self) -> Result<(), String> {
-        let Some(svt) = self.svt.as_mut() else {
-            return Ok(());
-        };
-        if !svt.take_needs_material_rebind() {
-            return Ok(());
-        }
+        let Some(svt) = self.svt.as_mut() else { return Ok(()); };
+        if !svt.take_needs_material_rebind() { return Ok(()); }
         if let Some(mesh) = self.mesh.as_mut() {
             for (mat_idx, mat) in mesh.material_records.iter().enumerate() {
                 let ov = svt.slot_override_for_digest(&mat.base_color_texture);
                 let slots = resolve_material_slots(
-                    mat_idx,
-                    mat,
-                    &self.material_texture_defaults,
-                    &self.resident_textures,
-                    ov,
-                    &mut self.fallback_counters,
+                    mat_idx, mat, &self.material_texture_defaults, &self.resident_textures,
+                    ov, &mut self.fallback_counters,
                 )?;
                 mesh.material_gpu.rebind_material_slots(
-                    &self.device,
-                    &self.mesh_material_layout,
-                    mat_idx,
-                    slots,
+                    &self.device, &self.mesh_material_layout, mat_idx, slots,
                 );
-                if ov.is_none() {
-                    clear_material_svt_uniforms(&self.queue, &mesh.material_gpu, mat_idx);
-                }
+                if ov.is_none() { clear_material_svt_uniforms(&self.queue, &mesh.material_gpu, mat_idx); }
             }
         }
         Ok(())
@@ -462,6 +459,7 @@ impl PortalGpu {
             &mesh.vertex_buf,
             &mesh.uv_buf,
             &mesh.index_buf,
+            mesh.index_format,
             self.visible_mesh_instances.bind_group(),
             self.visible_mesh_instances.count(),
             &mesh.material_gpu,

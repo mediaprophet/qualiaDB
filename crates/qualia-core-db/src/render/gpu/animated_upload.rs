@@ -152,7 +152,7 @@ impl PortalGpu {
         self.last_visibility_key = None;
         self.anim_shadow_tick_counter = self.anim_shadow_tick_counter.wrapping_add(1);
         if self.anim_shadow_tick_counter % 3 == 1 {
-            self.shadow_map_dirty = true;
+            self.mark_dynamic_shadow_dirty();
         }
         // Semantic pick IDs are invariant under skeletal deformation; never invalidate
         // in-flight async GPU picking readback on animation updates.

@@ -1,5 +1,22 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Output calibration and universe admission adapter.
 use super::*;
+
+/// Explicit render-stage boundary tags separating pre-tonemap scene-linear passes
+/// from post-tonemap exposure-invariant analytical/MSDF overlays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OutputBoundaryTag {
+    SceneLinearPreTonemap,
+    PostOpticsGraded,
+    PostTonemapExposureInvariant,
+}
+
+/// Returns the canonical linear exposure scale used to compensate diegetic 3D UI
+/// against EV100 camera drift.
+pub fn exposure_scale_for_diegetic_compensation(exposure_ev: f32) -> Option<f32> {
+    crate::render::output::exposure_scale_from_ev(exposure_ev).filter(|s| *s > 0.0 && s.is_finite())
+}
+
 pub(super) struct OutputChain(
     etalon_render::output_pass::OutputChain<crate::gpu_context::VramReservation<'static>>,
 );

@@ -60,6 +60,8 @@ pub mod derivation;
 pub mod entity_compile_gates;
 /// Allocation-free frame graph resource and pass dependency model.
 pub mod frame_graph;
+/// Single-source `FxParamSpec` / `.q42.yaml` effect capability schemas and Poet auto-UI descriptors.
+pub mod fx_schema;
 /// P7.2 — Gamut / object-colour solid + closest-point gamut mapping.
 pub mod gamut;
 /// P7.4 — GPU colour-projection / gamut batch kernel + CPU oracle.
@@ -215,6 +217,8 @@ pub mod prism_sanitize;
 pub mod portal;
 #[cfg(all(test, not(all(target_arch = "wasm32", feature = "portal"))))]
 pub mod portal {
+    pub mod capabilities;
+    pub mod headless_stepper;
     pub mod slot_residency;
     pub mod texture_upload;
 }

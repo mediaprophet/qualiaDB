@@ -245,11 +245,15 @@ impl PortalGpu {
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                     for draw in &mesh.material_gpu.draws {
                         pass.set_bind_group(
                             2,
-                            &mesh.material_gpu.material_bind_groups[draw.material_index],
+                            mesh.webgl2_material_bgs
+                                .as_ref()
+                                .map_or(&mesh.material_gpu.material_bind_groups[draw.material_index], |g| {
+                                    &g.bind_groups[draw.material_index]
+                                }),
                             &[draw.material_offset],
                         );
                         for (indices, instances) in super::super::instance_groups::draw_ranges(

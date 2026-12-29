@@ -3,6 +3,7 @@
 
 use super::super::{ambient_draw_instances, PortalGpu, HDR_FORMAT};
 use crate::container_10d::OpacityMode;
+use crate::render::frame_graph::{CompiledSchedule, PassId};
 
 impl PortalGpu {
     pub(super) fn record_compute_prepasses(
@@ -11,15 +12,17 @@ impl PortalGpu {
         time: f32,
         emulated_storage_backend: bool,
         _low_power_wasm_sdr: bool,
+        schedule: &CompiledSchedule,
         trace_counts: &mut super::verification::FramePassCounts,
     ) -> Result<(), String> {
         let compute_supported = self.device.limits().max_compute_workgroups_per_dimension > 0;
         self.update_mesh_instance_visibility();
         self.rebind_svt_materials_if_needed()?;
-        trace_counts.svt_feedback_pass = if self
-            .svt
-            .as_ref()
-            .is_some_and(|s| s.has_registered_textures())
+        trace_counts.svt_feedback_pass = if schedule.contains(PassId::SvtFeedback)
+            && self
+                .svt
+                .as_ref()
+                .is_some_and(|s| s.has_registered_textures())
             && self.mesh.is_some()
         {
             let prev_encoder = std::mem::replace(
@@ -34,96 +37,47 @@ impl PortalGpu {
         } else {
             None
         };
-        trace_counts.wind_field_pass = if compute_supported {
-            self.sota16
-                .wind_field
-                .as_mut()
-                .and_then(|wf| wf.record_pass(&self.queue, encoder, time))
-        } else {
-            None
-        };
-        let wind_snapshot = self
-            .sota16
-            .wind_field
-            .as_ref()
-            .map(|wf| wf.active_advection_snapshot(time));
-        trace_counts.cohort_deform_pass = if compute_supported {
-            let wind_speed = self
-                .sota16
-                .wind_field
-                .as_ref()
-                .map_or(0.0, |wf| wf.wind_speed_m_s());
-            self.cohort_deform.as_mut().and_then(|cd| {
-                if let Some(w) = wind_snapshot {
-                    cd.sync_from_wind_snapshot(w);
-                }
-                cd.record_pass(&self.queue, encoder, time, wind_speed, self.mesh_generation)
+        trace_counts.wind_field_pass = (compute_supported && schedule.contains(PassId::WindField))
+            .then(|| self.sota16.wind_field.as_mut().and_then(|wf| wf.record_pass(&self.queue, encoder, time)))
+            .flatten();
+        let wind_snapshot = self.sota16.wind_field.as_ref().map(|wf| wf.active_advection_snapshot(time));
+        trace_counts.cohort_deform_pass = (compute_supported && schedule.contains(PassId::CohortDeform))
+            .then(|| {
+                let wind_speed = self.sota16.wind_field.as_ref().map_or(0.0, |wf| wf.wind_speed_m_s());
+                self.cohort_deform.as_mut().and_then(|cd| {
+                    if let Some(w) = wind_snapshot { cd.sync_from_wind_snapshot(w); }
+                    cd.record_pass(&self.queue, encoder, time, wind_speed, self.mesh_generation)
+                })
             })
-        } else {
-            None
-        };
-        if trace_counts.cohort_deform_pass.is_some() {
-            self.shadow_map_dirty = true;
-        }
-        trace_counts.meshlet_cut_pass = if compute_supported {
-            let (meshlet_eye, _fwd, _up, _tgt) =
-                crate::render::portal_camera_ext::effective_eye_forward_up_target(
-                    &self.camera,
-                    &self.camera_ext,
-                );
-            self.meshlet_dag.as_mut().and_then(|md| {
-                md.record_cut_pass(
-                    &self.queue,
-                    encoder,
-                    meshlet_eye,
-                    self.height,
-                    self.mesh_generation,
-                )
+            .flatten();
+        if trace_counts.cohort_deform_pass.is_some() { self.mark_dynamic_shadow_dirty(); }
+        trace_counts.meshlet_cut_pass = (compute_supported && schedule.contains(PassId::MeshletCut))
+            .then(|| {
+                let (meshlet_eye, _fwd, _up, _tgt) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+                self.meshlet_dag.as_mut().and_then(|md| md.record_cut_pass(&self.queue, encoder, meshlet_eye, self.height, self.mesh_generation))
             })
-        } else {
-            None
-        };
+            .flatten();
         // SHD-05: Always populate IBL cubemaps (GPU compute or CPU fallback on WebGL2/emulated storage).
         trace_counts.ibl_convolve_dispatches =
             self.record_ibl_cubemap_pass(encoder, emulated_storage_backend);
         // REQ-RENDER-02: Local lights, HZB/frustum cull, grass, and shadows stay active on low-power SDR.
         trace_counts.cluster_light_pass = self.record_cluster_light_pass(encoder);
-        trace_counts.ddgi_gi_pass = if compute_supported {
-            self.record_ddgi_gi_pass(encoder)
-        } else {
-            None
-        };
-        trace_counts.hzb_cull_stats = self.record_hzb_indirect_cull_pass(encoder, time);
-        trace_counts.biome_grass_stats = self.record_biome_grass_compute_pass(encoder, time);
+        trace_counts.ddgi_gi_pass = (compute_supported && schedule.contains(PassId::DdgiTrace)).then(|| self.record_ddgi_gi_pass(encoder)).flatten();
+        trace_counts.hzb_cull_stats = schedule.contains(PassId::HzbIndirectCull).then(|| self.record_hzb_indirect_cull_pass(encoder, time)).flatten();
+        trace_counts.biome_grass_stats = schedule.contains(PassId::BiomeGrassCompute).then(|| self.record_biome_grass_compute_pass(encoder, time)).flatten();
         self.write_ao_uniform(encoder);
         self.pass_timings.marker(encoder, 0);
-        trace_counts.ao_prepass_draws = self.record_ao_pass(encoder);
+        trace_counts.ao_prepass_draws = schedule.contains(PassId::AoCompute).then(|| self.record_ao_pass(encoder)).flatten();
         self.pass_timings.marker(encoder, 1);
-        trace_counts.sun_shadow_pass = self.record_sun_shadow_pass(encoder);
-        trace_counts.local_shadow_atlas_pass = self.record_local_shadow_atlas_pass(encoder);
-        let shadow_view_for_fog = self
-            .shadow_target
-            .as_ref()
-            .map(|t| &t.array_view)
-            .unwrap_or(&self.shadow_fallback_array_view);
-        let live_csm0_vp = if self.shadows_enabled() && self.shadow_target.is_some() {
-            Some(self.shadow_uniform_cpu.light_view_projection[0])
-        } else {
-            None
-        };
-        trace_counts.volumetric_fog_pass = self.sota16.volumetric_fog.as_mut().and_then(|vf| {
-            vf.record_pass(
-                &self.device,
-                &self.queue,
-                encoder,
-                shadow_view_for_fog,
-                &self.shadow_sampler,
-                live_csm0_vp,
-                wind_snapshot,
-            )
-        });
+        trace_counts.sun_shadow_pass = schedule.contains(PassId::ShadowCascade(0)).then(|| self.record_sun_shadow_pass(encoder)).flatten();
+        trace_counts.local_shadow_atlas_pass = schedule.contains(PassId::LocalShadowAtlas).then(|| self.record_local_shadow_atlas_pass(encoder)).flatten();
+        let shadow_view_for_fog = self.shadow_target.as_ref().map(|t| &t.array_view).unwrap_or(&self.shadow_fallback_array_view);
+        let live_csm0_vp = (self.shadows_enabled() && self.shadow_target.is_some()).then(|| self.shadow_uniform_cpu.light_view_projection[0]);
+        trace_counts.volumetric_fog_pass = schedule.contains(PassId::VolumetricFogCompute)
+            .then(|| self.sota16.volumetric_fog.as_mut().and_then(|vf| vf.record_pass(&self.device, &self.queue, encoder, shadow_view_for_fog, &self.shadow_sampler, live_csm0_vp, wind_snapshot)))
+            .flatten();
         self.pass_timings.marker(encoder, 2);
-        trace_counts.picking_draws = self.record_picking_pass(encoder);
+        trace_counts.picking_draws = schedule.contains(PassId::SemanticPicking).then(|| self.record_picking_pass(encoder)).flatten();
         self.pass_timings.marker(encoder, 3);
         Ok(())
     }
@@ -134,15 +88,19 @@ impl PortalGpu {
         view: &etalon::TextureView,
         temporal_scene_view: Option<&etalon::TextureView>,
         emulated_storage_backend: bool,
+        schedule: &CompiledSchedule,
         trace_counts: &mut super::verification::FramePassCounts,
     ) {
-        let use_msaa_foliage = !emulated_storage_backend
+        let use_msaa_foliage = schedule.contains(PassId::MsaaFoliageMask)
+            && !emulated_storage_backend
             && self.mesh_has_mask_draws()
             && self
                 .sota16
                 .anvil_knobs
                 .map_or(true, |k| k.profile.as_u8() >= 1);
-        let need_water_split = self.water.has_geometry() && self.water.snapshot_supported();
+        let need_water_split = schedule.contains(PassId::WaterSnapshot)
+            && self.water.has_geometry()
+            && self.water.snapshot_supported();
         let can_copy_hdr_tex = self.bloom.is_some() && temporal_scene_view.is_none();
         let render_opaque_to_water_snap = need_water_split && !can_copy_hdr_tex;
 
@@ -265,7 +223,7 @@ impl PortalGpu {
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                     for draw in &mesh.material_gpu.draws {
                         if draw.opacity_mode == OpacityMode::Blend
                             || (use_msaa_foliage && draw.opacity_mode == OpacityMode::Mask)
@@ -380,7 +338,7 @@ impl PortalGpu {
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                     for &draw_index in &mesh.material_gpu.transparent_draw_order {
                         let draw = &mesh.material_gpu.draws[draw_index];
                         if material_variant != Some(draw.missing_material_maps) {
@@ -445,12 +403,17 @@ impl PortalGpu {
         if let Some(slab) = self.indirect_slab.as_mut() {
             slab.mark_scene_depth_valid();
         }
-        trace_counts.gi_reflections_pass = self.record_gi_reflections_pass(encoder);
-        if self
-            .sota16
-            .refraction_glass
-            .as_ref()
-            .is_some_and(|r| r.has_glass())
+        trace_counts.gi_reflections_pass = if schedule.contains(PassId::GiGBuffer) {
+            self.record_gi_reflections_pass(encoder)
+        } else {
+            None
+        };
+        if schedule.contains(PassId::RefractionGlass)
+            && self
+                .sota16
+                .refraction_glass
+                .as_ref()
+                .is_some_and(|r| r.has_glass())
         {
             if let Some(bloom) = self.bloom.as_ref() {
                 let cam_u = super::refraction_glass::GlassCameraUniformGpu::from_camera_ext(
@@ -479,16 +442,18 @@ impl PortalGpu {
                 }
             }
         }
-        if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
-            let comp_draws = vf.record_composite(
-                &self.device,
-                encoder,
-                self.scene_depth.view(),
-                &scene_view,
-                true,
-            );
-            if let Some(vf_trace) = trace_counts.volumetric_fog_pass.as_mut() {
-                vf_trace.composite_draws = comp_draws;
+        if schedule.contains(PassId::VolumetricFogComposite) {
+            if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
+                let comp_draws = vf.record_composite(
+                    &self.device,
+                    encoder,
+                    self.scene_depth.view(),
+                    &scene_view,
+                    true,
+                );
+                if let Some(vf_trace) = trace_counts.volumetric_fog_pass.as_mut() {
+                    vf_trace.composite_draws = comp_draws;
+                }
             }
         }
     }

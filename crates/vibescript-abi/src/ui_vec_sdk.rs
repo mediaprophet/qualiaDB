@@ -218,6 +218,13 @@ pub const VEC_FUNCS: &[FuncDescriptor] = &[
 ];
 
 pub const SURFACE_3D_FUNCS: &[FuncDescriptor] = &[
+    // DEPRECATED: Raw WGSL fills via `surface.shader_fill` are deprecated for
+    // portable/visitor player execution. Use `render_fx_sdk::SURFACE_FX_FUNCS`
+    // (`surface.wesl_graph`, `https://ns.webizen.org/vibe/surface#wesl_graph`)
+    // and built-in `render.*` / `fx.*` / `look.*` / `material.*` IRIs instead.
+    // Retained here solely to preserve existing `VIBE_UI_VEC_3D_NAMESPACES` ABI
+    // layout and descriptor indices; guarded at runtime by
+    // `render_fx_sdk::deprecate_raw_wgsl_fill`.
     FuncDescriptor::const_new(
         "surface.shader_fill",
         "https://ns.webizen.org/vibe/surface#shader_fill",

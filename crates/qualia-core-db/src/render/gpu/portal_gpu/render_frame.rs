@@ -1,11 +1,15 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Frame rendering execution, temporal resolve handoff, and presentation for PortalGpu.
 
+#[path = "render_frame_post.rs"]
+mod render_frame_post;
+
 use super::super::{
-    create_picking_texture, output_pass, portal_bloom_enabled,
-    reserve_view_resources, run_bloom_passes, temporal_resolve_gpu, AmbientUniforms, PortalGpu,
-    TemporalProducerViews,
+    create_picking_texture, output_pass, portal_bloom_enabled, reserve_view_resources,
+    temporal_resolve_gpu, AmbientUniforms, PortalGpu, TemporalProducerViews,
 };
 use crate::render::telemetry::SystemTelemetry;
+use render_frame_post::PostStackArgs;
 
 impl PortalGpu {
     /// Renders the frame.
@@ -14,11 +18,6 @@ impl PortalGpu {
     }
 
     /// Render one frame and submit temporal output when all real host producers are available.
-    ///
-    /// Scene colour and linear depth remain renderer-owned. The host supplies genuine motion
-    /// vectors and a reactive mask; an optional host linear-depth view remains accepted for API
-    /// compatibility. If the schedule or any producer is unavailable, this method renders the
-    /// ordinary output path and returns `Ok(false)`; no synthetic motion/reactive data is created.
     pub fn render_with_temporal(
         &mut self,
         time: f32,
@@ -87,41 +86,24 @@ impl PortalGpu {
         if portal_bloom_enabled() != self.bloom_policy_snapshot {
             self.sync_bloom_targets();
         }
-        // Create the command encoder first — the uniform belt records copy
-        // commands into it, so it must exist before any uniform writes.
         let mut encoder = self
             .sota16
             .encoder_guard
             .create_command_encoder(&self.device, "portal-viewport-encoder")
             .map_err(|e| format!("encoder budget exceeded: {e:?}"))?;
 
-        // VC3: Write all per-frame uniforms through the pre-allocated
-        // uniform belt (zero-alloc after warmup). Each write:
-        // 1. Get mapped view from belt
-        // 2. Copy uniform data into it
-        // 3. Drop view (unmaps buffer)
-        // 4. Record copy command into encoder
-        // 5. Advance belt to next slot (re-maps oldest slot)
         let uniforms = AmbientUniforms {
             time,
             view_width: self.width as f32,
             view_height: self.height as f32,
             _padding: 0.0,
         };
-        {
-            let bytes = bytemuck::bytes_of(&uniforms);
-            self.uniform_belt.write_and_unmap(bytes);
-        }
-        self.uniform_belt
-            .record_copy(&mut encoder, &self.uniform_buf, 0);
+        self.uniform_belt.write_and_unmap(bytemuck::bytes_of(&uniforms));
+        self.uniform_belt.record_copy(&mut encoder, &self.uniform_buf, 0);
         self.uniform_belt.advance(&self.device);
 
-        {
-            let bytes = bytemuck::bytes_of(telemetry);
-            self.uniform_belt.write_and_unmap(bytes);
-        }
-        self.uniform_belt
-            .record_copy(&mut encoder, &self.telemetry_buf, 0);
+        self.uniform_belt.write_and_unmap(bytemuck::bytes_of(telemetry));
+        self.uniform_belt.record_copy(&mut encoder, &self.telemetry_buf, 0);
         self.uniform_belt.advance(&self.device);
 
         self.write_camera_uniform(&mut encoder, time);
@@ -129,16 +111,13 @@ impl PortalGpu {
         self.water.set_time(time);
         self.water.set_viewport(self.width, self.height);
         self.water.flush_auxiliary_uniforms(&self.queue);
-        self.water
-            .write_uniform(&mut self.uniform_belt, &mut encoder);
+        self.water.write_uniform(&mut self.uniform_belt, &mut encoder);
         self.uniform_belt.advance(&self.device);
         self.write_observer_uniform(&mut encoder);
         self.update_model(&mut encoder, time);
         self.sort_transparent_draws();
         self.write_shadow_uniform(&mut encoder);
 
-        // A browser target acquires a swapchain frame; a native/headless target keeps a reusable
-        // COPY_SRC texture. The draw graph below is identical for both.
         let surface_frame = if let Some(surface) = self.surface.as_ref() {
             match surface.get_current_texture() {
                 etalon::CurrentSurfaceTexture::Success(t)
@@ -149,75 +128,19 @@ impl PortalGpu {
             None
         };
 
-        // On the web backend the swapchain texture tracks the canvas backing store, which can
-        // diverge from the size our depth/picking/bloom targets were built at (device-pixel ratio,
-        // layout settle, a ResizeObserver resizing in CSS pixels without a matching `resize()`).
-        // A depth attachment whose dimensions don't match the colour attachment fails render-pass
-        // validation, the whole frame is dropped, and the viewport stays black. Reconcile every
-        // attachment to the *actual* acquired texture before recording any pass.
         if let Some(frame) = surface_frame.as_ref() {
             let (fw, fh) = self.clamp_surface_extent(frame.texture.width(), frame.texture.height());
             if fw > 0 && fh > 0 && (fw, fh) != (self.width, self.height) {
-                let (_, _, frame_target_reservation, _) = reserve_view_resources(fw, fh, false)?;
-                let temporal_was_enabled = self.temporal_resolve.take().is_some();
-                self.temporal_producers.take();
-                self.pick_readback.invalidate(false);
-                self.pick_semantic_result = None;
-                self.scene_depth.replace(&self.device, fw, fh);
-                if temporal_was_enabled {
-                    let temporal_scene_format = if super::super::probe_hdr_format(&self.device) {
-                        super::super::HDR_FORMAT
-                    } else {
-                        self.color_format
-                    };
-                    self.temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
-                        &self.device,
-                        fw,
-                        fh,
-                        temporal_scene_format,
-                        self.color_format,
-                    );
-                    self.temporal_producers = self.temporal_resolve.as_ref().and_then(|_| {
-                        super::super::temporal_producers_gpu::TemporalProducersGpu::try_new(
-                            &self.device,
-                            self.scene_depth.view(),
-                            fw,
-                            fh,
-                        )
-                    });
-                }
-                let (picking_texture, picking_view) = create_picking_texture(&self.device, fw, fh);
-                self.width = fw;
-                self.height = fh;
-                if let Some(config) = self.config.as_mut() {
-                    config.width = fw;
-                    config.height = fh;
-                }
-                self.picking_texture = picking_texture;
-                self.picking_view = picking_view;
-                self._frame_target_reservation = frame_target_reservation;
-                self.temporal_reset_pending = true;
-                self.rebuild_ao_resources();
-                if let Some(gi_refl) = self.gi_reflections.as_mut() {
-                    gi_refl.resize(&self.device, fw, fh);
-                }
-                self.sync_bloom_targets();
-                self.write_camera_uniform(&mut encoder, time);
+                self.reconcile_surface_resize(&mut encoder, fw, fh, time)?;
             }
         }
 
         let view = if let Some(frame) = surface_frame.as_ref() {
-            // Surface textures are acquired per-frame; we must create a view.
-            // (Offscreen views are cached — see below.)
-            frame
-                .texture
-                .create_view(&etalon::TextureViewDescriptor::default())
+            frame.texture.create_view(&etalon::TextureViewDescriptor::default())
         } else {
-            // VC3: Use cached offscreen view instead of create_view per frame.
             self.offscreen_view
                 .clone()
                 .or_else(|| {
-                    // Lazily create the view if it was invalidated (e.g. resize).
                     let v = self
                         .offscreen_texture
                         .as_ref()?
@@ -232,10 +155,7 @@ impl PortalGpu {
         let compute_supported = self.device.limits().max_compute_workgroups_per_dimension > 0;
         let low_power_wasm_sdr = emulated_storage_backend
             || (cfg!(target_arch = "wasm32")
-                && self
-                    .sota16
-                    .anvil_knobs
-                    .is_some_and(|k| k.profile.as_u8() == 0));
+                && self.sota16.anvil_knobs.is_some_and(|k| k.profile.as_u8() == 0));
         let sdr_policy = low_power_sdr_feature_policy(
             self.color_format,
             emulated_storage_backend,
@@ -250,14 +170,6 @@ impl PortalGpu {
         }
 
         let mut trace_counts = super::verification::FramePassCounts::default();
-        self.record_compute_prepasses(
-            &mut encoder,
-            time,
-            use_cpu_ibl_fallback,
-            low_power_wasm_sdr,
-            &mut trace_counts,
-        )?;
-
         let aov_mode = self.aov_output_mode;
         let aov_bypass = aov_mode != super::super::AovOutputMode::Beauty;
         let use_bloom = !aov_bypass && !low_power_wasm_sdr && self.hdr_exposure_available();
@@ -282,14 +194,31 @@ impl PortalGpu {
                     .as_ref()
                     .and_then(|_| self.temporal_scene_color_view().cloned())
             };
+        let frame_schedule = self
+            .compile_active_frame_graph(
+                emulated_storage_backend,
+                compute_supported,
+                low_power_wasm_sdr,
+                aov_bypass,
+                use_hdr_scene,
+                use_bloom,
+                temporal_scene_view.is_some(),
+            )
+            .map_err(|e| format!("frame graph compile failed: {e:?}"))?;
+        let _frame_graph_summary = frame_schedule.summary();
+        use crate::render::frame_graph::PassId;
+        self.record_compute_prepasses(
+            &mut encoder,
+            time,
+            use_cpu_ibl_fallback,
+            low_power_wasm_sdr,
+            &frame_schedule,
+            &mut trace_counts,
+        )?;
         let mut temporal_recorded = false;
-        let thermal_emf_pass = self
-            .thermal_emf
-            .as_mut()
-            .and_then(|t| t.take_pending_trace());
         trace_counts.aov_mode = aov_mode;
         trace_counts.hdr_active = use_hdr_scene;
-        trace_counts.thermal_emf_pass = thermal_emf_pass;
+        trace_counts.thermal_emf_pass = self.thermal_emf.as_mut().and_then(|t| t.take_pending_trace());
 
         if use_hdr_scene {
             self.record_hdr_scene_passes(
@@ -297,6 +226,7 @@ impl PortalGpu {
                 &view,
                 temporal_scene_view.as_ref(),
                 emulated_storage_backend,
+                &frame_schedule,
                 &mut trace_counts,
             );
         } else {
@@ -308,25 +238,29 @@ impl PortalGpu {
                 aov_bypass,
                 emulated_storage_backend,
                 low_power_wasm_sdr,
+                &frame_schedule,
                 &mut trace_counts,
             );
         }
 
         self.pass_timings.marker(&mut encoder, 4);
-        if !aov_bypass && !low_power_wasm_sdr && sdr_policy.allows_compute_passes() {
+        if frame_schedule.contains(PassId::TemporalResolve)
+            && !aov_bypass
+            && !low_power_wasm_sdr
+            && sdr_policy.allows_compute_passes()
+        {
             if let Some((schedule, host_producers)) = temporal {
                 self.record_temporal_producers(&mut encoder);
-                if let Some(producers) = host_producers {
-                    temporal_recorded = self.record_scheduled_temporal_output_from_producers(
+                temporal_recorded = if let Some(producers) = host_producers {
+                    self.record_scheduled_temporal_output_from_producers(
                         &mut encoder,
                         producers,
                         &view,
                         schedule,
-                    );
+                    )
                 } else {
-                    temporal_recorded =
-                        self.record_scheduled_temporal_output_auto(&mut encoder, &view, schedule);
-                }
+                    self.record_scheduled_temporal_output_auto(&mut encoder, &view, schedule)
+                };
                 if temporal_recorded {
                     self.temporal_reset_pending = false;
                 }
@@ -334,122 +268,37 @@ impl PortalGpu {
         }
         trace_counts.temporal_recorded = temporal_recorded;
 
-        let oa_replaces_bloom = !aov_bypass
-            && !temporal_recorded
-            && use_hdr_scene
-            && self.bloom.is_some()
-            && self.sota16.post_optics.output_adapt_active();
-        if should_execute_bloom(
-            use_hdr_scene && use_bloom,
-            low_power_wasm_sdr,
-            aov_bypass,
-            oa_replaces_bloom,
-            temporal_recorded,
-        ) {
-            if let Some(bloom) = self.bloom.as_ref() {
-                if temporal_recorded {
-                    // Forward active temporal look profile (`temporal_output.wgsl` currently runs
-                    // default `cie_xyz_space_mode = 0.0` AgX Punchy unless wide-gamut CIE XYZ is
-                    // enabled) into bloom's tonemap curve, and skip overwriting if wide-gamut is active.
-                    let temporal_cie_xyz_mode = 0.0f32;
-                    if let Some(resolved_curve) =
-                        resolve_temporal_bloom_tonemap(temporal_cie_xyz_mode, bloom.tonemap_curve)
-                    {
-                        let src_hdr = self
-                            .temporal_resolve
-                            .as_ref()
-                            .map(|t| t.resolved_view())
-                            .unwrap_or(&bloom.hdr_view);
-                        run_bloom_passes_from_view_with_curve(
-                            &mut encoder,
-                            bloom,
-                            &self.queue,
-                            &self.device,
-                            src_hdr,
-                            &view,
-                            self.clear_color,
-                            resolved_curve,
-                        );
-                        trace_counts.bloom_executed = true;
-                    }
-                } else {
-                    run_bloom_passes(
-                        &mut encoder,
-                        bloom,
-                        &self.queue,
-                        &self.device,
-                        &view,
-                        self.clear_color,
-                    );
-                    trace_counts.bloom_executed = true;
-                }
-            }
-        } else if !low_power_wasm_sdr && !temporal_recorded && !aov_bypass && !oa_replaces_bloom {
-            if let Some(output) = self.output_chain.as_ref() {
-                output.composite(&mut encoder, &view);
-                trace_counts.output_chain_executed = true;
-            }
-        }
-
-        if !aov_bypass && !low_power_wasm_sdr {
-            let ae_dispatches = if sdr_policy.allows_compute_passes() {
-                if let Some(b) = self.bloom.as_ref() {
-                    self.sota16.post_optics.record_auto_exposure(
-                        &self.device,
-                        &self.queue,
-                        &mut encoder,
-                        &b.hdr_view,
-                        self.width,
-                        self.height,
-                    )
-                } else {
-                    0
-                }
-            } else {
-                0
-            };
-            let linear_hdr_src = if oa_replaces_bloom {
-                self.bloom.as_ref().map(|b| &b.hdr_view)
-            } else {
-                None
-            };
-            let target_tex_ref = surface_frame
-                .as_ref()
-                .map(|f| &f.texture)
-                .or(self.offscreen_texture.as_ref());
-            if let Some(target_tex) = target_tex_ref {
-                trace_counts.post_optics_pass = self.sota16.post_optics.record_output_adaptation(
-                    &self.device,
-                    &self.queue,
-                    &mut encoder,
-                    linear_hdr_src,
-                    target_tex,
-                    &view,
-                    true,
-                    ae_dispatches,
-                );
-            }
-        }
+        let target_tex_ref = surface_frame.as_ref().map(|f| &f.texture);
+        self.record_post_stack_passes(
+            &mut encoder,
+            PostStackArgs {
+                view: &view,
+                target_tex: target_tex_ref,
+                frame_schedule: &frame_schedule,
+                sdr_policy,
+                use_hdr_scene,
+                use_bloom,
+                aov_bypass,
+                low_power_wasm_sdr,
+                temporal_recorded,
+                has_temporal_scene_view: temporal_scene_view.is_some(),
+            },
+            &mut trace_counts,
+        )?;
 
         self.pass_timings.marker(&mut encoder, 5);
         self.record_pick_copy(&mut encoder);
         self.pass_timings.resolve(&mut encoder);
 
-        // VC3: Submit the command buffer. The uniform belt's copy commands
-        // are already recorded in the encoder. The belt's advance() calls
-        // have already re-mapped the oldest slots for the next frame.
         let submission = self.queue.submit(std::iter::once(encoder.finish()));
         #[cfg(not(target_arch = "wasm32"))]
         if submission.is_none() {
-            return Err(
-                "frame rendering: native queue rejected the command submission".to_string(),
-            );
+            return Err("frame rendering: native queue rejected the command submission".to_string());
         }
         #[cfg(target_arch = "wasm32")]
         let _ = submission;
 
         if let Some(frame) = surface_frame {
-            // wgpu 30: SurfaceTexture::present() removed → Queue::present(frame).
             self.queue.present(frame);
         }
         self.previous_camera_view_projection = Some(self.current_camera_view_projection());
@@ -458,9 +307,63 @@ impl PortalGpu {
         self.commit_pass_trace(trace_counts)?;
         Ok(temporal_recorded)
     }
+
+    fn reconcile_surface_resize(
+        &mut self,
+        encoder: &mut etalon::CommandEncoder,
+        fw: u32,
+        fh: u32,
+        time: f32,
+    ) -> Result<(), String> {
+        let (_, _, frame_target_reservation, _) = reserve_view_resources(fw, fh, false)?;
+        let temporal_was_enabled = self.temporal_resolve.take().is_some();
+        self.temporal_producers.take();
+        self.pick_readback.invalidate(false);
+        self.pick_semantic_result = None;
+        self.scene_depth.replace(&self.device, fw, fh);
+        if temporal_was_enabled {
+            let temporal_scene_format = if super::super::probe_hdr_format(&self.device) {
+                super::super::HDR_FORMAT
+            } else {
+                self.color_format
+            };
+            self.temporal_resolve = temporal_resolve_gpu::TemporalResolveGpu::try_new(
+                &self.device,
+                fw,
+                fh,
+                temporal_scene_format,
+                self.color_format,
+            );
+            self.temporal_producers = self.temporal_resolve.as_ref().and_then(|_| {
+                super::super::temporal_producers_gpu::TemporalProducersGpu::try_new(
+                    &self.device,
+                    self.scene_depth.view(),
+                    fw,
+                    fh,
+                )
+            });
+        }
+        let (picking_texture, picking_view) = create_picking_texture(&self.device, fw, fh);
+        self.width = fw;
+        self.height = fh;
+        if let Some(config) = self.config.as_mut() {
+            config.width = fw;
+            config.height = fh;
+        }
+        self.picking_texture = picking_texture;
+        self.picking_view = picking_view;
+        self._frame_target_reservation = frame_target_reservation;
+        self.temporal_reset_pending = true;
+        self.rebuild_ao_resources();
+        if let Some(gi_refl) = self.gi_reflections.as_mut() {
+            gi_refl.resize(&self.device, fw, fh);
+        }
+        self.sync_bloom_targets();
+        self.write_camera_uniform(encoder, time);
+        Ok(())
+    }
 }
 
-pub(crate) use super::render_frame_bloom::{
-    low_power_sdr_feature_policy, resolve_temporal_bloom_tonemap, should_execute_bloom,
-};
-use super::render_frame_bloom::run_bloom_passes_from_view_with_curve;
+pub(crate) use super::render_frame_bloom::low_power_sdr_feature_policy;
+#[allow(unused_imports)]
+pub(crate) use super::render_frame_bloom::{resolve_temporal_bloom_tonemap, should_execute_bloom};

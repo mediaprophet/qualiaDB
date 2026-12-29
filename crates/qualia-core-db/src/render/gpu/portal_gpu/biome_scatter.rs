@@ -158,14 +158,21 @@ impl BiomeGrassGpu {
         let grass_wgsl: std::borrow::Cow<'_, str> = if has_wind_grid {
             BIOME_GRASS_WGSL.into()
         } else {
-            BIOME_GRASS_WGSL
+            let normalized = BIOME_GRASS_WGSL.replace("\r\n", "\n");
+            let stripped = normalized
                 .replace("@group(0) @binding(18) var<storage, read> wind_grid_buf: array<vec4<f32>>;", "")
                 .replace(
                     "if (arrayLength(&wind_grid_buf) < 2048u) {\n        return atmosphere.wind_vel_gust.xyz;\n    }",
                     "return atmosphere.wind_vel_gust.xyz;",
                 )
-                .replace("return wind_grid_buf[idx].xyz;", "return atmosphere.wind_vel_gust.xyz;")
-                .into()
+                .replace("return wind_grid_buf[idx].xyz;", "return atmosphere.wind_vel_gust.xyz;");
+            debug_assert!(
+                !stripped.contains("arrayLength(&wind_grid_buf)")
+                    && !stripped.contains("wind_grid_buf[")
+                    && !stripped.contains("var<storage, read> wind_grid_buf"),
+                "biome_grass.wgsl still references wind_grid_buf when has_wind_grid=false"
+            );
+            stripped.into()
         };
         let shader = device.create_shader_module(etalon::ShaderModuleDescriptor {
             label: Some("portal-biome-grass-wgsl"),

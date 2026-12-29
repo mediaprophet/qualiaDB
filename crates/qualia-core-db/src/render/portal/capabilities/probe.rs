@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Browser-visible graphics capability probe for the WASM portal.
 //!
 //! This reports runtime availability separately from compile-time engine
@@ -157,7 +158,7 @@ fn set(target: &Object, key: &str, value: &JsValue) -> Result<(), JsValue> {
 fn recommend_backend(webgpu_adapter: bool, webgl2: bool, canvas2d: bool) -> String {
     use vibe::{eval_function, load_program, Value};
 
-    let Ok(program) = load_program(include_str!("graphics_backend.vibe")) else {
+    let Ok(program) = load_program(include_str!("../graphics_backend.vibe")) else {
         return "unavailable".to_owned();
     };
     let mut host = vibe::LocalHost::default();
@@ -181,7 +182,7 @@ fn recommend_backend(webgpu_adapter: bool, webgl2: bool, canvas2d: bool) -> Stri
 fn recommend_recovery_backend(webgpu_retry_allowed: bool, webgl2_allowed: bool) -> String {
     use vibe::{eval_function, load_program, Value};
 
-    let Ok(program) = load_program(include_str!("graphics_backend.vibe")) else {
+    let Ok(program) = load_program(include_str!("../graphics_backend.vibe")) else {
         return "canvas2d".to_owned();
     };
     let mut host = vibe::LocalHost::default();
@@ -289,7 +290,7 @@ fn probe_canvas2d() -> Result<bool, JsValue> {
 pub fn recommend_feature_admission(tier: &str, feature: &str) -> bool {
     use vibe::{eval_function, load_program, Value};
 
-    let Ok(program) = load_program(include_str!("graphics_backend.vibe")) else {
+    let Ok(program) = load_program(include_str!("../graphics_backend.vibe")) else {
         return false;
     };
     let mut host = vibe::LocalHost::default();
@@ -314,7 +315,7 @@ pub fn recommend_feature_admission(tier: &str, feature: &str) -> bool {
 pub fn recommend_vegetation_density(tier: &str) -> i64 {
     use vibe::{eval_function, load_program, Value};
 
-    let Ok(program) = load_program(include_str!("graphics_backend.vibe")) else {
+    let Ok(program) = load_program(include_str!("../graphics_backend.vibe")) else {
         return 0;
     };
     let mut host = vibe::LocalHost::default();

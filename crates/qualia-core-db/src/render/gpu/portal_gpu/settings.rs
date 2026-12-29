@@ -79,7 +79,7 @@ impl PortalGpu {
         self.ao_history_valid = false;
     }
 
-    /// Set the bounded GTAO quality tier; 4 is low-cost (2×3 slices), 8 default (3×4), 12 quality (4×5).
+    /// Set the bounded GTAO quality tier; 4 is low-cost (2Ã—3 slices), 8 default (3Ã—4), 12 quality (4Ã—5).
     pub fn set_screen_space_ao_sample_count(&mut self, samples: u32) {
         self.ao_sample_count = if samples <= 4 {
             4
@@ -91,7 +91,7 @@ impl PortalGpu {
         self.ao_history_valid = false;
     }
 
-    /// `true` when SSAO targets were allocated — the half-res AO pass can run.
+    /// `true` when SSAO targets were allocated â€” the half-res AO pass can run.
     pub fn screen_space_ao_available(&self) -> bool {
         self.ao_targets.is_some()
     }
@@ -145,7 +145,7 @@ impl PortalGpu {
         self.shadow_target.as_ref().map(|target| target.resolution)
     }
 
-    /// Active CSM cascade count (`4` on desktop H2–H3; degrades cleanly to `2` under tight VRAM).
+    /// Active CSM cascade count (`4` on desktop H2â€“H3; degrades cleanly to `2` under tight VRAM).
     pub fn shadow_cascade_count(&self) -> usize {
         self.shadow_target
             .as_ref()
@@ -247,7 +247,7 @@ impl PortalGpu {
         self.temporal_reset_pending = true;
     }
 
-    /// Sets vertical field-of-view in degrees (`Hor+` automatically enforces `>= 52°` horizontal FOV when `aspect < 1.0`).
+    /// Sets vertical field-of-view in degrees (`Hor+` automatically enforces `>= 52Â°` horizontal FOV when `aspect < 1.0`).
     pub fn set_camera_fov(&mut self, fov_y_deg: f32) -> bool {
         let prev = self.camera_ext.fov_y_deg;
         if !self.camera_ext.set_fov_y_deg(fov_y_deg) {
@@ -586,7 +586,7 @@ impl PortalGpu {
     }
 
     /// Configured surface/depth size. The swapchain texture follows the canvas backing store,
-    /// so callers compare this to `canvas.width()/height()` and `resize()` on divergence —
+    /// so callers compare this to `canvas.width()/height()` and `resize()` on divergence â€”
     /// otherwise color and depth attachments mismatch and the render pass fails validation.
     pub fn surface_size(&self) -> (u32, u32) {
         (self.width, self.height)
@@ -745,7 +745,7 @@ impl PortalGpu {
     ///
     /// `PortalGpu::render` intentionally does not fabricate motion vectors, reactive masks, or
     /// linear-depth views. Hosts that own those attachments call this seam with their command
-    /// encoder before submission. It records resolve → history publication → final output and
+    /// encoder before submission. It records resolve â†’ history publication â†’ final output and
     /// returns `false` without recording when the optional owner is unavailable or the schedule
     /// is not a complete temporal handoff.
     pub fn record_scheduled_temporal_output(

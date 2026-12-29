@@ -126,7 +126,7 @@ impl PortalGpu {
             self.mesh_instance_source.extend_from_slice(&parsed_records);
         }
         self.last_visibility_key = None;
-        self.shadow_map_dirty = true;
+        self.mark_static_shadow_dirty();
         self.gi_ddgi.mark_bvh_dirty();
         if let Some(gi_refl) = self.gi_reflections.as_ref() {
             gi_refl.clear_surfel_cache(&self.queue);
@@ -275,7 +275,10 @@ impl PortalGpu {
             self.pick_readback.invalidate(false);
             self.pick_semantic_result = None;
             self.mesh = None;
-            self.shadow_map_dirty = true;
+            if let Some(target) = self.shadow_target.as_mut() {
+                target.index_cache.clear_for_generation(generation);
+            }
+            self.mark_static_shadow_dirty();
             self.gi_ddgi.mark_bvh_dirty();
             if let Some(gi_refl) = self.gi_reflections.as_ref() {
                 gi_refl.clear_surfel_cache(&self.queue);
@@ -522,10 +525,26 @@ impl PortalGpu {
                 )
             })
             .collect();
+        let webgl2_material_bgs = if let Some(gl_layout) = self.webgl2_material_layout.as_ref() {
+            Some(super::material_webgl2::build_webgl2_material_set_checked(
+                &self.device,
+                &self.queue,
+                gl_layout,
+                &self.material_texture_defaults,
+                &self.resident_textures,
+                &self.webgl2_rgba8_cache,
+                materials,
+                &material_gpu,
+                &mut self.fallback_counters,
+            )?)
+        } else {
+            None
+        };
         let static_bounds = Aabb::from_points(positions);
         self.mesh = Some(MeshGpu {
             buffers,
             material_gpu,
+            webgl2_material_bgs,
             material_records: materials.to_vec(),
             material_svt_bindings,
             shadow_draws,
@@ -540,7 +559,13 @@ impl PortalGpu {
             self.apply_ground_cutaway_to_resident_mesh();
         }
         self.last_visibility_key = None;
-        self.shadow_map_dirty = true;
+        if let Some(target) = self.shadow_target.as_mut() {
+            target
+                .index_cache
+                .record_for_mesh(generation, positions.len(), indices)
+                .map_err(str::to_string)?;
+        }
+        self.mark_static_shadow_dirty();
         self.gi_ddgi.mark_bvh_dirty();
         if let Some(gi_refl) = self.gi_reflections.as_ref() {
             gi_refl.clear_surfel_cache(&self.queue);
@@ -588,7 +613,22 @@ impl PortalGpu {
         );
         self.mesh_base_aabb = Aabb::from_points(&mesh.cpu_positions);
         self.last_visibility_key = None;
-        self.shadow_map_dirty = true;
+        let mesh_is_dynamic = self.skinning.is_active()
+            || self.cohort_deform.as_ref().is_some_and(|cd| cd.is_active())
+            || self.artefact_joint.is_some();
+        if mesh_is_dynamic {
+            self.shadow_map_dirty = true;
+            self.local_shadow_dirty = true;
+            if let Some(target) = self.shadow_target.as_mut() {
+                target.split_cache.mark_dynamic_dirty();
+            }
+        } else {
+            self.shadow_map_dirty = true;
+            self.local_shadow_dirty = true;
+            if let Some(target) = self.shadow_target.as_mut() {
+                target.split_cache.mark_static_scene_changed();
+            }
+        }
         self.gi_ddgi.mark_bvh_dirty();
         if let Some(gi_refl) = self.gi_reflections.as_ref() {
             gi_refl.clear_surfel_cache(&self.queue);
@@ -633,6 +673,48 @@ impl PortalGpu {
     /// Whether a mesh surface is resident.
     pub fn has_mesh(&self) -> bool {
         self.mesh.is_some()
+    }
+
+    /// Active native GPU index format selected for the resident mesh shadow path (`Uint16` for
+    /// `<= 65_536` vertices with all indices `<= u16::MAX`, `Uint32` fallback otherwise).
+    pub fn mesh_index_format(&self) -> etalon::IndexFormat {
+        self.shadow_target
+            .as_ref()
+            .map_or(etalon::IndexFormat::Uint32, |t| t.index_cache.format)
+    }
+
+    /// Byte stride of the resident mesh index format (`2` for `Uint16`, `4` for `Uint32`).
+    pub fn mesh_index_stride_bytes(&self) -> u64 {
+        self.shadow_target
+            .as_ref()
+            .map_or(4, |t| t.index_cache.index_stride_bytes())
+    }
+
+    /// Cumulative logical index bandwidth bytes saved by native `IndexFormat::Uint16` packing.
+    pub fn index_bandwidth_saved_bytes(&self) -> u64 {
+        self.shadow_target
+            .as_ref()
+            .map_or(0, |t| t.index_telemetry().index_bandwidth_saved_bytes)
+    }
+
+    /// Total uploaded meshes that qualified for native `IndexFormat::Uint16` packing.
+    pub fn u16_index_meshes_count(&self) -> u64 {
+        self.shadow_target
+            .as_ref()
+            .map_or(0, |t| t.index_telemetry().u16_index_meshes_count)
+    }
+
+    /// Returns `(static_cache_hits, static_cache_misses, dynamic_updates, cascades_skipped_stagger)`.
+    pub fn shadow_cache_stats(&self) -> (u64, u64, u64, u64) {
+        self.shadow_target.as_ref().map_or((0, 0, 0, 0), |t| {
+            let s = t.cache_telemetry();
+            (
+                s.static_cache_hits,
+                s.static_cache_misses,
+                s.dynamic_updates,
+                s.cascades_skipped_stagger,
+            )
+        })
     }
 
     #[cfg(all(target_arch = "wasm32", feature = "portal"))]

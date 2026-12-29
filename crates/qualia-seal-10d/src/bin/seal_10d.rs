@@ -1,3 +1,6 @@
+#[path = "../qmsh_v2_cli.rs"]
+mod qmsh_v2_cli;
+
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -22,7 +25,11 @@ fn run() -> Result<(), String> {
     let mut occupancy: Option<PathBuf> = None;
     let mut m64_out: Option<PathBuf> = None;
     let mut emf_out: Option<PathBuf> = None;
+    let mut qmsh_opts = qmsh_v2_cli::QmshV2Options::default();
     while let Some(a) = args.next() {
+        if qmsh_v2_cli::parse_qmsh_flag(&a, &mut qmsh_opts)? {
+            continue;
+        }
         match a.as_str() {
             "-h" | "--help" => {
                 println!(
@@ -30,6 +37,9 @@ fn run() -> Result<(), String> {
                      \n\
                      USAGE:\n\
                        qualia-seal-10d MESH.obj MESH.10d [--occupancy MESH.occ] [--m64 MESH.m64] [--emf MESH.emf]\n\
+                                       [--qmsh-v2] [--qmsh-mode=wire|gpu|raw] [--qmsh-window-log=16]\n\
+                                       [--qmsh-layout=compact16|standard24|skinned32] [--qmsh-block-align=4096]\n\
+                                       [--qmsh-post-filter=oct,quat,exp]\n\
                      \n\
                      Writes QuantizedMesh + SurfaceReading + cardiac SKL1 (6-joint beat clip).\n\
                      With --occupancy, also attaches VOX0/FEMC/MRP1/FIEL/MID2 EMF and writes\n\
@@ -70,7 +80,11 @@ fn run() -> Result<(), String> {
     if (m64_out.is_some() || emf_out.is_some()) && grid.is_none() {
         return Err("--m64/--emf require --occupancy".into());
     }
-    let bundle = seal_mesh(&mesh, grid.as_ref()).map_err(|e| e.to_string())?;
+    let mut bundle = seal_mesh(&mesh, grid.as_ref()).map_err(|e| e.to_string())?;
+    if qmsh_opts.enabled {
+        let qmsh_sec = qmsh_v2_cli::encode_qmsh_v2_section_from_mesh(&mesh, &qmsh_opts)?;
+        bundle.ten_d = qmsh_v2_cli::attach_qmsh_v2_section(&bundle.ten_d, &qmsh_sec)?;
+    }
     fs::write(&output, &bundle.ten_d).map_err(|e| e.to_string())?;
     if let Some(bytes) = bundle.m64 {
         let path = m64_out.unwrap_or_else(|| output.with_extension("m64"));

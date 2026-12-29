@@ -2051,8 +2051,10 @@ pub fn convert_3d_asset_or_scene_with_license(
         let mut slug = String::with_capacity(raw_creator.len());
         let mut prev_dash = false;
         for ch in raw_creator.chars() {
-            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' {
-                slug.push(ch.to_ascii_lowercase());
+            if ch.is_alphanumeric() || ch == '_' || ch == '.' {
+                for lc in ch.to_lowercase() {
+                    slug.push(lc);
+                }
                 prev_dash = false;
             } else if !prev_dash && !slug.is_empty() {
                 slug.push('-');
@@ -2858,10 +2860,57 @@ mod tests {
         }
         let raw_bytes = std::fs::read(path).expect("read existing .10d asset");
         let orig_mesh = decode_10d_mesh(&raw_bytes).expect("decode existing mesh");
+        let mut entity_uri = "https://intenteco.org/taxa/Acacia_pycnantha".to_string();
+        if let Ok(hdr0) = Container10dHeader::parse(&raw_bytes) {
+            let mut sc_buf = [crate::container_10d::TypedFieldRecord::default(); 16];
+            let mut fd_buf = [crate::container_10d::TypedFieldRecord::default(); 16];
+            if let (Ok(descs), Ok((_id, fcount))) = (
+                parse_section_table(&raw_bytes, &hdr0),
+                decode_container_manifold_identity(
+                    &raw_bytes,
+                    &hdr0,
+                    &[],
+                    &mut sc_buf,
+                    &mut fd_buf,
+                ),
+            ) {
+                for f in &fd_buf[..fcount] {
+                    if f.kind == crate::container_10d::FIELD_KIND_SYMBOLIC_RDF_CBOR_LD {
+                        let Some(sec_desc) = descs
+                            .iter()
+                            .find(|d| d.section_type as u32 == f.payload_section_id)
+                        else {
+                            continue;
+                        };
+                        let sec_start = sec_desc.byte_offset as usize;
+                        let sec_end = sec_start.saturating_add(sec_desc.byte_length as usize);
+                        let Some(sec_bytes) = raw_bytes.get(sec_start..sec_end) else {
+                            continue;
+                        };
+                        let s = f.payload_offset as usize;
+                        let e = s.saturating_add(f.payload_length as usize);
+                        if let Some(sub) = sec_bytes.get(s..e) {
+                            if let Ok(pl) = crate::container_10d::decode_symbolic_rdf_cbor_ld(sub) {
+                                if pl.context_iri == "https://qualiadb.org/contexts/10d-geometry-v1" {
+                                    if let Some(t) = pl.lexicon.iter().find(|t| {
+                                        t.iri_utf8.starts_with("https://")
+                                            && !t.iri_utf8.ends_with("#provenance")
+                                            && !t.iri_utf8.starts_with("https://qualiadb.org/")
+                                    }) {
+                                        entity_uri = t.iri_utf8.clone();
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         let mut upgraded = upgrade_legacy_10d_to_holographic_v2(
             &raw_bytes,
-            "https://intenteco.org/taxa/Acacia_pycnantha",
+            &entity_uri,
             1,
             [0.0, 3.0, 2.0, -35.2809, 149.1300, 580.0, 0.0, 0.92, 0.99, 0.61],
         )

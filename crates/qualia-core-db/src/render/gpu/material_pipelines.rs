@@ -7,6 +7,37 @@
 use crate::container_10d::OpacityMode;
 use std::sync::{Arc, OnceLock};
 
+/// Material texture binding layout selected by backend (`Decision #7`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) enum MaterialBindingMode {
+    /// WebGPU/Native: `@group(1) @binding(3..=5)` SVT, `@group(2) @binding(1..=6)` separate maps.
+    Group1SvtSeparateMaps,
+    /// WebGL2: 4-layer `RGBA8Unorm` `texture_2d_array` `[BaseColor, Normal, ORM, Emissive]` at `@group(2) @binding(1)`.
+    WebGl2Packed4LayerArray,
+}
+
+#[inline]
+#[allow(dead_code)]
+pub(crate) const fn resolve_material_binding_mode(is_wasm_emulated_gl: bool) -> MaterialBindingMode {
+    if is_wasm_emulated_gl {
+        MaterialBindingMode::WebGl2Packed4LayerArray
+    } else {
+        MaterialBindingMode::Group1SvtSeparateMaps
+    }
+}
+
+impl MaterialBindingMode {
+    #[inline]
+    #[allow(dead_code)]
+    pub(crate) const fn material_texture_units(self) -> u32 {
+        match self {
+            Self::Group1SvtSeparateMaps => 8, // 6 material maps + 2 SVT maps in @group(1)
+            Self::WebGl2Packed4LayerArray => 2, // 1x 4-layer array + 1x stylized ramp
+        }
+    }
+}
+
 /// Resolved rasterization & multisample policy for a forward mesh material draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MaterialPipelinePolicy {
@@ -245,8 +276,21 @@ impl MaterialPipelines {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_missing_maps, resolve_material_pipeline_policy};
+    use super::{
+        has_missing_maps, resolve_material_binding_mode, resolve_material_pipeline_policy,
+        MaterialBindingMode,
+    };
     use crate::container_10d::OpacityMode;
+
+    #[test]
+    fn decision7_material_binding_mode_collapses_webgl2_texture_units() {
+        let gl = resolve_material_binding_mode(true);
+        let gpu = resolve_material_binding_mode(false);
+        assert_eq!(gl, MaterialBindingMode::WebGl2Packed4LayerArray);
+        assert_eq!(gpu, MaterialBindingMode::Group1SvtSeparateMaps);
+        assert_eq!(gl.material_texture_units(), 2);
+        assert_eq!(gpu.material_texture_units(), 8);
+    }
 
     #[test]
     fn routing_checks_exactly_six_presence_lanes_for_every_mask() {

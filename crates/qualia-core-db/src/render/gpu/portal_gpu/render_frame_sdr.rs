@@ -3,6 +3,7 @@
 
 use super::super::{ambient_draw_instances, PortalGpu};
 use crate::container_10d::OpacityMode;
+use crate::render::frame_graph::{CompiledSchedule, PassId};
 
 impl PortalGpu {
     #[allow(clippy::too_many_arguments)]
@@ -15,9 +16,14 @@ impl PortalGpu {
         aov_bypass: bool,
         emulated_storage_backend: bool,
         low_power_wasm_sdr: bool,
+        schedule: &CompiledSchedule,
         trace_counts: &mut super::verification::FramePassCounts,
     ) {
-        trace_counts.biome_grass_stats = self.record_biome_grass_compute_pass(encoder, time);
+        trace_counts.biome_grass_stats = if schedule.contains(PassId::BiomeGrassCompute) {
+            self.record_biome_grass_compute_pass(encoder, time)
+        } else {
+            None
+        };
         let scene_target = if aov_bypass || low_power_wasm_sdr {
             view.clone()
         } else {
@@ -35,15 +41,18 @@ impl PortalGpu {
         } else {
             self.clear_color
         };
-        let use_msaa_foliage = !emulated_storage_backend
+        let use_msaa_foliage = schedule.contains(PassId::MsaaFoliageMask)
+            && !emulated_storage_backend
             && !aov_bypass
             && self.mesh_has_mask_draws()
             && self
                 .sota16
                 .anvil_knobs
                 .map_or(true, |k| k.profile.as_u8() >= 1);
-        let need_water_split =
-            !aov_bypass && self.water.has_geometry() && self.water.snapshot_supported();
+        let need_water_split = schedule.contains(PassId::WaterSnapshot)
+            && !aov_bypass
+            && self.water.has_geometry()
+            && self.water.snapshot_supported();
         let can_copy_offscreen = self.offscreen_texture.is_some()
             && temporal_scene_view.is_none()
             && (low_power_wasm_sdr || self.output_chain.is_none());
@@ -165,7 +174,7 @@ impl PortalGpu {
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                     for draw in &mesh.material_gpu.draws {
                         if draw.opacity_mode == OpacityMode::Blend
                             || (use_msaa_foliage && draw.opacity_mode == OpacityMode::Mask)
@@ -181,7 +190,11 @@ impl PortalGpu {
                         }
                         pass.set_bind_group(
                             2,
-                            &mesh.material_gpu.material_bind_groups[draw.material_index],
+                            mesh.webgl2_material_bgs
+                                .as_ref()
+                                .map_or(&mesh.material_gpu.material_bind_groups[draw.material_index], |g| {
+                                    &g.bind_groups[draw.material_index]
+                                }),
                             &[draw.material_offset],
                         );
                         for (indices, instances) in super::super::instance_groups::draw_ranges(
@@ -283,7 +296,7 @@ impl PortalGpu {
                     pass.set_vertex_buffer(3, mesh.tangent_buf.slice(..));
                     pass.set_vertex_buffer(4, mesh.uv_buf.slice(..));
                     pass.set_vertex_buffer(5, mesh.skin_morph_buf.slice(..));
-                    pass.set_index_buffer(mesh.index_buf.slice(..), etalon::IndexFormat::Uint32);
+                    pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                     for &draw_index in &mesh.material_gpu.transparent_draw_order {
                         let draw = &mesh.material_gpu.draws[draw_index];
                         if material_variant != Some(draw.missing_material_maps) {
@@ -296,7 +309,11 @@ impl PortalGpu {
                         }
                         pass.set_bind_group(
                             2,
-                            &mesh.material_gpu.material_bind_groups[draw.material_index],
+                            mesh.webgl2_material_bgs
+                                .as_ref()
+                                .map_or(&mesh.material_gpu.material_bind_groups[draw.material_index], |g| {
+                                    &g.bind_groups[draw.material_index]
+                                }),
                             &[draw.material_offset],
                         );
                         for (indices, instances) in super::super::instance_groups::draw_ranges(
@@ -355,7 +372,8 @@ impl PortalGpu {
         if let Some(slab) = self.indirect_slab.as_mut() {
             slab.mark_scene_depth_valid();
         }
-        if !low_power_wasm_sdr
+        if schedule.contains(PassId::RefractionGlass)
+            && !low_power_wasm_sdr
             && !aov_bypass
             && self
                 .sota16
@@ -391,7 +409,11 @@ impl PortalGpu {
                 }
             }
         }
-        if !low_power_wasm_sdr && !aov_bypass && temporal_scene_view.is_none() {
+        if schedule.contains(PassId::VolumetricFogComposite)
+            && !low_power_wasm_sdr
+            && !aov_bypass
+            && temporal_scene_view.is_none()
+        {
             if let Some(vf) = self.sota16.volumetric_fog.as_mut() {
                 let comp_draws = vf.record_composite(
                     &self.device,

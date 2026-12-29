@@ -184,13 +184,14 @@ impl super::super::PortalGpu {
         };
         let eff_near = self.camera_ext.effective_near_plane(&self.camera);
         let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
-        if !temporal.record_linear_depth_producer(
+        if !temporal.record_linear_depth_producer_with_mode(
             &self.device,
             &self.queue,
             encoder,
             self.scene_depth.view(),
             eff_near,
             eff_far,
+            self.camera_ext.reverse_z_infinite,
         ) {
             return false;
         }
@@ -270,13 +271,14 @@ impl super::super::PortalGpu {
             };
             let eff_near = self.camera_ext.effective_near_plane(&self.camera);
             let eff_far = self.camera_ext.far_plane.max(eff_near * 4.0 + 10.0);
-            if !temporal.record_linear_depth_producer(
+            if !temporal.record_linear_depth_producer_with_mode(
                 &self.device,
                 &self.queue,
                 encoder,
                 self.scene_depth.view(),
                 eff_near,
                 eff_far,
+                self.camera_ext.reverse_z_infinite,
             ) {
                 return false;
             }

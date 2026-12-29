@@ -4,6 +4,7 @@
 //! tier-scaled physical page atlases (RGBA8 + native compressed BC7/ASTC/BC/ETC2) ->
 //! mipmapped `Rgba8Unorm` GPU indirection page table (ZERO dense CPU compositing).
 
+use super::super::material_textures::{MaterialTextureDefaults, SvtGroup1Bindings};
 use super::super::materials::SvtMaterialSlotOverride;
 use super::svt_atlas::{
     compressed_atlas_key, create_atlas_sampler, create_compressed_physical_atlas,
@@ -74,35 +75,22 @@ impl SvtRuntimeGpu {
         let (cols, rows) = tier_budget.atlas_grid();
         let slot_stride_px = DEFAULT_SVT_TILE_SIZE + SVT_TILE_GUTTER * 2;
         let bundle = create_feedback_pipeline(device, camera_buf, model_buf, mesh_instance_layout);
-        let (fb_tex, fb_view, fb_depth, fb_ring, fb_ext, fb_bpr) =
-            create_feedback_targets(device, width, height);
-        let (srgb_atlas, linear_atlas) =
-            create_dual_physical_atlases(device, cols, rows, slot_stride_px);
+        let (fb_tex, fb_view, fb_depth, fb_ring, fb_ext, fb_bpr) = create_feedback_targets(device, width, height);
+        let (srgb_atlas, linear_atlas) = create_dual_physical_atlases(device, cols, rows, slot_stride_px);
         let max_padded = 256 + SVT_TILE_GUTTER * 2;
         Self {
-            tier_budget,
-            slot_stride_px,
-            feedback_pipeline: bundle.pipeline,
-            feedback_camera_bind: bundle.camera_bind,
-            feedback_model_bind: bundle.model_bind,
-            feedback_dyn_buf: bundle.dynamic_uniform_buf,
+            tier_budget, slot_stride_px,
+            feedback_pipeline: bundle.pipeline, feedback_camera_bind: bundle.camera_bind,
+            feedback_model_bind: bundle.model_bind, feedback_dyn_buf: bundle.dynamic_uniform_buf,
             feedback_dyn_bind: bundle.dynamic_uniform_bind,
-            feedback_color_tex: fb_tex,
-            feedback_color_view: fb_view,
-            feedback_depth_view: fb_depth,
-            feedback_ring: fb_ring,
-            feedback_extent: fb_ext,
-            feedback_bytes_per_row: fb_bpr,
-            srgb_atlas,
-            linear_atlas,
-            compressed_atlases: BTreeMap::new(),
+            feedback_color_tex: fb_tex, feedback_color_view: fb_view,
+            feedback_depth_view: fb_depth, feedback_ring: fb_ring,
+            feedback_extent: fb_ext, feedback_bytes_per_row: fb_bpr,
+            srgb_atlas, linear_atlas, compressed_atlases: BTreeMap::new(),
             atlas_sampler: create_atlas_sampler(device),
             page_cache: SvtPhysicalPageCache::new(cols, rows),
-            next_vtex_id: 1,
-            sources: BTreeMap::new(),
-            digest_to_id: BTreeMap::new(),
-            last_telemetry: SvtStreamTelemetry::default(),
-            last_feedback_requests: Vec::new(),
+            next_vtex_id: 1, sources: BTreeMap::new(), digest_to_id: BTreeMap::new(),
+            last_telemetry: SvtStreamTelemetry::default(), last_feedback_requests: Vec::new(),
             tile_scratch: vec![0u8; (max_padded * max_padded * 4) as usize],
             needs_material_rebind: false,
         }
@@ -137,8 +125,7 @@ impl SvtRuntimeGpu {
     }
 
     pub(crate) fn slot_override_for_digest(
-        &self,
-        digest: &[u8; 32],
+        &self, digest: &[u8; 32],
     ) -> Option<SvtMaterialSlotOverride<'_>> {
         let &vtex_id = self.digest_to_id.get(digest)?;
         let reg = self.sources.get(&vtex_id)?;
@@ -148,6 +135,34 @@ impl SvtRuntimeGpu {
             indirection_view: &reg.indirection_view,
             atlas_sampler: &self.atlas_sampler,
         })
+    }
+
+    /// Pass-level `@group(1) @binding(3..=5)` SVT bindings for `digest`, keeping `@group(2)` intact.
+    #[allow(dead_code)]
+    pub(crate) fn group1_bindings_for_digest<'a>(
+        &'a self, digest: &[u8; 32],
+    ) -> Option<SvtGroup1Bindings<'a>> {
+        let reg = self.sources.get(self.digest_to_id.get(digest)?)?;
+        Some(SvtGroup1Bindings {
+            indirection_view: &reg.indirection_view,
+            physical_atlas_view: &self.atlas_for_reg(reg).view,
+            atlas_sampler: &self.atlas_sampler,
+        })
+    }
+
+    /// Active `@group(1)` SVT bindings, or uniform 1x1 fallback when no SVT source is registered.
+    #[allow(dead_code)]
+    pub(crate) fn active_group1_bindings<'a>(
+        &'a self, defaults: &'a MaterialTextureDefaults,
+    ) -> SvtGroup1Bindings<'a> {
+        self.sources.values().next().map_or_else(
+            || defaults.svt_default_group1_bindings(),
+            |reg| SvtGroup1Bindings {
+                indirection_view: &reg.indirection_view,
+                physical_atlas_view: &self.atlas_for_reg(reg).view,
+                atlas_sampler: &self.atlas_sampler,
+            },
+        )
     }
 
     fn rebuild_physical_atlases(&mut self, device: &etalon::Device) {
@@ -239,12 +254,7 @@ impl SvtRuntimeGpu {
             let key = compressed_atlas_key(bf, spec.color_space);
             self.compressed_atlases.entry(key).or_insert_with(|| {
                 create_compressed_physical_atlas(
-                    device,
-                    cols,
-                    rows,
-                    self.slot_stride_px,
-                    bf,
-                    gpu_fmt,
+                    device, cols, rows, self.slot_stride_px, bf, gpu_fmt,
                     "svt-physical-page-atlas-compressed",
                 )
             });
@@ -287,6 +297,7 @@ impl SvtRuntimeGpu {
         vertex_buf: &etalon::Buffer,
         uv_buf: &etalon::Buffer,
         index_buf: &etalon::Buffer,
+        index_format: etalon::IndexFormat,
         instances_bind: &etalon::BindGroup,
         instance_count: u32,
         material_gpu: &super::super::materials::MaterialGpu,
@@ -297,32 +308,15 @@ impl SvtRuntimeGpu {
         let inv_scale =
             (fb_w as f32 / viewport_w.max(1) as f32).min(fb_h as f32 / viewport_h.max(1) as f32);
 
-        // 1. Non-blocking drain of any previously completed async feedback ring slot.
-        let mut requests = self
-            .feedback_ring
-            .poll_and_drain_ready(device)?
-            .unwrap_or_default();
-
-        // 2. Submit this frame's feedback pass into the next idle ring slot and arm map_async.
+        let mut requests = self.feedback_ring.poll_and_drain_ready(device)?.unwrap_or_default();
         let mut items: Vec<FeedbackDrawItem> = Vec::with_capacity(material_gpu.draws.len());
         for draw in &material_gpu.draws {
-            let Some(&(digest, uv_os, uv_rot)) = material_bindings.get(draw.material_index) else {
-                continue;
-            };
-            let Some(&vtex_id) = self.digest_to_id.get(&digest) else {
-                continue;
-            };
-            let Some(reg) = self.sources.get(&vtex_id) else {
-                continue;
-            };
-            let spec = reg.source.spec();
+            let Some(&(digest, uv_os, uv_rot)) = material_bindings.get(draw.material_index) else { continue; };
+            let Some(&vtex_id) = self.digest_to_id.get(&digest) else { continue; };
+            let Some(reg) = self.sources.get(&vtex_id) else { continue; };
             items.push(FeedbackDrawItem {
                 uniform: SvtFeedbackUniformGpu::from_spec(
-                    &spec,
-                    vtex_id,
-                    inv_scale,
-                    uv_os,
-                    [uv_rot[0], uv_rot[1], 0.0, 0.0],
+                    &reg.source.spec(), vtex_id, inv_scale, uv_os, [uv_rot[0], uv_rot[1], 0.0, 0.0],
                 ),
                 first_index: draw.first_index,
                 index_count: draw.index_count,
@@ -350,6 +344,7 @@ impl SvtRuntimeGpu {
                 vertex_buf,
                 uv_buf,
                 index_buf,
+                index_format,
                 &items,
             );
             if draws > 0 {

@@ -1,8 +1,86 @@
-//! Ambient occlusion, cascaded sun shadows, and transparent draw sorting for PortalGpu.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 
-use super::super::{ao, create_mesh_frame_bind, motor_to_mat4_col, shadows, PortalGpu};
+//! Ambient occlusion, split-cached cascaded sun shadows, and transparent draw sorting for PortalGpu.
+
+#[path = "shadow_cache/mod.rs"]
+pub(in crate::render::gpu) mod shadow_cache;
+
+use super::super::{ao, create_mesh_frame_bind, motor_to_mat4_col, shadows, MeshGpu, PortalGpu};
+
+fn draw_mesh_shadow_cascade<'a>(
+    pass: &mut etalon::RenderPass<'a>,
+    cascade: usize,
+    shadow_pipeline: &'a etalon::RenderPipeline,
+    shadow_uniform_bind: &'a etalon::BindGroup,
+    mesh_model_bind: &'a etalon::BindGroup,
+    mesh_instances: &'a super::super::instance_stream::GpuInstanceStream,
+    mesh_instance_groups: &'a [super::super::instance_groups::MeshInstanceGroup],
+    mesh: &'a MeshGpu,
+    index_buf: &'a etalon::Buffer,
+    index_format: etalon::IndexFormat,
+    cascade_matrix: [[f32; 4]; 4],
+    model_matrix: [[f32; 4]; 4],
+    skip_frustum_cull: bool,
+) -> u64 {
+    let mut draws = 0u64;
+    let _ = cascade;
+    pass.set_pipeline(shadow_pipeline);
+    pass.set_bind_group(0, shadow_uniform_bind, &[]);
+    pass.set_bind_group(1, mesh_model_bind, &[]);
+    pass.set_bind_group(3, mesh_instances.bind_group(), &[]);
+    pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
+    pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
+    pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
+    pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
+    pass.set_index_buffer(index_buf.slice(..), index_format);
+    for draw in &mesh.shadow_draws {
+        if mesh_instances.count() == 1
+            && !skip_frustum_cull
+            && shadows::aabb_outside_shadow_clip(
+                draw.bounds_min,
+                draw.bounds_max,
+                cascade_matrix,
+                model_matrix,
+            )
+        {
+            continue;
+        }
+        pass.set_bind_group(
+            2,
+            &mesh.material_gpu.material_bind_groups[draw.material_index],
+            &[draw.material_offset],
+        );
+        for (indices, instances) in super::super::instance_groups::draw_ranges(
+            mesh_instance_groups,
+            draw.first_index,
+            draw.index_count,
+            mesh_instances.count(),
+            false,
+        ) {
+            pass.draw_indexed(indices, 0, instances);
+            draws = draws.saturating_add(1);
+        }
+    }
+    draws
+}
 
 impl PortalGpu {
+    /// Marks only the dynamic shadow layer dirty (wind cohorts, skeletal skinning, moving props)
+    /// without invalidating cached static terrain/building/slab shadow cascades.
+    pub(in crate::render::gpu) fn mark_dynamic_shadow_dirty(&mut self) {
+        if let Some(target) = self.shadow_target.as_mut() {
+            target.split_cache.mark_dynamic_dirty();
+        }
+    }
+
+    /// Invalidates all static shadow cache layers (terrain, static slab, or static mesh change).
+    pub(in crate::render::gpu) fn mark_static_shadow_dirty(&mut self) {
+        if let Some(target) = self.shadow_target.as_mut() {
+            target.split_cache.mark_static_scene_changed();
+        }
+        self.shadow_map_dirty = true;
+    }
+
     /// `sort_transparent_draws`.
     pub(super) fn sort_transparent_draws(&mut self) {
         let Some(mesh) = self.mesh.as_mut() else {
@@ -46,12 +124,13 @@ impl PortalGpu {
             });
     }
 
-    /// Records 4-cascade CSM sun shadow depth passes (`0..active_cascades`) and returns `(draws, cascades, resolution)`.
+    /// Records split static/dynamic 4-cascade CSM sun shadow depth passes (`0..active_cascades`)
+    /// with texel-snapped cascade staggering (`C0=1, C1=2, C2=4, C3=8`) and native `u16` indices.
+    /// Returns `(draws, cascades, resolution)` when any cascade rendered or copied.
     pub(super) fn record_sun_shadow_pass(
         &mut self,
         encoder: &mut etalon::CommandEncoder,
     ) -> Option<(u64, usize, u32)> {
-        let target = self.shadow_target.as_ref()?;
         let has_mesh = self
             .mesh
             .as_ref()
@@ -61,86 +140,253 @@ impl PortalGpu {
         if !self.shadow_enabled
             || (!has_mesh && !has_terrain && !has_slab)
             || self.camera.sun_intensity <= 0.0
-            || !self.shadow_map_dirty
         {
             return None;
         }
-        let active_cascades = target
-            .active_cascades
-            .clamp(1, shadows::CSM_4_CASCADE_COUNT);
-        let resolution = target.resolution;
+        let mesh_is_dynamic = self.skinning.is_active()
+            || self.cohort_deform.as_ref().is_some_and(|cd| cd.is_active())
+            || self.artefact_joint.is_some();
+        let terrain_gen = self.terrain.as_ref().map_or(0, |t| t.generation());
+        let slab_gen = self.indirect_slab.as_ref().map_or(0, |s| s.generation());
+        let cohort_gen = self
+            .cohort_deform
+            .as_ref()
+            .map_or(0, |cd| cd.deform_generation());
+        let model_matrix = motor_to_mat4_col(self.last_admitted);
+        let model_motor_bits: [u64; 8] = bytemuck::cast(model_matrix);
+        let (eye, _fwd, _up, _tgt) =
+            crate::render::portal_camera_ext::effective_eye_forward_up_target(
+                &self.camera,
+                &self.camera_ext,
+            );
+        let inputs_base = (
+            self.camera.sun_dir,
+            self.shadow_uniform_cpu.cascade_splits,
+            eye,
+            self.shadow_uniform_cpu.light_view_projection,
+        );
+        let (active_cascades, resolution, copy_supported, plan) = {
+            let target = self.shadow_target.as_mut()?;
+            target.split_cache.observe_scene_state(
+                terrain_gen,
+                slab_gen,
+                self.mesh_generation,
+                self.mesh_instances.count() as usize,
+                cohort_gen,
+                model_motor_bits,
+                mesh_is_dynamic,
+            );
+            let active_cascades = target
+                .active_cascades
+                .clamp(1, shadows::CSM_4_CASCADE_COUNT);
+            let inputs = shadow_cache::ShadowFrameInputs {
+                sun_dir: inputs_base.0,
+                resolution: target.resolution,
+                active_cascades,
+                splits: inputs_base.1,
+                camera_anchor: inputs_base.2,
+                light_vps: inputs_base.3,
+                static_copy_supported: target.static_cache_copy_supported,
+            };
+            let plan = target.split_cache.plan_frame(&inputs);
+            (
+                active_cascades,
+                target.resolution,
+                target.static_cache_copy_supported,
+                plan,
+            )
+        };
+        if !plan.any_work() {
+            self.shadow_map_dirty = false;
+            return None;
+        }
+        const LABELS_STATIC: [&str; 4] = [
+            "portal-sun-shadow-static-csm-0",
+            "portal-sun-shadow-static-csm-1",
+            "portal-sun-shadow-static-csm-2",
+            "portal-sun-shadow-static-csm-3",
+        ];
+        const LABELS_DYN: [&str; 4] = [
+            "portal-sun-shadow-dyn-csm-0",
+            "portal-sun-shadow-dyn-csm-1",
+            "portal-sun-shadow-dyn-csm-2",
+            "portal-sun-shadow-dyn-csm-3",
+        ];
         let mut total_draws = 0u64;
-        etalon_render::shadows::record_cascades(
-            encoder,
-            &target.views[..active_cascades],
-            |cascade, pass| {
-                if has_mesh {
-                    if let Some(mesh) = self.mesh.as_ref() {
-                        pass.set_pipeline(&self.shadow_pipelines[cascade]);
-                        pass.set_bind_group(0, &self.shadow_uniform_bind, &[]);
-                        pass.set_bind_group(1, &self.mesh_model_bind, &[]);
-                        pass.set_bind_group(3, self.mesh_instances.bind_group(), &[]);
-                        pass.set_vertex_buffer(0, mesh.vertex_buf.slice(..));
-                        pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
-                        pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
-                        pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
-                        pass.set_index_buffer(
-                            mesh.index_buf.slice(..),
-                            etalon::IndexFormat::Uint32,
-                        );
-                        let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
-                        let model_matrix = motor_to_mat4_col(self.last_admitted);
-                        for draw in &mesh.shadow_draws {
-                            if self.mesh_instances.count() == 1
-                                && !self.skinning.is_active()
-                                && shadows::aabb_outside_shadow_clip(
-                                    draw.bounds_min,
-                                    draw.bounds_max,
+        {
+            let target = self.shadow_target.as_ref()?;
+            let use_split_cache = copy_supported && target.static_views.is_some();
+            for cascade in 0..active_cascades {
+                let cplan = plan.cascades[cascade];
+                if !cplan.needs_any_work() {
+                    continue;
+                }
+                let cascade_matrix = self.shadow_uniform_cpu.light_view_projection[cascade];
+                if use_split_cache {
+                    let static_views = target.static_views.as_ref().expect("checked");
+                    if cplan.rebuild_static {
+                        let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                            label: Some(LABELS_STATIC[cascade.min(3)]),
+                            color_attachments: &[],
+                            depth_stencil_attachment: Some(
+                                etalon::RenderPassDepthStencilAttachment {
+                                    view: &static_views[cascade],
+                                    depth_ops: Some(etalon::Operations {
+                                        load: etalon::LoadOp::Clear(1.0),
+                                        store: etalon::StoreOp::Store,
+                                    }),
+                                    stencil_ops: None,
+                                },
+                            ),
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                            timestamp_writes: None,
+                        });
+                        if has_mesh && !mesh_is_dynamic {
+                            if let Some(mesh) = self.mesh.as_ref() {
+                                total_draws = total_draws.saturating_add(draw_mesh_shadow_cascade(
+                                    &mut pass,
+                                    cascade,
+                                    &self.shadow_pipelines[cascade],
+                                    &self.shadow_uniform_bind,
+                                    &self.mesh_model_bind,
+                                    &self.mesh_instances,
+                                    &self.mesh_instance_groups,
+                                    mesh,
+                                    &mesh.index_buf,
+                                    mesh.index_format,
                                     cascade_matrix,
                                     model_matrix,
-                                )
-                            {
-                                continue;
+                                    false,
+                                ));
                             }
-                            pass.set_bind_group(
-                                2,
-                                &mesh.material_gpu.material_bind_groups[draw.material_index],
-                                &[draw.material_offset],
-                            );
-                            for (indices, instances) in super::super::instance_groups::draw_ranges(
-                                &self.mesh_instance_groups,
-                                draw.first_index,
-                                draw.index_count,
-                                self.mesh_instances.count(),
-                                false,
-                            ) {
-                                pass.draw_indexed(indices, 0, instances);
-                                total_draws = total_draws.saturating_add(1);
+                        }
+                        if has_terrain {
+                            if let Some(terrain) = self.terrain.as_ref() {
+                                total_draws = total_draws.saturating_add(
+                                    terrain.record_shadow_cascade(
+                                        cascade,
+                                        &mut pass,
+                                        &self.shadow_uniform_bind,
+                                        &self.mesh_model_bind,
+                                    ),
+                                );
+                            }
+                        }
+                        if has_slab {
+                            if let Some(slab) = self.indirect_slab.as_ref() {
+                                total_draws = total_draws.saturating_add(
+                                    slab.record_shadow_cascade(
+                                        cascade,
+                                        &mut pass,
+                                        &self.shadow_uniform_bind,
+                                    ),
+                                );
                             }
                         }
                     }
-                }
-                if has_terrain {
-                    if let Some(terrain) = self.terrain.as_ref() {
-                        total_draws = total_draws.saturating_add(terrain.record_shadow_cascade(
-                            cascade,
-                            pass,
-                            &self.shadow_uniform_bind,
-                            &self.mesh_model_bind,
-                        ));
+                    if cplan.composite_static_copy {
+                        let copied = target.copy_static_layer_to_active(encoder, cascade);
+                        debug_assert!(copied, "static->active shadow layer copy failed");
+                    }
+                    if cplan.render_dynamic && has_mesh && mesh_is_dynamic {
+                        let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                            label: Some(LABELS_DYN[cascade.min(3)]),
+                            color_attachments: &[],
+                            depth_stencil_attachment: Some(
+                                etalon::RenderPassDepthStencilAttachment {
+                                    view: &target.views[cascade],
+                                    depth_ops: Some(etalon::Operations {
+                                        load: etalon::LoadOp::Load,
+                                        store: etalon::StoreOp::Store,
+                                    }),
+                                    stencil_ops: None,
+                                },
+                            ),
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                            timestamp_writes: None,
+                        });
+                        if let Some(mesh) = self.mesh.as_ref() {
+                            total_draws = total_draws.saturating_add(draw_mesh_shadow_cascade(
+                                &mut pass,
+                                cascade,
+                                &self.shadow_pipelines[cascade],
+                                &self.shadow_uniform_bind,
+                                &self.mesh_model_bind,
+                                &self.mesh_instances,
+                                &self.mesh_instance_groups,
+                                mesh,
+                                &mesh.index_buf,
+                                mesh.index_format,
+                                cascade_matrix,
+                                model_matrix,
+                                self.skinning.is_active(),
+                            ));
+                        }
+                    }
+                } else {
+                    // GLES/WebGL2 fallback (no Depth32Float t2t copy in etalon-hal/src/gles/queue.rs:808):
+                    // still respects sun-angle hysteresis, static scene generation, and stagger cadence.
+                    let mut pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                        label: Some(LABELS_STATIC[cascade.min(3)]),
+                        color_attachments: &[],
+                        depth_stencil_attachment: Some(etalon::RenderPassDepthStencilAttachment {
+                            view: &target.views[cascade],
+                            depth_ops: Some(etalon::Operations {
+                                load: etalon::LoadOp::Clear(1.0),
+                                store: etalon::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                        timestamp_writes: None,
+                    });
+                    if has_mesh {
+                        if let Some(mesh) = self.mesh.as_ref() {
+                            total_draws = total_draws.saturating_add(draw_mesh_shadow_cascade(
+                                &mut pass,
+                                cascade,
+                                &self.shadow_pipelines[cascade],
+                                &self.shadow_uniform_bind,
+                                &self.mesh_model_bind,
+                                &self.mesh_instances,
+                                &self.mesh_instance_groups,
+                                mesh,
+                                &mesh.index_buf,
+                                mesh.index_format,
+                                cascade_matrix,
+                                model_matrix,
+                                self.skinning.is_active(),
+                            ));
+                        }
+                    }
+                    if has_terrain {
+                        if let Some(terrain) = self.terrain.as_ref() {
+                            total_draws = total_draws.saturating_add(terrain.record_shadow_cascade(
+                                cascade,
+                                &mut pass,
+                                &self.shadow_uniform_bind,
+                                &self.mesh_model_bind,
+                            ));
+                        }
+                    }
+                    if has_slab {
+                        if let Some(slab) = self.indirect_slab.as_ref() {
+                            total_draws = total_draws.saturating_add(slab.record_shadow_cascade(
+                                cascade,
+                                &mut pass,
+                                &self.shadow_uniform_bind,
+                            ));
+                        }
                     }
                 }
-                if has_slab {
-                    if let Some(slab) = self.indirect_slab.as_ref() {
-                        total_draws = total_draws.saturating_add(slab.record_shadow_cascade(
-                            cascade,
-                            pass,
-                            &self.shadow_uniform_bind,
-                        ));
-                    }
-                }
-            },
-        );
+            }
+        }
+        if let Some(target) = self.shadow_target.as_mut() {
+            target.split_cache.commit_plan(&plan);
+        }
         self.shadow_map_dirty = false;
         Some((total_draws, active_cascades, resolution))
     }
@@ -214,10 +460,7 @@ impl PortalGpu {
                         pass.set_vertex_buffer(1, mesh.color_buf.slice(..));
                         pass.set_vertex_buffer(2, mesh.uv_buf.slice(..));
                         pass.set_vertex_buffer(3, mesh.skin_morph_buf.slice(..));
-                        pass.set_index_buffer(
-                            mesh.index_buf.slice(..),
-                            etalon::IndexFormat::Uint32,
-                        );
+                        pass.set_index_buffer(mesh.index_buf.slice(..), mesh.index_format);
                         for draw in &mesh.shadow_draws {
                             if self.mesh_instances.count() == 1
                                 && !self.skinning.is_active()

@@ -248,6 +248,7 @@ quick-xml = "0.41"
 png = "0.17"
 basisu = { version = "0.1", default-features = false, features = ["std", "zstd"] }
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
+flate2 = "1.1.9"
 jpeg-decoder = "0.3"
 regex = { workspace = true }
 crossbeam-channel = { workspace = true }
@@ -400,7 +401,6 @@ tower-http = { version = "0.7.1", features = ["fs", "cors", "set-header"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 http-body-util = "0.1.3"
 zstd = "0.13"
-flate2 = "1.1.9"
 # ONNX Runtime for learned SR session adapters (feature `vision-onnx`, off by default).
 ort = { workspace = true, optional = true }
 # Pure-Rust MP4 container demuxer (MIT) for D1.11 video file I/O (demux only; codec decode is separate).

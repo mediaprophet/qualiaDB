@@ -415,6 +415,7 @@ pub(super) fn submit_feedback_render_pass(
     vertex_buf: &etalon::Buffer,
     uv_buf: &etalon::Buffer,
     index_buf: &etalon::Buffer,
+    index_format: etalon::IndexFormat,
     items: &[FeedbackDrawItem],
 ) -> u64 {
     let draw_len = items.len().min(SVT_MAX_FEEDBACK_DRAWS);
@@ -460,7 +461,7 @@ pub(super) fn submit_feedback_render_pass(
         pass.set_bind_group(3, instances_bind, &[]);
         pass.set_vertex_buffer(0, vertex_buf.slice(..));
         pass.set_vertex_buffer(1, uv_buf.slice(..));
-        pass.set_index_buffer(index_buf.slice(..), etalon::IndexFormat::Uint32);
+        pass.set_index_buffer(index_buf.slice(..), index_format);
         for (idx, item) in items[..draw_len].iter().enumerate() {
             let dyn_off = (idx as u32) * (SVT_FEEDBACK_UNIFORM_STRIDE as u32);
             pass.set_bind_group(2, dynamic_uniform_bind, &[dyn_off]);

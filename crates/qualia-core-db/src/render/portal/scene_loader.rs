@@ -39,7 +39,8 @@ impl QualiaPortal {
         let _ = removed;
 
         let dirty_ids = self.slot_residency.dirty_slot_ids();
-        if dirty_ids.is_empty() {
+        let inst_dirty_ids = self.slot_residency.instance_dirty_slot_ids();
+        if dirty_ids.is_empty() && inst_dirty_ids.is_empty() {
             self.sync_slot_body_counts();
             return;
         }
@@ -56,64 +57,39 @@ impl QualiaPortal {
             for id in &dirty_ids {
                 let Some(mesh) = self.slot_residency.slot_mesh(id) else { continue; };
                 let instances = self.slot_residency.slot_instances(id).unwrap_or(&[]);
+                let explicit = self.slot_residency.slot_instances_explicit(id);
                 let trs: Vec<_> = instances.iter().map(SlotTransform::as_trs_tuple).collect();
                 if let Some(ref mut gpu) = self.gpu {
                     let sm = (mesh.skin_morph.len() == mesh.positions.len()).then_some(mesh.skin_morph.as_slice());
                     if gpu
                         .upsert_resident_slot_mesh(
-                            id,
-                            &mesh.positions,
-                            &mesh.colors,
-                            &mesh.normals,
-                            &mesh.tangents,
-                            &mesh.uvs,
-                            sm,
-                            &mesh.indices,
-                            &mesh.materials,
-                            &mesh.submesh_ranges,
+                            id, &mesh.positions, &mesh.colors, &mesh.normals, &mesh.tangents,
+                            &mesh.uvs, sm, &mesh.indices, &mesh.materials, &mesh.submesh_ranges,
                             mesh.lod_level,
                         )
                         .is_ok()
                     {
-                        if !trs.is_empty() {
-                            let _ = gpu.set_resident_slot_instances(id, &trs);
+                        if explicit || !trs.is_empty() {
+                            let _ = gpu.set_resident_slot_instances_culled(id, &trs);
                         }
                         if let Some(actor) = self.slot_residency.slot_skl2_actor(id) {
                             if gpu.stage_rig_motor_palette_slice_f64(
-                                actor.gpu_joint_offset as usize,
-                                total_skl2_joints,
-                                actor.skin_motors(),
-                            ) {
-                                staged_skl2 = true;
-                            }
-                            if !actor.morph_weights().is_empty() {
-                                gpu.set_morph_weights(actor.morph_weights());
-                            }
+                                actor.gpu_joint_offset as usize, total_skl2_joints, actor.skin_motors(),
+                            ) { staged_skl2 = true; }
+                            if !actor.morph_weights().is_empty() { gpu.set_morph_weights(actor.morph_weights()); }
                         }
                         uploaded_gpu = true;
                         cleaned.push(id.clone());
                     }
                 } else if let Some(ref mut gl) = self.anatomy_webgl2 {
                     let uv_slice = (mesh.uvs.len() == mesh.positions.len()).then_some(mesh.uvs.as_slice());
-                    let sm = (mesh.skin_morph.len() == mesh.positions.len())
-                        .then_some(mesh.skin_morph.as_slice());
+                    let sm = (mesh.skin_morph.len() == mesh.positions.len()).then_some(mesh.skin_morph.as_slice());
                     let skl2_actor = self.slot_residency.slot_skl2_actor(id);
                     let has_skl2 = mesh.skl2_payload.is_some() && sm.is_some();
                     if gl
                         .upsert_resident_slot(
-                            id,
-                            &mesh.positions,
-                            &mesh.colors,
-                            &mesh.indices,
-                            &mesh.normals,
-                            uv_slice,
-                            sm,
-                            has_skl2,
-                            // `slot_residency::init_slot_skl2` already bakes `actor.gpu_joint_offset`
-                            // into `mesh.skin_morph[v].joints[0..4]`.
-                            0u32,
-                            &mesh.materials,
-                            &mesh.submesh_ranges,
+                            id, &mesh.positions, &mesh.colors, &mesh.indices, &mesh.normals,
+                            uv_slice, sm, has_skl2, 0u32, &mesh.materials, &mesh.submesh_ranges,
                         )
                         .is_ok()
                     {
@@ -123,12 +99,8 @@ impl QualiaPortal {
                         }
                         if let Some(actor) = skl2_actor {
                             if gl.stage_skl2_bone_palette_slice_f64(
-                                actor.gpu_joint_offset as usize,
-                                total_skl2_joints,
-                                actor.skin_motors(),
-                            ) {
-                                staged_skl2 = true;
-                            }
+                                actor.gpu_joint_offset as usize, total_skl2_joints, actor.skin_motors(),
+                            ) { staged_skl2 = true; }
                         }
                         uploaded_gl = true;
                         cleaned.push(id.clone());
@@ -136,15 +108,27 @@ impl QualiaPortal {
                 }
             }
             if staged_skl2 {
+                if let Some(ref mut gpu) = self.gpu { gpu.flush_rig_motor_palette(); }
+                else if let Some(ref mut gl) = self.anatomy_webgl2 { gl.flush_skl2_bone_palette(); }
+            }
+            for id in cleaned { self.slot_residency.mark_clean(&id); }
+            // Fast O(instances) path: never re-upload mesh buffers or repack WebGL2 textures.
+            let mut inst_cleaned = Vec::with_capacity(inst_dirty_ids.len());
+            for id in &inst_dirty_ids {
+                let instances = self.slot_residency.slot_instances(id).unwrap_or(&[]);
+                let trs: Vec<_> = instances.iter().map(SlotTransform::as_trs_tuple).collect();
                 if let Some(ref mut gpu) = self.gpu {
-                    gpu.flush_rig_motor_palette();
+                    if gpu.set_resident_slot_instances_culled(id, &trs).is_ok() {
+                        inst_cleaned.push(id.clone());
+                    }
                 } else if let Some(ref mut gl) = self.anatomy_webgl2 {
-                    gl.flush_skl2_bone_palette();
+                    let mats: Vec<[[f32; 4]; 4]> = trs.iter().map(|&(t, r, s)| trs_to_mat4(t, r, s)).collect();
+                    if gl.set_resident_slot_instances(id, &mats).is_ok() {
+                        inst_cleaned.push(id.clone());
+                    }
                 }
             }
-            for id in cleaned {
-                self.slot_residency.mark_clean(&id);
-            }
+            for id in inst_cleaned { self.slot_residency.mark_instances_clean(&id); }
             if uploaded_gpu {
                 self.body_renderer = BodyRendererBackend::WebGpu;
                 self.tier = 2;

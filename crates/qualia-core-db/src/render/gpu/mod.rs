@@ -70,6 +70,7 @@ mod instance_visibility;
 mod material_draws;
 mod material_pipelines;
 mod material_textures;
+mod material_webgl2;
 mod materials;
 mod picking;
 pub use instance_stream::MeshInstanceUploadError;
@@ -116,7 +117,25 @@ pub use shadows::{
     Csm4ShadowUniform, ShadowAtlasAllocator, SpotPointShadowAtlasSlot, CSM_4_CASCADE_COUNT,
 };
 pub mod emf_cue_bridge;
+pub mod botanical_impostor;
+pub mod clouds_and_planar_refl;
+pub mod cull_hierarchy;
+pub mod emissive_v1;
 pub mod frame_lock;
+pub mod hydrology_expansion;
+pub mod lod_stack;
+pub mod astro_and_diag_lenses;
+pub mod multiphysics_r4d;
+pub mod p64_ntc_gs_h6;
+pub mod procedural_instancing;
+pub mod quantized_vertex;
+pub mod softbody_crowds_r4e;
+pub mod standalone_budget;
+pub mod transport_4d_stokes;
+pub mod weather_and_field_bus;
+pub mod wesl_graph_runtime;
+pub mod xr_vrs_projections;
+pub mod emissive_v2_gi;
 mod mesh_normals;
 mod mesh_upload;
 mod output_pass;
@@ -518,6 +537,7 @@ type BloomChain = etalon_render::bloom::BloomChain<crate::gpu_context::VramReser
 struct MeshGpu {
     buffers: etalon_render::mesh::MeshBuffers<crate::gpu_context::VramReservation<'static>>,
     material_gpu: materials::MaterialGpu,
+    webgl2_material_bgs: Option<material_webgl2::WebGl2MaterialGpuSet>,
     material_records: Vec<crate::container_10d::MaterialRecord>,
     material_svt_bindings: Vec<([u8; 32], [f32; 4], [f32; 2])>,
     shadow_draws: Vec<materials::MaterialDraw>,
@@ -600,6 +620,8 @@ pub struct PortalGpu {
     mesh_pipeline_hdr: Option<material_pipelines::MaterialPipelines>,
     mesh_pipeline_hdr_blend: Option<material_pipelines::MaterialPipelines>,
     mesh_material_layout: etalon::BindGroupLayout,
+    webgl2_material_layout: Option<etalon::BindGroupLayout>,
+    webgl2_rgba8_cache: std::collections::BTreeMap<[u8; 32], material_webgl2::WebGl2Rgba8Source>,
     mesh_texture_layout: etalon::BindGroupLayout,
     mesh_frame_layout: etalon::BindGroupLayout,
     mesh_frame_bind: etalon::BindGroup,

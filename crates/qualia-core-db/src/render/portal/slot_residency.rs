@@ -272,14 +272,10 @@ pub fn decode_10d_to_slot_mesh(bytes: &mut [u8], rgba: [f32; 4], lod_level: u8) 
 
 #[derive(Debug, Clone)]
 struct SlotEntry {
-    handle: AssetSlotHandle,
-    mesh: SlotMeshData,
-    instances: Vec<SlotTransform>,
-    skl2_actor: Option<skl2_runtime::Skl2RuntimeActor>,
-    last_used_frame: u64,
-    pinned: bool,
-    skeletal_time_s: f64,
-    dirty: bool,
+    handle: AssetSlotHandle, mesh: SlotMeshData, instances: Vec<SlotTransform>,
+    skl2_actor: Option<skl2_runtime::Skl2RuntimeActor>, last_used_frame: u64,
+    pinned: bool, skeletal_time_s: f64,
+    mesh_dirty: bool, instances_dirty: bool, instances_explicit: bool,
 }
 
 #[derive(Debug)]
@@ -348,7 +344,7 @@ impl SlotResidencyStore {
             slot_id: id.to_string(), generation: 1, vertex_start, vertex_count, index_start, index_count,
             material_count: mesh.materials.len().max(mesh.material_ids.len()) as u32, resident_bytes: bytes, lod_level: mesh.lod_level,
         };
-        self.slots.insert(id.to_string(), SlotEntry { handle: handle.clone(), mesh, instances: Vec::new(), skl2_actor, last_used_frame: self.frame_counter, pinned: false, skeletal_time_s: 0.0, dirty: true });
+        self.slots.insert(id.to_string(), SlotEntry { handle: handle.clone(), mesh, instances: Vec::new(), skl2_actor, last_used_frame: self.frame_counter, pinned: false, skeletal_time_s: 0.0, mesh_dirty: true, instances_dirty: false, instances_explicit: false });
         self.metrics.slots_added = self.metrics.slots_added.saturating_add(1);
         self.metrics.active_slots = self.slots.len();
         self.metrics.resident_bytes = self.metrics.resident_bytes.saturating_add(bytes);
@@ -388,7 +384,7 @@ impl SlotResidencyStore {
         e.mesh = mesh;
         if skl2_actor.is_some() { e.skl2_actor = skl2_actor; }
         e.last_used_frame = self.frame_counter;
-        e.dirty = true;
+        e.mesh_dirty = true;
         let handle = e.handle.clone();
         self.metrics.resident_bytes = projected;
         self.metrics.last_op_bytes_uploaded = new_b;
@@ -412,6 +408,10 @@ impl SlotResidencyStore {
         if transforms.iter().any(|t| !t.is_valid()) { return Err(PortalError::InvalidTransform); }
         let id = slot_id.trim();
         let e = self.slots.get_mut(id).ok_or_else(|| PortalError::SlotNotFound(id.to_string()))?;
+        if e.instances_explicit && e.instances == transforms {
+            self.frame_counter = self.frame_counter.saturating_add(1);
+            e.last_used_frame = self.frame_counter; self.metrics.last_op_bytes_uploaded = 0; return Ok(());
+        }
         let (old_b, new_b) = ((e.instances.len() as u64).saturating_mul(BYTES_PER_SLOT_INSTANCE), (transforms.len() as u64).saturating_mul(BYTES_PER_SLOT_INSTANCE));
         let base = self.metrics.resident_bytes.saturating_sub(old_b);
         let projected = base.saturating_add(new_b);
@@ -419,12 +419,9 @@ impl SlotResidencyStore {
             return Err(PortalError::BudgetExceeded { requested_bytes: new_b, available_bytes: self.budget_bytes.saturating_sub(base) });
         }
         self.frame_counter = self.frame_counter.saturating_add(1);
-        e.instances = transforms;
-        e.handle.resident_bytes = e.mesh.byte_size().saturating_add(new_b);
-        e.last_used_frame = self.frame_counter;
-        e.dirty = true;
-        self.metrics.resident_bytes = projected;
-        self.metrics.last_op_bytes_uploaded = new_b;
+        e.instances = transforms; e.handle.resident_bytes = e.mesh.byte_size().saturating_add(new_b);
+        e.last_used_frame = self.frame_counter; e.instances_explicit = true; e.instances_dirty = true;
+        self.metrics.resident_bytes = projected; self.metrics.last_op_bytes_uploaded = new_b;
         Ok(())
     }
 
@@ -485,6 +482,9 @@ impl SlotResidencyStore {
     #[inline] pub fn slot_mesh(&self, slot_id: &str) -> Option<&SlotMeshData> { self.slots.get(slot_id.trim()).map(|e| &e.mesh) }
     #[inline] pub fn slot_skl2_actor(&self, slot_id: &str) -> Option<&skl2_runtime::Skl2RuntimeActor> { self.slots.get(slot_id.trim()).and_then(|e| e.skl2_actor.as_ref()) }
     pub fn slot_ids(&self) -> Vec<String> { self.slots.keys().cloned().collect() }
-    pub fn dirty_slot_ids(&self) -> Vec<String> { self.slots.iter().filter(|(_, e)| e.dirty).map(|(k, _)| k.clone()).collect() }
-    pub fn mark_clean(&mut self, slot_id: &str) { if let Some(e) = self.slots.get_mut(slot_id.trim()) { e.dirty = false; } }
+    pub fn dirty_slot_ids(&self) -> Vec<String> { self.slots.iter().filter(|(_, e)| e.mesh_dirty).map(|(k, _)| k.clone()).collect() }
+    pub fn instance_dirty_slot_ids(&self) -> Vec<String> { self.slots.iter().filter(|(_, e)| !e.mesh_dirty && e.instances_dirty).map(|(k, _)| k.clone()).collect() }
+    pub fn slot_instances_explicit(&self, slot_id: &str) -> bool { self.slots.get(slot_id.trim()).is_some_and(|e| e.instances_explicit) }
+    pub fn mark_instances_clean(&mut self, slot_id: &str) { if let Some(e) = self.slots.get_mut(slot_id.trim()) { e.instances_dirty = false; } }
+    pub fn mark_clean(&mut self, slot_id: &str) { if let Some(e) = self.slots.get_mut(slot_id.trim()) { e.mesh_dirty = false; e.instances_dirty = false; } }
 }

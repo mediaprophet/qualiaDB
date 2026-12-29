@@ -133,6 +133,20 @@ pub fn decode_hmc_texture_rgba8_into(
         decode_jpeg_rgba8(resource.bytes, limits, output)
     } else if mime_matches(resource.mime_type, "image/ktx2") {
         decode_ktx2_rgba8(resource.bytes, limits, output, scratch)
+    } else if mime_matches(resource.mime_type, "image/tiff")
+        || mime_matches(resource.mime_type, "image/tif")
+    {
+        let max_px = (limits.max_decoded_bytes / 4).min((limits.max_width as usize).saturating_mul(limits.max_height as usize));
+        let (width, height, rgba) = super::texture_ingestion::tiff_jp2::decode_tiff_to_rgba8(resource.bytes, max_px)
+            .map_err(|_| TextureDecodeError::InvalidImage)?;
+        let rgba8_bytes = required_rgba_bytes(width, height, limits, output.len())?;
+        output[..rgba8_bytes].copy_from_slice(&rgba[..rgba8_bytes]);
+        Ok(DecodedTextureInfo {
+            width,
+            height,
+            rgba8_bytes,
+            color_space: TextureColorSpace::Unknown,
+        })
     } else {
         Err(TextureDecodeError::UnsupportedMime)
     }
@@ -217,6 +231,38 @@ pub fn inspect_hmc_texture_requirements(
         ))
     } else if mime_matches(resource.mime_type, "image/ktx2") {
         inspect_ktx2_rgba8(resource.bytes, limits)
+    } else if mime_matches(resource.mime_type, "image/tiff")
+        || mime_matches(resource.mime_type, "image/tif")
+    {
+        let info = super::texture_ingestion::tiff_jp2::inspect_tiff_texture(resource.bytes)
+            .map_err(|_| TextureDecodeError::InvalidImage)?;
+        let rgba8_bytes = required_rgba_bytes(info.width, info.height, limits, usize::MAX)?;
+        Ok((
+            DecodedTextureInfo {
+                width: info.width,
+                height: info.height,
+                rgba8_bytes,
+                color_space: TextureColorSpace::Unknown,
+            },
+            0,
+        ))
+    } else if mime_matches(resource.mime_type, "image/jp2")
+        || mime_matches(resource.mime_type, "image/jpx")
+        || mime_matches(resource.mime_type, "image/j2k")
+        || mime_matches(resource.mime_type, "image/j2c")
+    {
+        let info = super::texture_ingestion::tiff_jp2::inspect_jp2_or_j2k_texture(resource.bytes)
+            .map_err(|_| TextureDecodeError::InvalidImage)?;
+        let rgba8_bytes = required_rgba_bytes(info.width, info.height, limits, usize::MAX)?;
+        Ok((
+            DecodedTextureInfo {
+                width: info.width,
+                height: info.height,
+                rgba8_bytes,
+                color_space: TextureColorSpace::Unknown,
+            },
+            0,
+        ))
     } else {
         Err(TextureDecodeError::UnsupportedMime)
     }

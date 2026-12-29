@@ -1,21 +1,28 @@
-//! Copyright (c) 2026 Timothy Charles Holborn. CC BY-NC-ND 4.0.
-//!
-//! WP-SOTA-16 Optical Post-Stack Runtime:
-//! - Halton (2, 3) sub-pixel TAA jitter + 3x3 variance clip gamma + tier-gated AMD CAS
-//! - 256-bin GPU compute Auto-Exposure histogram (`auto_exposure_histogram.wgsl`)
-//! - Output Adaptation (`output_adaptation_out01_06.wgsl`) with `ObserverLensUniform` (Modes 0..=5)
-//!   and post-LUT `OUT-05` Harding `< 3.0 Hz` temporal flash regulation (`output_adapt.rs`).
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+//! Optical Post-Stack Runtime: Halton (2,3) TAA jitter, 256-bin Auto-Exposure histogram,
+//! `post_optics.wgsl` (`optics_pass.rs`), Diegetic/MSDF split (`diegetic_msdf.rs`), and
+//! Output Adaptation (`output_adapt.rs`).
 
+mod auto_exposure;
+pub mod depth_mode;
+pub mod diegetic_msdf;
+pub mod optics_pass;
 mod output_adapt;
 
 use super::super::PortalGpu;
-use etalon::util::DeviceExt;
+use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass};
+use auto_exposure::AutoExposureRuntimeGpu;
+#[allow(unused_imports)]
+pub use depth_mode::{linearize_depth_m, with_depth_mode, PostOpticsDepthMode};
+#[allow(unused_imports)]
+pub use diegetic_msdf::{DiegeticMsdfError, DiegeticMsdfPassSplit, DiegeticQuadLayer, MsdfOverlayLayer};
 #[cfg(not(target_arch = "wasm32"))]
 use etalon_render::ReadbackChannelKind;
 use etalon_render::{
     cas_sharpness_for_tier, halton_jitter_2_3, AutoExposureSummaryGpu, AutoExposureUniform,
-    ObserverLensMode, ObserverLensUniform, PostOpticsUniform, AUTO_EXPOSURE_HISTOGRAM_WGSL,
+    ObserverLensMode, ObserverLensUniform, PostOpticsUniform,
 };
+pub use optics_pass::{PostOpticsInputs, PostOpticsPassGpu};
 use output_adapt::OutputAdaptGpu;
 
 /// Pass telemetry recorded into `RenderPassTrace` for `post_optics_pass`.
@@ -27,16 +34,21 @@ pub struct PostOpticsPassSummary {
     pub harding_active: bool,
 }
 
+type OpticsHdrTarget = (
+    u32,
+    u32,
+    etalon::TextureFormat,
+    etalon::Texture,
+    etalon::TextureView,
+    VramReservation<'static>,
+);
+
 pub(crate) struct PostOpticsRuntimeGpu {
-    ae_layout: Option<etalon::BindGroupLayout>,
-    ae_build_pipe: Option<etalon::ComputePipeline>,
-    ae_reduce_pipe: Option<etalon::ComputePipeline>,
-    ae_uniform_buf: etalon::Buffer,
-    ae_hist_buf: etalon::Buffer,
-    ae_summary_buf: etalon::Buffer,
-    ae_uniform: AutoExposureUniform,
-    ae_enabled: bool,
+    ae: AutoExposureRuntimeGpu,
     po_uniform: PostOpticsUniform,
+    optics_enabled: bool,
+    optics_hdr_tex: Option<OpticsHdrTarget>,
+    optics_pass: Option<PostOpticsPassGpu>,
     oa: Option<OutputAdaptGpu>,
     anvil_output_mode: u32,
     taa_jitter_enabled: bool,
@@ -56,46 +68,12 @@ impl PostOpticsRuntimeGpu {
         _sdr_format: etalon::TextureFormat,
         _hdr_format: Option<etalon::TextureFormat>,
     ) -> Self {
-        let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
-            && device.limits().max_storage_buffers_per_shader_stage >= 2;
-        let ae_uniform = AutoExposureUniform::default();
-        let ae_uniform_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
-            label: Some("portal-ae-uniform"),
-            contents: bytemuck::bytes_of(&ae_uniform),
-            usage: etalon::BufferUsages::UNIFORM | etalon::BufferUsages::COPY_DST,
-        });
-        let ae_hist_buf = device.create_buffer(&etalon::BufferDescriptor {
-            label: Some("portal-ae-histogram-256"),
-            size: 256 * 4,
-            usage: if compute_ok {
-                etalon::BufferUsages::STORAGE | etalon::BufferUsages::COPY_DST
-            } else {
-                etalon::BufferUsages::COPY_DST
-            },
-            mapped_at_creation: false,
-        });
-        let ae_summary_buf = device.create_buffer_init(&etalon::util::BufferInitDescriptor {
-            label: Some("portal-ae-summary-16b"),
-            contents: bytemuck::bytes_of(&AutoExposureSummaryGpu::default()),
-            usage: if compute_ok {
-                etalon::BufferUsages::STORAGE
-                    | etalon::BufferUsages::COPY_DST
-                    | etalon::BufferUsages::COPY_SRC
-            } else {
-                etalon::BufferUsages::COPY_DST | etalon::BufferUsages::COPY_SRC
-            },
-        });
-
         Self {
-            ae_layout: None,
-            ae_build_pipe: None,
-            ae_reduce_pipe: None,
-            ae_uniform_buf,
-            ae_hist_buf,
-            ae_summary_buf,
-            ae_uniform,
-            ae_enabled: false,
+            ae: AutoExposureRuntimeGpu::new(device),
             po_uniform: PostOpticsUniform::default_for_viewport(width, height, 3),
+            optics_enabled: false,
+            optics_hdr_tex: None,
+            optics_pass: None,
             oa: None,
             anvil_output_mode: 0,
             taa_jitter_enabled: false,
@@ -107,91 +85,6 @@ impl PostOpticsRuntimeGpu {
         }
     }
 
-    fn ensure_ae_pipelines(&mut self, device: &etalon::Device) {
-        if self.ae_build_pipe.is_some() {
-            return;
-        }
-        let compute_ok = device.limits().max_compute_workgroups_per_dimension > 0
-            && device.limits().max_storage_buffers_per_shader_stage >= 2;
-        if !compute_ok {
-            return;
-        }
-        let cs = etalon::ShaderStages::COMPUTE;
-        let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
-            label: Some("portal-ae-layout"),
-            entries: &[
-                etalon::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: cs,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: cs,
-                    ty: etalon::BindingType::Texture {
-                        sample_type: etalon::TextureSampleType::Float { filterable: false },
-                        view_dimension: etalon::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: cs,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                etalon::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: cs,
-                    ty: etalon::BindingType::Buffer {
-                        ty: etalon::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
-        });
-        let pl = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
-            label: Some("portal-ae-pl"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let sh = device.create_shader_module(etalon::ShaderModuleDescriptor {
-            label: Some("portal-ae-shader"),
-            source: etalon::ShaderSource::Wgsl(AUTO_EXPOSURE_HISTOGRAM_WGSL.into()),
-        });
-        let bp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
-            label: Some("portal-ae-build"),
-            layout: Some(&pl),
-            module: &sh,
-            entry_point: Some("cs_build_histogram"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let rp = device.create_compute_pipeline(&etalon::ComputePipelineDescriptor {
-            label: Some("portal-ae-reduce"),
-            layout: Some(&pl),
-            module: &sh,
-            entry_point: Some("cs_reduce_exposure"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        self.ae_layout = Some(layout);
-        self.ae_build_pipe = Some(bp);
-        self.ae_reduce_pipe = Some(rp);
-    }
-
     fn ensure_output_adapt(
         &mut self,
         device: &etalon::Device,
@@ -199,13 +92,13 @@ impl PostOpticsRuntimeGpu {
         width: u32,
         height: u32,
         sdr_format: etalon::TextureFormat,
-    ) -> &mut OutputAdaptGpu {
-        let anvil_mode = self.anvil_output_mode;
-        self.oa.get_or_insert_with(|| {
-            let mut oa = OutputAdaptGpu::new(device, queue, width, height, sdr_format);
-            oa.params.mode_flags[0] = anvil_mode;
-            oa
-        })
+    ) -> Result<&mut OutputAdaptGpu, String> {
+        if self.oa.is_none() {
+            let mut oa = OutputAdaptGpu::new(device, queue, width, height, sdr_format)?;
+            oa.params.mode_flags[0] = self.anvil_output_mode;
+            self.oa = Some(oa);
+        }
+        Ok(self.oa.as_mut().expect("output_adapt initialized"))
     }
 
     pub(crate) fn current_jitter_px(&self) -> [f32; 2] {
@@ -227,7 +120,7 @@ impl PostOpticsRuntimeGpu {
             oa.params.mode_flags[0] = output_mode;
         }
         if rig_locked_exposure {
-            self.ae_enabled = false;
+            self.ae.enabled = false;
         }
     }
 
@@ -249,14 +142,91 @@ impl PostOpticsRuntimeGpu {
     }
 
     /// Returns `(variance_gamma, cas_sharpness, motion_unjitter_px)` for `TemporalResolveGpu`.
-    /// Note: `PortalGpu::record_temporal_producers` computes motion vectors from unjittered
-    /// view-projection matrices, so `motion_unjitter_px` is `[0.0, 0.0]`.
     pub(crate) fn taa_tuning(&self) -> (f32, f32, [f32; 2]) {
         (self.taa_variance_gamma, self.taa_cas_sharpness, [0.0, 0.0])
     }
 
     pub(crate) fn output_adapt_active(&self) -> bool {
         self.oa.as_ref().is_some_and(OutputAdaptGpu::is_active)
+    }
+
+    pub(crate) fn is_optics_active(&self) -> bool {
+        self.optics_enabled && self.po_uniform.flags_and_aov[0] != 0
+    }
+
+    pub(crate) fn ensure_optics_hdr_view(
+        &mut self,
+        device: &etalon::Device,
+        width: u32,
+        height: u32,
+        format: etalon::TextureFormat,
+    ) -> Result<etalon::TextureView, String> {
+        let (w, h) = (width.max(1), height.max(1));
+        let recreate = self
+            .optics_hdr_tex
+            .as_ref()
+            .is_none_or(|(tw, th, tf, _, _, _)| *tw != w || *th != h || *tf != format);
+        if recreate {
+            // Release prior reservation before reserving the resized target.
+            self.optics_hdr_tex = None;
+            let bpp = u64::from(format.block_copy_size(None).unwrap_or(8));
+            let bytes = u64::from(w)
+                .checked_mul(u64::from(h))
+                .and_then(|px| px.checked_mul(bpp))
+                .ok_or_else(|| "post-optics HDR target size overflow".to_string())?;
+            let reservation = global_vram_ledger()
+                .try_reserve_graphics(VramResourceClass::FrameTarget, bytes)
+                .map_err(|e| format!("post-optics HDR target VRAM admission failed: {e}"))?;
+            let tex = device.create_texture(&etalon::TextureDescriptor {
+                label: Some("portal-post-optics-hdr-target"),
+                size: etalon::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: etalon::TextureDimension::D2,
+                format,
+                usage: etalon::TextureUsages::RENDER_ATTACHMENT | etalon::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = tex.create_view(&etalon::TextureViewDescriptor::default());
+            self.optics_hdr_tex = Some((w, h, format, tex, view, reservation));
+        }
+        Ok(self.optics_hdr_tex.as_ref().expect("optics hdr target").4.clone())
+    }
+
+    pub(crate) fn current_optics_uniform(&self) -> PostOpticsUniform {
+        self.po_uniform
+    }
+
+    pub(crate) fn ensure_optics_pass(
+        &mut self,
+        device: &etalon::Device,
+        queue: &etalon::Queue,
+        target_format: etalon::TextureFormat,
+    ) -> Result<&PostOpticsPassGpu, String> {
+        let rebuild = self
+            .optics_pass
+            .as_ref()
+            .is_none_or(|p| p.target_format() != target_format);
+        if rebuild {
+            self.optics_pass = Some(PostOpticsPassGpu::new(device, queue, target_format)?);
+        }
+        Ok(self.optics_pass.as_ref().expect("optics pass initialized"))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn record_post_optics_pass(
+        &mut self,
+        device: &etalon::Device,
+        queue: &etalon::Queue,
+        encoder: &mut etalon::CommandEncoder,
+        uniform: &PostOpticsUniform,
+        inputs: PostOpticsInputs<'_>,
+        target_format: etalon::TextureFormat,
+        target_view: &etalon::TextureView,
+    ) -> Result<(), String> {
+        self.po_uniform = *uniform;
+        let pass = self.ensure_optics_pass(device, queue, target_format)?;
+        pass.record_post_optics_pass(device, queue, encoder, uniform, inputs, target_view)
     }
 
     pub(crate) fn record_auto_exposure(
@@ -268,58 +238,7 @@ impl PostOpticsRuntimeGpu {
         width: u32,
         height: u32,
     ) -> u64 {
-        if !self.ae_enabled {
-            return 0;
-        }
-        let (Some(layout), Some(bp), Some(rp)) = (
-            self.ae_layout.as_ref(),
-            self.ae_build_pipe.as_ref(),
-            self.ae_reduce_pipe.as_ref(),
-        ) else {
-            return 0;
-        };
-        queue.write_buffer(
-            &self.ae_uniform_buf,
-            0,
-            bytemuck::bytes_of(&self.ae_uniform),
-        );
-        let bg = device.create_bind_group(&etalon::BindGroupDescriptor {
-            label: Some("portal-ae-bind"),
-            layout,
-            entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: self.ae_uniform_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: etalon::BindingResource::TextureView(hdr_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 2,
-                    resource: self.ae_hist_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 3,
-                    resource: self.ae_summary_buf.as_entire_binding(),
-                },
-            ],
-        });
-        let wx = width.div_ceil(16).max(1);
-        let wy = height.div_ceil(16).max(1);
-        {
-            let mut cpass = encoder.begin_compute_pass(&etalon::ComputePassDescriptor {
-                label: Some("portal-auto-exposure-histogram"),
-                timestamp_writes: None,
-            });
-            cpass.set_pipeline(bp);
-            cpass.set_bind_group(0, &bg, &[]);
-            cpass.dispatch_workgroups(wx, wy, 1);
-            cpass.set_pipeline(rp);
-            cpass.set_bind_group(0, &bg, &[]);
-            cpass.dispatch_workgroups(1, 1, 1);
-        }
-        u64::from(wx) * u64::from(wy) + 1
+        self.ae.record(device, queue, encoder, hdr_view, width, height)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -334,23 +253,11 @@ impl PostOpticsRuntimeGpu {
         aov_is_beauty: bool,
         ae_dispatches: u64,
     ) -> Option<PostOpticsPassSummary> {
-        let _ = &self.po_uniform;
         if !aov_is_beauty {
             return None;
         }
         let (ran_oa, lens_mode, harding_active) = if let Some(oa) = self.oa.as_mut() {
-            (
-                oa.record(
-                    device,
-                    queue,
-                    encoder,
-                    linear_hdr_src,
-                    target_tex,
-                    target_view,
-                ),
-                oa.lens.mode,
-                oa.harding_enabled,
-            )
+            (oa.record(device, queue, encoder, linear_hdr_src, target_tex, target_view), oa.lens.mode, oa.harding_enabled)
         } else {
             (false, ObserverLensMode::HumanPhotopic as u32, false)
         };
@@ -369,47 +276,48 @@ impl PostOpticsRuntimeGpu {
 }
 
 impl PortalGpu {
-    /// Configures Halton (2, 3) sub-pixel TAA jitter, 3x3 variance clip gamma, and AMD CAS sharpness.
-    pub fn configure_taa_post(
-        &mut self,
-        jitter_enabled: bool,
-        phase_count: u32,
-        variance_gamma: f32,
-        cas_sharpness: f32,
-        tier_level: u8,
-    ) {
-        self.sota16.post_optics.configure_taa_jitter(
-            jitter_enabled,
-            phase_count,
-            variance_gamma,
-            cas_sharpness,
-            tier_level,
-        );
+    /// Configures `post_optics.wgsl` (`MotionBlur -> DOF -> Bloom -> AutoExposure -> 3D LUT -> CAS`).
+    pub fn configure_post_optics(&mut self, enabled: bool, uniform: PostOpticsUniform) -> Result<(), String> {
+        uniform.validate().map_err(|e| format!("invalid PostOpticsUniform: {e:?}"))?;
+        self.sota16.post_optics.optics_enabled = enabled;
+        self.sota16.post_optics.po_uniform = uniform;
+        if enabled {
+            self.sota16.post_optics.ensure_optics_pass(&self.device, &self.queue, super::super::HDR_FORMAT)?;
+        }
+        Ok(())
     }
 
-    /// Configures `FaunaSensoriumProfile` / `AssistiveCrossSpectrumLens` (`ObserverLensUniform`)
-    /// and optional post-LUT `OUT-05` Harding `< 3.0 Hz` temporal flash regulation.
-    pub fn configure_observer_lens(
+    /// Records `post_optics.wgsl`, preserving `PostOpticsDepthMode::AlreadyLinear` when supplied.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_post_optics_pass(
         &mut self,
-        lens: ObserverLensUniform,
-        harding_enabled: bool,
-        dt_sec: f32,
-        max_flash_hz: f32,
+        encoder: &mut etalon::CommandEncoder,
+        uniform: &PostOpticsUniform,
+        inputs: PostOpticsInputs<'_>,
+        target_format: etalon::TextureFormat,
+        target_view: &etalon::TextureView,
     ) -> Result<(), String> {
-        lens.validate()
-            .map_err(|e| format!("invalid ObserverLensUniform: {e:?}"))?;
-        let enabled = lens.mode != ObserverLensMode::HumanPhotopic as u32
-            || lens.stokes_display_params[3] > 1.0e-4;
+        let tuned = if uniform.flags_and_aov[3] == PostOpticsDepthMode::AlreadyLinear.as_u32() {
+            *uniform
+        } else {
+            with_depth_mode(*uniform, PostOpticsDepthMode::from_reverse_z_infinite(self.camera_ext.reverse_z_infinite))
+        };
+        self.sota16.post_optics.record_post_optics_pass(&self.device, &self.queue, encoder, &tuned, inputs, target_format, target_view)
+    }
+
+    /// Configures Halton (2, 3) sub-pixel TAA jitter, 3x3 variance clip gamma, and AMD CAS sharpness.
+    pub fn configure_taa_post(&mut self, jitter_enabled: bool, phase_count: u32, variance_gamma: f32, cas_sharpness: f32, tier_level: u8) {
+        self.sota16.post_optics.configure_taa_jitter(jitter_enabled, phase_count, variance_gamma, cas_sharpness, tier_level);
+    }
+
+    /// Configures `ObserverLensUniform` and optional post-LUT `OUT-05` Harding `< 3.0 Hz` regulation.
+    pub fn configure_observer_lens(&mut self, lens: ObserverLensUniform, harding_enabled: bool, dt_sec: f32, max_flash_hz: f32) -> Result<(), String> {
+        lens.validate().map_err(|e| format!("invalid ObserverLensUniform: {e:?}"))?;
+        let enabled = lens.mode != ObserverLensMode::HumanPhotopic as u32 || lens.stokes_display_params[3] > 1.0e-4;
         if !enabled && !harding_enabled && self.sota16.post_optics.oa.is_none() {
             return Ok(());
         }
-        let oa = self.sota16.post_optics.ensure_output_adapt(
-            &self.device,
-            &self.queue,
-            self.width,
-            self.height,
-            self.color_format,
-        );
+        let oa = self.sota16.post_optics.ensure_output_adapt(&self.device, &self.queue, self.width, self.height, self.color_format)?;
         oa.lens = lens;
         oa.enabled = enabled;
         oa.harding_enabled = harding_enabled;
@@ -418,24 +326,10 @@ impl PortalGpu {
         Ok(())
     }
 
-    /// Uploads packed auxiliary EMF channels (`R=UV, G=LWIR_norm, B=DoLP, A=AoLP_or_aux`) for
-    /// GPU `ObserverLensUniform` rendering.
+    /// Uploads packed auxiliary EMF channels (`R=UV, G=LWIR_norm, B=DoLP, A=AoLP_or_aux`).
     pub fn upload_observer_lens_aux_rgba8(&mut self, rgba8: &[u8]) -> Result<(), String> {
-        let oa = self.sota16.post_optics.ensure_output_adapt(
-            &self.device,
-            &self.queue,
-            self.width,
-            self.height,
-            self.color_format,
-        );
-        oa.upload_aux_emf_rgba8(
-            &self.device,
-            &self.queue,
-            self.width,
-            self.height,
-            self.color_format,
-            rgba8,
-        )
+        let oa = self.sota16.post_optics.ensure_output_adapt(&self.device, &self.queue, self.width, self.height, self.color_format)?;
+        oa.upload_aux_emf_rgba8(&self.device, &self.queue, self.width, self.height, self.color_format, rgba8)
     }
 
     /// Resets the `OUT-05` Harding previous-frame history texture (e.g., on camera cut).
@@ -446,19 +340,13 @@ impl PortalGpu {
     }
 
     /// Enables or disables the 256-bin compute auto-exposure histogram pass.
-    pub fn set_auto_exposure_enabled(
-        &mut self,
-        enabled: bool,
-        uniform: AutoExposureUniform,
-    ) -> Result<(), String> {
-        uniform
-            .validate()
-            .map_err(|e| format!("invalid AutoExposureUniform: {e:?}"))?;
+    pub fn set_auto_exposure_enabled(&mut self, enabled: bool, uniform: AutoExposureUniform) -> Result<(), String> {
+        uniform.validate().map_err(|e| format!("invalid AutoExposureUniform: {e:?}"))?;
         if enabled {
-            self.sota16.post_optics.ensure_ae_pipelines(&self.device);
+            self.sota16.post_optics.ae.ensure_pipelines(&self.device);
         }
-        self.sota16.post_optics.ae_enabled = enabled;
-        self.sota16.post_optics.ae_uniform = uniform;
+        self.sota16.post_optics.ae.enabled = enabled;
+        self.sota16.post_optics.ae.uniform = uniform;
         Ok(())
     }
 
@@ -466,14 +354,8 @@ impl PortalGpu {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn readback_auto_exposure_summary(&mut self) -> Result<AutoExposureSummaryGpu, String> {
         let bytes = super::sota16_bundle::readback_compact_via_pool(
-            &mut self.sota16.readback_pool,
-            self.sota16.frame_index,
-            &self.device,
-            &self.queue,
-            &self.sota16.post_optics.ae_summary_buf,
-            0,
-            16,
-            ReadbackChannelKind::AutoExposureStats,
+            &mut self.sota16.readback_pool, self.sota16.frame_index, &self.device, &self.queue,
+            &self.sota16.post_optics.ae.summary_buf, 0, 16, ReadbackChannelKind::AutoExposureStats,
         )?;
         Ok(bytemuck::pod_read_unaligned(&bytes))
     }

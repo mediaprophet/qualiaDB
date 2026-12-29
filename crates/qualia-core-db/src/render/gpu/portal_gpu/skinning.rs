@@ -187,7 +187,11 @@ impl MeshSkinningGpu {
     }
 
     pub(super) fn create_bind_group(
-        &self, device: &etalon::Device, layout: &etalon::BindGroupLayout, model_buf: &etalon::Buffer,
+        &self,
+        device: &etalon::Device,
+        layout: &etalon::BindGroupLayout,
+        model_buf: &etalon::Buffer,
+        svt_group1: super::super::material_textures::SvtGroup1Bindings<'_>,
     ) -> etalon::BindGroup {
         let binding2 = match self.plan.backend {
             SkinPaletteBackendKind::WebGpuStorageBuffer => etalon::BindGroupEntry {
@@ -206,6 +210,9 @@ impl MeshSkinningGpu {
                 etalon::BindGroupEntry { binding: 0, resource: model_buf.as_entire_binding() },
                 etalon::BindGroupEntry { binding: 1, resource: self.skinning_buf.as_entire_binding() },
                 binding2,
+                etalon::BindGroupEntry { binding: 3, resource: etalon::BindingResource::TextureView(svt_group1.indirection_view) },
+                etalon::BindGroupEntry { binding: 4, resource: etalon::BindingResource::TextureView(svt_group1.physical_atlas_view) },
+                etalon::BindGroupEntry { binding: 5, resource: etalon::BindingResource::Sampler(svt_group1.atlas_sampler) },
             ],
         })
     }
@@ -273,7 +280,9 @@ impl MeshSkinningGpu {
 }
 
 pub(super) fn create_mesh_model_resources(
-    device: &etalon::Device, model_buf: &etalon::Buffer,
+    device: &etalon::Device,
+    model_buf: &etalon::Buffer,
+    svt_group1: super::super::material_textures::SvtGroup1Bindings<'_>,
 ) -> (etalon::BindGroupLayout, etalon::BindGroup, MeshSkinningGpu) {
     let skinning = MeshSkinningGpu::new(device);
     let binding2_ty = match skinning.plan.backend {
@@ -290,15 +299,19 @@ pub(super) fn create_mesh_model_resources(
         binding, visibility: etalon::ShaderStages::VERTEX, count: None,
         ty: etalon::BindingType::Buffer { ty: etalon::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: std::num::NonZeroU64::new(sz) },
     };
+    let svt_entries = super::super::material_textures::svt_group1_layout_entries();
     let layout = device.create_bind_group_layout(&etalon::BindGroupLayoutDescriptor {
         label: Some("portal-mesh-model-layout"),
         entries: &[
             ubo(0, 64),
             ubo(1, std::mem::size_of::<SkinningPaletteUniform>() as u64),
             etalon::BindGroupLayoutEntry { binding: 2, visibility: etalon::ShaderStages::VERTEX, ty: binding2_ty, count: None },
+            svt_entries[0],
+            svt_entries[1],
+            svt_entries[2],
         ],
     });
-    let bind = skinning.create_bind_group(device, &layout, model_buf);
+    let bind = skinning.create_bind_group(device, &layout, model_buf, svt_group1);
     (layout, bind, skinning)
 }
 
@@ -340,7 +353,8 @@ impl PortalGpu {
 
     pub fn try_set_rig_motor_palette_gpu(&mut self, motors: &[GpuSkinMotor32]) -> Result<(), String> {
         if self.skinning.ensure_joint_capacity(&self.device, motors.len())? {
-            self.mesh_model_bind = self.skinning.create_bind_group(&self.device, &self.mesh_model_layout, &self.model_buf);
+            let svt_g1 = self.svt_group1_bindings();
+            self.mesh_model_bind = self.skinning.create_bind_group(&self.device, &self.mesh_model_layout, &self.model_buf, svt_g1);
         }
         let n = motors.len();
         self.skinning.motors_cpu[..n].copy_from_slice(motors);
@@ -349,7 +363,7 @@ impl PortalGpu {
         self.skinning.uniform_cpu.counts_and_flags[1] = n as u32;
         self.skinning.write_all(&self.queue)?;
         self.skinning.last_error = None;
-        self.shadow_map_dirty = true; self.local_shadow_dirty = true; self.ao_history_valid = false;
+        self.mark_dynamic_shadow_dirty(); self.local_shadow_dirty = true; self.ao_history_valid = false;
         Ok(())
     }
 
@@ -374,7 +388,8 @@ impl PortalGpu {
         let end = joint_offset.checked_add(skin_motors.len()).ok_or_else(|| "joint palette offset overflow".to_string())?;
         let needed = total_scene_joints.max(end);
         if self.skinning.ensure_joint_capacity(&self.device, needed)? {
-            self.mesh_model_bind = self.skinning.create_bind_group(&self.device, &self.mesh_model_layout, &self.model_buf);
+            let svt_g1 = self.svt_group1_bindings();
+            self.mesh_model_bind = self.skinning.create_bind_group(&self.device, &self.mesh_model_layout, &self.model_buf, svt_g1);
         }
         for (dst, motor) in self.skinning.motors_cpu[joint_offset..end].iter_mut().zip(skin_motors.iter()) {
             *dst = GpuSkinMotor32::from_motor(motor);
@@ -393,7 +408,7 @@ impl PortalGpu {
 
     pub fn try_flush_rig_motor_palette(&mut self) -> Result<(), String> {
         self.skinning.write_all(&self.queue)?;
-        self.shadow_map_dirty = true; self.local_shadow_dirty = true; self.ao_history_valid = false;
+        self.mark_dynamic_shadow_dirty(); self.local_shadow_dirty = true; self.ao_history_valid = false;
         Ok(())
     }
 
@@ -407,12 +422,12 @@ impl PortalGpu {
     pub fn set_morph_weights(&mut self, weights: &[f32]) {
         self.skinning.uniform_cpu.set_morph_weights(weights);
         let _ = self.skinning.write_all(&self.queue);
-        self.shadow_map_dirty = true; self.local_shadow_dirty = true; self.ao_history_valid = false;
+        self.mark_dynamic_shadow_dirty(); self.local_shadow_dirty = true; self.ao_history_valid = false;
     }
 
     pub fn clear_skinning(&mut self) {
         self.skinning.reset(&self.queue);
-        self.shadow_map_dirty = true; self.local_shadow_dirty = true;
+        self.mark_dynamic_shadow_dirty(); self.local_shadow_dirty = true;
     }
 
     pub fn gpu_skinning_active(&self) -> bool { self.skinning.is_active() }

@@ -3,6 +3,54 @@
 
 use etalon_render::FroxelHardwareTier;
 
+pub const MAX_FROXEL_LOCAL_EMITTERS: usize = 8;
+
+/// GPU-aligned local emitter record matching `FroxelLocalEmitter` in `froxel_volumetric_fog.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct FroxelLocalEmitterGpu {
+    pub pos_radius: [f32; 4],
+    pub color_intensity: [f32; 4],
+    /// `[emissive_role (0=appearance_only), shape, reserved, reserved]`.
+    pub role_and_shape: [u32; 4],
+}
+
+/// Uniform buffer bound at `@group(0) @binding(7)` in `froxel_volumetric_fog.wgsl` (400 B).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct FroxelLocalEmitterUniformGpu {
+    pub counts_and_pad: [u32; 4],
+    pub emitters: [FroxelLocalEmitterGpu; MAX_FROXEL_LOCAL_EMITTERS],
+}
+
+const _: () = assert!(core::mem::size_of::<FroxelLocalEmitterGpu>() == 48);
+const _: () = assert!(core::mem::size_of::<FroxelLocalEmitterUniformGpu>() == 400);
+
+impl FroxelLocalEmitterUniformGpu {
+    /// Builds a bounded uniform skipping invalid/non-finite entries and honoring `appearance_only`.
+    pub fn from_slice(src: &[FroxelLocalEmitterGpu]) -> Self {
+        let mut out = Self::default();
+        let mut n = 0usize;
+        for em in src {
+            if n >= MAX_FROXEL_LOCAL_EMITTERS {
+                break;
+            }
+            if em.role_and_shape[0] == 0
+                || !em.pos_radius.iter().all(|v| v.is_finite())
+                || !em.color_intensity.iter().all(|v| v.is_finite())
+                || em.pos_radius[3] <= 0.0
+                || em.color_intensity[3] <= 0.0
+            {
+                continue;
+            }
+            out.emitters[n] = *em;
+            n += 1;
+        }
+        out.counts_and_pad[0] = n as u32;
+        out
+    }
+}
+
 /// Localized volumetric mist, smoke, or thermal-buoyancy plume emitter in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FogPlumeSource {
@@ -181,6 +229,7 @@ pub(super) fn create_froxel_fog_layout(device: &etalon::Device) -> etalon::BindG
                 },
                 count: None,
             },
+            uniform_entry(7),
         ],
     })
 }
@@ -238,6 +287,13 @@ impl super::super::PortalGpu {
         self.sota16
             .ensure_volumetric_fog(&self.device)
             .set_plume_sources(sources);
+    }
+
+    /// Updates bounded local/emissive fog scatter emitters (`@binding(7)`).
+    pub fn set_volumetric_fog_local_emitters(&mut self, emitters: &[FroxelLocalEmitterGpu]) {
+        self.sota16
+            .ensure_volumetric_fog(&self.device)
+            .set_local_emitters(emitters);
     }
 
     /// Returns `true` when tier-adaptive froxel volumetric fog is currently enabled.

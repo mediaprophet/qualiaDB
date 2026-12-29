@@ -5,6 +5,8 @@
 
 use super::texture_decode::TextureDecodeLimits;
 use super::texture_ktx2::KTX2_IDENTIFIER;
+#[path = "texture_tiff_jp2.rs"]
+pub mod tiff_jp2;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -62,6 +64,24 @@ pub fn validate_image_signature(
         }
     } else if clean_mime.eq_ignore_ascii_case("image/webp") {
         if bytes.len() < 12 || bytes[..4] != WEBP_RIFF || bytes[8..12] != WEBP_MAGIC {
+            return Err(TextureIngestionError::MimeSignatureMismatch);
+        }
+    } else if clean_mime.eq_ignore_ascii_case("image/tiff")
+        || clean_mime.eq_ignore_ascii_case("image/tif")
+    {
+        if !tiff_jp2::is_tiff_bytes(bytes) {
+            return Err(TextureIngestionError::MimeSignatureMismatch);
+        }
+    } else if clean_mime.eq_ignore_ascii_case("image/jp2")
+        || clean_mime.eq_ignore_ascii_case("image/jpx")
+    {
+        if !tiff_jp2::is_jp2_bytes(bytes) {
+            return Err(TextureIngestionError::MimeSignatureMismatch);
+        }
+    } else if clean_mime.eq_ignore_ascii_case("image/j2k")
+        || clean_mime.eq_ignore_ascii_case("image/j2c")
+    {
+        if !tiff_jp2::is_j2k_bytes(bytes) {
             return Err(TextureIngestionError::MimeSignatureMismatch);
         }
     } else {
