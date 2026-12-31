@@ -104,7 +104,21 @@
                 <i class="fas fa-microchip"></i> v0.0.41 · etalon-wgsl-forge &amp; qualia-core-db::wgsl_forge::etalon_bridge · WebGPU + WebGL2 Mobile
             </div>
             <h1 class="text-5xl font-semibold tracking-tighter mb-4">WGSL Forge</h1>
-            <p class="text-xl text-slate-400 max-w-4xl">A deterministic GPU-kernel compiler, Prism AST validator, and CPU-oracle correctness certifier powered by <code class="text-cyan-300">etalon-wgsl-forge</code>. It lowers typed <code class="text-cyan-300">KernelSpec</code> + <code class="text-cyan-300">Schedule</code> graphs into multi-backend shaders (<strong>WebGPU WGSL</strong>, <strong>Mobile WebGL2 GLSL ES 3.0</strong>, <strong>SPIR-V</strong>, <strong>HLSL</strong>, and <strong>MSL</strong>) without LLM heuristics.</p>
+            <p class="text-xl text-slate-400 max-w-4xl">A deterministic GPU-kernel compiler, Prism AST validator, and CPU-oracle correctness certifier powered by <code class="text-cyan-300">etalon-wgsl-forge</code> and <code class="text-cyan-300">etalon-forge</code>. It lowers typed <code class="text-cyan-300">KernelSpec</code> + <code class="text-cyan-300">Schedule</code> graphs into multi-backend shaders (<strong>WebGPU WGSL</strong>, <strong>Mobile WebGL2 GLSL ES 3.0</strong>, <strong>SPIR-V</strong>, <strong>HLSL</strong>, <strong>MSL</strong>, <strong>DXIL</strong>, <strong>PTX</strong>, and <strong>Anvil NPU</strong>) without LLM heuristics.</p>
+            <div class="flex flex-wrap items-center gap-2.5 mt-5">
+                <a href="neuro-symbolic-synthesis.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-semibold transition">
+                    <i class="fas fa-diagram-project"></i> Explore Neuro-Symbolic Synthesis v3.0 (NS-WP1–6 · 5/5 PASS)
+                </a>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-mono">
+                    <i class="fas fa-shield-halved"></i> Verified 0.0.41.8
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800/80 text-slate-300 border border-white/10 text-xs font-mono">
+                    CPU/LavaPipe Parity
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 text-xs font-mono">
+                    Interactive Client-Side
+                </span>
+            </div>
         </div>
 
         <!-- FLAGSHIP INTERACTIVE SECTION: Interactive WGSL Forge & VibeScript Schedule Certification Studio -->
@@ -415,6 +429,173 @@
             </div>
         </div>
 
+        <!-- NS-WP2 & NS-WP3: etalon-forge Linker Uplift, SLM Aliasing, 4-Tier Matrix, Anvil Profile & E-Graph -->
+        <section id="etalon-forge-ns-wp2-wp3" class="glass-strong rounded-3xl p-8 mb-8 border border-cyan-500/30">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-xs font-mono mb-2">
+                        <i class="fas fa-layer-group"></i> VERIFIED 0.0.41.8 · NS-WP2 (etalon 5c77ca21) · NS-WP3 (qualiaDB 292ec8ff, etalon cd8f281c)
+                    </div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-microchip text-cyan-400"></i>
+                        <code>etalon-forge</code> Arena Linker, <code>AnvilCapabilityProfile</code> &amp; Bounded <code>EGraphArena</code>
+                    </h2>
+                </div>
+                <a href="neuro-symbolic-synthesis.html" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition">
+                    <i class="fas fa-chart-gantt"></i> Open Interactive SLM &amp; Adjoint Studio →
+                </a>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
+                    <div class="text-[11px] font-mono text-cyan-300 mb-1">SLM ALIASING (NS-WP2)</div>
+                    <div class="text-2xl font-bold text-white">70.4% saved</div>
+                    <p class="text-xs text-white/60 mt-1"><code>55,296 B → 16,384 B</code> (<code>0</code> overlaps) is reported by <code>synth-audit</code> Track 1's standalone <code>allocate_slm_aliased()</code> model (<code>track1_sol.rs</code>, 8-slab / 4-barrier-epoch synthetic fixture). Separately, <code>etalon</code>'s WGSL <code>plan_slm_aliasing()</code> pass (<code>slm_aliasing.rs</code>, <code>689efef</code>, NS-WP2 tip <code>5c77ca21</code> / merge <code>c69ea63</code>) is unit-tested inside <code>etalon-wgsl-forge</code> (not called by <code>track1_sol.rs</code>).</p>
+                </div>
+                <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
+                    <div class="text-[11px] font-mono text-emerald-300 mb-1">PIPELINE &amp; IR CACHE</div>
+                    <div class="text-2xl font-bold text-white">ETALPLCH</div>
+                    <p class="text-xs text-white/60 mt-1">Alpha-normalized <code>BLAKE3(CanonicalIR || Hash(AnvilCapabilityProfile))</code> keys, validated <code>prism::Module</code> LRU (<code>OPT-ET-05</code>), and fence-tracked <code>StagingRing</code> (<code>OPT-ET-06/10</code>).</p>
+                </div>
+                <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
+                    <div class="text-[11px] font-mono text-violet-300 mb-1">ONTOLOGICAL GATE (NS-WP3)</div>
+                    <div class="text-2xl font-bold text-white">9 / 9 PASS</div>
+                    <p class="text-xs text-white/60 mt-1">Zero-heap 3-stage <code>ShEx → N3Logic → SHACL</code>/PROV verification against <code>neuro-symbolic-shader-synthesis.*</code> inside the 42 MiB Sentinel.</p>
+                </div>
+                <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
+                    <div class="text-[11px] font-mono text-amber-300 mb-1">EGRAPH &amp; WASM GUARD</div>
+                    <div class="text-2xl font-bold text-white">&le; 1.5 MiB</div>
+                    <p class="text-xs text-white/60 mt-1">Bounded <code>EGraphArena</code> over <code>production_ir::rewrites</code> with <code>32–64 KiB</code> L1 I-cache instruction-weight guard and <code>#![no_std]</code> <code>AnvilCapabilityProfile</code>.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="bg-black/25 rounded-2xl p-5 border border-white/10">
+                    <h3 class="text-sm font-semibold text-cyan-300 uppercase tracking-wider mb-3">
+                        <i class="fas fa-sitemap mr-2"></i><code>etalon-forge</code> Passes &amp; Zero-Parse Backends
+                    </h3>
+                    <ul class="text-white/70 text-xs space-y-2 list-disc list-inside leading-relaxed">
+                        <li><strong>Uniformity Lattice:</strong> Static divergence lattice across subgroups and workgroups with automatic lowering before Prism checks.</li>
+                        <li><strong><code>@location</code> Interpolator Packing:</strong> Packs scalar/vec2/vec3 varyings densely across vertex→fragment boundaries to cut register traffic.</li>
+                        <li><strong>Zero-Parse Native Emission:</strong> Direct IR emission to <strong>SPIR-V</strong>, <strong>MSL</strong>, <strong>DXIL</strong>, <strong>PTX</strong>, and <strong>Anvil NPU</strong> (<code>emit/anvil_npu.rs</code>) without string re-parsing.</li>
+                        <li><strong><code>AnvilCapabilityProfile</code> (<code>#![no_std]</code>):</strong> Hardware descriptors for <code>webgpu_baseline</code> (16 KiB SLM), <code>rdna_class</code> (64 KiB SLM, coopmat/f16), and <code>adreno_tbdr</code> (1 MiB tile budget).</li>
+                    </ul>
+                </div>
+
+                <div class="bg-black/25 rounded-2xl p-5 border border-white/10 overflow-x-auto">
+                    <h3 class="text-sm font-semibold text-emerald-300 uppercase tracking-wider mb-3">
+                        <i class="fas fa-table mr-2"></i>4-Tier Specialization Matrix (<code>0</code> PSO Hitches)
+                    </h3>
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-white/10 text-slate-400">
+                                <th class="py-2 pr-3">Tier</th>
+                                <th class="py-2 pr-3">Variant / Delta</th>
+                                <th class="py-2">Dispatch Behaviour</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-white/75">
+                            <tr class="border-b border-white/5">
+                                <td class="py-2 pr-3 font-mono text-cyan-300">Tier 1</td>
+                                <td class="py-2 pr-3"><code>Tier1DynamicUniform</code></td>
+                                <td class="py-2">Flat uniform buffer write via <code>StagingRing</code> (60–120 Hz)</td>
+                            </tr>
+                            <tr class="border-b border-white/5">
+                                <td class="py-2 pr-3 font-mono text-emerald-300">Tier 2</td>
+                                <td class="py-2 pr-3"><code>Tier2OverrideConst</code></td>
+                                <td class="py-2">Cached pipeline specialization override hash</td>
+                            </tr>
+                            <tr class="border-b border-white/5">
+                                <td class="py-2 pr-3 font-mono text-violet-300">Tier 3</td>
+                                <td class="py-2 pr-3"><code>Tier3BindlessTable</code></td>
+                                <td class="py-2">Material slot update + instant fallback ubershader</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2 pr-3 font-mono text-amber-300">Tier 4</td>
+                                <td class="py-2 pr-3"><code>Tier4StructuralAst</code></td>
+                                <td class="py-2">Async bounded compile (<code>16</code> rebuilds in <code>0.351 ms</code>)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Embedded Certified WGSL Kernel Snippet + Certification Receipt -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+                        <span class="font-mono text-cyan-300"><i class="fas fa-file-code mr-1.5"></i>Verbatim Compliant Excerpt — <code>etalon/crates/etalon-wgsl-forge/src/wesl_stdlib/holographic.wesl</code> (<code>max_steps &lt;= 31u</code>)</span>
+                        <span class="font-mono text-emerald-300">SHACL <code>sh:maxInclusive 31</code></span>
+                    </div>
+                    <pre class="text-[11px] text-cyan-100 border border-cyan-500/20 max-h-64 overflow-y-auto m-0 leading-relaxed"><code>// Copyright (c) 2026 Timothy Charles Holborn. CC BY-NC-ND 4.0.
+
+const HOLO_TWO_PI: f32 = 6.283185307;
+const HOLO_MAX_STEPS: u32 = 31u;
+// ...
+    var t = t_near;
+    var hit_p = vec3&lt;f32&gt;(0.0);
+    var hit = false;
+    let max_steps = min(HOLO_MAX_STEPS, 31u);
+    let threshold = 0.003;
+
+    for (var i = 0u; i &lt; max_steps; i = i + 1u) {
+        let p = local_ro + local_rd * t;
+        let d = holo_evaluate_node_sdf(p, node, input.prim_type, input.prim_radius, time);
+        if (d &lt; threshold) {
+            hit = true;
+            hit_p = p;
+            break;
+        }
+        t = t + max(d * 0.85, 0.008);
+        if (t &gt; t_far) {
+            break;
+        }
+    }
+// ...</code></pre>
+                </div>
+                <div class="lg:col-span-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+                        <span class="font-mono text-emerald-300"><i class="fas fa-receipt mr-1.5"></i>Verified <code>0.0.41.8</code> Certification Receipt (Static Summary)</span>
+                        <span class="font-mono text-amber-300">CPU / LavaPipe Parity</span>
+                    </div>
+                    <pre class="text-[11px] text-emerald-200 border border-emerald-500/20 max-h-64 overflow-y-auto m-0 leading-relaxed"><code>{
+  "schema": "qualia:etalon-forge/receipt/v3",
+  "release": "0.0.41.8",
+  "commits": {
+    "ns_wp1_etalon": "ea1aa120",
+    "ns_wp2_etalon": "5c77ca21",
+    "ns_wp3_qualiadb": "292ec8ff",
+    "ns_wp3_etalon": "cd8f281c",
+    "ns_wp6_etalon": "e085861f"
+  },
+  "abi_layout": "WGSL §14.4.1 (AbiStructSchema)",
+  "max_raymarch_steps": "&lt;= 31u (sh:maxInclusive 31)",
+  "slm_aliasing_track1_model": {
+    "source": "synth-audit track1_sol.rs standalone allocate_slm_aliased() (8-slab / 4-barrier-epoch synthetic fixture)",
+    "before_bytes": 55296,
+    "after_bytes": 16384,
+    "saved_percent": 70.4,
+    "overlaps": 0
+  },
+  "etalon_slm_pass": "plan_slm_aliasing() in slm_aliasing.rs (689efef / NS-WP2 tip 5c77ca21 / merge c69ea63; unit-tested in etalon-wgsl-forge)",
+  "ontological_gate": "9/9 PASS (ShEx -> N3 -> SHACL/PROV)",
+  "diffuse_albedo_ceiling": 0.90,
+  "brdf_reciprocity_err": 2.78e-17,
+  "max_hemi_reflectance": 0.8480,
+  "membrane_probes_blocked": "128/128 (0 escapes)",
+  "adjoint_thermal_10": {
+    "etalon_e085861f_vgprs": "120 -> 37",
+    "track1_sol_modeled_vgprs": "96 -> 37",
+    "waves_per_simd": "2 -> 6",
+    "spills": false,
+    "fd_parity": "&lt;= 1e-12"
+  },
+  "synth_audit": "5/5 PASS (0.22s)"
+}</code></pre>
+                </div>
+            </div>
+        </section>
+
         <!-- Backend selection -->
         <div class="glass-strong rounded-3xl p-8 mb-8">
             <h2 class="text-2xl font-semibold mb-6 flex items-center gap-3">
@@ -448,8 +629,9 @@ QUALIA_WGPU_BACKEND=metal    # Apple Silicon / macOS Metal lane</code></pre>
             </ul>
         </div>
 
-        <div class="text-center text-white/40 text-sm">
-            <p>QualiaDB v0.0.41 &bull; WGSL Forge &bull; Implementation: <code class="text-white/50">etalon-wgsl-forge</code> + <code class="text-white/50">qualia-core-db::wgsl_forge::etalon_bridge</code> &bull; CLI: <code class="text-white/50">qualia shader …</code></p>
+        <div class="text-center text-white/40 text-sm border-t border-white/10 pt-6">
+            <p>QualiaDB v0.0.41 (<code>0.0.41.8</code> Verified) &bull; WGSL Forge &bull; <code class="text-white/50">etalon-forge</code> + <code class="text-white/50">etalon-wgsl-forge</code> + <code class="text-white/50">qualia-core-db::wgsl_forge</code></p>
+            <p class="mt-2 text-xs text-white/40">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0 &bull; <a href="neuro-symbolic-synthesis.html" class="underline hover:text-cyan-300">Neuro-Symbolic Synthesis v3.0</a> &bull; <a href="edge-llm.html" class="underline hover:text-cyan-300">Edge LLM Hub</a></p>
         </div>
     </div>
 
