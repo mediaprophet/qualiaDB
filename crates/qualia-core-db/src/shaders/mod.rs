@@ -380,7 +380,8 @@ mod tests {
             .entry_points
             .iter()
             .any(|ep| ep.name == HUD_GLASS_BLUR_VERT_ENTRY));
-        assert!(HUD_GLASS_BLUR_WGSL.contains("var<workgroup> wg_tile_h"));
-        assert!(HUD_GLASS_BLUR_WGSL.contains("var<workgroup> wg_tile_v"));
+        assert!(HUD_GLASS_BLUR_WGSL.contains("var<workgroup> wg_tile: array<vec4<f32>, 768>;"));
+        assert!(!HUD_GLASS_BLUR_WGSL.contains("wg_tile_h"));
+        assert!(!HUD_GLASS_BLUR_WGSL.contains("wg_tile_v"));
     }
 }

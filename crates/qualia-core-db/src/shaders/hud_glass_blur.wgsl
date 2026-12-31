@@ -23,8 +23,7 @@ struct GlassParams {
 @group(0) @binding(1) var input_texture: texture_2d<f32>;
 @group(0) @binding(2) var output_texture: texture_storage_2d<rgba8unorm, write>;
 
-var<workgroup> wg_tile_h: array<vec4<f32>, 768>;
-var<workgroup> wg_tile_v: array<vec4<f32>, 768>;
+var<workgroup> wg_tile: array<vec4<f32>, 768>;
 
 fn glass_gaussian_weight(abs_tap: u32) -> f32 {
     let idx = min(abs_tap, GLASS_MAX_RADIUS);
@@ -113,7 +112,7 @@ fn hud_glass_blur_horiz(
     for (var chunk = 0u; chunk < 3u; chunk = chunk + 1u) {
         let col = lid.x + chunk * GLASS_TILE_DIM;
         let sx = clamp(origin_x + i32(col) - i32(GLASS_MAX_RADIUS), 0, max_x);
-        wg_tile_h[row_base + col] = textureLoad(input_texture, vec2<i32>(sx, sy), 0);
+        wg_tile[row_base + col] = textureLoad(input_texture, vec2<i32>(sx, sy), 0);
     }
     workgroupBarrier();
 
@@ -127,7 +126,7 @@ fn hud_glass_blur_horiz(
     let coord = vec2<i32>(i32(global_id.x), i32(global_id.y));
 
     if (radius == 0 && disp == 0) {
-        textureStore(output_texture, coord, vec4<f32>(wg_tile_h[row_base + u32(center_x)].rgb, 1.0));
+        textureStore(output_texture, coord, vec4<f32>(wg_tile[row_base + u32(center_x)].rgb, 1.0));
         return;
     }
 
@@ -138,7 +137,7 @@ fn hud_glass_blur_horiz(
         for (var dx = -radius; dx <= radius; dx = dx + 1) {
             let w = glass_gaussian_weight(u32(abs(dx)));
             weight_sum = weight_sum + w;
-            rgb_sum = rgb_sum + wg_tile_h[row_base + u32(center_x + dx)].rgb * w;
+            rgb_sum = rgb_sum + wg_tile[row_base + u32(center_x + dx)].rgb * w;
         }
     } else {
         for (var dx = -radius; dx <= radius; dx = dx + 1) {
@@ -151,16 +150,16 @@ fn hud_glass_blur_horiz(
 
             var r_val = 0.0;
             if (tx_r >= 0 && tx_r < i32(GLASS_APRON_SPAN)) {
-                r_val = wg_tile_h[row_base + u32(tx_r)].r;
+                r_val = wg_tile[row_base + u32(tx_r)].r;
             } else {
                 r_val = textureLoad(input_texture, vec2<i32>(clamp(coord.x + dx - disp, 0, max_x), coord.y), 0).r;
             }
 
-            let g_val = wg_tile_h[row_base + u32(tx_g)].g;
+            let g_val = wg_tile[row_base + u32(tx_g)].g;
 
             var b_val = 0.0;
             if (tx_b >= 0 && tx_b < i32(GLASS_APRON_SPAN)) {
-                b_val = wg_tile_h[row_base + u32(tx_b)].b;
+                b_val = wg_tile[row_base + u32(tx_b)].b;
             } else {
                 b_val = textureLoad(input_texture, vec2<i32>(clamp(coord.x + dx + disp, 0, max_x), coord.y), 0).b;
             }
@@ -190,7 +189,7 @@ fn hud_glass_blur_vert(
     for (var chunk = 0u; chunk < 3u; chunk = chunk + 1u) {
         let row = lid.y + chunk * GLASS_TILE_DIM;
         let sy = clamp(origin_y + i32(row) - i32(GLASS_MAX_RADIUS), 0, max_y);
-        wg_tile_v[row * GLASS_TILE_DIM + lid.x] = textureLoad(input_texture, vec2<i32>(sx, sy), 0);
+        wg_tile[row * GLASS_TILE_DIM + lid.x] = textureLoad(input_texture, vec2<i32>(sx, sy), 0);
     }
     workgroupBarrier();
 
@@ -203,7 +202,7 @@ fn hud_glass_blur_vert(
     let coord = vec2<i32>(i32(global_id.x), i32(global_id.y));
 
     if (radius == 0) {
-        textureStore(output_texture, coord, vec4<f32>(wg_tile_v[u32(center_y) * GLASS_TILE_DIM + lid.x].rgb, params.opacity));
+        textureStore(output_texture, coord, vec4<f32>(wg_tile[u32(center_y) * GLASS_TILE_DIM + lid.x].rgb, params.opacity));
         return;
     }
 
@@ -212,7 +211,7 @@ fn hud_glass_blur_vert(
     for (var dy = -radius; dy <= radius; dy = dy + 1) {
         let w = glass_gaussian_weight(u32(abs(dy)));
         weight_sum = weight_sum + w;
-        rgb_sum = rgb_sum + wg_tile_v[u32(center_y + dy) * GLASS_TILE_DIM + lid.x].rgb * w;
+        rgb_sum = rgb_sum + wg_tile[u32(center_y + dy) * GLASS_TILE_DIM + lid.x].rgb * w;
     }
 
     let inv_w = 1.0 / max(weight_sum, 1e-4);
