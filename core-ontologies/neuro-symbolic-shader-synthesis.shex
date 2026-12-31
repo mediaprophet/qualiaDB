@@ -1,0 +1,68 @@
+# ===========================================================================
+# QualiaDB Neuro-Symbolic Shader Synthesis ShEx Compact Schema (.shex)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Stage 1 (ShEx) structural validation & cyclic/streaming .hmc pruning.
+# ===========================================================================
+
+PREFIX ns3:     <https://ns.civics.au/qualiadb/neuro-symbolic-shader-synthesis#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX xsd:     <http://www.w3.org/2001/XMLSchema#>
+
+<HmcCapsuleShape> {
+  a [ ns3:HmcCapsule ] ;
+  ns3:hasMembranePort @<MembranePortShape>* ;
+  ns3:containsCapsule @<NestedCapsuleRef>* ;
+  dcterms:creator xsd:string ;
+  dcterms:license IRI ;
+  dcterms:source IRI ;
+  prov:wasGeneratedBy IRI ;
+  prov:wasAttributedTo IRI ;
+  prov:wasDerivedFrom IRI ;
+  prov:generatedAtTime xsd:integer ;
+  ns3:maxRaymarchSteps xsd:integer ?
+}
+
+<NestedCapsuleRef> @<HmcCapsuleShape> OR @<WireframeStubShape>
+
+<WireframeStubShape> {
+  a [ ns3:WireframeStub ]
+}
+
+<MembranePortShape> {
+  a [ ns3:MembranePort ] ;
+  ns3:portDirection [ 1 2 3 ] ;
+  ns3:portChannel [
+    ns3:ChannelAcoustics
+    ns3:ChannelAmbientRadiance
+    ns3:ChannelThermalOffset
+    ns3:ChannelMoistureFilm
+    ns3:ChannelPrecipitation
+    ns3:ChannelWindField
+    ns3:ChannelGeometryProxy
+    ns3:ChannelSpectralIrradiance
+  ] ;
+  ns3:portAllowed xsd:boolean
+}
+
+<ComputeNodeShape> {
+  a [ ns3:ComputeNode ns3:FrameTransformNode ] ;
+  ns3:siUnit xsd:integer ? ;
+  ns3:coordFrame [
+    ns3:WorldSpace
+    ns3:ViewSpace
+    ns3:TangentSpace
+    ns3:GeocentricECEF
+  ] ?
+}
+
+<P64SurrogateShape> {
+  a [ ns3:P64SurrogateBinding ] ;
+  ns3:modelCheckpointDigest xsd:integer ;
+  ns3:p64WeightBytes xsd:integer ;
+  ns3:p64InstructionUnits xsd:integer
+}

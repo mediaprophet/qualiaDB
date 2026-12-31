@@ -21,6 +21,7 @@ pub mod graph_ops;
 pub mod ir;
 pub mod manifest;
 pub mod observer_kernels;
+pub mod ontological_verify;
 pub mod oracle;
 pub mod physics;
 pub mod roofline;
