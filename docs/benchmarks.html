@@ -9,7 +9,7 @@
     <!-- Strip removed WebGPU device limits so the Qualia wgpu 0.19 requestDevice succeeds. -->
     <script src="js/webgpu-limits-shim.js"></script>
     <link rel="stylesheet" href="css/tailwind-built.css">
-    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="css/site-nav.css?v=0.0.41.8" data-site-nav="1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
@@ -199,7 +199,7 @@
             line-height: 1.55;
         }
     </style>
-    <script src="js/menu-loader.js"></script>
+    <script src="js/menu-loader.js?v=0.0.41.8"></script>
 </head>
 <body>
     <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(10,14,24,0.88);backdrop-filter:blur(32px)">
@@ -372,9 +372,9 @@
 
             <div class="glass rounded-[32px] p-6 md:p-8">
                 <div class="section-label mb-2">Qualia Lane</div>
-                <h2 class="text-2xl font-semibold tracking-tight">Reserved integration contract</h2>
+                <h2 class="text-2xl font-semibold tracking-tight">Shared harness interface</h2>
                 <p class="small-note mt-3">
-                    This slot is intentionally a placeholder. The page is ready to accept a Qualia adapter later, but it does not import or mutate the current Qualia WASM work.
+                    <code>BrowserLlmAdapter</code> defines the shared harness interface for comparative browser LLM engines on this page. Live Qualia WASM/WebGPU inference and Neuro-Symbolic 5-track telemetry run on the dedicated companion pages linked below.
                 </p>
                 <div class="mt-5 rounded-[24px] border border-cyan-400/25 bg-cyan-400/8 p-5">
                     <div class="status-pill status-ready mb-3">

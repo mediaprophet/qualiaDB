@@ -251,4 +251,3 @@ assert.ok(wasmBenchCompareHtml.includes('css/site-nav.css'), 'docs/wasm-bench-co
 console.log(
   `Site integrity & WCTS-0001 checks passed (${menu.navigation.length} menu entries across ${observedPillars.size} pillars, ${topLevelHtml.length} top-level HTML pages, ${requiredNewPages.length} new 0.0.41.8 hub pages, 5-track neuro-symbolic telemetry).`,
 );
-

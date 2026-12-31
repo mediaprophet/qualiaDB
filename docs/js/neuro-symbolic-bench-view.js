@@ -112,7 +112,8 @@ function formatDuration(us) {
 }
 
 function formatMetricValue(value, unit) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return escapeHtml(value ?? '—');
+    if (typeof value === 'number' && !Number.isFinite(value)) return 'invalid';
+    if (typeof value !== 'number') return escapeHtml(value ?? '—');
     const u = String(unit || '').toLowerCase();
     let numStr;
     if (value === 0) {
@@ -136,23 +137,42 @@ function renderSlmPlacements(track1) {
     const placements = details && Array.isArray(details.slm_placements) ? details.slm_placements : [];
     if (placements.length === 0) return '';
 
+    const rawPost = Number(findMetric([track1], 1, 'slm_post_alias_bytes')?.value);
+    const maxEnd = placements.reduce((acc, p) => {
+        const off = Number(p?.offset);
+        const sz = Number(p?.bytes);
+        const safeOff = Number.isFinite(off) ? Math.max(0, off) : 0;
+        const safeSz = Number.isFinite(sz) ? Math.max(0, sz) : 0;
+        return Math.max(acc, safeOff + safeSz);
+    }, 0);
     const capacity = Math.max(
         1,
-        Number(findMetric([track1], 1, 'slm_post_alias_bytes')?.value) || 0,
-        ...placements.map((p) => (Number(p?.offset) || 0) + (Number(p?.bytes) || 0)),
+        Number.isFinite(rawPost) ? Math.max(0, rawPost) : 0,
+        maxEnd,
     );
     const preBytes = Number(findMetric([track1], 1, 'slm_pre_alias_bytes')?.value);
-    const postBytes = Number(findMetric([track1], 1, 'slm_post_alias_bytes')?.value);
-    const overlaps = Number(details.slm_overlap_violations ?? 0);
-    const savingsPct = (Number.isFinite(preBytes) && preBytes > 0 && Number.isFinite(postBytes))
+    const postBytes = rawPost;
+    const rawOverlaps = details.slm_overlap_violations;
+    const hasFiniteOverlaps = rawOverlaps === undefined || rawOverlaps === null
+        ? true
+        : (typeof rawOverlaps !== 'boolean' && rawOverlaps !== '' && Number.isFinite(Number(rawOverlaps)));
+    const overlaps = rawOverlaps === undefined || rawOverlaps === null
+        ? 0
+        : (hasFiniteOverlaps ? Number(rawOverlaps) : NaN);
+    const overlapsLabel = hasFiniteOverlaps ? `${overlaps} overlap violations` : 'invalid overlap violations';
+    const overlapsPass = hasFiniteOverlaps && overlaps === 0;
+    const savingsPct = (Number.isFinite(preBytes) && preBytes > 0 && Number.isFinite(postBytes) && postBytes >= 0)
         ? (((preBytes - postBytes) / preBytes) * 100).toFixed(1)
         : null;
 
     const rows = placements.map((p, idx) => {
-        const offset = Math.max(0, Number(p?.offset) || 0);
-        const bytes = Math.max(0, Number(p?.bytes) || 0);
-        const leftPct = Math.min(100, (offset / capacity) * 100);
-        const widthPct = Math.max(1.5, Math.min(100 - leftPct, (bytes / capacity) * 100));
+        const rawOffset = Number(p?.offset);
+        const rawBytes = Number(p?.bytes);
+        const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+        const bytes = Number.isFinite(rawBytes) ? Math.max(0, rawBytes) : 0;
+        const leftPct = capacity > 0 ? Math.min(100, Math.max(0, (offset / capacity) * 100)) : 0;
+        const rawWidth = capacity > 0 ? (bytes / capacity) * 100 : 0;
+        const widthPct = Math.max(0, Math.min(100 - leftPct, bytes > 0 ? Math.max(1.5, rawWidth) : 0));
         const color = SLM_COLORS[idx % SLM_COLORS.length];
         return `
             <div class="nsb-slm-row">
@@ -169,8 +189,8 @@ function renderSlmPlacements(track1) {
         <div class="nsb-slm">
             <div class="nsb-slm-head">
                 <strong>SLM Allocation Aliasing (${escapeHtml(placements.length)} buffers · scale 0–${capacity.toLocaleString('en-US')} B)</strong>
-                <span class="nsb-pill ${overlaps === 0 ? 'nsb-pill-pass' : 'nsb-pill-fail'}">
-                    ${overlaps} overlap violations${savingsPct !== null ? ` · ${savingsPct}% saved` : ''}
+                <span class="nsb-pill ${overlapsPass ? 'nsb-pill-pass' : 'nsb-pill-fail'}">
+                    ${escapeHtml(overlapsLabel)}${savingsPct !== null ? ` · ${savingsPct}% saved` : ''}
                 </span>
             </div>
             ${rows}
