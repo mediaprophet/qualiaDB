@@ -12371,6 +12371,7 @@ dependencies = [
  "qualia-cooperative-core",
  "qualia-core-types",
  "qualia-crypto",
+ "qualia-crypto-library",
  "qualia-domain-licence",
  "qualia-geometry",
  "qualia-hypermedia-authoring",
@@ -12379,6 +12380,7 @@ dependencies = [
  "qualia-nlp",
  "qualia-qdnf-types",
  "qualia-research",
+ "qualia-sci-libs",
  "qualia-science-validation",
  "qualia-solvers",
  "qualia-specialized-libs",
@@ -12487,6 +12489,34 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "x25519-dalek 3.0.0",
+ "zeroize",
+]
+
+[[package]]
+name = "qualia-crypto-library"
+version = "0.0.41"
+dependencies = [
+ "aead 0.6.1",
+ "aes-gcm 0.11.0",
+ "ark-bls12-381 0.6.0",
+ "ark-ff 0.6.0",
+ "ark-groth16",
+ "ark-serialize 0.6.0",
+ "ark-snark",
+ "blake3",
+ "chacha20poly1305 0.11.0",
+ "ed25519-dalek 3.0.0",
+ "fips203",
+ "fips204",
+ "hex",
+ "hkdf 0.13.0",
+ "qualia-core-types",
+ "qualia-crypto",
+ "qualia-qdnf-types",
+ "rand 0.10.3",
+ "rsa",
+ "serde",
+ "sha2 0.11.1",
  "zeroize",
 ]
 
@@ -12803,6 +12833,31 @@ version = "0.0.41"
 [[package]]
 name = "qualia-research"
 version = "0.0.41"
+
+[[package]]
+name = "qualia-sci-libs"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "bytemuck",
+ "fhe",
+ "fhe-traits",
+ "getrandom 0.4.3",
+ "num_cpus",
+ "qualia-acoustic-ble-mesh",
+ "qualia-core-types",
+ "qualia-crypto",
+ "qualia-geometry",
+ "qualia-solvers",
+ "qualia-specialized-libs",
+ "qualia-storage-primitives",
+ "qualia-tensor",
+ "rand 0.10.3",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
 
 [[package]]
 name = "qualia-science-validation"

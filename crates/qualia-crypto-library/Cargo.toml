@@ -1,0 +1,60 @@
+[package]
+name = "qualia-crypto-library"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Managed key custody, encryption, hashing, signing, proof, and object-publication library built over qualia-crypto"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[features]
+default = ["pqc-full", "zk-culling"]
+
+interop-crypto = ["dep:rsa", "qualia-crypto/interop-crypto"]
+zk-culling = [
+    "dep:ark-bls12-381",
+    "dep:ark-groth16",
+    "dep:ark-ff",
+    "dep:ark-serialize",
+    "dep:ark-snark",
+    "qualia-crypto/zk-culling",
+]
+pqc-slh-dsa = ["qualia-crypto/pqc-slh-dsa"]
+pqc-ml-dsa-44 = ["fips204/ml-dsa-44", "qualia-crypto/pqc-ml-dsa-44"]
+pqc-ml-kem-512 = ["fips203/ml-kem-512", "qualia-crypto/pqc-ml-kem-512"]
+pqc-full = ["pqc-slh-dsa", "pqc-ml-dsa-44", "pqc-ml-kem-512"]
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-qdnf-types = { workspace = true }
+qualia-crypto = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+zeroize = { version = "1.9.1", features = ["zeroize_derive"] }
+ed25519-dalek = { workspace = true, default-features = false }
+rsa = { version = "0.9", default-features = false, features = ["sha2", "pem", "u64_digit"], optional = true }
+ark-bls12-381 = { version = "0.6", default-features = false, features = ["curve"], optional = true }
+ark-groth16 = { version = "0.6", default-features = false, optional = true }
+ark-ff = { version = "0.6", default-features = false, optional = true }
+ark-serialize = { version = "0.6", default-features = false, optional = true }
+ark-snark = { version = "0.6", default-features = false, optional = true }
+sha2 = { workspace = true, default-features = false }
+hkdf = { version = "0.13", default-features = false }
+blake3 = { workspace = true, default-features = false }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+aead = { version = "0.6", default-features = false }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+fips203 = { version = "0.4", default-features = false, features = [
+    "ml-kem-768",
+    "ml-kem-1024",
+    "default-rng",
+] }
+fips204 = { version = "0.4", default-features = false, features = [
+    "ml-dsa-65",
+    "ml-dsa-87",
+    "default-rng",
+] }
+rand = { workspace = true }
+
+[dev-dependencies]
+hex = { workspace = true }

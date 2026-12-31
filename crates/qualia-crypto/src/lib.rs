@@ -25,6 +25,7 @@ pub mod sanctuary_crypto;
 #[cfg(feature = "sanctuary-crypto")]
 pub mod sanctuary_keychain;
 pub mod verifiable_credential;
+pub mod wal_intent;
 #[cfg(feature = "zk-culling")]
 pub mod zk_culling;
 pub mod zk_pq;

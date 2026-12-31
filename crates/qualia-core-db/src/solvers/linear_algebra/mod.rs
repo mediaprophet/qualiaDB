@@ -9,10 +9,6 @@ pub use qualia_solvers::linear_algebra::{
 
 pub mod gemm {
     pub use qualia_solvers::linear_algebra::gemm::{transpose, Transpose};
-    pub(crate) use qualia_solvers::linear_algebra::gemm::{
-        add_f64_scalar, add_f64_simd, axpy_f64_scalar, axpy_f64_simd, dot_f64_scalar, dot_f64_simd,
-        gemm_cpu_scalar, gemm_cpu_simd, matmul_4x4_f64_scalar, matmul_4x4_f64_simd,
-    };
     use qualia_solvers::SolversError;
 
     #[allow(clippy::too_many_arguments)]

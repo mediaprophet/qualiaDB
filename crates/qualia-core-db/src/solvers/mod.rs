@@ -45,3 +45,12 @@ pub use qualia_specialized_libs::solver_core::{
 pub(crate) fn ensure_device_policy() {
     crate::wgsl_forge::install_device_policy();
 }
+
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+mod policy_tests {
+    #[test]
+    fn ensure_device_policy_registers_solver_hook() {
+        super::ensure_device_policy();
+        assert!(qualia_solvers::gpu_dispatch::is_device_policy_hook_registered());
+    }
+}

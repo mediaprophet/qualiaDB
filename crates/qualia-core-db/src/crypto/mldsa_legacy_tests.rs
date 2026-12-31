@@ -9,7 +9,7 @@ use qualia_crypto::network::types::{
     ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN, ML_DSA_65_SK_LEN, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN,
     ML_DSA_87_SK_LEN,
 };
-use crate::specialized_libs::cryptographic_library::{
+use qualia_crypto_library::{
     KeyAlgorithm, KeyGenerator, KeyType, SecurityLevel, SignatureEngine,
 };
 

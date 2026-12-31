@@ -22,7 +22,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub use qualia_specialized_libs::category_theory;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod chemistry_modeling;
+pub use qualia_sci_libs::chemistry_modeling;
 /// Computational economics and finance coordination layer: capability matrices,
 /// shared categorical transforms, and native economics kernels. Kept available
 /// to WASM because the first layer is metadata + zero-dependency utilities.
@@ -35,19 +35,19 @@ pub mod computer_vision;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use qualia_specialized_libs::constructibility;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod cryptographic_library;
+pub use qualia_crypto_library as cryptographic_library;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod engineering_analysis;
+pub use qualia_sci_libs::engineering_analysis;
 #[cfg(not(target_arch = "wasm32"))]
 pub use qualia_specialized_libs::financial_modeling;
-pub mod linear_algebra;
+pub use qualia_sci_libs::linear_algebra;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod machine_learning;
 pub use qualia_specialized_libs::medical_computing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use qualia_specialized_libs::multivar_calculus;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod physics_simulation;
+pub use qualia_sci_libs::physics_simulation;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use qualia_specialized_libs::polynomial_algebra;
 #[cfg(not(target_arch = "wasm32"))]
@@ -55,7 +55,7 @@ pub mod qpu_bridge;
 #[cfg(all(not(target_arch = "wasm32"), not(feature = "minimal-fast-build")))]
 pub use qualia_specialized_libs::quantum_biology;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod statistical_computing;
+pub use qualia_sci_libs::statistical_computing;
 pub use qualia_specialized_libs::symbolic_algebra;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub use qualia_specialized_libs::symbolic_assumptions;

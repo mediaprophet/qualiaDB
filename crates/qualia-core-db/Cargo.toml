@@ -85,7 +85,7 @@ wasm-ontology = []
 # for Node/browser Civics apps — wasm-logic currently pulls scientific→GPU.
 wasm-webcivics = ["wasm_simd"]
 wasm-logic = ["wasm-scientific", "qualia-specialized-libs/wasm-logic"]
-wasm-scientific = ["gpu-runtime", "qualia-specialized-libs/wasm-scientific"]
+wasm-scientific = ["gpu-runtime", "qualia-specialized-libs/wasm-scientific", "qualia-sci-libs/wasm-scientific"]
 wasm-llm = ["gpu-runtime", "wasm-logic", "wasm-scientific"]
 # Optional browser GPU differential probes and legacy readback experiments.
 # Kept out of release bundles; enable explicitly while developing MC8 kernels.
@@ -104,7 +104,7 @@ wasm_simd = []
 # Interoperability cryptographic algorithms for W3C DID compatibility
 # Enables secp256k1 (ECDSA) for interoperability with existing Web 2.0 infrastructure
 # This feature can be disabled for pure post-quantum environments
-interop-crypto = ["secp256k1", "rsa", "qualia-crypto/interop-crypto"]
+interop-crypto = ["secp256k1", "rsa", "qualia-crypto/interop-crypto", "qualia-crypto-library/interop-crypto"]
 
 # Sanctuary lane cryptography with 48-byte PBKDF2 derivation
 # Enables PBKDF2 and AEAD ciphers for sanctuary volume encryption
@@ -130,6 +130,8 @@ zk-culling = [
     "ark-ec",
     "ark-std",
     "qualia-crypto/zk-culling",
+    "qualia-crypto-library/zk-culling",
+    "qualia-sci-libs/zk-culling",
 ]
 
 # Post-quantum KEM encapsulation + fixed-size serialization shim
@@ -137,9 +139,9 @@ pq-kem = ["thiserror", "qualia-crypto/pq-kem"]
 
 # Optional FIPS 203/204/205 parameter sets isolated out of `--no-default-features`
 # builds (OPT-BLD-02). Included in `default` via `pqc-full`.
-pqc-slh-dsa = ["qualia-crypto/pqc-slh-dsa"]
-pqc-ml-dsa-44 = ["fips204/ml-dsa-44", "qualia-crypto/pqc-ml-dsa-44"]
-pqc-ml-kem-512 = ["fips203/ml-kem-512", "qualia-crypto/pqc-ml-kem-512"]
+pqc-slh-dsa = ["qualia-crypto/pqc-slh-dsa", "qualia-crypto-library/pqc-slh-dsa"]
+pqc-ml-dsa-44 = ["fips204/ml-dsa-44", "qualia-crypto/pqc-ml-dsa-44", "qualia-crypto-library/pqc-ml-dsa-44"]
+pqc-ml-kem-512 = ["fips203/ml-kem-512", "qualia-crypto/pqc-ml-kem-512", "qualia-crypto-library/pqc-ml-kem-512"]
 pqc-full = ["pqc-slh-dsa", "pqc-ml-dsa-44", "pqc-ml-kem-512"]
 
 # Alternative-assumption PQC families (M3 / PQC-7): FN-DSA (Falcon), HQC (code-based KEM), Stateful HBS (LMS)
@@ -150,7 +152,7 @@ pqc-alt = ["pqc-fndsa", "pqc-hqc", "pqc-stateful-hbs"]
 
 # Exact packed homomorphic arithmetic for the linear-algebra privacy engine.
 # Large BFV keys/ciphertexts remain outside the NQuin ABI.
-privacy-he = ["dep:fhe", "dep:fhe-traits", "dep:rand09"]
+privacy-he = ["dep:fhe", "dep:fhe-traits", "dep:rand09", "qualia-sci-libs/privacy-he"]
 
 # Native Qualia Decentralized Network Fabric (QDNF / QPR). Does not pull libp2p.
 qdnf = []
@@ -184,6 +186,8 @@ minimal-fast-build = ["qualia-specialized-libs/minimal-fast-build"]
 qualia-core-types = { workspace = true }
 qualia-qdnf-types = { workspace = true }
 qualia-crypto = { workspace = true }
+qualia-crypto-library = { workspace = true }
+qualia-sci-libs = { workspace = true }
 qualia-nlp = { path = "../qualia-nlp" }
 qualia-tensor = { path = "../qualia-tensor" }
 qualia-computer-vision = { path = "../qualia-computer-vision" }

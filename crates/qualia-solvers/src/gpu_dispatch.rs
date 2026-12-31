@@ -14,6 +14,11 @@ pub fn register_device_policy_hook(hook: fn()) {
     let _ = DEVICE_POLICY_HOOK.set(hook);
 }
 
+#[doc(hidden)]
+pub fn is_device_policy_hook_registered() -> bool {
+    DEVICE_POLICY_HOOK.get().is_some()
+}
+
 #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
 #[inline]
 pub(crate) fn install_device_policy() {

@@ -3,8 +3,6 @@
 //! `crypto` compatibility facade over `qualia-crypto`, preserving 100% of
 //! `qualia_core_db::crypto::*` paths while keeping host-coupled adapters local.
 
-#[cfg(not(target_arch = "wasm32"))]
-mod managed_signing;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod mldsa_legacy_tests;
 
@@ -62,7 +60,7 @@ pub mod network {
             MAX_SIG_STRUCTURE_BYTES, ML_DSA_65, PROFILE, SCHEMA_VERSION,
         };
         #[cfg(not(target_arch = "wasm32"))]
-        pub use crate::crypto::managed_signing::sign_pair;
+        pub use qualia_crypto_library::managed_signing::sign_pair;
         pub(crate) use qualia_crypto::network::cose::{sign_pair_raw, SigningKeys};
     }
 }

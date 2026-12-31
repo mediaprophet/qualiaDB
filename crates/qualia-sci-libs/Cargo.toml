@@ -1,0 +1,38 @@
+[package]
+name = "qualia-sci-libs"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Acyclic scientific domain libraries (linear algebra, statistical computing, chemistry modeling, engineering analysis, and physics simulation) for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[features]
+default = ["zk-culling"]
+wasm-scientific = []
+zk-culling = ["qualia-crypto/zk-culling"]
+privacy-he = ["dep:fhe", "dep:fhe-traits", "dep:rand09"]
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-specialized-libs = { workspace = true }
+qualia-solvers = { path = "../qualia-solvers" }
+qualia-crypto = { workspace = true }
+qualia-tensor = { path = "../qualia-tensor" }
+qualia-geometry = { path = "../qualia-geometry" }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true, default-features = false }
+bytemuck = { workspace = true, features = ["derive"] }
+blake3 = { workspace = true, default-features = false }
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+rand = { workspace = true }
+num_cpus = "1.16"
+fhe = { version = "0.1.1", optional = true }
+fhe-traits = { version = "0.1.1", optional = true }
+rand09 = { package = "rand", version = "0.9.2", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+qualia-storage-primitives = { workspace = true }
+qualia-acoustic-ble-mesh = { workspace = true }

@@ -6,6 +6,8 @@ pub fn matrix_operation(args: &[u8]) -> Result<String, McpSystemError> {
 
     let v = parse_tool_args(args)?;
     let op = json_str(&v, "op", "multiply");
+    #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+    crate::solvers::ensure_device_policy();
     let mut lib = LinearAlgebraLibrary::new();
     lib.initialize()
         .map_err(|_| McpSystemError::InvalidParameters)?;

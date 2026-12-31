@@ -49,6 +49,8 @@ pub fn statistical_analysis(args: &[u8]) -> Result<String, McpSystemError> {
 
     let col_types: Vec<DataType> = columns.iter().map(|_| DataType::Float64).collect();
 
+    #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+    crate::solvers::ensure_device_policy();
     let mut lib = StatisticalComputingLibrary::new();
     lib.initialize()
         .map_err(|_| McpSystemError::InvalidParameters)?;
