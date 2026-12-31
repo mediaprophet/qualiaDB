@@ -6,7 +6,7 @@ mod decoded;
 mod digest_bind;
 mod owner;
 mod permit;
-mod policy;
+pub use qualia_qdnf_types::policy;
 mod verified;
 
 pub use decoded::DecodedClaim;

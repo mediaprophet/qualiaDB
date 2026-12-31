@@ -3,9 +3,9 @@
 pub mod cancel;
 pub mod events;
 pub mod generations;
-pub mod handles;
-pub mod incarnation;
-pub mod leases;
+pub use qualia_qdnf_types::handles;
+pub use qualia_qdnf_types::incarnation;
+pub use qualia_qdnf_types::leases;
 pub mod ledger;
 pub mod resources;
 pub mod scheduler;

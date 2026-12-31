@@ -12326,9 +12326,7 @@ dependencies = [
  "fhe-traits",
  "fips203",
  "fips204",
- "fips205",
  "flate2",
- "fn-dsa",
  "futures-channel",
  "futures-core",
  "futures-intrusive",
@@ -12341,7 +12339,6 @@ dependencies = [
  "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",
- "hqc-kem",
  "http 1.5.0",
  "http-body-util",
  "io-uring",
@@ -12373,12 +12370,14 @@ dependencies = [
  "qualia-computer-vision",
  "qualia-cooperative-core",
  "qualia-core-types",
+ "qualia-crypto",
  "qualia-domain-licence",
  "qualia-geometry",
  "qualia-hypermedia-authoring",
  "qualia-inference-kernel",
  "qualia-medical",
  "qualia-nlp",
+ "qualia-qdnf-types",
  "qualia-research",
  "qualia-science-validation",
  "qualia-solvers",
@@ -12439,6 +12438,55 @@ version = "0.0.41"
 dependencies = [
  "bytemuck",
  "serde",
+ "zeroize",
+]
+
+[[package]]
+name = "qualia-crypto"
+version = "0.0.41"
+dependencies = [
+ "aead 0.6.1",
+ "aes-gcm 0.11.0",
+ "argon2",
+ "ark-bls12-381 0.6.0",
+ "ark-ec 0.6.0",
+ "ark-ff 0.6.0",
+ "ark-groth16",
+ "ark-relations",
+ "ark-serialize 0.6.0",
+ "ark-snark",
+ "ark-std 0.6.0",
+ "blake3",
+ "bytemuck",
+ "chacha20poly1305 0.11.0",
+ "ed25519-dalek 3.0.0",
+ "fips203",
+ "fips204",
+ "fips205",
+ "fn-dsa",
+ "getrandom 0.2.17",
+ "getrandom 0.3.3",
+ "getrandom 0.4.3",
+ "hex",
+ "hkdf 0.13.0",
+ "hmac 0.13.0",
+ "hqc-kem",
+ "keyring",
+ "pbkdf2 0.13.0",
+ "qualia-core-types",
+ "qualia-qdnf-types",
+ "rand 0.10.3",
+ "rsa",
+ "secp256k1 0.31.1",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+ "sha2 0.11.1",
+ "sha3 0.12.0",
+ "subtle 2.6.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "x25519-dalek 3.0.0",
  "zeroize",
 ]
 
@@ -12747,6 +12795,10 @@ dependencies = [
  "quinn-proto",
  "zeroize",
 ]
+
+[[package]]
+name = "qualia-qdnf-types"
+version = "0.0.41"
 
 [[package]]
 name = "qualia-research"

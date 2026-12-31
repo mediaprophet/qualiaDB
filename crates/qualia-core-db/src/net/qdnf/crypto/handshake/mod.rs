@@ -1,10 +1,10 @@
-//! Hybrid qpr-pq-1 handshake: ML-KEM-768 then X25519 into HKDF-SHA-384.
-//!
-//! E02.5 splits share exchange, failure gates, and identity binding. The
-//! qualified profile keeps 0-RTT disabled (`FORBIDDEN_ZERO_RTT`).
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
+//! Hybrid `qpr-pq-1` handshake facade over `qualia-crypto`, preserving local
+//! failure gates and leased share-exchange overloads.
 
 pub mod failures;
-pub mod identity;
+pub use qualia_crypto::network::handshake::identity;
 pub mod shares;
 
 pub use failures::{
@@ -20,5 +20,4 @@ pub use shares::{
     ResponderShare, FORBIDDEN_ZERO_RTT,
 };
 
-pub use super::schedule::derive_handshake_keys;
-pub use super::schedule::HandshakeKeys;
+pub use super::schedule::{derive_handshake_keys, HandshakeKeys};

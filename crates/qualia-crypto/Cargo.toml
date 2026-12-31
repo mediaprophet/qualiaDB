@@ -1,0 +1,115 @@
+[package]
+name = "qualia-crypto"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Post-quantum cryptography, hybrid KEM/signatures, ZK proofs, selective disclosure, and protocol-crypto primitives for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[features]
+default = ["pqc-full", "zk-culling"]
+
+# Interoperability cryptographic algorithms for W3C DID compatibility (secp256k1 + RSA)
+interop-crypto = ["dep:secp256k1", "dep:rsa"]
+
+# Sanctuary lane cryptography with PBKDF2 / Argon2 key derivation
+sanctuary-crypto = ["dep:pbkdf2", "dep:argon2"]
+
+# Zero-knowledge proofs for Deontic Culling layer (arkworks BLS12-381 Groth16)
+zk-culling = [
+    "dep:ark-bls12-381",
+    "dep:ark-groth16",
+    "dep:ark-relations",
+    "dep:ark-snark",
+    "dep:ark-ff",
+    "dep:ark-serialize",
+    "dep:ark-ec",
+    "dep:ark-std",
+]
+
+# Post-quantum KEM encapsulation + fixed-size serialization shim
+pq-kem = ["dep:thiserror"]
+
+# Optional FIPS 203/204/205 parameter sets isolated out of `--no-default-features`
+# builds (OPT-BLD-02). Included in `default` via `pqc-full`.
+pqc-slh-dsa = ["dep:fips205"]
+pqc-ml-dsa-44 = ["fips204/ml-dsa-44"]
+pqc-ml-kem-512 = ["fips203/ml-kem-512"]
+pqc-full = ["pqc-slh-dsa", "pqc-ml-dsa-44", "pqc-ml-kem-512"]
+
+# Alternative-assumption PQC families (M3 / PQC-7): FN-DSA (Falcon), HQC (code-based KEM), Stateful HBS (LMS)
+pqc-fndsa = ["dep:fn-dsa"]
+pqc-hqc = ["dep:hqc-kem"]
+pqc-stateful-hbs = []
+pqc-alt = ["pqc-fndsa", "pqc-hqc", "pqc-stateful-hbs"]
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-qdnf-types = { path = "../qualia-qdnf-types" }
+zeroize = { version = "1.9.1", features = ["zeroize_derive"] }
+subtle = { version = "2.6", default-features = false }
+serde = { workspace = true, features = ["derive"] }
+serde_bytes = "0.11"
+bytemuck = { workspace = true, features = ["derive"] }
+ed25519-dalek = { workspace = true, default-features = false }
+secp256k1 = { version = "0.31", default-features = false, features = ["std", "rand"], optional = true }
+ark-bls12-381 = { version = "0.6", default-features = false, features = ["curve"], optional = true }
+ark-groth16 = { version = "0.6", default-features = false, optional = true }
+ark-relations = { version = "0.6", default-features = false, optional = true }
+ark-snark = { version = "0.6", default-features = false, optional = true }
+ark-ff = { version = "0.6", default-features = false, optional = true }
+ark-serialize = { version = "0.6", default-features = false, optional = true }
+ark-ec = { version = "0.6", default-features = false, optional = true }
+ark-std = { version = "0.6", default-features = false, features = ["std"], optional = true }
+rsa = { version = "0.9", default-features = false, features = ["sha2", "pem", "u64_digit"], optional = true }
+thiserror = { workspace = true, optional = true }
+sha2 = { workspace = true, default-features = false }
+sha3 = { workspace = true }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"], optional = true }
+argon2 = { version = "0.5", default-features = false, features = ["alloc"], optional = true }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+aead = { version = "0.6", default-features = false }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+hkdf = { version = "0.13", default-features = false }
+hmac = { workspace = true, default-features = false }
+blake3 = { workspace = true, default-features = false }
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "ml-dsa-87", "default-rng"] }
+fips203 = { version = "0.4", default-features = false, features = [
+    "ml-kem-768",
+    "ml-kem-1024",
+    "default-rng",
+] }
+fips205 = { version = "0.4", optional = true, default-features = false, features = [
+    "slh_dsa_sha2_128s",
+    "slh_dsa_sha2_128f",
+    "slh_dsa_sha2_192s",
+    "slh_dsa_sha2_192f",
+    "slh_dsa_sha2_256s",
+    "slh_dsa_sha2_256f",
+    "slh_dsa_shake_128s",
+    "slh_dsa_shake_128f",
+    "slh_dsa_shake_192s",
+    "slh_dsa_shake_192f",
+    "slh_dsa_shake_256s",
+    "slh_dsa_shake_256f",
+    "default-rng",
+] }
+fn-dsa = { version = "0.4.0", optional = true }
+hqc-kem = { version = "0.1.0-rc.0", default-features = false, features = ["kgen", "ecap", "dcap", "alloc"], optional = true }
+rand = { workspace = true }
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+hex = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+keyring = "4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }

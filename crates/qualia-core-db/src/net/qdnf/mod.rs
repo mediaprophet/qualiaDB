@@ -12,7 +12,7 @@ pub mod clinical;
 pub mod contracts;
 pub mod crypto;
 pub mod economics;
-pub mod errors;
+pub use qualia_qdnf_types::errors;
 pub mod evidence;
 pub mod fabric;
 pub mod fixtures;
@@ -26,7 +26,7 @@ pub mod replication;
 pub mod resolve;
 pub mod route;
 pub mod session;
-pub mod types;
+pub use qualia_qdnf_types::types;
 pub mod vertical;
 
 pub use errors::QdnfError;

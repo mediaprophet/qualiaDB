@@ -72,6 +72,8 @@ members = [
     "crates/qualia-geometry",
     "crates/qualia-solvers",
     "crates/qualia-medical",
+    "crates/qualia-qdnf-types",
+    "crates/qualia-crypto",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -130,6 +132,8 @@ qualia-domain-licence = { path = "crates/qualia-domain-licence" }
 qualia-acoustic-ble-mesh = { path = "crates/qualia-acoustic-ble-mesh" }
 qualia-science-validation = { path = "crates/qualia-science-validation" }
 qualia-specialized-libs = { path = "crates/qualia-specialized-libs", default-features = false }
+qualia-qdnf-types = { path = "crates/qualia-qdnf-types" }
+qualia-crypto = { path = "crates/qualia-crypto", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
 ml-dsa = { version = "0.1.3", default-features = false, features = ["zeroize"] }

@@ -1,7 +1,13 @@
 //! Lease-based overloads of the existing hybrid share owner; no secret export.
-use super::*;
+use super::{InitiatorShare, ResponderShare};
 use crate::crypto::network::{
-    entropy::EphemeralKeyLease, secret_lease::SecretLease, types::KeyPurpose,
+    entropy::EphemeralKeyLease,
+    errors::CryptoError,
+    handshake::shares::{reject_complete_failures, reject_zero},
+    kem::{encapsulate, MlKem768Secret},
+    malformed::reject_all_zero_dh,
+    secret_lease::SecretLease,
+    types::{KeyPurpose, ML_KEM_768_CT_LEN, ML_KEM_768_PK_LEN},
 };
 use zeroize::Zeroizing;
 fn pack(kem: &[u8; 32], dh: &[u8; 32]) -> Result<SecretLease, CryptoError> {

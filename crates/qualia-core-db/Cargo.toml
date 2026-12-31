@@ -104,11 +104,11 @@ wasm_simd = []
 # Interoperability cryptographic algorithms for W3C DID compatibility
 # Enables secp256k1 (ECDSA) for interoperability with existing Web 2.0 infrastructure
 # This feature can be disabled for pure post-quantum environments
-interop-crypto = ["secp256k1", "rsa"]
+interop-crypto = ["secp256k1", "rsa", "qualia-crypto/interop-crypto"]
 
 # Sanctuary lane cryptography with 48-byte PBKDF2 derivation
 # Enables PBKDF2 and AEAD ciphers for sanctuary volume encryption
-sanctuary-crypto = ["pbkdf2", "argon2"]
+sanctuary-crypto = ["pbkdf2", "argon2", "qualia-crypto/sanctuary-crypto"]
 
 # 10D volumetric tensor system for Q42 volumes
 # Enables 10D tensor coordinate system [q, v, w, x, y, z, t, α, μ, σ]
@@ -128,23 +128,24 @@ zk-culling = [
     "ark-ff",
     "ark-serialize",
     "ark-ec",
-    "ark-std"
+    "ark-std",
+    "qualia-crypto/zk-culling",
 ]
 
 # Post-quantum KEM encapsulation + fixed-size serialization shim
-pq-kem = ["thiserror"]
+pq-kem = ["thiserror", "qualia-crypto/pq-kem"]
 
 # Optional FIPS 203/204/205 parameter sets isolated out of `--no-default-features`
 # builds (OPT-BLD-02). Included in `default` via `pqc-full`.
-pqc-slh-dsa = ["dep:fips205"]
-pqc-ml-dsa-44 = ["fips204/ml-dsa-44"]
-pqc-ml-kem-512 = ["fips203/ml-kem-512"]
+pqc-slh-dsa = ["qualia-crypto/pqc-slh-dsa"]
+pqc-ml-dsa-44 = ["fips204/ml-dsa-44", "qualia-crypto/pqc-ml-dsa-44"]
+pqc-ml-kem-512 = ["fips203/ml-kem-512", "qualia-crypto/pqc-ml-kem-512"]
 pqc-full = ["pqc-slh-dsa", "pqc-ml-dsa-44", "pqc-ml-kem-512"]
 
 # Alternative-assumption PQC families (M3 / PQC-7): FN-DSA (Falcon), HQC (code-based KEM), Stateful HBS (LMS)
-pqc-fndsa = ["dep:fn-dsa"]
-pqc-hqc = ["dep:hqc-kem"]
-pqc-stateful-hbs = []
+pqc-fndsa = ["qualia-crypto/pqc-fndsa"]
+pqc-hqc = ["qualia-crypto/pqc-hqc"]
+pqc-stateful-hbs = ["qualia-crypto/pqc-stateful-hbs"]
 pqc-alt = ["pqc-fndsa", "pqc-hqc", "pqc-stateful-hbs"]
 
 # Exact packed homomorphic arithmetic for the linear-algebra privacy engine.
@@ -181,6 +182,8 @@ minimal-fast-build = ["qualia-specialized-libs/minimal-fast-build"]
 
 [dependencies]
 qualia-core-types = { workspace = true }
+qualia-qdnf-types = { workspace = true }
+qualia-crypto = { workspace = true }
 qualia-nlp = { path = "../qualia-nlp" }
 qualia-tensor = { path = "../qualia-tensor" }
 qualia-computer-vision = { path = "../qualia-computer-vision" }
@@ -246,23 +249,6 @@ fips203 = { version = "0.4", default-features = false, features = [
     "ml-kem-1024",
     "default-rng"
 ] }
-fips205 = { version = "0.4", optional = true, default-features = false, features = [
-    "slh_dsa_sha2_128s",
-    "slh_dsa_sha2_128f",
-    "slh_dsa_sha2_192s",
-    "slh_dsa_sha2_192f",
-    "slh_dsa_sha2_256s",
-    "slh_dsa_sha2_256f",
-    "slh_dsa_shake_128s",
-    "slh_dsa_shake_128f",
-    "slh_dsa_shake_192s",
-    "slh_dsa_shake_192f",
-    "slh_dsa_shake_256s",
-    "slh_dsa_shake_256f",
-    "default-rng"
-] }
-fn-dsa = { version = "0.4.0", optional = true }
-hqc-kem = { version = "0.1.0-rc.0", default-features = false, features = ["kgen", "ecap", "dcap", "alloc"], optional = true }
 quick-xml = "0.41"
 png = "0.17"
 basisu = { version = "0.1", default-features = false, features = ["std", "zstd"] }
@@ -466,6 +452,7 @@ keyring-core = "1"
 windows-native-keyring-store = "1"
 
 [dev-dependencies]
+qualia-qdnf-types = { workspace = true, features = ["test-support"] }
 oxiri = { workspace = true }
 rio_api = { workspace = true }
 rio_turtle = { workspace = true }
