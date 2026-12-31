@@ -107,6 +107,12 @@ function findMetric(tracks, trackId, name) {
 
 const isFinNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
+const formatSavedPct = (pre, post) => {
+    if (!(isFinNum(pre) && pre > 0 && isFinNum(post) && post >= 0)) return null;
+    const pct = ((pre - post) / pre) * 100;
+    return isFinNum(pct) ? pct.toFixed(1) : null;
+};
+
 function formatDuration(us) {
     if (!isFinNum(us) || us < 0) return '—';
     if (us >= 1000) return `${(us / 1000).toFixed(us >= 10000 ? 1 : 2)} ms`;
@@ -141,7 +147,6 @@ function renderSlmPlacements(track1) {
 
     const rawPre = findMetric([track1], 1, 'slm_pre_alias_bytes')?.value;
     const rawPost = findMetric([track1], 1, 'slm_post_alias_bytes')?.value;
-    const preValid = isFinNum(rawPre) && rawPre > 0;
     const postValid = isFinNum(rawPost) && rawPost >= 0;
 
     const maxEnd = placements.reduce((acc, p) => {
@@ -159,9 +164,7 @@ function renderSlmPlacements(track1) {
     const hasValidOverlaps = Number.isInteger(rawOverlaps) && rawOverlaps >= 0;
     const overlapsLabel = hasValidOverlaps ? `${rawOverlaps} overlap violations` : 'invalid overlap violations';
     const overlapsPass = hasValidOverlaps && rawOverlaps === 0;
-    const savingsPct = (preValid && postValid)
-        ? (((rawPre - rawPost) / rawPre) * 100).toFixed(1)
-        : null;
+    const savingsPct = formatSavedPct(rawPre, rawPost);
 
     const rows = placements.map((p, idx) => {
         const offset = isFinNum(p?.offset) && p.offset >= 0 ? p.offset : 0;
@@ -211,11 +214,8 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
 
     const slmPre = findMetric(tracks, 1, 'slm_pre_alias_bytes')?.value;
     const slmPost = findMetric(tracks, 1, 'slm_post_alias_bytes')?.value;
-    const slmPreValid = isFinNum(slmPre) && slmPre > 0;
     const slmPostValid = isFinNum(slmPost) && slmPost >= 0;
-    const slmSavedPct = (slmPreValid && slmPostValid)
-        ? (((slmPre - slmPost) / slmPre) * 100).toFixed(1)
-        : null;
+    const slmSavedPct = formatSavedPct(slmPre, slmPost);
     const slmRangeText = (isFinNum(slmPre) && slmPre >= 0 && slmPostValid)
         ? `${Math.round(slmPre).toLocaleString('en-US')} → ${Math.round(slmPost).toLocaleString('en-US')} B`
         : '—';
@@ -263,12 +263,12 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">Track 3 RLVR Check</div>
                 <div class="nsb-kpi-val" style="color:#67e8f9;">${isFinNum(rungsNs) ? `${Math.round(rungsNs).toLocaleString('en-US')} ns` : '—'}</div>
-                <div class="nsb-kpi-sub">Rungs 1–3 mean/iter${isFinNum(compRatio) ? ` · ${compRatio.toFixed(1)}× tok comp.` : ''}</div>
+                <div class="nsb-kpi-sub">Rungs 1–3 mean/iter${isFinNum(compRatio) && compRatio >= 0 ? ` · ${compRatio.toFixed(1)}× tok comp.` : ''}</div>
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">Track 4 Fused INT4 / INT8</div>
-                <div class="nsb-kpi-val" style="color:#fcd34d;">${isFinNum(int4Spd) && isFinNum(int8Spd) ? `${int4Spd.toFixed(2)}× / ${int8Spd.toFixed(2)}×` : '—'}</div>
-                <div class="nsb-kpi-sub">${isFinNum(int4TokS) ? `${int4TokS.toFixed(2)} tok/s eq` : '—'}${isFinNum(jReduction) ? ` · ${jReduction.toFixed(1)}× J/tok` : ''}</div>
+                <div class="nsb-kpi-val" style="color:#fcd34d;">${isFinNum(int4Spd) && int4Spd >= 0 && isFinNum(int8Spd) && int8Spd >= 0 ? `${int4Spd.toFixed(2)}× / ${int8Spd.toFixed(2)}×` : '—'}</div>
+                <div class="nsb-kpi-sub">${isFinNum(int4TokS) && int4TokS >= 0 ? `${int4TokS.toFixed(2)} tok/s eq` : '—'}${isFinNum(jReduction) && jReduction >= 0 ? ` · ${jReduction.toFixed(1)}× J/tok` : ''}</div>
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">TDR Cap / PSO Hitches</div>
