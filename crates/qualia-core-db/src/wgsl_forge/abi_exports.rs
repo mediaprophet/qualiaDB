@@ -19,6 +19,92 @@ pub use etalon_wgsl_forge::wesl_stdlib::host_types::{
     EMF_BAND_SWIR_HYDRATION, EMF_BAND_UV_A,
 };
 
+/// Frozen byte-layout contract shared with `etalon-wgsl-forge::semantic_capsules::abi_schemas`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrozenCapsuleAbiContract {
+    pub struct_name: &'static str,
+    pub byte_size: usize,
+    pub wgsl_align: usize,
+    pub host_align: usize,
+    pub is_uniform: bool,
+}
+
+pub const FROZEN_CAPSULE_ABI_CONTRACTS: [FrozenCapsuleAbiContract; 5] = [
+    FrozenCapsuleAbiContract {
+        struct_name: "Matter64Record",
+        byte_size: 64,
+        wgsl_align: 4,
+        host_align: 64,
+        is_uniform: false,
+    },
+    FrozenCapsuleAbiContract {
+        struct_name: "EmfWaveState",
+        byte_size: 80,
+        wgsl_align: 16,
+        host_align: 16,
+        is_uniform: false,
+    },
+    FrozenCapsuleAbiContract {
+        struct_name: "CohortDescriptor",
+        byte_size: 32,
+        wgsl_align: 4,
+        host_align: 16,
+        is_uniform: false,
+    },
+    FrozenCapsuleAbiContract {
+        struct_name: "FluidPressureField",
+        byte_size: 48,
+        wgsl_align: 16,
+        host_align: 16,
+        is_uniform: true,
+    },
+    FrozenCapsuleAbiContract {
+        struct_name: "InstructiveDirectionEnvelope",
+        byte_size: 64,
+        wgsl_align: 16,
+        host_align: 16,
+        is_uniform: true,
+    },
+];
+
+/// Verifies `FROZEN_CAPSULE_ABI_CONTRACTS` against `etalon_wgsl_forge::semantic_capsules::FROZEN_ABI_WGSL`.
+#[cfg(feature = "gpu-runtime")]
+pub fn verify_frozen_capsule_abi_contracts() -> Result<usize, String> {
+    use etalon_wgsl_forge::semantic_capsules::FROZEN_ABI_WGSL;
+    let module = prism::front::wgsl::parse_str(FROZEN_ABI_WGSL)
+        .map_err(|e| format!("FROZEN_ABI_WGSL parse failed: {e}"))?;
+    let mut layouter = prism::proc::Layouter::default();
+    layouter
+        .update(module.to_ctx())
+        .map_err(|e| format!("Prism layouter failed: {e}"))?;
+    for contract in FROZEN_CAPSULE_ABI_CONTRACTS {
+        let (ty_handle, ty) = module
+            .types
+            .iter()
+            .find(|(_, t)| t.name.as_deref() == Some(contract.struct_name))
+            .ok_or_else(|| format!("missing struct `{}`", contract.struct_name))?;
+        let prism::TypeInner::Struct { span, .. } = &ty.inner else {
+            return Err(format!("`{}` is not a struct", contract.struct_name));
+        };
+        let actual_align = (layouter[ty_handle].alignment * 1u32) as usize;
+        if (*span as usize) != contract.byte_size
+            || actual_align != contract.wgsl_align
+            || contract.host_align % actual_align != 0
+        {
+            return Err(format!(
+                "ABI mismatch for `{}`: expected size={} wgsl_align={} host_align={}, got size={} align={}",
+                contract.struct_name,
+                contract.byte_size,
+                contract.wgsl_align,
+                contract.host_align,
+                span,
+                actual_align
+            ));
+        }
+    }
+    Ok(FROZEN_CAPSULE_ABI_CONTRACTS.len())
+}
+
 #[cfg(test)]
 mod tests {
     use core::mem::size_of;
@@ -155,5 +241,10 @@ mod tests {
         let flux = verify_emf_ecological_flux_layout()
             .expect("EmfEcologicalFlux16 must match Rust POD layout");
         assert_eq!(flux.size, 16);
+        assert_eq!(
+            verify_frozen_capsule_abi_contracts()
+                .expect("all 5 frozen capsule ABI contracts must match FROZEN_ABI_WGSL"),
+            5
+        );
     }
 }
