@@ -54,13 +54,14 @@ gpu-runtime = [
     "dep:etalon-wasm",
     "etalon-wasm/gpu-readback",
     "dep:raw-window-handle",
+    "qualia-solvers/gpu-runtime",
 ]
 # DX12 remains enabled in the default Windows build. The portable native profile
 # can omit it and use the renderer-only GLES/Vulkan selection path instead.
 gpu-native-dx12 = ["etalon?/dx12", "etalon-wgsl-forge/gpu-native-dx12"]
 gpu-native-portable = []
 metal-native = []
-wgsl-forge = ["gpu-runtime", "dep:prism", "dxc"]
+wgsl-forge = ["gpu-runtime", "dep:prism", "dxc", "qualia-solvers/wgsl-forge"]
 wgsl-forge-cuda = ["wgsl-forge", "cuda"]
 webgl2 = ["dep:prism"]
 cuda = ["dep:cudarc", "etalon-wgsl-forge/cuda", "etalon-inference/cuda"]
@@ -184,6 +185,8 @@ qualia-nlp = { path = "../qualia-nlp" }
 qualia-tensor = { path = "../qualia-tensor" }
 qualia-computer-vision = { path = "../qualia-computer-vision" }
 qualia-geometry = { path = "../qualia-geometry" }
+qualia-solvers = { path = "../qualia-solvers" }
+qualia-medical = { path = "../qualia-medical" }
 qualia-hypermedia-authoring = { workspace = true }
 qualia-research = { workspace = true }
 qualia-domain-licence = { workspace = true }

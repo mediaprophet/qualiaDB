@@ -58,6 +58,7 @@ pub use runtime::ForgeRuntime;
 #[cfg(not(target_arch = "wasm32"))]
 pub fn install_device_policy() {
     use etalon_wgsl_forge::numerical::device_options::{self, DevicePolicy};
+    qualia_solvers::gpu_dispatch::register_device_policy_hook(install_device_policy);
     let _ = device_options::install(DevicePolicy {
         backend: crate::gpu_context::qualia_backend_override,
         experimental: crate::gpu_context::experimental_features_allowed,

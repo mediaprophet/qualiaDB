@@ -1,22 +1,19 @@
-//! **Integral & discrete transforms** (Gap analysis §3.4) — Fourier, Laplace, Z.
-//!
-//! * [`fourier`] — discrete Fourier transform / inverse over complex samples.
-//!   The forward [`dft`] is the f64-exact CPU reference; [`dft_accelerated`] is
-//!   an opt-in f32 fast path that uses the WGSL forge FFT when an accelerator is
-//!   present (for spectral callers that accept f32 precision).
-//! * [`laplace`] — numerical Laplace transform by quadrature (general), plus a symbolic
-//!   table transform over the CAS [`Expr`](qualia_specialized_libs::symbolic_algebra::Expr)
-//!   for the cases the current expression algebra can represent (constants, powers `tⁿ`,
-//!   and their linear combinations) — fail-closed on the rest.
-//! * [`ztransform`] — Z-transform of a finite sequence + the standard closed forms.
-//!
-//! Complex numbers are `(re, im)` tuples (`Cplx`). Fail-closed throughout.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
-pub mod fourier;
-pub mod laplace;
-pub mod spectral_fft;
-pub mod ztransform;
+//! Facade over `qualia_solvers::transforms` keeping device-policy hook installation on `dft_accelerated`.
 
+pub use qualia_solvers::transforms::{
+    geometric_z, laplace, laplace_numeric, laplace_table, spectral_fft, unit_step_z,
+    z_transform_finite, ztransform, LaplaceError,
+};
 pub use fourier::{dft, dft_accelerated, idft, Cplx};
-pub use laplace::{laplace_numeric, laplace_table, LaplaceError};
-pub use ztransform::{geometric_z, unit_step_z, z_transform_finite};
+
+pub mod fourier {
+    pub use qualia_solvers::transforms::fourier::{dft, idft, Cplx};
+
+    pub fn dft_accelerated(x: &[Cplx]) -> Vec<Cplx> {
+        #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+        crate::solvers::ensure_device_policy();
+        qualia_solvers::transforms::fourier::dft_accelerated(x)
+    }
+}

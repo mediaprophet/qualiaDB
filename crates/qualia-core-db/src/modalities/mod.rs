@@ -73,7 +73,7 @@ pub use linear::{consume_quin, is_consumed, CONSUMED_BIT};
 pub mod logic;
 pub mod n3_deontic_bridge;
 pub mod typed_cue_profile;
-pub mod paraconsistent;
+pub use qualia_core_types::paraconsistent;
 pub use paraconsistent::{
     route_paraconsistent, ContradictionStatus, ParaconsistentError, ISOLATED_CONTEXT_PREFIX,
     OP_CONTRADICTION_SCORE, OP_ISOLATE, OP_PARACONSISTENT_MERGE,

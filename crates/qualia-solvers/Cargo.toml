@@ -1,0 +1,26 @@
+[package]
+name = "qualia-solvers"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Zero-allocation and bounded numerical solvers, linear algebra, calculus, statistics, learning, and transforms for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[features]
+default = []
+gpu-runtime = [
+    "etalon-wgsl-forge/std",
+    "etalon-wgsl-forge/wgsl",
+    "etalon-wgsl-forge/prism-validate",
+    "etalon-wgsl-forge/runtime",
+]
+wgsl-forge = ["gpu-runtime"]
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-specialized-libs = { workspace = true }
+blake3 = { workspace = true, default-features = false }
+serde = { workspace = true, features = ["derive"] }
+etalon-wgsl-forge = { workspace = true }

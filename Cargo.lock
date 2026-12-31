@@ -12377,9 +12377,11 @@ dependencies = [
  "qualia-geometry",
  "qualia-hypermedia-authoring",
  "qualia-inference-kernel",
+ "qualia-medical",
  "qualia-nlp",
  "qualia-research",
  "qualia-science-validation",
+ "qualia-solvers",
  "qualia-specialized-libs",
  "qualia-storage-primitives",
  "qualia-tensor",
@@ -12590,6 +12592,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-medical"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "crossbeam-channel",
+ "dhat",
+ "half",
+ "jpeg-decoder",
+ "memmap2",
+ "qualia-core-types",
+ "qualia-solvers",
+ "qualia-specialized-libs",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "qualia-mobile-harness"
 version = "0.0.41"
 dependencies = [
@@ -12795,6 +12815,17 @@ dependencies = [
  "serde_json",
  "tokio",
  "warp",
+]
+
+[[package]]
+name = "qualia-solvers"
+version = "0.0.41"
+dependencies = [
+ "blake3",
+ "etalon-wgsl-forge",
+ "qualia-core-types",
+ "qualia-specialized-libs",
+ "serde",
 ]
 
 [[package]]

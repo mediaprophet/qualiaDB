@@ -1,75 +1,63 @@
-//! Statistical learning (ISL) — predictive estimators built **on** the engine's
-//! existing foundation, never duplicating it (see `stats_plan.md`).
-//!
-//! Reuses: `solvers::linear_algebra` (gemm/qr/cholesky/eigen/svd) for the linear
-//! algebra, `solvers::statistics` (descriptive/distributions/correlation) for moments
-//! and p-values, and `platform::compute_bridge` for per-kernel-class dispatch.
-//!
-//! Categories (one method-family per sub-library, PROJECT RULE §13):
-//! [`metrics`], [`preprocessing`], [`regression`], [`glm`], [`classification`],
-//! [`resampling`], [`dimensionality`], [`clustering`], [`trees`], [`splines`],
-//! [`survival`], [`multiple_testing`].
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
 
-// Declared as each method-family lands (build order in `stats_plan.md`).
-pub mod active;
-pub mod classification;
-pub mod clustering;
-pub mod dimensionality;
-pub mod experiment;
-pub mod gaussian_process;
-pub mod glm;
-pub mod graphical_models;
-pub mod kg_embedding;
-pub mod metrics;
-pub mod multiple_testing;
-pub mod preprocessing;
-pub mod regression;
-pub mod resampling;
-pub mod sampling;
-pub mod sequential;
-pub mod splines;
-pub mod survival;
-pub mod trees;
-pub mod variational;
+//! Facade over `qualia_solvers::learning` preserving device-policy installation on SVM and k-means entry points.
 
-/// Errors common to the learning estimators. Estimators **fail closed** (return an
-/// error) rather than emit a fabricated fit — consistent with the engine-wide
-/// honesty rule.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LearningError {
-    /// Input shapes are inconsistent (lengths / row×col mismatch).
-    InvalidDimension,
-    /// Not enough data for the requested fit (e.g. fewer samples than parameters).
-    InsufficientData,
-    /// The system is singular / rank-deficient (e.g. collinear predictors) — fail
-    /// closed instead of returning a meaningless solution.
-    Singular,
-    /// An iterative fit did not converge within its iteration budget.
-    NotConverged,
-}
+pub use qualia_solvers::learning::{
+    active, dimensionality, experiment, gaussian_process, glm, graphical_models, kg_embedding,
+    metrics, multiple_testing, preprocessing, regression, resampling, sampling, sequential,
+    splines, survival, trees, variational, LearningError,
+};
 
-impl core::fmt::Display for LearningError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            LearningError::InvalidDimension => write!(f, "inconsistent input dimensions"),
-            LearningError::InsufficientData => write!(f, "insufficient data for the requested fit"),
-            LearningError::Singular => write!(
-                f,
-                "singular / rank-deficient system (e.g. collinear predictors)"
-            ),
-            LearningError::NotConverged => write!(f, "iterative fit did not converge"),
+pub mod classification {
+    pub use qualia_solvers::learning::classification::{
+        discriminant, knn, naive_bayes, svm_multiclass, GaussianNb, KnnClassifier, LdaModel,
+        MulticlassSvm, QdaModel,
+    };
+    pub use svm::{Kernel, Svm};
+
+    pub mod svm {
+        pub use qualia_solvers::learning::classification::svm::{Kernel, Svm};
+
+        #[allow(clippy::too_many_arguments)]
+        pub fn fit(
+            x: &[f64],
+            y: &[bool],
+            n: usize,
+            p: usize,
+            c: f64,
+            kernel: Kernel,
+            max_passes: usize,
+            tol: f64,
+        ) -> Result<Svm, super::super::LearningError> {
+            #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+            crate::solvers::ensure_device_policy();
+            qualia_solvers::learning::classification::svm::fit(
+                x, y, n, p, c, kernel, max_passes, tol,
+            )
         }
     }
 }
-impl std::error::Error for LearningError {}
 
-impl From<crate::solvers::SolversError> for LearningError {
-    fn from(e: crate::solvers::SolversError) -> Self {
-        use crate::solvers::SolversError as E;
-        match e {
-            E::InvalidDimension => LearningError::InvalidDimension,
-            E::SingularMatrix => LearningError::Singular,
-            _ => LearningError::InvalidDimension,
+pub mod clustering {
+    pub use qualia_solvers::learning::clustering::{
+        fit_gmm, gmm, hierarchical, GmmModel, Hierarchical, Linkage,
+    };
+    pub use kmeans::{fit as fit_kmeans, KMeansModel};
+
+    pub mod kmeans {
+        pub use qualia_solvers::learning::clustering::kmeans::KMeansModel;
+
+        pub fn fit(
+            x: &[f64],
+            n: usize,
+            p: usize,
+            k: usize,
+            max_iter: usize,
+            seed: u64,
+        ) -> Result<KMeansModel, super::super::LearningError> {
+            #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
+            crate::solvers::ensure_device_policy();
+            qualia_solvers::learning::clustering::kmeans::fit(x, n, p, k, max_iter, seed)
         }
     }
 }

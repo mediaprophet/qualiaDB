@@ -1,0 +1,27 @@
+[package]
+name = "qualia-medical"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "DICOM Part-10 codecs, dataset/frame/geometry extraction, reconstruction, source custody, and comorbidity evaluation for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-specialized-libs = { workspace = true }
+qualia-solvers = { path = "../qualia-solvers" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+blake3 = { workspace = true, default-features = false }
+crossbeam-channel = { workspace = true }
+half = "2.4"
+jpeg-decoder = "0.3"
+memmap2 = "0.9.11"
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+dhat = { workspace = true }

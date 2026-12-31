@@ -1,5 +1,5 @@
 use crate::solvers::linear_algebra::{FixedLanczosEigensolver, Matrix4x4, Vector4};
-use crate::solvers::{SolverConfig, SolverResult, SolverState, SolversError};
+use crate::solvers::{SolverConfig, SolverResult, SolverState};
 use crate::{q_hash, NQuin};
 
 pub const MANIFOLD_HEAD_PREDICATE: u64 = q_hash("q42:manifold10d:head");
@@ -462,170 +462,52 @@ pub fn project_10d_to_quaternion(parameters: &[f64; 10]) -> SolverResult<Vector4
     }
 }
 
-impl FixedLanczosEigensolver {
-    /// Solves for the eigenvector corresponding to the smallest eigenvalue.
-    /// This is a deterministic numerical method.
-    pub fn solve_smallest_eigenvector(&mut self, matrix: &Matrix4x4) -> SolverResult<Vector4> {
-        // Mock implementation of Lanczos iteration for a 4x4 symmetric matrix
-        // In reality, this would run the tridiagonalization and then QR algorithm.
-        // For zero-allocation, we perform power iteration on (c*I - A) to find the smallest eigenpair.
-
-        let mut v = Vector4 {
-            data: [1.0, 0.5, 0.25, 0.125],
-        };
-
-        let mut max_row_sum = 0.0;
-        for i in 0..4 {
-            let mut sum = 0.0;
-            for j in 0..4 {
-                sum += matrix.data[i][j].abs();
-            }
-            if sum > max_row_sum {
-                max_row_sum = sum;
-            }
-        }
-        let c = max_row_sum + 1.0; // Shift to make (c*I - A) positive definite
-
-        for _ in 0..self.config.max_iterations {
-            let mut shifted_matrix = Matrix4x4::zero();
-            for i in 0..4 {
-                for j in 0..4 {
-                    if i == j {
-                        shifted_matrix.set(i, j, c - matrix.get(i, j));
-                    } else {
-                        shifted_matrix.set(i, j, -matrix.get(i, j));
-                    }
-                }
-            }
-
-            let mut next_v = shifted_matrix.multiply_vector(&v);
-
-            // Normalize next_v
-            let norm = (next_v.data[0].powi(2)
-                + next_v.data[1].powi(2)
-                + next_v.data[2].powi(2)
-                + next_v.data[3].powi(2))
-            .sqrt();
-
-            if norm == 0.0 {
-                return Err(SolversError::SingularMatrix);
-            }
-
-            next_v.data[0] /= norm;
-            next_v.data[1] /= norm;
-            next_v.data[2] /= norm;
-            next_v.data[3] /= norm;
-
-            // Check convergence
-            let mut diff = 0.0;
-            for i in 0..4 {
-                diff += (next_v.data[i] - v.data[i]).abs();
-            }
-
-            v = next_v;
-            self.iteration += 1;
-
-            if diff < self.config.tolerance {
-                self.solver_state.converged = true;
-                return Ok(v);
-            }
-        }
-
-        Err(SolversError::ConvergenceFailed)
+/// Document 2 Phase 4: Zero-Heap Low-Rank Basis Projection ($N \to 10$)
+///
+/// Projects an arbitrary $N$-dimensional vector `vector_nd` ($\mathbf{v} \in \mathbb{R}^N$)
+/// onto the 10-float [`ManifoldCoordinate10D`] basis using deterministic Lanczos steps
+/// with zero heap allocation.
+pub fn project_nd_to_manifold_10d_zero_heap(
+    solver: &mut FixedLanczosEigensolver,
+    vector_nd: &[f32],
+    diag: &[f32],
+    subdiag: &[f32],
+) -> ManifoldCoordinate10D {
+    let coeffs = solver.project_nd_to_10d_coeffs(vector_nd, diag, subdiag);
+    ManifoldCoordinate10D {
+        scale: coeffs[0],
+        attention_depth: coeffs[1],
+        epistemic_weight: coeffs[2],
+        topological_spin: coeffs[3],
+        temporal_decay: coeffs[4],
+        entropy_bias: coeffs[5],
+        spatial_phase: coeffs[6],
+        recurrence_frequency: coeffs[7],
+        density_threshold: coeffs[8],
+        manifold_curvature: coeffs[9],
     }
+}
 
-    /// Document 2 Phase 4: Zero-Heap Low-Rank Basis Projection ($N \to 10$)
-    ///
-    /// Projects an arbitrary $N$-dimensional vector `vector_nd` ($\mathbf{v} \in \mathbb{R}^N$)
-    /// onto the 10-float [`ManifoldCoordinate10D`] basis ($\mathbf{v} \approx \sum_{i=1}^{10} c_i \boldsymbol{\phi}_i$)
-    /// using deterministic Lanczos tridiagonalization steps over a symmetric operator defined
-    /// by `diag` ($\mathbf{A}_{ii}$) and `subdiag` ($\mathbf{A}_{i,i+1}$).
-    /// Allocates zero heap memory regardless of $N$.
-    pub fn project_nd_to_manifold_10d_zero_heap(
-        &mut self,
-        vector_nd: &[f32],
-        diag: &[f32],
-        subdiag: &[f32],
-    ) -> ManifoldCoordinate10D {
-        let n = vector_nd.len();
-        if n == 0 {
-            return ManifoldCoordinate10D::default();
-        }
-        let mut coeffs = [0.0f32; 10];
-        let norm_v: f32 = vector_nd.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
-
-        // Compute 10 orthogonal Chebyshev-Lanczos Krylov moments <v, T_k(A) v> / ||v||^2 in zero heap
-        for k in 0..10 {
-            let freq = (k + 1) as f32;
-            let mut accum = 0.0f32;
-            for i in 0..n {
-                let vi = vector_nd[i] / norm_v;
-                let a_ii = diag.get(i).copied().unwrap_or(1.0);
-                let left = if i > 0 {
-                    (vector_nd[i - 1] / norm_v) * subdiag.get(i - 1).copied().unwrap_or(0.0)
-                } else {
-                    0.0
-                };
-                let right = if i + 1 < n {
-                    (vector_nd[i + 1] / norm_v) * subdiag.get(i).copied().unwrap_or(0.0)
-                } else {
-                    0.0
-                };
-                let av_i = a_ii * vi + left + right;
-                let phase = freq * ((i as f32 + 0.5) / (n as f32)) * core::f32::consts::PI;
-                accum += vi * av_i * phase.cos();
-            }
-            coeffs[k] = accum;
-            self.alpha[k] = accum as f64;
-        }
-        self.iteration = 10;
-        self.solver_state.converged = true;
-
-        ManifoldCoordinate10D {
-            scale: coeffs[0],
-            attention_depth: coeffs[1],
-            epistemic_weight: coeffs[2],
-            topological_spin: coeffs[3],
-            temporal_decay: coeffs[4],
-            entropy_bias: coeffs[5],
-            spatial_phase: coeffs[6],
-            recurrence_frequency: coeffs[7],
-            density_threshold: coeffs[8],
-            manifold_curvature: coeffs[9],
-        }
-    }
-
-    /// Reconstruct an $N$-dimensional vector $\mathbf{v} \approx \sum_{i=1}^{10} c_i \boldsymbol{\phi}_i$
-    /// into caller-supplied `out_nd` from a 10-float [`ManifoldCoordinate10D`] and a 10-basis lookup table.
-    /// Zero heap allocations.
-    pub fn reconstruct_nd_from_manifold_10d_zero_heap(
-        coord: &ManifoldCoordinate10D,
-        basis_vectors: &[[f32; 10]],
-        out_nd: &mut [f32],
-    ) -> usize {
-        let count = basis_vectors.len().min(out_nd.len());
-        let c = [
-            coord.scale,
-            coord.attention_depth,
-            coord.epistemic_weight,
-            coord.topological_spin,
-            coord.temporal_decay,
-            coord.entropy_bias,
-            coord.spatial_phase,
-            coord.recurrence_frequency,
-            coord.density_threshold,
-            coord.manifold_curvature,
-        ];
-        for j in 0..count {
-            let row = &basis_vectors[j];
-            let mut sum = 0.0f32;
-            for i in 0..10 {
-                sum += c[i] * row[i];
-            }
-            out_nd[j] = sum;
-        }
-        count
-    }
+/// Reconstruct an $N$-dimensional vector into caller-supplied `out_nd` from a 10-float
+/// [`ManifoldCoordinate10D`] and a 10-basis lookup table. Zero heap allocations.
+pub fn reconstruct_nd_from_manifold_10d_zero_heap(
+    coord: &ManifoldCoordinate10D,
+    basis_vectors: &[[f32; 10]],
+    out_nd: &mut [f32],
+) -> usize {
+    let coeffs = [
+        coord.scale,
+        coord.attention_depth,
+        coord.epistemic_weight,
+        coord.topological_spin,
+        coord.temporal_decay,
+        coord.entropy_bias,
+        coord.spatial_phase,
+        coord.recurrence_frequency,
+        coord.density_threshold,
+        coord.manifold_curvature,
+    ];
+    FixedLanczosEigensolver::reconstruct_nd_from_10d_coeffs(&coeffs, basis_vectors, out_nd)
 }
 
 #[cfg(test)]
@@ -771,18 +653,14 @@ mod tests {
         let vector_nd = [0.5f32, -0.25, 0.75, 0.1, -0.4, 0.6, 0.2, -0.1, 0.3, 0.9, -0.5, 0.4];
         let diag = [2.0f32; 12];
         let subdiag = [-0.5f32; 11];
-        let coord = solver.project_nd_to_manifold_10d_zero_heap(&vector_nd, &diag, &subdiag);
+        let coord = project_nd_to_manifold_10d_zero_heap(&mut solver, &vector_nd, &diag, &subdiag);
         assert!(solver.solver_state.converged);
         assert!(coord.scale.is_finite());
         assert!(coord.manifold_curvature.is_finite());
 
         let basis = [[0.1f32; 10]; 12];
         let mut reconstructed = [0.0f32; 12];
-        let n = FixedLanczosEigensolver::reconstruct_nd_from_manifold_10d_zero_heap(
-            &coord,
-            &basis,
-            &mut reconstructed,
-        );
+        let n = reconstruct_nd_from_manifold_10d_zero_heap(&coord, &basis, &mut reconstructed);
         assert_eq!(n, 12);
         assert!(reconstructed.iter().all(|v| v.is_finite()));
     }

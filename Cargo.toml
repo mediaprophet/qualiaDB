@@ -70,6 +70,8 @@ members = [
     "crates/qualia-tensor",
     "crates/qualia-computer-vision",
     "crates/qualia-geometry",
+    "crates/qualia-solvers",
+    "crates/qualia-medical",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]

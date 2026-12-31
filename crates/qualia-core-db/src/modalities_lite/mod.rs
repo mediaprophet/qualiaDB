@@ -16,7 +16,6 @@ pub mod linear;
 pub mod logic;
 #[path = "../modalities/modal.rs"]
 pub mod modal;
-#[path = "../modalities/paraconsistent.rs"]
-pub mod paraconsistent;
+pub use qualia_core_types::paraconsistent;
 #[path = "../modalities/temporal_ltl.rs"]
 pub mod temporal_ltl;

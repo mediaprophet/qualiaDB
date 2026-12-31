@@ -6,6 +6,8 @@
 
 use zeroize::Zeroize;
 
+pub mod paraconsistent;
+
 /// Bits `[63:60]` of `metadata` hold the 4-bit Quin Type nibble.
 /// Bits `[62:61]` double as the permissive routing lane on routed quins
 /// (role-exclusive overlay documented in `qualia_core_db::frame_layout`).
