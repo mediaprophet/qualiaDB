@@ -424,4 +424,38 @@ fn march_holographic() -> vec4<f32> {
         let cf: crate::wgsl_forge::ontological_verify::CoordFrame = f.into();
         assert_eq!(RefFrame::from(cf), f);
     }
+
+    #[test]
+    fn round1_regressions_empty_transform_coat_ior_alias_and_scan_equivalence() {
+        // 1. Empty transform= must NOT bypass FrameMismatch.
+        let empty_tx = "@bind b src=a dst=b op=add src_frame=WorldSpace dst_frame=ViewSpace transform=";
+        let err = decode_cascaded_strict(empty_tx).unwrap_err();
+        assert!(matches!(err.rejected[0].violations[0], ViolationKind::FrameMismatch { .. }));
+
+        // 2. coat_ior=1.52 accepted, coat_ior=0.5 rejected.
+        assert!(decode_cascaded_strict("@set rock coat_ior=1.52").is_ok());
+        assert!(decode_cascaded_strict("@set rock coat_ior=0.5").is_err());
+
+        // Nit: Bind preserves raw alias string.
+        let aliased = decode_cascaded_strict("@bind b src=a dst=b src_frame=world dst_frame=WorldSpace src_unit=spectral_radiance dst_unit=W.sr-1.m-2.nm-1").unwrap();
+        assert!(aliased.repaired_subgraphs[0].actions.iter().any(|a| matches!(a, RepairAction::NormalizedFrameAlias { from, .. } if from == "world")));
+        assert!(aliased.repaired_subgraphs[0].actions.iter().any(|a| matches!(a, RepairAction::NormalizedUnitAlias { from, .. } if from == "spectral_radiance")));
+
+        // 3. scan_draft_nquins matches parse_draft_mutations bit-for-bit across all token forms.
+        let equiv_draft = "\
+@nquin d1 42 urn:p:int 123 ctx=7 clock=9
+@nquin d2 urn:s:bool urn:p:b true ctx=urn:c:1 meta=0x1A
+@nquin d3 0xab 0XCD 1.5 ctx=0X0F clock=3
+@nquin d4 urn:s:f urn:p:f false
+";
+        let ast_quins = decode_cascaded_strict(equiv_draft).expect("ast decode").nquins;
+        let mut scan_buf = [NQuin::default(); 8];
+        let mut scan_len = 0usize;
+        assert_zero_alloc("cascaded_q42_decode::scan_equivalence", || {
+            scan_len = scan_draft_nquins(equiv_draft, &mut scan_buf).expect("scan decode");
+        });
+        assert_eq!(scan_len, ast_quins.len());
+        assert_eq!(&scan_buf[..scan_len], ast_quins.as_slice());
+        assert!(scan_buf[..scan_len].iter().all(|q| q.verify_ecc_parity()));
+    }
 }

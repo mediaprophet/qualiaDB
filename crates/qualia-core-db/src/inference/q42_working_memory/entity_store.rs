@@ -22,7 +22,7 @@ use crate::{q_hash, NQuin};
 pub const SENTINEL_MAX_BYTES: usize = 42 * 1024 * 1024;
 /// Exact number of 48-byte `NQuin` records emitted per serialized spatial entity.
 pub const QUINS_PER_ENTITY: usize = 12;
-/// Maximum entity count fitting strictly inside the 42 MiB Prolog Sentinel (`65_536 * 12 * 48 = 37.75 MiB`).
+/// Maximum entity count fitting strictly inside the 42 MiB Prolog Sentinel (`65_536 * 12 * 48 = 36.0 MiB` / `37.75 MB`).
 pub const MAX_WORKING_MEMORY_ENTITIES: usize = 65_536;
 
 pub const P_WM_FRAME: u64 = q_hash("urn:qualia:wm:frame");
@@ -318,7 +318,10 @@ fn set_unique<T: Copy + PartialEq>(
 }
 
 fn decode_float_strict(raw: u64, subject: u64, predicate: u64) -> Result<f32, WorkingMemoryError> {
-    if (raw & MSB_FLAG) != 0 || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT {
+    if (raw & MSB_FLAG) != 0
+        || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT
+        || (raw & INLINE_VALUE_MASK) > u32::MAX as u64
+    {
         return Err(WorkingMemoryError::InvalidEncoding { subject, predicate });
     }
     Ok(unpack_float_object(raw))

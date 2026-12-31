@@ -100,7 +100,7 @@ pub fn inspect_subgraph(sg: &DraftSubGraph) -> bool {
                     return false;
                 }
                 if let (Some(sf), Some(df)) = (*src_frame, *dst_frame) {
-                    if sf != df && transform.is_none() { return false; }
+                    if sf != df && transform.as_deref().map_or(true, |t| t.trim().is_empty()) { return false; }
                 }
                 if let (Some(su), Some(du)) = (*src_unit, *dst_unit) {
                     if matches!(op, BindOp::Add | BindOp::Sub | BindOp::Pass) && su != du {
@@ -130,10 +130,10 @@ fn param_is_valid(key: &str, val: f32) -> bool {
         return false;
     }
     let k = key.to_ascii_lowercase();
-    if k.contains("rough") || k.contains("metal") || k.contains("moisture") || k.contains("albedo") || k.contains("coat") {
-        (0.0..=1.0).contains(&val)
-    } else if k == "ior" || k.ends_with(".ior") || k.ends_with("_ior") {
+    if k == "ior" || k.ends_with(".ior") || k.ends_with("_ior") {
         (1.0..=5.0).contains(&val)
+    } else if k.contains("rough") || k.contains("metal") || k.contains("moisture") || k.contains("albedo") || k.contains("coat") {
+        (0.0..=1.0).contains(&val)
     } else if k == "temp" || k.contains("temperature") || k.ends_with("_k") {
         val >= 0.0
     } else if k == "dt" || k.contains("visc") || k.contains("density") {
@@ -292,13 +292,17 @@ fn repair_subgraph_local(sg: &DraftSubGraph) -> SubGraphOutcome {
                 });
             }
             MutationStmt::Bind {
-                id, src, dst, op, src_frame, src_frame_aliased, dst_frame, dst_frame_aliased,
-                transform, src_unit, src_unit_aliased, dst_unit, dst_unit_aliased,
+                id, src, dst, op,
+                src_frame, src_frame_raw, src_frame_aliased,
+                dst_frame, dst_frame_raw, dst_frame_aliased,
+                transform,
+                src_unit, src_unit_raw, src_unit_aliased,
+                dst_unit, dst_unit_raw, dst_unit_aliased,
             } => {
                 if *src_frame_aliased {
                     if let Some(f) = *src_frame {
                         actions.push(RepairAction::NormalizedFrameAlias {
-                            from: "alias".to_string(),
+                            from: src_frame_raw.clone().unwrap_or_else(|| f.canonical_name().to_string()),
                             to: f,
                         });
                     }
@@ -306,7 +310,7 @@ fn repair_subgraph_local(sg: &DraftSubGraph) -> SubGraphOutcome {
                 if *dst_frame_aliased {
                     if let Some(f) = *dst_frame {
                         actions.push(RepairAction::NormalizedFrameAlias {
-                            from: "alias".to_string(),
+                            from: dst_frame_raw.clone().unwrap_or_else(|| f.canonical_name().to_string()),
                             to: f,
                         });
                     }
@@ -314,7 +318,7 @@ fn repair_subgraph_local(sg: &DraftSubGraph) -> SubGraphOutcome {
                 if *src_unit_aliased {
                     if let Some(u) = *src_unit {
                         actions.push(RepairAction::NormalizedUnitAlias {
-                            from: "alias".to_string(),
+                            from: src_unit_raw.clone().unwrap_or_default(),
                             to: u,
                         });
                     }
@@ -322,13 +326,13 @@ fn repair_subgraph_local(sg: &DraftSubGraph) -> SubGraphOutcome {
                 if *dst_unit_aliased {
                     if let Some(u) = *dst_unit {
                         actions.push(RepairAction::NormalizedUnitAlias {
-                            from: "alias".to_string(),
+                            from: dst_unit_raw.clone().unwrap_or_default(),
                             to: u,
                         });
                     }
                 }
                 if let (Some(sf), Some(df)) = (*src_frame, *dst_frame) {
-                    if sf != df && transform.is_none() {
+                    if sf != df && transform.as_deref().map_or(true, |t| t.trim().is_empty()) {
                         violations.push(ViolationKind::FrameMismatch { src: sf, dst: df });
                     }
                 }
@@ -339,11 +343,11 @@ fn repair_subgraph_local(sg: &DraftSubGraph) -> SubGraphOutcome {
                 }
                 repaired_stmts.push(MutationStmt::Bind {
                     id: id.clone(), src: src.clone(), dst: dst.clone(), op: *op,
-                    src_frame: *src_frame, src_frame_aliased: false,
-                    dst_frame: *dst_frame, dst_frame_aliased: false,
+                    src_frame: *src_frame, src_frame_raw: src_frame.map(|f| f.canonical_name().to_string()), src_frame_aliased: false,
+                    dst_frame: *dst_frame, dst_frame_raw: dst_frame.map(|f| f.canonical_name().to_string()), dst_frame_aliased: false,
                     transform: transform.clone(),
-                    src_unit: *src_unit, src_unit_aliased: false,
-                    dst_unit: *dst_unit, dst_unit_aliased: false,
+                    src_unit: *src_unit, src_unit_raw: src_unit.and_then(|u| u.canonical_symbol().map(str::to_string)), src_unit_aliased: false,
+                    dst_unit: *dst_unit, dst_unit_raw: dst_unit.and_then(|u| u.canonical_symbol().map(str::to_string)), dst_unit_aliased: false,
                 });
             }
             MutationStmt::SetParam { id, params } => {

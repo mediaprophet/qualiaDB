@@ -992,14 +992,9 @@ pub fn verify_gpu_against_cpu_oracle(
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EvalTelemetryRecord {
-    pub kernel_hash: u64,
-    pub device_backend_hash: u64,
-    pub timestamp_epoch: u64,
-    pub duration_ns: u64,
-    pub vgprs: u32,
-    pub slm_bytes: u32,
-    pub joules_per_token: f32,
-    pub tokens_per_sec: f32,
+    pub kernel_hash: u64, pub device_backend_hash: u64, pub timestamp_epoch: u64,
+    pub duration_ns: u64, pub vgprs: u32, pub slm_bytes: u32,
+    pub joules_per_token: f32, pub tokens_per_sec: f32,
 }
 
 impl EvalTelemetryRecord {
@@ -1058,19 +1053,11 @@ pub fn decode_eval_telemetry_nquins(quins: &[NQuin]) -> Result<Vec<EvalTelemetry
     use std::collections::BTreeMap;
 
     #[derive(Default)]
-    struct Acc {
-        backend: Option<u64>,
-        duration_ns: Option<u64>,
-        vgprs: Option<u32>,
-        slm_bytes: Option<u32>,
-        joules_per_token: Option<f32>,
-        tokens_per_sec: Option<f32>,
-    }
+    struct Acc { backend: Option<u64>, duration_ns: Option<u64>, vgprs: Option<u32>, slm_bytes: Option<u32>, joules_per_token: Option<f32>, tokens_per_sec: Option<f32> }
     fn set_once<T: Copy + PartialEq>(slot: &mut Option<T>, val: T, name: &str) -> Result<(), ForgeError> {
-        match *slot {
-            Some(prev) if prev != val => Err(err(format!("etalon eval telemetry: conflicting {name}"))),
-            _ => { *slot = Some(val); Ok(()) }
-        }
+        if slot.is_some() { return Err(err(format!("etalon eval telemetry: duplicate {name}"))); }
+        *slot = Some(val);
+        Ok(())
     }
     let dec_int = |raw: u64, name: &str| -> Result<u64, ForgeError> {
         if (raw & MSB_FLAG) != 0 || (raw & INLINE_TAG_MASK) != INLINE_TAG_INTEGER {
@@ -1079,8 +1066,11 @@ pub fn decode_eval_telemetry_nquins(quins: &[NQuin]) -> Result<Vec<EvalTelemetry
         Ok(raw & INLINE_VALUE_MASK)
     };
     let dec_f32 = |raw: u64, name: &str| -> Result<f32, ForgeError> {
-        if (raw & MSB_FLAG) != 0 || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT {
-            return Err(err(format!("etalon eval telemetry: {name} must be INLINE_TAG_FLOAT")));
+        if (raw & MSB_FLAG) != 0
+            || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT
+            || (raw & INLINE_VALUE_MASK) > u32::MAX as u64
+        {
+            return Err(err(format!("etalon eval telemetry: {name} must be canonical INLINE_TAG_FLOAT")));
         }
         Ok(unpack_float_object(raw))
     };
@@ -1090,13 +1080,16 @@ pub fn decode_eval_telemetry_nquins(quins: &[NQuin]) -> Result<Vec<EvalTelemetry
         if !q.verify_ecc_parity() {
             return Err(err(format!("etalon eval telemetry: NQuin {idx} failed 5-field XOR parity")));
         }
-        let acc = match q.predicate {
-            P_ETALON_EVAL_KERNEL_HASH | P_ETALON_EVAL_DURATION_NS | P_ETALON_EVAL_VGPRS
-            | P_ETALON_EVAL_SLM_BYTES | P_ETALON_EVAL_JOULES_PER_TOKEN | P_ETALON_EVAL_TOKENS_PER_SEC => {
-                groups.entry((q.subject, q.metadata)).or_default()
-            }
+        let expected_ctx = match q.predicate {
+            P_ETALON_EVAL_KERNEL_HASH => C_IDF_INSTRUMENT_PLANE,
+            P_ETALON_EVAL_DURATION_NS | P_ETALON_EVAL_VGPRS | P_ETALON_EVAL_SLM_BYTES
+            | P_ETALON_EVAL_JOULES_PER_TOKEN | P_ETALON_EVAL_TOKENS_PER_SEC => C_IDF_CLAIM_PLANE,
             _ => continue,
         };
+        if q.context != expected_ctx {
+            return Err(err(format!("etalon eval telemetry: NQuin {idx} invalid context plane")));
+        }
+        let acc = groups.entry((q.subject, q.metadata)).or_default();
         match q.predicate {
             P_ETALON_EVAL_KERNEL_HASH => set_once(&mut acc.backend, q.object, "deviceBackend")?,
             P_ETALON_EVAL_DURATION_NS => set_once(&mut acc.duration_ns, dec_int(q.object, "durationNs")?, "durationNs")?,
@@ -1375,5 +1368,22 @@ mod tests {
         let mut bad = rec;
         bad.joules_per_token = -0.1;
         assert!(encode_eval_telemetry_nquins(&bad).is_err());
+
+        // Wrong context plane -> fail closed.
+        let mut bad_ctx = valid_quins;
+        bad_ctx[1].context = C_IDF_INSTRUMENT_PLANE;
+        bad_ctx[1].recalculate_parity();
+        assert!(decode_eval_telemetry_nquins(&bad_ctx).is_err());
+
+        // Non-zero high padding bits [32..59] in INLINE_TAG_FLOAT -> fail closed.
+        let mut bad_pad = valid_quins;
+        bad_pad[4].object |= 1u64 << 40;
+        bad_pad[4].recalculate_parity();
+        assert!(decode_eval_telemetry_nquins(&bad_pad).is_err());
+
+        // Exact duplicate predicate entry -> fail closed.
+        let mut dup = valid_quins.to_vec();
+        dup.push(valid_quins[2]);
+        assert!(decode_eval_telemetry_nquins(&dup).is_err());
     }
 }

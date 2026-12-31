@@ -112,6 +112,13 @@ pub fn apply_turn_mutations(
                 applied_count += 1;
             }
             EntityMutation::Remove { subject_hash } => {
+                if turn < staged.current_turn() {
+                    return Err(WorkingMemoryError::StaleTurnRevision {
+                        subject: subject_hash,
+                        current: staged.current_turn(),
+                        attempted: turn,
+                    });
+                }
                 staged
                     .remove(subject_hash)
                     .ok_or(WorkingMemoryError::EntityNotFound {
@@ -189,47 +196,82 @@ pub fn decode_and_apply_turn(
     use crate::inference::cascaded_q42_decode::{
         P_Q42_ENERGY_RATIO, P_Q42_FRAME, P_Q42_UNIT, SiUnits9,
     };
-    use crate::foundation::frame_layout::unpack_float_object;
+    use crate::foundation::frame_layout::{
+        unpack_float_object, INLINE_TAG_FLOAT, INLINE_TAG_MASK, INLINE_VALUE_MASK, MSB_FLAG,
+    };
     use std::collections::BTreeMap;
 
     let decoded = decode_cascaded_strict(draft).map_err(WorkingMemoryBridgeError::Decode)?;
-    let mut touched: BTreeMap<u64, SpatialEntityState> = BTreeMap::new();
+    let mut touched: BTreeMap<u64, (SpatialEntityState, Option<RefFrame>, Option<SiUnits9>)> =
+        BTreeMap::new();
 
     for q in &decoded.nquins {
-        let base = touched
-            .entry(q.subject)
-            .or_insert_with(|| {
-                store.get(q.subject).copied().unwrap_or(SpatialEntityState {
-                    subject_hash: q.subject,
-                    frame: RefFrame::WorldSpace,
-                    si_unit: SiUnits9::DIMENSIONLESS,
-                    bounds_min_m: default_bounds_min_m,
-                    bounds_max_m: default_bounds_max_m,
-                    material_tag: q.subject,
-                    energy_budget_ratio: 1.0,
-                    temperature_k: 293.15,
-                    turn_revision: turn,
-                })
+        if !q.verify_ecc_parity() {
+            return Err(WorkingMemoryBridgeError::Memory(
+                WorkingMemoryError::ParityMismatch {
+                    index: 0,
+                    subject: q.subject,
+                },
+            ));
+        }
+        let (base, seen_frame, seen_unit) = touched.entry(q.subject).or_insert_with(|| {
+            let st = store.get(q.subject).copied().unwrap_or(SpatialEntityState {
+                subject_hash: q.subject,
+                frame: RefFrame::WorldSpace,
+                si_unit: SiUnits9::DIMENSIONLESS,
+                bounds_min_m: default_bounds_min_m,
+                bounds_max_m: default_bounds_max_m,
+                material_tag: q.subject,
+                energy_budget_ratio: 1.0,
+                temperature_k: 293.15,
+                turn_revision: turn,
             });
+            (st, None, None)
+        });
         base.turn_revision = turn;
-        if q.predicate == P_Q42_FRAME {
-            if let Some(f) = RefFrame::decode_object(q.object) {
-                base.frame = f;
+        if q.predicate == P_Q42_FRAME || q.predicate == P_WM_FRAME_FALLBACK {
+            let f = RefFrame::decode_object(q.object).ok_or(WorkingMemoryBridgeError::Memory(
+                WorkingMemoryError::InvalidEncoding { subject: q.subject, predicate: q.predicate },
+            ))?;
+            if let Some(prev) = *seen_frame {
+                if prev != f {
+                    return Err(WorkingMemoryBridgeError::Memory(
+                        WorkingMemoryError::ConflictingField { subject: q.subject, predicate: q.predicate },
+                    ));
+                }
             }
-        } else if q.predicate == P_WM_FRAME_FALLBACK {
-            if let Some(f) = RefFrame::decode_object(q.object) {
-                base.frame = f;
-            }
+            *seen_frame = Some(f);
+            base.frame = f;
         } else if q.predicate == P_Q42_UNIT {
-            if let Some(u) = SiUnits9::unpack_u64(q.object) {
-                base.si_unit = u;
+            let u = SiUnits9::unpack_u64(q.object).ok_or(WorkingMemoryBridgeError::Memory(
+                WorkingMemoryError::InvalidEncoding { subject: q.subject, predicate: q.predicate },
+            ))?;
+            if let Some(prev) = *seen_unit {
+                if prev != u {
+                    return Err(WorkingMemoryBridgeError::Memory(
+                        WorkingMemoryError::ConflictingField { subject: q.subject, predicate: q.predicate },
+                    ));
+                }
             }
+            *seen_unit = Some(u);
+            base.si_unit = u;
         } else if q.predicate == P_Q42_ENERGY_RATIO {
+            if (q.object & MSB_FLAG) != 0
+                || (q.object & INLINE_TAG_MASK) != INLINE_TAG_FLOAT
+                || (q.object & INLINE_VALUE_MASK) > u32::MAX as u64
+            {
+                return Err(WorkingMemoryBridgeError::Memory(
+                    WorkingMemoryError::InvalidEncoding { subject: q.subject, predicate: q.predicate },
+                ));
+            }
             base.energy_budget_ratio = unpack_float_object(q.object);
         }
     }
 
-    let mutations: Vec<EntityMutation> = touched.into_values().map(EntityMutation::Upsert).collect();
+    let mutations: Vec<EntityMutation> = touched
+        .into_values()
+        .map(|(st, _, _)| EntityMutation::Upsert(st))
+        .collect();
     let receipt = apply_turn_mutations(store, turn, &mutations)
         .map_err(WorkingMemoryBridgeError::Memory)?;
     Ok((decoded, receipt))

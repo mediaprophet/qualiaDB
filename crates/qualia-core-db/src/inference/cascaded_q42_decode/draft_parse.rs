@@ -233,11 +233,11 @@ pub enum MutationStmt {
     },
     Bind {
         id: String, src: String, dst: String, op: BindOp,
-        src_frame: Option<RefFrame>, src_frame_aliased: bool,
-        dst_frame: Option<RefFrame>, dst_frame_aliased: bool,
+        src_frame: Option<RefFrame>, src_frame_raw: Option<String>, src_frame_aliased: bool,
+        dst_frame: Option<RefFrame>, dst_frame_raw: Option<String>, dst_frame_aliased: bool,
         transform: Option<String>,
-        src_unit: Option<SiUnits9>, src_unit_aliased: bool,
-        dst_unit: Option<SiUnits9>, dst_unit_aliased: bool,
+        src_unit: Option<SiUnits9>, src_unit_raw: Option<String>, src_unit_aliased: bool,
+        dst_unit: Option<SiUnits9>, dst_unit_raw: Option<String>, dst_unit_aliased: bool,
     },
     SetParam { id: String, params: Vec<(String, f32)> },
     RawNQuin {
@@ -272,29 +272,25 @@ pub const fn seal_nquin(s: u64, p: u64, o: u64, c: u64, m: u64) -> NQuin {
     NQuin { subject: s, predicate: p, object: o, context: c, metadata: m, parity: NQuin::calculate_parity(s, p, o, c, m) }
 }
 
-fn parse_u64_token(tok: &str) -> Option<u64> {
-    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-        u64::from_str_radix(hex, 16).ok()
-    } else if !tok.is_empty() && tok.bytes().all(|b| b.is_ascii_digit()) {
-        tok.parse::<u64>().ok()
-    } else {
-        Some(q_hash(tok))
-    }
+fn parse_u64_token_bytes(b: &[u8]) -> Option<u64> {
+    if b.starts_with(b"0x") || b.starts_with(b"0X") { return parse_u64_bytes(b); }
+    if !b.is_empty() && b.iter().all(|c| c.is_ascii_digit()) { return parse_u64_bytes(b); }
+    Some(fnv1a_60_bytes(b))
 }
 
-fn parse_object_token(tok: &str) -> Option<u64> {
-    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-        return u64::from_str_radix(hex, 16).ok();
+fn parse_object_token_bytes(b: &[u8]) -> Option<u64> {
+    if b.starts_with(b"0x") || b.starts_with(b"0X") { return parse_u64_bytes(b); }
+    if b == b"true" { return Some(INLINE_TAG_BOOLEAN | 1); }
+    if b == b"false" { return Some(INLINE_TAG_BOOLEAN); }
+    if !b.is_empty() && b.iter().all(|c| c.is_ascii_digit()) {
+        return parse_u64_bytes(b).and_then(|v| (v <= INLINE_VALUE_MASK).then_some(INLINE_TAG_INTEGER | v));
     }
-    if tok == "true" { return Some(INLINE_TAG_BOOLEAN | 1); }
-    if tok == "false" { return Some(INLINE_TAG_BOOLEAN); }
-    if let Ok(v) = tok.parse::<u64>() {
-        return (v <= INLINE_VALUE_MASK).then_some(INLINE_TAG_INTEGER | v);
+    if let Ok(s) = core::str::from_utf8(b) {
+        if let Ok(f) = s.parse::<f32>() {
+            return f.is_finite().then(|| pack_float_object(f));
+        }
     }
-    if let Ok(f) = tok.parse::<f32>() {
-        return f.is_finite().then(|| pack_float_object(f));
-    }
-    Some(q_hash(tok))
+    Some(fnv1a_60_bytes(b))
 }
 
 fn subgraph_mut<'a>(batch: &'a mut DraftMutationBatch, id: &str, line: usize) -> &'a mut DraftSubGraph {
@@ -370,8 +366,8 @@ fn parse_node_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, part
 
 fn parse_bind_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, parts: impl Iterator<Item = &'a str>) {
     let (mut src, mut dst, mut transform, mut op) = (String::new(), String::new(), None, BindOp::Pass);
-    let (mut sf, mut sfa, mut df, mut dfa) = (None, false, None, false);
-    let (mut su, mut sua, mut du, mut dua) = (None, false, None, false);
+    let (mut sf, mut sfr, mut sfa, mut df, mut dfr, mut dfa) = (None, None, false, None, None, false);
+    let (mut su, mut sur, mut sua, mut du, mut dur, mut dua) = (None, None, false, None, None, false);
     for kv in parts {
         let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("malformed '{kv}'")); continue; };
         match k {
@@ -379,19 +375,22 @@ fn parse_bind_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, part
             "dst" => dst = v.to_string(),
             "transform" => transform = Some(v.to_string()),
             "op" => match BindOp::parse_token(v) { Some(p) => op = p, None => push_err(batch, id, ln, format!("unknown op '{v}'")) },
-            "frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); df = Some(f); sfa = a; dfa = a; } None => push_err(batch, id, ln, format!("unknown frame '{v}'")) },
-            "src_frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); sfa = a; } None => push_err(batch, id, ln, format!("unknown src_frame '{v}'")) },
-            "dst_frame" => match RefFrame::parse_token(v) { Some((f, a)) => { df = Some(f); dfa = a; } None => push_err(batch, id, ln, format!("unknown dst_frame '{v}'")) },
-            "unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { su = Some(u); du = Some(u); sua = a; dua = a; } None => push_err(batch, id, ln, format!("unknown unit '{v}'")) },
-            "src_unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { su = Some(u); sua = a; } None => push_err(batch, id, ln, format!("unknown src_unit '{v}'")) },
-            "dst_unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { du = Some(u); dua = a; } None => push_err(batch, id, ln, format!("unknown dst_unit '{v}'")) },
+            "frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); df = Some(f); sfr = Some(v.to_string()); dfr = Some(v.to_string()); sfa = a; dfa = a; } None => push_err(batch, id, ln, format!("unknown frame '{v}'")) },
+            "src_frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); sfr = Some(v.to_string()); sfa = a; } None => push_err(batch, id, ln, format!("unknown src_frame '{v}'")) },
+            "dst_frame" => match RefFrame::parse_token(v) { Some((f, a)) => { df = Some(f); dfr = Some(v.to_string()); dfa = a; } None => push_err(batch, id, ln, format!("unknown dst_frame '{v}'")) },
+            "unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { su = Some(u); du = Some(u); sur = Some(v.to_string()); dur = Some(v.to_string()); sua = a; dua = a; } None => push_err(batch, id, ln, format!("unknown unit '{v}'")) },
+            "src_unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { su = Some(u); sur = Some(v.to_string()); sua = a; } None => push_err(batch, id, ln, format!("unknown src_unit '{v}'")) },
+            "dst_unit" => match SiUnits9::parse_token(v) { Some((u, a)) => { du = Some(u); dur = Some(v.to_string()); dua = a; } None => push_err(batch, id, ln, format!("unknown dst_unit '{v}'")) },
             other => push_err(batch, id, ln, format!("unknown @bind field '{other}'")),
         }
     }
     if src.is_empty() || dst.is_empty() { push_err(batch, id, ln, "@bind requires src and dst".to_string()); return; }
     push_stmt(batch, id, ln, MutationStmt::Bind {
-        id: id.to_string(), src, dst, op, src_frame: sf, src_frame_aliased: sfa, dst_frame: df, dst_frame_aliased: dfa,
-        transform, src_unit: su, src_unit_aliased: sua, dst_unit: du, dst_unit_aliased: dua,
+        id: id.to_string(), src, dst, op,
+        src_frame: sf, src_frame_raw: sfr, src_frame_aliased: sfa,
+        dst_frame: df, dst_frame_raw: dfr, dst_frame_aliased: dfa, transform,
+        src_unit: su, src_unit_raw: sur, src_unit_aliased: sua,
+        dst_unit: du, dst_unit_raw: dur, dst_unit_aliased: dua,
     });
 }
 
@@ -411,19 +410,16 @@ fn parse_nquin_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, mut
     let (Some(s), Some(p), Some(o)) = (parts.next(), parts.next(), parts.next()) else {
         push_err(batch, id, ln, "@nquin requires <s> <p> <o>".to_string()); return;
     };
-    let (Some(subject), Some(predicate), Some(object)) = (parse_u64_token(s), parse_u64_token(p), parse_object_token(o)) else {
-        push_err(batch, id, ln, "invalid @nquin token".to_string()); return;
-    };
+    let (Some(subject), Some(predicate), Some(object)) = (
+        parse_u64_token_bytes(s.as_bytes()), parse_u64_token_bytes(p.as_bytes()), parse_object_token_bytes(o.as_bytes()),
+    ) else { push_err(batch, id, ln, "invalid @nquin token".to_string()); return; };
     let (mut context, mut metadata, mut declared_parity) = (C_Q42_MUTATION_PLANE, 0u64, None);
     for kv in parts {
         let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("bad modifier '{kv}'")); continue; };
         match k {
-            "ctx" => if let Some(c) = parse_u64_token(v) { context = c; } else { push_err(batch, id, ln, format!("bad ctx '{v}'")); },
-            "clock" | "meta" => if let Some(m) = parse_u64_token(v) { metadata = m; } else { push_err(batch, id, ln, format!("bad meta '{v}'")); },
-            "parity" => match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")).and_then(|h| u64::from_str_radix(h, 16).ok()).or_else(|| v.parse::<u64>().ok()) {
-                Some(dp) => declared_parity = Some(dp),
-                None => push_err(batch, id, ln, format!("bad parity '{v}'")),
-            },
+            "ctx" => match parse_u64_token_bytes(v.as_bytes()) { Some(c) => context = c, None => push_err(batch, id, ln, format!("bad ctx '{v}'")) },
+            "clock" | "meta" => match parse_u64_token_bytes(v.as_bytes()) { Some(m) => metadata = m, None => push_err(batch, id, ln, format!("bad meta '{v}'")) },
+            "parity" => match parse_u64_bytes(v.as_bytes()) { Some(dp) => declared_parity = Some(dp), None => push_err(batch, id, ln, format!("bad parity '{v}'")) },
             other => push_err(batch, id, ln, format!("unknown @nquin modifier '{other}'")),
         }
     }
@@ -431,7 +427,7 @@ fn parse_nquin_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, mut
 }
 
 /// Strictly zero-heap Tier-1 scanner converting compact `@nquin` lines directly into caller-owned
-/// 48-byte [`NQuin`] slots while enforcing canonical 5-field XOR parity.
+/// 48-byte [`NQuin`] slots using the exact same byte-slice token parsers as [`parse_draft_mutations`].
 pub fn scan_draft_nquins(draft: &str, out: &mut [NQuin]) -> Result<usize, DraftScanError> {
     let mut written = 0usize;
     for (idx, raw_line) in draft.as_bytes().split(|&b| b == b'\n').enumerate() {
@@ -441,16 +437,16 @@ pub fn scan_draft_nquins(draft: &str, out: &mut [NQuin]) -> Result<usize, DraftS
         let mut toks = line.split(|&b| b == b' ' || b == b'\t').filter(|t| !t.is_empty());
         if toks.next() != Some(b"@nquin") || toks.next().is_none() { return Err(DraftScanError::InvalidDirective { line: line_no }); }
         let (Some(s), Some(p), Some(o)) = (toks.next(), toks.next(), toks.next()) else { return Err(DraftScanError::InvalidDirective { line: line_no }); };
-        let subject = hash_or_hex_bytes(s).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
-        let predicate = hash_or_hex_bytes(p).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
-        let object = hash_or_hex_bytes(o).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
+        let subject = parse_u64_token_bytes(s).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
+        let predicate = parse_u64_token_bytes(p).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
+        let object = parse_object_token_bytes(o).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
         let (mut context, mut metadata, mut declared) = (C_Q42_MUTATION_PLANE, 0u64, None);
         for kv in toks {
             let eq = kv.iter().position(|&b| b == b'=').ok_or(DraftScanError::InvalidDirective { line: line_no })?;
             let (k, v) = (&kv[..eq], &kv[eq + 1..]);
             match k {
-                b"ctx" => context = hash_or_hex_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,
-                b"meta" | b"clock" => metadata = parse_u64_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,
+                b"ctx" => context = parse_u64_token_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,
+                b"meta" | b"clock" => metadata = parse_u64_token_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,
                 b"parity" => declared = Some(parse_u64_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?),
                 _ => return Err(DraftScanError::InvalidDirective { line: line_no }),
             }
@@ -491,9 +487,8 @@ fn parse_u64_bytes(b: &[u8]) -> Option<u64> {
 }
 
 #[inline]
-fn hash_or_hex_bytes(b: &[u8]) -> Option<u64> {
-    if b.starts_with(b"0x") || b.starts_with(b"0X") { return parse_u64_bytes(b); }
+fn fnv1a_60_bytes(b: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
     for &byte in b { hash ^= byte as u64; hash = hash.wrapping_mul(0x100000001b3); }
-    Some(hash & INLINE_VALUE_MASK)
+    hash & INLINE_VALUE_MASK
 }

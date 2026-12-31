@@ -167,4 +167,55 @@ mod tests {
             WorkingMemoryBridgeError::Memory(WorkingMemoryError::FrameMismatch { .. })
         ));
     }
+
+    #[test]
+    fn round1_regressions_float_padding_intraturn_conflict_and_stale_remove() {
+        use crate::foundation::frame_layout::pack_float_object;
+        // 1. Non-zero bits [32..59] in INLINE_TAG_FLOAT rejected on restore_nquins.
+        let mut store = SpatialEntityStore::new();
+        let e = sample_entity("urn:entity:pad", RefFrame::WorldSpace, SiUnits9::RADIANCE, 2);
+        apply_turn_mutations(&mut store, 2, &[EntityMutation::Upsert(e)]).unwrap();
+        let mut quins = snapshot_nquins(&store).unwrap();
+        let idx = quins.iter().position(|q| q.predicate == P_WM_ENERGY_RATIO).unwrap();
+        quins[idx].object |= 1u64 << 44;
+        quins[idx].recalculate_parity();
+        assert!(matches!(
+            restore_nquins(&quins),
+            Err(WorkingMemoryError::InvalidEncoding { predicate: P_WM_ENERGY_RATIO, .. })
+        ));
+
+        // 2. Non-zero high bits [32..59] in @nquin energyRatio rejected in decode_and_apply_turn.
+        let bad_energy_obj = pack_float_object(0.5) | (1u64 << 40);
+        let mut s2 = SpatialEntityStore::new();
+        let p_er = crate::inference::cascaded_q42_decode::P_Q42_ENERGY_RATIO;
+        let bad_draft2 = format!("@nquin e 0x123 {p_er:#x} {bad_energy_obj:#x}");
+        assert!(matches!(
+            decode_and_apply_turn(&mut s2, 1, &bad_draft2, [0.0; 3], [1.0; 3]),
+            Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::InvalidEncoding { .. }))
+        ));
+
+        // 3. Conflicting intra-turn frame / si_unit rejected.
+        let conflict_frame = "\
+@node dup frame=WorldSpace unit=W.m-2 loop_max=31 depth_read=false conserve=true
+@node dup frame=ViewSpace unit=W.m-2 loop_max=31 depth_read=false conserve=true
+";
+        assert!(matches!(
+            decode_and_apply_turn(&mut s2, 1, conflict_frame, [0.0; 3], [1.0; 3]),
+            Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::ConflictingField { .. }))
+        ));
+        let conflict_unit = "\
+@node dup2 frame=WorldSpace unit=W.m-2 loop_max=31 depth_read=false conserve=true
+@node dup2 frame=WorldSpace unit=m.s-1 loop_max=31 depth_read=false conserve=true
+";
+        assert!(matches!(
+            decode_and_apply_turn(&mut s2, 1, conflict_unit, [0.0; 3], [1.0; 3]),
+            Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::ConflictingField { .. }))
+        ));
+
+        // 4. Stale Remove (turn < current_turn) rejected fail-closed without removing entity.
+        let err = apply_turn_mutations(&mut store, 1, &[EntityMutation::Remove { subject_hash: e.subject_hash }])
+            .unwrap_err();
+        assert!(matches!(err, WorkingMemoryError::StaleTurnRevision { current: 2, attempted: 1, .. }));
+        assert!(query_entity_state(&store, e.subject_hash).is_some());
+    }
 }
