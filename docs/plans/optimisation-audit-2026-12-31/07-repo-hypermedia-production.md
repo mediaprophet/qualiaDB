@@ -1,7 +1,8 @@
 # Repository Optimisation Audit: `hypermedia-production`
 
-**Audit Date:** 2026-12-31 · **Revision 4 (Wave 1–2 Committed & Git Pins Unified):** 2026-12-31  
-**Repository:** [`hypermedia-production`](file:///C:/github/hypermedia-production) (`0.0.41.7`, HEAD `bc2e813cf276`, 0 dirty files)  
+**Audit Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete on `0.0.41.8`):** 2026-12-31  
+**Wave 1–4 Verified Packets:** `OPT-P2-RENDER-SYNTH-QAP` (`fc91479d`, `VERDICT: ACCEPT`) + unified Wave 1–4 `etalon` and `qualiaDB` pins.  
+**Repository:** [`hypermedia-production`](file:///C:/github/hypermedia-production) (`0.0.41.8`)  
 **Scope:** Root `Cargo.toml`, `crates/asset-production-vibe` (1,300-morphism catalog, 3,900 `NQuin48` contracts, dispatch, QUDT bounds, SVT cooking, `mesh_opt_cook`), `gpu-device-context`, `vector-compute-renderer`, `vector-compute-shaders`, `vector-hybrid-renderer`  
 **Status Summary:** `2 ✅ Implemented` · `3 🟡 Partial` · `3 🔴 Open`  
 **Navigation:** [← Master Index](README.md) · [CPU & Zero-Heap](01-cpu-memory-zero-heap-hotpaths.md) · [GPU & Etalon](02-gpu-etalon-rendering-compute.md) · [Storage & I/O](03-storage-io-containers.md) · [Cargo & Build](04-cargo-build-dependencies-binary-size.md)

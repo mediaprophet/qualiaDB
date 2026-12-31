@@ -1,7 +1,8 @@
 # Repository Optimisation Audit: `etalon` (GPU, Shaders & Inference)
 
-**Audit Date:** 2026-12-31 · **Revision 2 (Post-Implementation Verification):** 2026-12-31  
-**Repository:** [`etalon`](file:///C:/github/etalon) (`0.0.41.7`, HEAD `b91fdf3052fd`, 20 dirty files)  
+**Audit Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete on `0.0.41.8`):** 2026-12-31  
+**Wave 1–4 Verified Packets:** `NS-WP1` (`ea1aa120`), `NS-WP2` (`5c77ca21`), `NS-WP3` (`cd8f281c`), `NS-WP4` (`6369dc44` + `OPT-ET-09` `f3469750`), `NS-WP5` (`10f54b07`), `NS-WP6` (`e085861f`) — all `VERDICT: ACCEPT`, zero `prism/` edits.  
+**Repository:** [`etalon`](file:///C:/github/etalon) (`0.0.41.8`)  
 **Scope:** `etalon`, `etalon-core`, `etalon-hal`, `etalon-sync`, `prism`, `etalon-prism-bridge`, `etalon-render`, `etalon-tensor`, `etalon-inference*`, `etalon-wgsl-forge`, `etalon-sim`, `etalon-wasm`, plus cross-checked QualiaDB WGSL shaders (`hud_glass_blur.wgsl`, `gemm_substrate.wgsl`, `ternary_gemm*.wgsl`, `f16_gemv.wgsl`, `indirect_slab_*.rs`)  
 **Status Summary:** `5 ✅ Implemented` · `5 🟡 Partial` · `10 🔴 Open`  
 **Navigation:** [← Master Index](README.md) · [CPU & Zero-Heap](01-cpu-memory-zero-heap-hotpaths.md) · [GPU & Etalon](02-gpu-etalon-rendering-compute.md) · [Storage & I/O](03-storage-io-containers.md) · [Cargo & Build](04-cargo-build-dependencies-binary-size.md)

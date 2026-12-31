@@ -1,7 +1,8 @@
 # Repository Optimisation Audit: `Aether` & `qap-compiler`
 
-**Audit Date:** 2026-12-31 · **Revision 4 (Wave 1–2 Committed & Git Pins Unified):** 2026-12-31  
-**Repositories:** [`Aether`](file:///C:/github/Aether) (`0.0.41.7`, HEAD `54813346013d`, 0 dirty files) · [`qap-compiler`](file:///C:/github/qap-compiler) (`main`, HEAD `1280bfe`, 0 dirty files)  
+**Audit Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete on `0.0.41.8`):** 2026-12-31  
+**Wave 1–4 Verified Packets:** `Aether` `NS-WP5` (`c15b1bbf`, `VERDICT: ACCEPT`, unified `vendor/hypermedia/*` pins) · `qap-compiler` `OPT-P2-RENDER-SYNTH-QAP` (`dbb1ff55`, `VERDICT: ACCEPT`).  
+**Repositories:** [`Aether`](file:///C:/github/Aether) (`0.0.41.8`) · [`qap-compiler`](file:///C:/github/qap-compiler) (`0.0.41.8`, `dbb1ff55`)  
 **Scope:** `Aether` (`core`, `signals`, `generational-box`, `refract`, `native`, `native-dom`, `web`, `interpreter`, `subsecond`, `vendor/hypermedia/*`) and `qap-compiler` (`qap-format-core`, `qap-compiler-engine`, `qapc-cli`)  
 **Status Summary:** **`Aether`:** `3 ✅ Implemented` · `3 🟡 Partial` · `3 🔴 Open` · **`qap-compiler`:** `3 ✅ Implemented` · `2 🟡 Partial` · `0 🔴 Open`  
 **Navigation:** [← Master Index](README.md) · [CPU & Zero-Heap](01-cpu-memory-zero-heap-hotpaths.md) · [GPU & Etalon](02-gpu-etalon-rendering-compute.md) · [Storage & I/O](03-storage-io-containers.md) · [Cargo & Build](04-cargo-build-dependencies-binary-size.md)

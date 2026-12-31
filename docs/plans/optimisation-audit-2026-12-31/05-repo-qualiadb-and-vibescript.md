@@ -1,7 +1,8 @@
 # Repository Optimisation Audit: `qualiaDB` & `vibe-script`
 
-**Audit Date:** 2026-12-31 · **Revision 2 (Post-Implementation Verification):** 2026-12-31  
-**Repositories:** [`qualiaDB`](file:///C:/github/qualiaDB) (`0.0.41.7`, HEAD `b7bd0c44b4c5`, 73 dirty files) · [`vibe-script`](file:///C:/github/vibe-script) (`0.0.41.7`, HEAD `50c8b186443f`, 6 dirty files)  
+**Audit Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete on `0.0.41.8`):** 2026-12-31  
+**Wave 1–4 Verified Packets:** `OPT-P2-QDB-NQUIN` (`18397372`), `OPT-P2-QDB-ARENA-INDEX` (`1d48c6c8`), `OPT-P2-VIBE-VM` (`51c7911e`), `OPT-P2-RENDER-SYNTH-QAP` (`3780b147`), `OPT-P3-CORE-SPLIT` (`02f19c73`), `NS-WP1` (`qualiaDB` `8afb5e85`, `vibe-script` `e86b61e2`), `NS-WP3` (`292ec8ff`), `NS-WP4` (`dbf32d16` + `60bf0ba8`), `NS-WP5` (`d008ce1c` + `14f095e8`), `NS-WP6` (`420b8f93`) — all `VERDICT: ACCEPT`.  
+**Repositories:** [`qualiaDB`](file:///C:/github/qualiaDB) (`0.0.41.8`) · [`vibe-script`](file:///C:/github/vibe-script) (`0.0.41.8`)  
 **Scope:** `qualia-core-db` (4,207 `.rs` files / 43.3 MB), `vibe`, `vibescript-abi`, `vibe-wasm`, `qualia-inference-kernel`, `qualia-p64-*`, `webizen-render`, `vibe-lsp`, `vibe-play`, `vibe-docs`, `vibe-tooling`  
 **Status Summary:** **`qualiaDB`:** `1 ✅ Implemented` · `14 🟡 Partial` · `14 🔴 Open` *(+ `OPT-ET-04` tracked in [06](06-repo-etalon.md))* · **`vibe-script`:** `0 ✅ Implemented` · `3 🟡 Partial` · `0 🔴 Open` *(+ `etalon` lock pin synced to `b91fdf30`)*  
 **Navigation:** [← Master Index](README.md) · [CPU & Zero-Heap](01-cpu-memory-zero-heap-hotpaths.md) · [GPU & Etalon](02-gpu-etalon-rendering-compute.md) · [Storage & I/O](03-storage-io-containers.md) · [Cargo & Build](04-cargo-build-dependencies-binary-size.md)

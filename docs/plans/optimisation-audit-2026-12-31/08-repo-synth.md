@@ -1,7 +1,8 @@
 # Repository Optimisation Audit: `synth` (Production, MCP, Export & Audit)
 
-**Audit Date:** 2026-12-31 · **Revision 4 (Wave 1–2 Committed & Git Pins Unified):** 2026-12-31  
-**Repository:** [`synth`](file:///C:/github/synth) (`0.0.41.7`, HEAD `05eadcf1`, 0 dirty files)  
+**Audit Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete on `0.0.41.8`):** 2026-12-31  
+**Wave 1–4 Verified Packets:** `OPT-P2-RENDER-SYNTH-QAP` (`05c8cb51`), `NS-WP4` (`6ea66cf8`), `NS-WP6` (`889e890e`, `inverse_polish` + 5-Track `synth-audit neuro-symbolic` harness) — all `VERDICT: ACCEPT`.  
+**Repository:** [`synth`](file:///C:/github/synth) (`0.0.41.8`)  
 **Scope:** Root `Cargo.toml`, `src/production`, `src/mcp_full`, `src/agent_index`, `src/session_admission`, `src/auto_realism`, `src/h6_master_export`, `src/upgrade_assets`, `src/web_server`, `src/operator`, `crates/synth-audit`, `crates/synth-p64-forge`  
 **Status Summary:** `7 ✅ Implemented` · `3 🟡 Partial` · `5 🔴 Open`  
 **Navigation:** [← Master Index](README.md) · [CPU & Zero-Heap](01-cpu-memory-zero-heap-hotpaths.md) · [GPU & Etalon](02-gpu-etalon-rendering-compute.md) · [Storage & I/O](03-storage-io-containers.md) · [Cargo & Build](04-cargo-build-dependencies-binary-size.md)

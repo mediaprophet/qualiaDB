@@ -1,6 +1,7 @@
 # Neuro-Symbolic Physical & Compute Synthesis (v3.0) — Implementation Plan
 
-**Plan Date:** 2026-12-31 · **Revision 4 (Canonical Repo Path + `OPT-BLD-01` Unified):** 2026-12-31  
+**Plan Date:** 2026-12-31 · **Revision 5 (Wave 1–4 Complete — `NS-WP1`–`NS-WP6` All `ACCEPT` on `0.0.41.8`):** 2026-12-31  
+**Verified Status:** `NS-WP1` (`etalon` `ea1aa120`, `qualiaDB` `8afb5e85`, `vibe-script` `e86b61e2`) · `NS-WP2` (`etalon` `5c77ca21`) · `NS-WP3` (`qualiaDB` `292ec8ff`, `etalon` `cd8f281c`) · `NS-WP4` (`etalon` `6369dc44` + `f3469750`, `qualiaDB` `dbf32d16` + `60bf0ba8`, `synth` `6ea66cf8`) · `NS-WP5` (`etalon` `10f54b07`, `Aether` `c15b1bbf`, `qualiaDB` `d008ce1c` + `14f095e8`) · `NS-WP6` (`etalon` `e085861f`, `qualiaDB` `420b8f93`, `synth` `889e890e`).  
 **Canonical Path:** `docs/plans/optimisation-audit-2026-12-31/10-neuro-symbolic-shader-synthesis-plan.md`  
 **Source Monograph:** [Semantic WGSL Generation & Neuro-Symbolic Shader Synthesis for QualiaDB & Etalon.md](research/Semantic%20WGSL%20Generation%20&%20Neuro-Symbolic%20Shader%20Synthesis%20for%20QualiaDB%20&%20Etalon.md) *(Monograph v3.0, `Abstract` + `§§1–9.2`)*  
 **Target Repositories:** [`etalon`](file:///C:/github/etalon) (`etalon-wgsl-forge` → uplifted `etalon-forge`, `etalon-core`, `etalon-render`, `etalon-inference`) · [`qualiaDB`](file:///C:/github/qualiaDB) (`qualia-core-db`, `vibe`, `vibe-wasm`, `qualia-p64-scorer`) · [`synth`](file:///C:/github/synth) · [`hypermedia-production`](file:///C:/github/hypermedia-production) · [`Aether`](file:///C:/github/Aether) · [`vibe-script`](file:///C:/github/vibe-script) (`vibe-lsp`)  

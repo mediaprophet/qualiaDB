@@ -255,13 +255,19 @@
       "title": "Checkpointed Adjoint IR (JVP/VJP), Inverse Semantic Polish, Deterministic HMC VibeScript Quotas & 5-Track synth-audit Suite",
       "wave": 4,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["NS-WP4", "NS-WP5"],
       "blocked_by_external": [],
       "owned_files": [
         "C:\\github\\synth\\src\\inverse_polish\\**",
         "C:\\github\\synth\\crates\\synth-audit\\**"
       ],
+      "verified_commits": {
+        "etalon": "e085861f171d70e3badde2baacfd3862372396d3",
+        "qualiaDB": "420b8f938eae08f1b6226e2aaa1cd252eb696bd1",
+        "synth": "889e890ead65045f82277ab39cb0365142b31790"
+      },
+      "adversarial_verdict": "ACCEPT (etalon R2, qualiaDB R6, synth R3)",
       "verify": "Finite-difference JVP/VJP gradient parity, W3C PROV header audit, HMC quota fail-closed tests, 5-Track synth-audit conformance pass"
     }
   ]
