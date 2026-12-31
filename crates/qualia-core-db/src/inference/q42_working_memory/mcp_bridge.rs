@@ -97,10 +97,11 @@ pub fn apply_turn_mutations(
                     .ok_or(WorkingMemoryError::EntityNotFound {
                         subject: subject_hash,
                     })?;
-                if turn < current.turn_revision {
+                let min_turn = staged.current_turn().max(current.turn_revision);
+                if turn < min_turn {
                     return Err(WorkingMemoryError::StaleTurnRevision {
                         subject: subject_hash,
-                        current: current.turn_revision,
+                        current: min_turn,
                         attempted: turn,
                     });
                 }
@@ -202,7 +203,7 @@ pub fn decode_and_apply_turn(
     use std::collections::BTreeMap;
 
     let decoded = decode_cascaded_strict(draft).map_err(WorkingMemoryBridgeError::Decode)?;
-    let mut touched: BTreeMap<u64, (SpatialEntityState, Option<RefFrame>, Option<SiUnits9>)> =
+    let mut touched: BTreeMap<u64, (SpatialEntityState, Option<RefFrame>, Option<SiUnits9>, Option<f32>)> =
         BTreeMap::new();
 
     for q in &decoded.nquins {
@@ -214,7 +215,7 @@ pub fn decode_and_apply_turn(
                 },
             ));
         }
-        let (base, seen_frame, seen_unit) = touched.entry(q.subject).or_insert_with(|| {
+        let (base, seen_frame, seen_unit, seen_energy) = touched.entry(q.subject).or_insert_with(|| {
             let st = store.get(q.subject).copied().unwrap_or(SpatialEntityState {
                 subject_hash: q.subject,
                 frame: RefFrame::WorldSpace,
@@ -226,7 +227,7 @@ pub fn decode_and_apply_turn(
                 temperature_k: 293.15,
                 turn_revision: turn,
             });
-            (st, None, None)
+            (st, None, None, None)
         });
         base.turn_revision = turn;
         if q.predicate == P_Q42_FRAME || q.predicate == P_WM_FRAME_FALLBACK {
@@ -264,13 +265,22 @@ pub fn decode_and_apply_turn(
                     WorkingMemoryError::InvalidEncoding { subject: q.subject, predicate: q.predicate },
                 ));
             }
-            base.energy_budget_ratio = unpack_float_object(q.object);
+            let er = unpack_float_object(q.object);
+            if let Some(prev) = *seen_energy {
+                if prev.to_bits() != er.to_bits() {
+                    return Err(WorkingMemoryBridgeError::Memory(
+                        WorkingMemoryError::ConflictingField { subject: q.subject, predicate: q.predicate },
+                    ));
+                }
+            }
+            *seen_energy = Some(er);
+            base.energy_budget_ratio = er;
         }
     }
 
     let mutations: Vec<EntityMutation> = touched
         .into_values()
-        .map(|(st, _, _)| EntityMutation::Upsert(st))
+        .map(|(st, _, _, _)| EntityMutation::Upsert(st))
         .collect();
     let receipt = apply_turn_mutations(store, turn, &mutations)
         .map_err(WorkingMemoryBridgeError::Memory)?;

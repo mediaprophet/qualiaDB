@@ -217,5 +217,35 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, WorkingMemoryError::StaleTurnRevision { current: 2, attempted: 1, .. }));
         assert!(query_entity_state(&store, e.subject_hash).is_some());
+
+        // 5. Stale TransformFrame across entities (A@1, B@3, transform A@2) rejected fail-closed.
+        let mut s3 = SpatialEntityStore::new();
+        let a = sample_entity("urn:entity:tf_a", RefFrame::WorldSpace, SiUnits9::RADIANCE, 1);
+        let b = sample_entity("urn:entity:tf_b", RefFrame::WorldSpace, SiUnits9::RADIANCE, 3);
+        apply_turn_mutations(&mut s3, 1, &[EntityMutation::Upsert(a)]).unwrap();
+        apply_turn_mutations(&mut s3, 3, &[EntityMutation::Upsert(b)]).unwrap();
+        let tf_err = apply_turn_mutations(
+            &mut s3,
+            2,
+            &[EntityMutation::TransformFrame {
+                subject_hash: a.subject_hash,
+                target_frame: RefFrame::ViewSpace,
+                bounds_min_m: [-1.0; 3],
+                bounds_max_m: [1.0; 3],
+            }],
+        )
+        .unwrap_err();
+        assert!(matches!(tf_err, WorkingMemoryError::StaleTurnRevision { current: 3, attempted: 2, .. }));
+        assert_eq!(query_entity_state(&s3, a.subject_hash).unwrap().frame, RefFrame::WorldSpace);
+
+        // 6. Conflicting intra-turn energy_ratio rejected fail-closed.
+        let conflict_er = "\
+@node er_dup frame=WorldSpace unit=W.m-2 loop_max=31 depth_read=false conserve=true energy_ratio=0.5
+@node er_dup frame=WorldSpace unit=W.m-2 loop_max=31 depth_read=false conserve=true energy_ratio=0.8
+";
+        assert!(matches!(
+            decode_and_apply_turn(&mut s3, 4, conflict_er, [0.0; 3], [1.0; 3]),
+            Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::ConflictingField { .. }))
+        ));
     }
 }
