@@ -169,9 +169,9 @@ pub(crate) fn verify_hmc_quota_inner(
         bounds.push(bound);
     }
     let estimated = if let Some(wc) = scanned_wc_cost.or(program.worst_case_instructions) {
-        if wc < program.instructions {
+        if wc < program.instructions || bounds.iter().any(|&b| wc < b) {
             return Err(HmcSandboxError::InvalidSummary {
-                detail: "worst_case_instructions must be >= instructions".into(),
+                detail: "worst_case_instructions must be >= instructions and every loop bound".into(),
             });
         }
         wc

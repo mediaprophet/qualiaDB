@@ -37,6 +37,7 @@ const RESERVED_KEYS_LOWER: [&str; 8] = [
 ];
 
 pub(crate) const MAX_CANONICAL_HEADER_BYTES: usize = 4_096;
+const MAX_COMMENT_DEPTH: usize = 64;
 
 /// Required Dublin Core (`dcterms:*`) and W3C PROV (`prov:*`) shader header metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,11 +210,18 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
         if !block_stack.is_empty() {
             if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
                 chars.next();
+                if block_stack.len() >= MAX_COMMENT_DEPTH {
+                    return Err(err());
+                }
                 block_stack.push(String::new());
             } else if ch == '*' && matches!(chars.peek(), Some((_, '/'))) {
                 chars.next();
                 let buf = block_stack.pop().ok_or_else(err)?;
-                if buf.split(is_wgsl_nl).any(has_reserved_header_key) {
+                if buf.split(is_wgsl_nl).any(|seg| {
+                    has_reserved_header_key(
+                        seg.trim_start_matches(|c: char| c.is_whitespace() || c == '/' || c == '*'),
+                    )
+                }) {
                     return Err(err());
                 }
             } else if let Some(top) = block_stack.last_mut() {
@@ -225,6 +233,9 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
             in_str = Some(ch);
         } else if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
             chars.next();
+            if block_stack.len() >= MAX_COMMENT_DEPTH {
+                return Err(err());
+            }
             block_stack.push(String::new());
         } else if ch == '/' && matches!(chars.peek(), Some((_, '/'))) {
             chars.next();

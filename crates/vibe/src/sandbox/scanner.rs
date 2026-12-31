@@ -140,7 +140,8 @@ pub(crate) fn scan_shader_or_vibe_source_with_cost(
                 i += 1;
             }
             _ => {
-                if tok.is_ident() && !KEYWORDS.contains(&tok.0) && tokens.get(i + 1).is_some_and(|t| t.0 == "(") {
+                let is_fn_decl = i > 0 && tokens[i - 1].0 == "fn";
+                if tok.is_ident() && !is_fn_decl && !KEYWORDS.contains(&tok.0) && tokens.get(i + 1).is_some_and(|t| t.0 == "(") {
                     bump(&mut static_instr)?;
                     bump_fn(&mut fn_stats, cur_fn, cur_mult)?;
                     let is_method = i > 0 && tokens[i - 1].0 == ".";

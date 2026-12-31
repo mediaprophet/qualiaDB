@@ -425,4 +425,46 @@ fn main() {
         let ann_max = attach_dc_prov_header(&max_src, &h, &quota(&[])).unwrap();
         assert_eq!(verify_dc_prov_wgsl_header(&ann_max).unwrap(), h);
     }
+
+    #[test]
+    fn round5_fn_decl_block_prefix_depth_and_bound_consistency() {
+        let h = hdr();
+        // #1: 3 independent looped functions each costing 48 dynamically (static total 9; false <module> sum would be 144) pass max_instructions = 100.
+        let three_48 = "fn a() { for (var j = 0u; j < 16u; j += 1u) { let x = 1u; } }\n\
+                        fn b() { for (var j = 0u; j < 16u; j += 1u) { let x = 1u; } }\n\
+                        fn c() { for (var j = 0u; j < 16u; j += 1u) { let x = 1u; } }\n";
+        let mut q100 = quota(&[]);
+        q100.max_instructions = 100;
+        let s48 = scan_shader_or_vibe_source(three_48, &q100.container_id, h.clone()).unwrap();
+        assert_eq!(s48.instructions, 9);
+        assert_eq!(s48.worst_case_instructions, Some(48));
+        assert!(verify_hmc_quota(&q100, &s48).is_ok());
+        assert!(attach_dc_prov_header(three_48, &h, &q100).is_ok());
+        // Real top-level call / loop calling a looped function still fails closed.
+        let mut q_big = quota(&[]); q_big.max_static_loop_bound = 200; q_big.max_instructions = 5_000;
+        let top_call = "fn f() { for (var j = 0u; j < 100u; j += 1u) { let x = 1u; } }\nfor i in 0..100 { f(); }";
+        assert!(matches!(attach_dc_prov_header(top_call, &h, &q_big), Err(HmcSandboxError::InstructionLimitExceeded { estimated, limit: 5_000 }) if estimated >= 10_000));
+
+        // #2 & #3a: block comments with leading // or * prefixes and comment nesting > 64.
+        let hdr_txt = emit_dc_prov_wgsl_header(&h).unwrap();
+        let deep_cmt = format!("{}{}", "/*".repeat(65), "*/".repeat(65));
+        for bad_body in [
+            "/*\n// dcterms:title: spoof\n*/",
+            "/* // dcterms:title: spoof */",
+            "/*\n * dcterms:title: spoof\n */",
+            deep_cmt.as_str(),
+        ] {
+            let signed = format!("{hdr_txt}// prov:sourceDigest: sha256:{}\n\n{bad_body}", crate::crypto::sha256_hex(bad_body.as_bytes()));
+            assert!(matches!(verify_dc_prov_wgsl_header(&signed), Err(HmcSandboxError::MalformedHeader { .. })), "{bad_body:?}");
+        }
+
+        // #3b: hand-crafted summary with worst_case_instructions < loop bound fails closed.
+        let bad_wc = HmcProgramSummary {
+            container_id: q100.container_id.clone(), instructions: 10, worst_case_instructions: Some(15),
+            nesting_depth: 1, workgroup_bytes: 0,
+            loops: vec![HmcLoopBound { label: "l".into(), static_bound: Some(20), shape_derived: false }],
+            buffer_accesses: vec![], prov_header: h,
+        };
+        assert!(matches!(verify_hmc_quota(&q100, &bad_wc), Err(HmcSandboxError::InvalidSummary { .. })));
+    }
 }
