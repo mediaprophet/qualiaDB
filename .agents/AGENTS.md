@@ -136,3 +136,12 @@ Each task below is independently assignable to a subagent with disjoint file own
 **Objective:**
 - Add official NIST ACVP Known Answer Tests for FIPS 203/204/205, X-Wing, and `CRY-02.12` handshake vectors plus adversarial malformed-input tests.
 - Enforce `ConstantTimeEq`, `ZeroizeOnDrop`, CNSA 2.0 policy gates (`single_algorithm_is_enough == false`), `assert_zero_alloc` on hot-path handles, and clean compilation on both Native and `wasm32-unknown-unknown`.
+
+---
+
+## 6. Cross-Stack Optimisation Audit & Neuro-Symbolic Shader Synthesis Task Map
+
+Master audit suite, phased roadmap, and packet registry (`docs/plans/optimisation-audit-2026-12-31/`):
+- **Master Executive Summary & Top-25 Scorecard:** [`docs/plans/optimisation-audit-2026-12-31/README.md`](../docs/plans/optimisation-audit-2026-12-31/README.md) (plus dimension reports `01`–`04` and per-repo audits `05`–`09` covering `qualiaDB`, `etalon`, `hypermedia-production`, `synth`, `Aether`, `vibe-script`, and `qap-compiler`).
+- **Neuro-Symbolic Physical & Compute Synthesis (v3.0) Plan (`NS-WP1`–`NS-WP6`):** [`docs/plans/optimisation-audit-2026-12-31/10-neuro-symbolic-shader-synthesis-plan.md`](../docs/plans/optimisation-audit-2026-12-31/10-neuro-symbolic-shader-synthesis-plan.md) and source monograph [`research/Semantic WGSL Generation & Neuro-Symbolic Shader Synthesis for QualiaDB & Etalon.md`](../docs/plans/optimisation-audit-2026-12-31/research/Semantic%20WGSL%20Generation%20&%20Neuro-Symbolic%20Shader%20Synthesis%20for%20QualiaDB%20&%20Etalon.md).
+- **Swarm Packet Registry (`OPT-*` & `NS-WP1`–`NS-WP6`):** [`docs/plans/optimisation-audit-2026-12-31/task-registry.json`](../docs/plans/optimisation-audit-2026-12-31/task-registry.json) — disjoint file ownership, wave ordering, model tiers, and `cargo test` / `synth-audit` verification gates.

@@ -1,0 +1,193 @@
+{
+  "plan_id": "optimisation-audit-2026-12-31",
+  "spec_version": "3.0.4",
+  "spec_path": "docs/plans/optimisation-audit-2026-12-31/README.md",
+  "monograph_path": "docs/plans/optimisation-audit-2026-12-31/research/Semantic WGSL Generation & Neuro-Symbolic Shader Synthesis for QualiaDB & Etalon.md",
+  "neuro_symbolic_plan_path": "docs/plans/optimisation-audit-2026-12-31/10-neuro-symbolic-shader-synthesis-plan.md",
+  "license": "CC-BY-NC-ND-4.0",
+  "external_fences": [],
+  "packets": [
+    {
+      "id": "OPT-WAVE0-BASELINE",
+      "title": "Wave 1-2 Quick-Win Caches, CRC-32C, Shader Fixes, Release Profiles & Git Pin Unification",
+      "wave": 0,
+      "model_tier": "pro",
+      "status": "done",
+      "depends_on": [],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\Cargo.lock",
+        "C:\\github\\etalon\\Cargo.toml",
+        "C:\\github\\hypermedia-production\\Cargo.lock",
+        "C:\\github\\synth\\Cargo.lock",
+        "C:\\github\\Aether\\Cargo.lock",
+        "C:\\github\\vibe-script\\Cargo.lock",
+        "C:\\github\\qap-compiler\\Cargo.toml"
+      ],
+      "verify": "Committed across all 7 repos: qualiaDB 50aa44d46 (bdda0154f), etalon 25eabc9567dc, hypermedia-production bc2e813cf276 (e1102ed), synth 05eadcf1 (03fce49b), Aether 54813346013d (c5998796), vibe-script 883dd09 (5faa0de), qap-compiler 1280bfe"
+    },
+    {
+      "id": "OPT-P2-QDB-NQUIN",
+      "title": "Unify 5-Field NQuin XOR Parity Verification (OPT-QDB-01)",
+      "wave": 1,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-WAVE0-BASELINE"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\core\\nquin\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\reasoning\\**"
+      ],
+      "verify": "cargo test -p qualia-core-db --lib nquin parity (5-field canonical NQuin never silently dropped)"
+    },
+    {
+      "id": "OPT-P2-QDB-ARENA-INDEX",
+      "title": "Power-of-Two SlgArena, Zero-Stack-Spike fire_guard_rules, CSR QuinIndex & Block/Hash Q42 Join (OPT-QDB-02..05)",
+      "wave": 1,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-WAVE0-BASELINE"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\slg\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\query\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\sparql\\**"
+      ],
+      "verify": "cargo test -p qualia-core-db --lib slg sparql (42 MiB Sentinel zero-heap, power-of-two slots, no stack overflow, hash join beats nested loop)"
+    },
+    {
+      "id": "OPT-P2-VIBE-VM",
+      "title": "Boxed Compact VibeScript Value, Iterative call_user Frame Stack & VerifiedChunk Cache (OPT-VIBE-01..02)",
+      "wave": 1,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-WAVE0-BASELINE"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\crates\\vibe\\src\\**"
+      ],
+      "verify": "cargo test -p vibe (compact Value size_of assertion, deep iterative call_user, VerifiedChunk reuse)"
+    },
+    {
+      "id": "OPT-P2-RENDER-SYNTH-QAP",
+      "title": "Batched webizen-render, Single-Pass Synth Produce/H6 Parallelism, [HandlerFn; N] Dispatch & Deterministic CBOR-LD (OPT-WR-01, OPT-SYN-03/07, OPT-HM-02, OPT-QAP-01/03)",
+      "wave": 1,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-WAVE0-BASELINE"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\crates\\webizen-render\\src\\**",
+        "C:\\github\\synth\\src\\production\\package.rs",
+        "C:\\github\\synth\\src\\h6_master_export\\exr_cmaf.rs",
+        "C:\\github\\hypermedia-production\\crates\\asset-production-vibe\\src\\invoke_dispatch\\**",
+        "C:\\github\\qap-compiler\\crates\\qap-format-core\\src\\**",
+        "C:\\github\\qap-compiler\\crates\\qap-compiler-engine\\src\\**"
+      ],
+      "verify": "cargo test in affected crates plus synth-audit preflight and qapc verify round-trip"
+    },
+    {
+      "id": "OPT-P3-CORE-SPLIT",
+      "title": "3-Wave Extraction of qualia-core-db Monolith for opt-level=3, cgu=1, ThinLTO (OPT-BLD-04)",
+      "wave": 2,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-P2-QDB-NQUIN", "OPT-P2-QDB-ARENA-INDEX"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\Cargo.toml",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\Cargo.toml",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\lib.rs"
+      ],
+      "verify": "cargo check --workspace --all-targets and verify lean qualia-core-db builds with opt-level=3, codegen-units=1, ThinLTO"
+    },
+    {
+      "id": "NS-WP1",
+      "title": "Single-Source Rust-WGSL ABI Generator, Consolidated Poet .wesl Leaves, Dual CPU/GPU Parity Tests & vibe-lsp Wiring",
+      "wave": 1,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-WAVE0-BASELINE"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\etalon\\etalon-wgsl-forge\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\wgsl_forge\\**",
+        "C:\\github\\vibe-script\\crates\\vibe-lsp\\**"
+      ],
+      "verify": "Dual CPU/GPU parity tests for AbiStructSchema + consolidated holographic, separable hud_glass_blur, ddgi_blend, and qmsh_v2_unpack .wesl leaves"
+    },
+    {
+      "id": "NS-WP2",
+      "title": "etalon-forge Arena Linker Uplift, Uniformity Lattice, SLM Aliasing, Zero-Parse Native Fast Paths & ETALPLCH PipelineCache",
+      "wave": 2,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["NS-WP1"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\etalon\\etalon-wgsl-forge\\**",
+        "C:\\github\\etalon\\etalon-core\\src\\**",
+        "C:\\github\\etalon\\prism\\src\\**"
+      ],
+      "verify": "cargo test -p etalon-forge -p etalon-core (Uniformity Lattice, SLM aliasing, BLAKE3 cache, ETALPLCH PipelineCache, 4-Tier Specialization Matrix)"
+    },
+    {
+      "id": "NS-WP3",
+      "title": "Q42 3-Stage ShEx -> N3Logic -> SHACL/PROV Physical Verifier, no_std AnvilCapabilityProfile & Bounded EGraphArena Optimizer",
+      "wave": 2,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["OPT-P2-QDB-NQUIN", "NS-WP1"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\core-ontologies\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\wgsl_forge\\production_ir\\**"
+      ],
+      "verify": "synth_compile_q42 + validate_shacl SI unit/frame/membrane negative tests + bounded EGraphArena rewrite convergence tests"
+    },
+    {
+      "id": "NS-WP4",
+      "title": "Dual-Phase Cascaded Q42 LLM Decoding, Persistent Working Memory, 4-Rung RLVR (GRPO/RLOO) & Fused .p64 Kernels",
+      "wave": 3,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["NS-WP2", "NS-WP3"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\qualiaDB\\crates\\qualia-p64-scorer\\**",
+        "C:\\github\\etalon\\etalon-inference\\**",
+        "C:\\github\\synth\\src\\**"
+      ],
+      "verify": "10x-30x token compression benchmark, 4-Rung RLVR reward ladder unit tests, fused INT4/INT8/FP8/O-LoRA kernel parity"
+    },
+    {
+      "id": "NS-WP5",
+      "title": "HMC Spatial Styling Cascade (ACEScg/AgX), SHACL Shadow-Boundary Membrane, OpenPBR, aura/pulse, Visibility Cohorts & Poet Live Polish",
+      "wave": 3,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["NS-WP2", "NS-WP3"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\etalon\\etalon-render\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\render\\**",
+        "C:\\github\\Aether\\packages\\native\\src\\**"
+      ],
+      "verify": "60-120 Hz zero-PSO-hitch Poet Live Polish test, ACEScg/AgX parity, SHACL membrane boundary checks, visibility-buffer cohort batching"
+    },
+    {
+      "id": "NS-WP6",
+      "title": "Checkpointed Adjoint IR (JVP/VJP), Inverse Semantic Polish, Deterministic HMC VibeScript Quotas & 5-Track synth-audit Suite",
+      "wave": 4,
+      "model_tier": "pro",
+      "status": "pending",
+      "depends_on": ["NS-WP4", "NS-WP5"],
+      "blocked_by_external": [],
+      "owned_files": [
+        "C:\\github\\synth\\src\\inverse_polish\\**",
+        "C:\\github\\synth\\crates\\synth-audit\\**"
+      ],
+      "verify": "Finite-difference JVP/VJP gradient parity, W3C PROV header audit, HMC quota fail-closed tests, 5-Track synth-audit conformance pass"
+    }
+  ]
+}
