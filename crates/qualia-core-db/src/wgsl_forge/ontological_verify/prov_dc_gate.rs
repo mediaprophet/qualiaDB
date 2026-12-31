@@ -93,6 +93,21 @@ pub fn verify_prov_dc_gate(
     quins: &[NQuin],
     require_checkpoint_global: bool,
 ) -> Result<ProvDcSummary, ProvDcError> {
+    // Pass 1: collect all WireframeStub subjects so pass 2 rejects dual-typing order-independently.
+    let mut stubs = [0u64; MAX_HMC_CAPSULES];
+    let mut stub_len = 0usize;
+    for q in quins {
+        if q.predicate == P::RDF_TYPE && q.object == P::CLASS_WIREFRAME_STUB {
+            if !(0..stub_len).any(|i| stubs[i] == q.subject) {
+                if stub_len >= MAX_HMC_CAPSULES {
+                    return Err(ProvDcError::SubjectTableFull { capacity: MAX_HMC_CAPSULES });
+                }
+                stubs[stub_len] = q.subject;
+                stub_len += 1;
+            }
+        }
+    }
+
     let mut table = [ProvEntry::default(); MAX_HMC_CAPSULES];
     let mut len = 0usize;
     let mut any_capsule_or_ref = false;
@@ -100,6 +115,14 @@ pub fn verify_prov_dc_gate(
 
     for q in quins {
         let p = q.predicate;
+        if (0..stub_len).any(|i| stubs[i] == q.subject) {
+            if !(p == P::RDF_TYPE && q.object == P::CLASS_WIREFRAME_STUB) {
+                return Err(ProvDcError::DualTypedWireframeStub { subject: q.subject });
+            }
+            let i = find_or_insert(&mut table, &mut len, q.subject)?;
+            table[i].is_wireframe_stub = true;
+            continue;
+        }
         match p {
             P::RDF_TYPE => match q.object {
                 P::CLASS_HMC_CAPSULE => {
@@ -108,21 +131,11 @@ pub fn verify_prov_dc_gate(
                     table[i].has_non_stub_assertion = true;
                     any_capsule_or_ref = true;
                 }
-                P::CLASS_WIREFRAME_STUB => {
-                    let i = find_or_insert(&mut table, &mut len, q.subject)?;
-                    table[i].is_wireframe_stub = true;
-                }
                 P::CLASS_P64_SURROGATE => {
                     let i = find_or_insert(&mut table, &mut len, q.subject)?;
                     table[i].is_p64_surrogate = true;
                     table[i].has_non_stub_assertion = true;
                     any_p64 = true;
-                }
-                P::CLASS_MEMBRANE_PORT | P::CLASS_EMF_BINDING | P::CLASS_M64_BINDING
-                | P::CLASS_QAC_BINDING | P::CLASS_HOLO_10D_BINDING => {
-                    if let Some(i) = (0..len).find(|&i| table[i].subject == q.subject) {
-                        table[i].has_non_stub_assertion = true;
-                    }
                 }
                 _ => {}
             },
@@ -261,6 +274,16 @@ mod tests {
             mq(1, P::RDF_TYPE, P::CLASS_WIREFRAME_STUB, 9, 0),
         ];
         assert!(matches!(verify_prov_dc_gate(&dual, false), Err(ProvDcError::DualTypedWireframeStub { subject: 1 })));
+
+        for cls in [
+            P::CLASS_EMF_BINDING, P::CLASS_MEMBRANE_PORT, P::CLASS_M64_BINDING,
+            P::CLASS_QAC_BINDING, P::CLASS_HOLO_10D_BINDING,
+        ] {
+            let before = [mq(5, P::RDF_TYPE, cls, 9, 0), mq(5, P::RDF_TYPE, P::CLASS_WIREFRAME_STUB, 9, 0)];
+            assert!(matches!(verify_prov_dc_gate(&before, false), Err(ProvDcError::DualTypedWireframeStub { subject: 5 })));
+            let after = [mq(5, P::RDF_TYPE, P::CLASS_WIREFRAME_STUB, 9, 0), mq(5, P::RDF_TYPE, cls, 9, 0)];
+            assert!(matches!(verify_prov_dc_gate(&after, false), Err(ProvDcError::DualTypedWireframeStub { subject: 5 })));
+        }
 
         let mut untyped_p64 = ok.to_vec();
         untyped_p64.push(mq(77, P::P64_WEIGHT_BYTES, pack_int(4096), 9, 0));

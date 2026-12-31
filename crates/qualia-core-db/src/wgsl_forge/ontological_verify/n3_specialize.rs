@@ -224,6 +224,9 @@ fn set_u8(slot: &mut Option<u8>, raw: u64, s: u64, p: u64) -> Result<(), Special
 
 /// Lower and validate coupled `.emf`, `.m64`, `.qac`, `.10d`, and `.p64` descriptors per subject.
 pub fn specialize_coupled_physics(quins: &[NQuin], policy: &SpecializePolicy) -> Result<CoupledPhysicsPlan, SpecializeError> {
+    if !policy.narrowband_threshold_nm.is_finite() || policy.narrowband_threshold_nm < 0.0 {
+        return Err(SpecializeError::InvalidSpectralParameters);
+    }
     let (mut emfs, mut elen) = ([EmfSubj::default(); MAX_SPEC_SUBJECTS], 0usize);
     let (mut m64s, mut mlen) = ([M64Subj::default(); MAX_SPEC_SUBJECTS], 0usize);
     let (mut qacs, mut qlen) = ([QacSubj::default(); MAX_SPEC_SUBJECTS], 0usize);
@@ -295,13 +298,13 @@ pub fn specialize_coupled_physics(quins: &[NQuin], policy: &SpecializePolicy) ->
             return Err(SpecializeError::InvalidSpectralParameters);
         }
         let stokes = [e.s[0].unwrap_or(1.0), e.s[1].unwrap_or(0.0), e.s[2].unwrap_or(0.0), e.s[3].unwrap_or(0.0)];
-        let [s0, s1, s2, s3] = stokes;
+        let (s0, s1, s2, s3) = (f64::from(stokes[0]), f64::from(stokes[1]), f64::from(stokes[2]), f64::from(stokes[3]));
         let pol_sq = s1 * s1 + s2 * s2 + s3 * s3;
         let stokes_ok = s0.is_finite() && s0 >= 0.0 && pol_sq.is_finite()
-            && if s0 == 0.0 { pol_sq == 0.0 } else { pol_sq <= s0 * s0 * (1.0 + 1.0e-5) };
+            && if s0 == 0.0 { s1 == 0.0 && s2 == 0.0 && s3 == 0.0 } else { pol_sq <= s0 * s0 * (1.0 + 1.0e-5) };
         if !stokes_ok { return Err(SpecializeError::UnphysicalStokesVector); }
         let collapse = e.mono.unwrap_or(false) || bw <= policy.narrowband_threshold_nm || bands <= 1;
-        let mode = if collapse { EmfEvalMode::MonochromaticScalar { wavelength_nm: lam, scalar_radiance: s0 } }
+        let mode = if collapse { EmfEvalMode::MonochromaticScalar { wavelength_nm: lam, scalar_radiance: stokes[0] } }
                    else { EmfEvalMode::SpectralStokes { band_count: bands, coherent_phase: e.coh.unwrap_or(false) } };
         active_wavelengths[wl_count] = f64::from(lam);
         wl_count += 1;
@@ -342,9 +345,12 @@ pub fn specialize_coupled_physics(quins: &[NQuin], policy: &SpecializePolicy) ->
     for q in &qacs[..qlen] {
         let c = q.c.unwrap_or(343.0);
         if !c.is_finite() || c <= 0.0 { return Err(SpecializeError::InvalidAcousticParameters); }
+        if let Some(zv) = q.z {
+            if !zv.is_finite() || zv <= 0.0 { return Err(SpecializeError::InvalidAcousticParameters); }
+        }
         let (z, coupled) = match plan.m64 {
             Some(ref m) => (m.density_kg_m3 * c, true),
-            None => match q.z { Some(zv) if zv.is_finite() && zv > 0.0 => (zv, false), _ => return Err(SpecializeError::InvalidAcousticParameters) },
+            None => match q.z { Some(zv) => (zv, false), None => return Err(SpecializeError::InvalidAcousticParameters) },
         };
         if !z.is_finite() || z <= 0.0 { return Err(SpecializeError::InvalidAcousticParameters); }
         plan.active_container_mask |= CONTAINER_BIT_QAC;
@@ -444,5 +450,25 @@ mod tests {
             mq(2, P::RDF_TYPE, P::CLASS_M64_BINDING, 1, 0), mq(2, P::M64_SELLMEIER_B0, pack_float(1.0), 1, 0x2000_0000_0000_0042), mq(2, P::M64_SELLMEIER_C0, pack_float(1.0), 1, 0x4000_0000_0000_0099),
         ];
         assert!(matches!(specialize_coupled_physics(&res_wl, &pol()), Err(SpecializeError::DispersionSingularity)));
+
+        // Round 3: sub-f32-underflow Stokes vectors rejected in f64 precision.
+        for (s0, s1) in [(0.0_f32, 1.0e-25_f32), (1.0e-25_f32, 1.0e-24_f32)] {
+            let sub = [mq(1, P::RDF_TYPE, P::CLASS_EMF_BINDING, 1, 0), mq(1, P::EMF_STOKES_S0, pack_float(s0), 1, 0), mq(1, P::EMF_STOKES_S1, pack_float(s1), 1, 0)];
+            assert!(matches!(specialize_coupled_physics(&sub, &pol()), Err(SpecializeError::UnphysicalStokesVector)));
+        }
+
+        // Round 3: explicit invalid QAC_IMPEDANCE rejected even when .m64 is present.
+        for bad_imp in [-10.0_f32, 0.0_f32] {
+            let q = [
+                mq(1, P::RDF_TYPE, P::CLASS_M64_BINDING, 1, 0), mq(1, P::M64_DENSITY, pack_float(2500.0), 1, 0),
+                mq(2, P::RDF_TYPE, P::CLASS_QAC_BINDING, 1, 0), mq(2, P::QAC_SOUND_SPEED, pack_float(343.0), 1, 0),
+                mq(2, P::QAC_IMPEDANCE, pack_float(bad_imp), 1, 0),
+            ];
+            assert!(matches!(specialize_coupled_physics(&q, &pol()), Err(SpecializeError::InvalidAcousticParameters)));
+        }
+
+        let mut nan_bw = pol();
+        nan_bw.narrowband_threshold_nm = f32::NAN;
+        assert!(matches!(specialize_coupled_physics(&[], &nan_bw), Err(SpecializeError::InvalidSpectralParameters)));
     }
 }
