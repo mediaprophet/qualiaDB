@@ -11,12 +11,12 @@ const workspaceMembers = [...rootManifest.matchAll(/^\s*"([^"]+)",?\s*$/gm)]
   .map((match) => match[1])
   .filter((member) => member.startsWith('crates/'));
 
-assert.equal(workspaceMembers.length, 58, 'expected all 58 workspace crates');
+assert.equal(workspaceMembers.length, 66, 'expected all 66 workspace crates');
 
 const workspacePackageNames = [];
 for (const member of workspaceMembers) {
   const manifest = read(path.join(member, 'Cargo.toml'));
-  const packageSection = manifest.match(/^\[package\]\s*$([\s\S]*?)(?=^\[|\Z)/m)?.[1] ?? '';
+  const packageSection = manifest.match(/^\[package\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? '';
   const name = packageSection.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
   const version = packageSection.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
   assert.ok(name, `${member} package name`);

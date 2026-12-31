@@ -14,16 +14,6 @@ assert.ok(Array.isArray(menu.navigation) && menu.navigation.length > 0, 'menu.js
 
 const externalOrIgnoredScheme = /^(https?:|mailto:|tel:|data:|javascript:|blob:|#|qualia:\/\/|did:)/i;
 
-// Bounded legacy caps for pre-existing missing read.html?doc= refs outside DOCS-HUBS-NAV ownership
-// (to be removed completely after merging DOCS-LIVING-WORLD and follow-up cleanup):
-// - data-formats.html: <= 1 ref (fixed by DOCS-LIVING-WORLD)
-// - integrity.html:    <= 2 refs
-const knownMissingReadDocLimits = new Map([
-  ['data-formats.html::manuals/standards/q42-implementation-divergence.md', 1],
-  ['integrity.html::manuals/standards/q42-implementation-divergence.md', 2],
-]);
-const missingReadDocCounts = new Map();
-
 function decodeHtmlEntities(str) {
   return str.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);/gi, (full, entity) => {
     const lower = entity.toLowerCase();
@@ -116,16 +106,10 @@ function checkLocalTarget(sourceFile, rawRef) {
         `${sourceFile}: read.html?doc target "${docParam}" escapes docs/`,
       );
       assertNoEscapingOrDanglingSymlinks(sourceFile, `read.html?doc=${docParam}`, docTarget);
-      if (!fs.existsSync(docTarget)) {
-        const key = `${sourceFile}::${docParam}`;
-        const limit = knownMissingReadDocLimits.get(key) ?? 0;
-        const seen = (missingReadDocCounts.get(key) ?? 0) + 1;
-        missingReadDocCounts.set(key, seen);
-        assert.ok(
-          seen <= limit,
-          `${sourceFile}: broken read.html?doc target "${docParam}" (count ${seen} exceeds allowed legacy cap ${limit})`,
-        );
-      }
+      assert.ok(
+        fs.existsSync(docTarget),
+        `${sourceFile}: broken read.html?doc target "${docParam}"`,
+      );
     }
   }
 }
@@ -170,7 +154,7 @@ for (const file of topLevelHtml) {
     );
   }
 
-  for (const match of html.matchAll(/\b(?:href|src)=(["'])([^"']+)\1/gi)) {
+  for (const match of html.matchAll(/(?<![\w-])(?:href|src)=(["'])([^"']+)\1/gi)) {
     checkLocalTarget(file, decodeHtmlEntities(match[2]));
   }
 }
