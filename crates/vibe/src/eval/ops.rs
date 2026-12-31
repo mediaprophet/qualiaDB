@@ -15,7 +15,7 @@ pub(crate) fn lit(l: &Literal) -> Value {
         Literal::Int(n) => Value::I64(*n),
         Literal::UInt(n) => Value::U64(*n),
         Literal::Float(bits) => Value::F64(f64::from_bits(*bits)),
-        Literal::Quantity { value, unit } => Value::Quantity(crate::value::Quantity {
+        Literal::Quantity { value, unit } => Value::quantity(crate::value::Quantity {
             value: f64::from_bits(*value),
             unit: unit.clone(),
         }),
@@ -233,23 +233,23 @@ pub(super) fn binop(op: BinOp, l: &Value, r: &Value, span: Span) -> Result<Value
             return Err(Diagnostic::new(DiagCode::E600, span, "division by zero"));
         }
         return match op {
-            BinOp::Add => Ok(Value::Quantity(crate::value::Quantity {
+            BinOp::Add => Ok(Value::quantity(crate::value::Quantity {
                 value: a.value + b.value,
                 unit: a.unit.clone(),
             })),
-            BinOp::Sub => Ok(Value::Quantity(crate::value::Quantity {
+            BinOp::Sub => Ok(Value::quantity(crate::value::Quantity {
                 value: a.value - b.value,
                 unit: a.unit.clone(),
             })),
-            BinOp::Mul => Ok(Value::Quantity(crate::value::Quantity {
+            BinOp::Mul => Ok(Value::quantity(crate::value::Quantity {
                 value: a.value * b.value,
                 unit: a.unit.clone(),
             })),
-            BinOp::Div => Ok(Value::Quantity(crate::value::Quantity {
+            BinOp::Div => Ok(Value::quantity(crate::value::Quantity {
                 value: a.value / b.value,
                 unit: a.unit.clone(),
             })),
-            BinOp::Rem => Ok(Value::Quantity(crate::value::Quantity {
+            BinOp::Rem => Ok(Value::quantity(crate::value::Quantity {
                 value: a.value % b.value,
                 unit: a.unit.clone(),
             })),
@@ -267,11 +267,11 @@ pub(super) fn binop(op: BinOp, l: &Value, r: &Value, span: Span) -> Result<Value
                 return Err(Diagnostic::new(DiagCode::E600, span, "division by zero"));
             }
             return match op {
-                BinOp::Mul => Ok(Value::Quantity(crate::value::Quantity {
+                BinOp::Mul => Ok(Value::quantity(crate::value::Quantity {
                     value: a.value * b,
                     unit: a.unit.clone(),
                 })),
-                BinOp::Div => Ok(Value::Quantity(crate::value::Quantity {
+                BinOp::Div => Ok(Value::quantity(crate::value::Quantity {
                     value: a.value / b,
                     unit: a.unit.clone(),
                 })),
@@ -287,7 +287,7 @@ pub(super) fn binop(op: BinOp, l: &Value, r: &Value, span: Span) -> Result<Value
     if let Value::Quantity(b) = r {
         if let Some(a) = l.as_f64() {
             return match op {
-                BinOp::Mul => Ok(Value::Quantity(crate::value::Quantity {
+                BinOp::Mul => Ok(Value::quantity(crate::value::Quantity {
                     value: a * b.value,
                     unit: b.unit.clone(),
                 })),

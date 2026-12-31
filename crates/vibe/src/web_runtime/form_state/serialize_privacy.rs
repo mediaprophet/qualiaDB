@@ -85,7 +85,7 @@ pub(crate) fn call_serialize_privacy(
                 let pred_iri = resolve_predicate_iri(&schema_base, k);
                 let p = fnv1a_64(pred_iri.as_bytes());
                 let o = hash_value_object(v);
-                quins.push(Value::QuinRef(QuinRef::from_quin(s, p, o, c)));
+                quins.push(Value::quin_ref(QuinRef::from_quin(s, p, o, c)));
             }
             Ok(Some(Value::List(quins)))
         }
@@ -178,10 +178,10 @@ pub(crate) fn call_serialize_privacy(
 
             for (field_id, val) in &mut values {
                 if !is_boundary_allowed(&policies, field_id, &boundary) {
-                    *val = Value::DisclosureDenied {
-                        capability: format!("disclosure.{boundary}.{field_id}"),
-                        reason: "redacted by four-boundary disclosure policy".to_string(),
-                    };
+                    *val = Value::disclosure_denied(
+                        format!("disclosure.{boundary}.{field_id}"),
+                        "redacted by four-boundary disclosure policy",
+                    );
                 }
             }
 

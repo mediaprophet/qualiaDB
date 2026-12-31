@@ -6,10 +6,12 @@
 
 use crate::bind::Host;
 use crate::budget::Budget;
-use crate::bytecode::op::{Chunk, Const, Op};
+use crate::bytecode::op::{Chunk, Op};
+use crate::bytecode::task_admission::VerifiedChunk;
 use crate::error::{DiagCode, Diagnostic};
 use crate::extension_registry::{
     route_call, CallExecutionContext, DispatchOutcome, ExtensionRegistry, PreparedCallCache,
+    RegistryRef,
 };
 use crate::span::Span;
 use crate::value::{EnumValue, Value};
@@ -43,6 +45,8 @@ pub enum VmError {
     TypeMismatch(&'static str),
     /// No return value on the stack when one was expected.
     NoReturnValue,
+    /// User call depth exceeded the deterministic VM limit.
+    CallDepthExceeded,
 }
 
 impl std::fmt::Display for VmError {
@@ -60,6 +64,7 @@ impl std::fmt::Display for VmError {
             Self::BudgetExhausted => write!(f, "vm: budget exhausted"),
             Self::TypeMismatch(what) => write!(f, "vm: type mismatch: {what}"),
             Self::NoReturnValue => write!(f, "vm: no return value"),
+            Self::CallDepthExceeded => write!(f, "vm: call depth exceeded"),
         }
     }
 }
@@ -72,19 +77,23 @@ impl From<Diagnostic> for VmError {
     }
 }
 
-const MAX_STACK: usize = 1024;
+const MAX_STACK: usize = 16_384;
+/// Deterministic upper bound on nested user function calls.
+pub const MAX_CALL_DEPTH: usize = 1024;
+const INLINE_HOST_ARGS: usize = 8;
 
 /// The virtual machine.
 pub struct Vm<'a, H: Host> {
     chunk: &'a Chunk,
+    verified: Option<VerifiedChunk<'a>>,
     host: &'a mut H,
     budget: Budget,
-    /// Value stack.
+    /// Shared value stack holding frame locals and operand values.
     stack: Vec<Value>,
-    /// Call frames: each frame has its own locals array.
-    frames: Vec<Frame>,
-    /// Generational extension registry (`Stage S6`).
-    extension_registry: ExtensionRegistry<'a>,
+    /// Iterative call frames indexed by `base_sp` offsets into `stack`.
+    frames: Vec<CallFrame>,
+    /// Generational extension registry (`Stage S6`), lazily copy-on-write from `builtin_providers()`.
+    extension_registry: RegistryRef<'a>,
     /// Zero-heap prepared call handle cache (`Stage S6`).
     prepared_cache: PreparedCallCache,
     /// Active extension execution context.
@@ -95,24 +104,27 @@ pub struct Vm<'a, H: Host> {
     last_extension_outcome: Option<DispatchOutcome>,
 }
 
-/// A call frame.
-struct Frame {
-    /// Code offset (return address).
+/// An iterative call frame backed by a slice of `Vm::stack`.
+struct CallFrame {
+    /// Code offset (return address) in the caller.
     return_pc: usize,
-    /// Local variable slots for this frame.
-    locals: Vec<Value>,
+    /// Stack index where slot 0 of this frame's locals resides.
+    base_sp: usize,
+    /// Number of local slots owned by this frame.
+    local_count: usize,
 }
 
 impl<'a, H: Host> Vm<'a, H> {
-    /// Create a new VM for executing the given chunk.
+    /// Create a new VM for executing the given chunk (validates lazily once).
     pub fn new(chunk: &'a Chunk, host: &'a mut H, budget: Budget) -> Self {
         Self {
             chunk,
+            verified: None,
             host,
             budget,
             stack: Vec::with_capacity(256),
             frames: Vec::new(),
-            extension_registry: ExtensionRegistry::with_builtin_providers(),
+            extension_registry: RegistryRef::shared_builtin(),
             prepared_cache: PreparedCallCache::new(),
             call_context: CallExecutionContext {
                 actor_did_hash: q_hash_str("did:q42:local_vm"),
@@ -123,6 +135,13 @@ impl<'a, H: Host> Vm<'a, H> {
             sentinel_gate: None,
             last_extension_outcome: None,
         }
+    }
+
+    /// Create a new VM from an already-admitted [`VerifiedChunk`], skipping re-validation.
+    pub fn from_verified(verified: VerifiedChunk<'a>, host: &'a mut H, budget: Budget) -> Self {
+        let mut vm = Self::new(verified.chunk(), host, budget);
+        vm.verified = Some(verified);
+        vm
     }
 
     /// Configures governed extension execution (`CallExecutionContext` + optional `SentinelPolicyGate`).
@@ -136,9 +155,16 @@ impl<'a, H: Host> Vm<'a, H> {
         self
     }
 
-    /// Mutable reference to the VM's `ExtensionRegistry`.
+    /// Reference to the VM's `ExtensionRegistry`.
+    #[inline]
+    pub fn extension_registry(&self) -> &ExtensionRegistry<'a> {
+        self.extension_registry.as_registry()
+    }
+
+    /// Mutable reference to the VM's `ExtensionRegistry` (clones cached built-ins on first mutation).
+    #[inline]
     pub fn extension_registry_mut(&mut self) -> &mut ExtensionRegistry<'a> {
-        &mut self.extension_registry
+        self.extension_registry.make_mut()
     }
 
     /// Returns the most recent extension `DispatchOutcome` (receipt + audit `NQuin48`s), if any.
@@ -146,101 +172,155 @@ impl<'a, H: Host> Vm<'a, H> {
         self.last_extension_outcome.as_ref()
     }
 
+    #[inline]
+    fn ensure_verified(&mut self) -> Result<VerifiedChunk<'a>, VmError> {
+        if let Some(v) = self.verified {
+            return Ok(v);
+        }
+        let v = VerifiedChunk::new(self.chunk)?;
+        self.verified = Some(v);
+        Ok(v)
+    }
+
     /// Execute the chunk's top-level preamble and return the last value on the stack.
     pub fn run(&mut self) -> Result<Value, VmError> {
-        super::task_admission::validate(self.chunk)?;
-        let mut pc: usize = 0;
-        // Top-level locals.
-        let top_locals = vec![Value::Null; self.chunk.top_locals as usize];
-        self.frames.push(Frame {
+        let verified = self.ensure_verified()?;
+        let entry_depth = self.frames.len();
+        let entry_sp = self.stack.len();
+        let top_locals = self.chunk.top_locals as usize;
+        let frame_end = entry_sp
+            .checked_add(top_locals)
+            .ok_or(VmError::StackOverflow)?;
+        if frame_end > MAX_STACK {
+            return Err(VmError::StackOverflow);
+        }
+        self.stack.resize(frame_end, Value::Null);
+        self.frames.push(CallFrame {
             return_pc: usize::MAX,
-            locals: top_locals,
+            base_sp: entry_sp,
+            local_count: top_locals,
+        });
+        let res = self.exec_loop(0, entry_depth, true, verified);
+        self.frames.truncate(entry_depth);
+        self.stack.truncate(entry_sp);
+        res
+    }
+
+    /// Execute a specific user function by index with the given arguments.
+    pub fn call_function(&mut self, fn_idx: u16, args: &[Value]) -> Result<Value, VmError> {
+        let verified = self.ensure_verified()?;
+        let entry_depth = self.frames.len();
+        let entry_sp = self.stack.len();
+        if entry_depth >= MAX_CALL_DEPTH {
+            return Err(VmError::CallDepthExceeded);
+        }
+        let (param_count, local_count, code_offset, budget_steps) = {
+            let meta = self
+                .chunk
+                .functions
+                .get(fn_idx as usize)
+                .ok_or(VmError::InvalidFunction(fn_idx))?;
+            (
+                meta.param_count as usize,
+                meta.local_count as usize,
+                meta.code_offset as usize,
+                meta.budget_steps,
+            )
+        };
+
+        if budget_steps > 0 {
+            self.budget.steps_left = self.budget.steps_left.min(budget_steps);
+        }
+
+        let frame_end = entry_sp
+            .checked_add(local_count)
+            .ok_or(VmError::StackOverflow)?;
+        if frame_end > MAX_STACK {
+            return Err(VmError::StackOverflow);
+        }
+        let keep = args.len().min(param_count).min(local_count);
+        for arg in &args[..keep] {
+            self.stack.push(arg.clone());
+        }
+        self.stack.resize(frame_end, Value::Null);
+        self.frames.push(CallFrame {
+            return_pc: usize::MAX,
+            base_sp: entry_sp,
+            local_count,
         });
 
+        let res = self.exec_loop(code_offset, entry_depth, false, verified);
+        self.frames.truncate(entry_depth);
+        self.stack.truncate(entry_sp);
+        res
+    }
+
+    fn exec_loop(
+        &mut self,
+        mut pc: usize,
+        entry_depth: usize,
+        top_level: bool,
+        verified: VerifiedChunk<'a>,
+    ) -> Result<Value, VmError> {
         loop {
             self.budget.tick(Span::new(0, 0)).map_err(VmError::from)?;
             let op_byte = self.read_u8(&mut pc)?;
             let op = Op::from_byte(op_byte).ok_or(VmError::InvalidOpcode(op_byte))?;
 
-            // Return at top level means "return the top of stack".
-            if op == Op::Return {
-                self.frames.pop();
-                break;
-            }
-            if op == Op::ReturnNull {
-                self.frames.pop();
-                self.push(Value::Null)?;
-                break;
-            }
-
-            self.exec_op(op, &mut pc)?;
-
-            if op == Op::Halt {
-                break;
-            }
-        }
-
-        // Return the last value on the stack, or Null.
-        if let Some(v) = self.stack.pop() {
-            Ok(v)
-        } else {
-            Ok(Value::Null)
-        }
-    }
-
-    /// Execute a specific user function by index with the given arguments.
-    pub fn call_function(&mut self, fn_idx: u16, args: &[Value]) -> Result<Value, VmError> {
-        super::task_admission::validate(self.chunk)?;
-        let meta = self
-            .chunk
-            .functions
-            .get(fn_idx as usize)
-            .ok_or(VmError::InvalidFunction(fn_idx))?
-            .clone();
-
-        if meta.budget_steps > 0 {
-            self.budget.steps_left = self.budget.steps_left.min(meta.budget_steps);
-        }
-
-        let mut locals = vec![Value::Null; meta.local_count as usize];
-        for (i, arg) in args.iter().enumerate() {
-            if i < meta.param_count as usize && i < locals.len() {
-                locals[i] = arg.clone();
-            }
-        }
-
-        // Set up frame and jump to function code.
-        self.frames.push(Frame {
-            return_pc: usize::MAX,
-            locals,
-        });
-
-        let mut pc = meta.code_offset as usize;
-        self.exec_function_body(&mut pc)
-    }
-
-    fn exec_function_body(&mut self, pc: &mut usize) -> Result<Value, VmError> {
-        loop {
-            self.budget.tick(Span::new(0, 0)).map_err(VmError::from)?;
-            let op_byte = self.read_u8(pc)?;
-            let op = Op::from_byte(op_byte).ok_or(VmError::InvalidOpcode(op_byte))?;
-
             match op {
+                Op::CallUser => {
+                    let fn_idx = self.read_u16(&mut pc)?;
+                    let argc = self.read_u8(&mut pc)? as usize;
+                    self.push_user_frame(fn_idx, argc, &mut pc)?;
+                }
                 Op::Return => {
-                    let v = self.pop()?;
-                    self.frames.pop();
-                    return Ok(v);
+                    let is_entry = self.frames.len() == entry_depth + 1;
+                    if is_entry && top_level {
+                        let base = self.operand_base();
+                        return Ok(if self.stack.len() > base {
+                            self.stack.pop().unwrap_or(Value::Null)
+                        } else {
+                            Value::Null
+                        });
+                    }
+                    let ret_val = self.pop()?;
+                    let frame = self.frames.pop().ok_or(VmError::StackUnderflow)?;
+                    self.stack.truncate(frame.base_sp);
+                    if is_entry {
+                        return Ok(ret_val);
+                    }
+                    pc = frame.return_pc;
+                    self.push(ret_val)?;
                 }
                 Op::ReturnNull => {
-                    self.frames.pop();
-                    return Ok(Value::Null);
+                    let is_entry = self.frames.len() == entry_depth + 1;
+                    let frame = self.frames.pop().ok_or(VmError::StackUnderflow)?;
+                    self.stack.truncate(frame.base_sp);
+                    if is_entry {
+                        return Ok(Value::Null);
+                    }
+                    pc = frame.return_pc;
+                    self.push(Value::Null)?;
                 }
-                _ => self.exec_op(op, pc)?,
+                Op::Halt if top_level && self.frames.len() == entry_depth + 1 => {
+                    let base = self.operand_base();
+                    return Ok(if self.stack.len() > base {
+                        self.stack.pop().unwrap_or(Value::Null)
+                    } else {
+                        Value::Null
+                    });
+                }
+                _ => self.exec_op(op, &mut pc, verified)?,
             }
         }
     }
 
-    fn exec_op(&mut self, op: Op, pc: &mut usize) -> Result<(), VmError> {
+    fn exec_op(
+        &mut self,
+        op: Op,
+        pc: &mut usize,
+        verified: VerifiedChunk<'a>,
+    ) -> Result<(), VmError> {
         match op {
             Op::PushNull => self.push(Value::Null),
             Op::PushBool => {
@@ -262,20 +342,20 @@ impl<'a, H: Host> Vm<'a, H> {
             Op::PushQuantity => {
                 let bits = self.read_u64(pc)?;
                 let idx = self.read_u16(pc)?;
-                let unit = self.get_string_const(idx)?;
-                self.push(Value::Quantity(crate::value::Quantity {
+                let unit = verified.get_string_const_ref(idx)?.to_owned();
+                self.push(Value::quantity(crate::value::Quantity {
                     value: f64::from_bits(bits),
                     unit,
                 }))
             }
             Op::PushString => {
                 let idx = self.read_u16(pc)?;
-                let s = self.get_string_const(idx)?;
+                let s = verified.get_string_const_ref(idx)?.to_owned();
                 self.push(Value::String(s))
             }
             Op::PushIri => {
                 let idx = self.read_u16(pc)?;
-                let s = self.get_iri_const(idx)?;
+                let s = verified.get_iri_const_ref(idx)?.to_owned();
                 self.push(Value::Iri(s))
             }
             Op::LoadVar => {
@@ -405,22 +485,17 @@ impl<'a, H: Host> Vm<'a, H> {
             Op::CallHost => {
                 let path_idx = self.read_u16(pc)?;
                 let argc = self.read_u8(pc)? as usize;
-                self.call_host(path_idx, argc, 0)
+                self.call_host(verified, path_idx, argc, 0)
             }
             Op::CallHostNamed => {
                 let path_idx = self.read_u16(pc)?;
                 let pos_argc = self.read_u8(pc)? as usize;
                 let named_pairs = self.read_u8(pc)? as usize;
-                self.call_host(path_idx, pos_argc, named_pairs)
+                self.call_host(verified, path_idx, pos_argc, named_pairs)
             }
-            Op::CallUser => {
-                let fn_idx = self.read_u16(pc)?;
-                let argc = self.read_u8(pc)? as usize;
-                self.call_user(fn_idx, argc, pc)
-            }
+            Op::CallUser => Err(VmError::InvalidOpcode(Op::CallUser as u8)),
             Op::Return => {
-                // Handled in exec_function_body, but for top-level it's a no-op.
-                // Pop the return value and push it back (it stays on stack).
+                // Handled in exec_loop.
                 Ok(())
             }
             Op::ReturnNull => Ok(()),
@@ -451,11 +526,11 @@ impl<'a, H: Host> Vm<'a, H> {
             }
             Op::GetMember => {
                 let name_idx = self.read_u16(pc)?;
-                let name = self.get_string_const(name_idx)?;
+                let name = verified.get_string_const_ref(name_idx)?;
                 let recv = self.pop()?;
                 match recv {
                     Value::Record(fields) => {
-                        let v = fields.get(&name).cloned().unwrap_or(Value::Null);
+                        let v = fields.get(name).cloned().unwrap_or(Value::Null);
                         self.push(v)
                     }
                     _ => Err(VmError::TypeMismatch("member access on non-record")),
@@ -527,8 +602,8 @@ impl<'a, H: Host> Vm<'a, H> {
                 let enum_idx = self.read_u16(pc)?;
                 let var_idx = self.read_u16(pc)?;
                 let arity = self.read_u8(pc)? as usize;
-                let enum_name = self.get_string_const(enum_idx)?;
-                let variant_name = self.get_string_const(var_idx)?;
+                let enum_name = verified.get_string_const_ref(enum_idx)?;
+                let variant_name = verified.get_string_const_ref(var_idx)?;
                 let v = self.pop()?;
                 let matched = matches!(
                     v,
@@ -559,9 +634,9 @@ impl<'a, H: Host> Vm<'a, H> {
             }
             Op::HasMember => {
                 let key_idx = self.read_u16(pc)?;
-                let key = self.get_string_const(key_idx)?;
+                let key = verified.get_string_const_ref(key_idx)?;
                 let v = self.pop()?;
-                let matched = matches!(v, Value::Record(ref r) if r.contains_key(&key));
+                let matched = matches!(v, Value::Record(ref r) if r.contains_key(key));
                 self.push(Value::Bool(matched))
             }
             Op::IsListLen => {
@@ -579,18 +654,18 @@ impl<'a, H: Host> Vm<'a, H> {
                 let enum_idx = self.read_u16(pc)?;
                 let var_idx = self.read_u16(pc)?;
                 let argc = self.read_u8(pc)? as usize;
-                let enum_name = self.get_string_const(enum_idx)?;
-                let variant_name = self.get_string_const(var_idx)?;
+                let enum_name = verified.get_string_const_ref(enum_idx)?;
+                let variant_name = verified.get_string_const_ref(var_idx)?;
                 let mut payload = Vec::with_capacity(argc);
                 for _ in 0..argc {
                     payload.push(self.pop()?);
                 }
                 payload.reverse();
-                self.push(Value::Enum(EnumValue::with_payload(
-                    &enum_name,
-                    &variant_name,
+                self.push(Value::Enum(Box::new(EnumValue::with_payload(
+                    enum_name,
+                    variant_name,
                     payload,
-                )))
+                ))))
             }
             Op::MakeOk => {
                 let v = self.pop()?;
@@ -606,6 +681,14 @@ impl<'a, H: Host> Vm<'a, H> {
 
     // ── Stack helpers ────────────────────────────────────────────
 
+    #[inline]
+    fn operand_base(&self) -> usize {
+        self.frames
+            .last()
+            .map_or(0, |f| f.base_sp + f.local_count)
+    }
+
+    #[inline]
     fn push(&mut self, v: Value) -> Result<(), VmError> {
         if self.stack.len() >= MAX_STACK {
             return Err(VmError::StackOverflow);
@@ -614,16 +697,25 @@ impl<'a, H: Host> Vm<'a, H> {
         Ok(())
     }
 
+    #[inline]
     fn pop(&mut self) -> Result<Value, VmError> {
+        if self.stack.len() <= self.operand_base() {
+            return Err(VmError::StackUnderflow);
+        }
         self.stack.pop().ok_or(VmError::StackUnderflow)
     }
 
+    #[inline]
     fn peek(&self) -> Result<&Value, VmError> {
+        if self.stack.len() <= self.operand_base() {
+            return Err(VmError::StackUnderflow);
+        }
         self.stack.last().ok_or(VmError::StackUnderflow)
     }
 
     // ── Code reading ─────────────────────────────────────────────
 
+    #[inline]
     fn read_u8(&self, pc: &mut usize) -> Result<u8, VmError> {
         if *pc >= self.chunk.code.len() {
             return Err(VmError::CodeOutOfBounds);
@@ -655,41 +747,29 @@ impl<'a, H: Host> Vm<'a, H> {
         Ok(u64::from_le_bytes(bytes))
     }
 
-    // ── Constant pool ────────────────────────────────────────────
-
-    fn get_string_const(&self, idx: u16) -> Result<String, VmError> {
-        match self.chunk.constants.get(idx as usize) {
-            Some(Const::String(s)) => Ok(s.clone()),
-            Some(Const::Iri(s)) => Ok(s.clone()),
-            None => Err(VmError::InvalidConstant(idx)),
-        }
-    }
-
-    fn get_iri_const(&self, idx: u16) -> Result<String, VmError> {
-        match self.chunk.constants.get(idx as usize) {
-            Some(Const::Iri(s)) => Ok(s.clone()),
-            Some(Const::String(s)) => Ok(s.clone()),
-            None => Err(VmError::InvalidConstant(idx)),
-        }
-    }
-
     // ── Locals ───────────────────────────────────────────────────
 
     fn load_local(&self, slot: u16) -> Result<Value, VmError> {
         let frame = self.frames.last().ok_or(VmError::StackUnderflow)?;
-        frame
-            .locals
-            .get(slot as usize)
+        if slot as usize >= frame.local_count {
+            return Err(VmError::InvalidLocal(slot));
+        }
+        self.stack
+            .get(frame.base_sp + slot as usize)
             .cloned()
             .ok_or(VmError::InvalidLocal(slot))
     }
 
     fn store_local(&mut self, slot: u16, value: Value) -> Result<(), VmError> {
-        let frame = self.frames.last_mut().ok_or(VmError::StackUnderflow)?;
-        if slot as usize >= frame.locals.len() {
+        let frame = self.frames.last().ok_or(VmError::StackUnderflow)?;
+        if slot as usize >= frame.local_count {
             return Err(VmError::InvalidLocal(slot));
         }
-        frame.locals[slot as usize] = value;
+        let idx = frame.base_sp + slot as usize;
+        if idx >= self.stack.len() {
+            return Err(VmError::InvalidLocal(slot));
+        }
+        self.stack[idx] = value;
         Ok(())
     }
 
@@ -715,7 +795,7 @@ impl<'a, H: Host> Vm<'a, H> {
             (Value::I64(x), Value::U64(y)) => Value::I64(i64f(x, y as i64)),
             (Value::U64(x), Value::I64(y)) => Value::I64(i64f(x as i64, y)),
             (Value::Quantity(x), Value::Quantity(y)) if x.unit == y.unit => {
-                Value::Quantity(crate::value::Quantity {
+                Value::quantity(crate::value::Quantity {
                     value: f64f(x.value, y.value),
                     unit: x.unit,
                 })
@@ -845,110 +925,146 @@ impl<'a, H: Host> Vm<'a, H> {
 
     fn call_host(
         &mut self,
+        verified: VerifiedChunk<'a>,
         path_idx: u16,
         pos_argc: usize,
         named_pairs: usize,
     ) -> Result<(), VmError> {
-        let mut named_args = Vec::with_capacity(named_pairs);
+        let op_base = self.operand_base();
+        let needed = named_pairs
+            .checked_mul(2)
+            .and_then(|n| n.checked_add(pos_argc))
+            .ok_or(VmError::StackUnderflow)?;
+        if self.stack.len().saturating_sub(op_base) < needed {
+            return Err(VmError::StackUnderflow);
+        }
+
+        if named_pairs == 0 {
+            return self.finish_host_call(verified, path_idx, pos_argc, &[]);
+        }
+
+        if named_pairs <= INLINE_HOST_ARGS {
+            let mut named_inline: [(String, Value); INLINE_HOST_ARGS] = [
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+                (String::new(), Value::Null),
+            ];
+            for i in (0..named_pairs).rev() {
+                let val = self.pop()?;
+                let key = match self.pop()? {
+                    Value::String(k) => k,
+                    _ => return Err(VmError::TypeMismatch("named argument key")),
+                };
+                named_inline[i] = (key, val);
+            }
+            return self.finish_host_call(verified, path_idx, pos_argc, &named_inline[..named_pairs]);
+        }
+
+        let mut named_heap = Vec::with_capacity(named_pairs);
         for _ in 0..named_pairs {
             let val = self.pop()?;
             let key = match self.pop()? {
                 Value::String(k) => k,
                 _ => return Err(VmError::TypeMismatch("named argument key")),
             };
-            named_args.push((key, val));
+            named_heap.push((key, val));
         }
-        named_args.reverse();
+        named_heap.reverse();
+        self.finish_host_call(verified, path_idx, pos_argc, &named_heap)
+    }
 
-        let mut pos_args = Vec::with_capacity(pos_argc);
-        for _ in 0..pos_argc {
-            pos_args.push(self.pop()?);
-        }
-        pos_args.reverse();
-
+    fn finish_host_call(
+        &mut self,
+        verified: VerifiedChunk<'a>,
+        path_idx: u16,
+        pos_argc: usize,
+        named_args: &[(String, Value)],
+    ) -> Result<(), VmError> {
+        let pos_start = self.stack.len() - pos_argc;
         if path_idx == 0xFFFF {
+            self.stack.truncate(pos_start);
             let _callee = self.pop()?;
-            self.push(Value::Null)?;
-            return Ok(());
+            return self.push(Value::Null);
         }
 
-        let path = self.get_string_const(path_idx)?;
+        let path = verified.get_string_const_ref(path_idx)?;
         let span = Span::new(0, 0);
 
-        let result = route_call(
-            self.host,
-            &self.extension_registry,
-            &mut self.prepared_cache,
-            &self.call_context,
-            self.sentinel_gate.as_deref_mut(),
-            &mut self.last_extension_outcome,
-            &mut self.budget,
-            &path,
-            &pos_args,
-            &named_args,
-            span,
-        )?;
+        let call_res = {
+            let pos_args = &self.stack[pos_start..];
+            route_call(
+                self.host,
+                self.extension_registry.as_registry(),
+                &mut self.prepared_cache,
+                &self.call_context,
+                self.sentinel_gate.as_deref_mut(),
+                &mut self.last_extension_outcome,
+                &mut self.budget,
+                path,
+                pos_args,
+                named_args,
+                span,
+            )
+        };
+        self.stack.truncate(pos_start);
+        let result = call_res?;
         self.push(result)
     }
 
-    fn call_user(&mut self, fn_idx: u16, argc: usize, pc: &mut usize) -> Result<(), VmError> {
-        let meta = self
-            .chunk
-            .functions
-            .get(fn_idx as usize)
-            .ok_or(VmError::InvalidFunction(fn_idx))?
-            .clone();
+    fn push_user_frame(&mut self, fn_idx: u16, argc: usize, pc: &mut usize) -> Result<(), VmError> {
+        if self.frames.len() >= MAX_CALL_DEPTH {
+            return Err(VmError::CallDepthExceeded);
+        }
+        let (param_count, local_count, code_offset, budget_steps) = {
+            let meta = self
+                .chunk
+                .functions
+                .get(fn_idx as usize)
+                .ok_or(VmError::InvalidFunction(fn_idx))?;
+            (
+                meta.param_count as usize,
+                meta.local_count as usize,
+                meta.code_offset as usize,
+                meta.budget_steps,
+            )
+        };
 
-        if meta.budget_steps > 0 {
-            self.budget.steps_left = self.budget.steps_left.min(meta.budget_steps);
+        if budget_steps > 0 {
+            self.budget.steps_left = self.budget.steps_left.min(budget_steps);
         }
 
-        // Pop arguments in reverse.
-        let mut args = Vec::with_capacity(argc);
-        for _ in 0..argc {
-            args.push(self.pop()?);
+        let caller_op_base = self.operand_base();
+        let available_args = self.stack.len().saturating_sub(caller_op_base);
+        if argc > available_args {
+            return Err(VmError::StackUnderflow);
         }
-        args.reverse();
-
-        // Set up new frame.
-        let mut locals = vec![Value::Null; meta.local_count as usize];
-        for (i, arg) in args.iter().enumerate() {
-            if i < meta.param_count as usize && i < locals.len() {
-                locals[i] = arg.clone();
-            }
+        let base_sp = self.stack.len() - argc;
+        let keep = param_count.min(local_count);
+        if argc > keep {
+            self.stack.truncate(base_sp + keep);
+        }
+        let frame_end = base_sp
+            .checked_add(local_count)
+            .ok_or(VmError::StackOverflow)?;
+        if frame_end > MAX_STACK {
+            return Err(VmError::StackOverflow);
+        }
+        if self.stack.len() < frame_end {
+            self.stack.resize(frame_end, Value::Null);
         }
 
         let return_pc = *pc;
-        self.frames.push(Frame { return_pc, locals });
-
-        // Jump to function code.
-        *pc = meta.code_offset as usize;
-
-        // Execute function body until Return.
-        // We need to run the function inline and then restore pc.
-        loop {
-            self.budget.tick(Span::new(0, 0)).map_err(VmError::from)?;
-            let op_byte = self.read_u8(pc)?;
-            let op = Op::from_byte(op_byte).ok_or(VmError::InvalidOpcode(op_byte))?;
-
-            match op {
-                Op::Return => {
-                    let v = self.pop()?;
-                    let frame = self.frames.pop().ok_or(VmError::StackUnderflow)?;
-                    *pc = frame.return_pc;
-                    self.push(v)?;
-                    break;
-                }
-                Op::ReturnNull => {
-                    let frame = self.frames.pop().ok_or(VmError::StackUnderflow)?;
-                    *pc = frame.return_pc;
-                    self.push(Value::Null)?;
-                    break;
-                }
-                _ => self.exec_op(op, pc)?,
-            }
-        }
-
+        self.frames.push(CallFrame {
+            return_pc,
+            base_sp,
+            local_count,
+        });
+        *pc = code_offset;
         Ok(())
     }
 }

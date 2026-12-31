@@ -42,11 +42,11 @@ impl Work {
                 self.value(p, depth + 1)?;
                 self.value(o, depth + 1)?;
             }
-            Value::Reified { s, p, o, r } => {
-                self.value(s, depth + 1)?;
-                self.value(p, depth + 1)?;
-                self.value(o, depth + 1)?;
-                self.value(r, depth + 1)?;
+            Value::Reified(q) => {
+                self.value(&q.s, depth + 1)?;
+                self.value(&q.p, depth + 1)?;
+                self.value(&q.o, depth + 1)?;
+                self.value(&q.r, depth + 1)?;
             }
             Value::Ok(item) | Value::Err(item) => self.value(item, depth + 1)?,
             Value::Enum(item) => {
@@ -54,9 +54,9 @@ impl Work {
                     self.value(value, depth + 1)?;
                 }
             }
-            Value::Lambda { params, body } => {
-                self.take(params.len(), depth)?;
-                self.expression(body, depth + 1)?;
+            Value::Lambda(lam) => {
+                self.take(lam.params.len(), depth)?;
+                self.expression(&lam.body, depth + 1)?;
             }
             Value::Frame(frame) => {
                 self.take(frame.origin.len(), depth)?;

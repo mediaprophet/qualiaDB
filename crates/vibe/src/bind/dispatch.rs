@@ -98,7 +98,7 @@ pub fn dispatch<H: Host>(
         "time.now" => host.time_now(span),
         "instant.to_unix_secs" => {
             let inst = match args.first() {
-                Some(Value::Instant(i)) => i.clone(),
+                Some(Value::Instant(i)) => i,
                 _ => {
                     return Err(Diagnostic::new(
                         DiagCode::E100,
@@ -111,7 +111,7 @@ pub fn dispatch<H: Host>(
         }
         "instant.to_unix_nanos" => {
             let inst = match args.first() {
-                Some(Value::Instant(i)) => i.clone(),
+                Some(Value::Instant(i)) => i,
                 _ => {
                     return Err(Diagnostic::new(
                         DiagCode::E100,

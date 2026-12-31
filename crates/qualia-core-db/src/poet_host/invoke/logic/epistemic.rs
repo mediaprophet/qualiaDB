@@ -57,7 +57,7 @@ fn compile_term_quin(args: &Value) -> Option<NQuin> {
     };
     let body = match rec.get("body") {
         Some(Value::String(s) | Value::Iri(s)) => s.as_bytes(),
-        Some(Value::Prefixed(_, l)) => l.as_bytes(),
+        Some(Value::Prefixed(pair)) => pair.1.as_bytes(),
         _ => b"vibe:claim",
     };
     let subject = generate_60bit_token(b"vibe:agent");

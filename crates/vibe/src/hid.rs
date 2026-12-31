@@ -229,7 +229,7 @@ impl InboundEvent {
             match &self.payload {
                 EventPayload::Empty => Value::Null,
                 EventPayload::Inline(m) => Value::Record(m.clone()),
-                EventPayload::FatBuffer(ar) => Value::AssetRef(ar.clone()),
+                EventPayload::FatBuffer(ar) => Value::AssetRef(Box::new(ar.clone())),
             },
         );
         if let Some(lease) = self.capability_lease {

@@ -257,12 +257,7 @@ pub fn decode_chunk(data: &[u8]) -> Result<Chunk, ChunkDecodeError> {
     }
     let code = data[pos..pos + code_len].to_vec();
 
-    Ok(Chunk {
-        constants,
-        code,
-        functions,
-        top_locals,
-    })
+    Ok(Chunk::from_parts(constants, code, functions, top_locals))
 }
 
 #[cfg(test)]

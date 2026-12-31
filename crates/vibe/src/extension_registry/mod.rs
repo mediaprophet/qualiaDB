@@ -23,8 +23,8 @@ pub use etalon_vibe::{
 };
 pub use eval_router::{
     execute_prepared_value_call, is_extension_call_path, is_extension_namespace, route_call,
-    trap_to_diagnostic, try_prepare_path, PreparedCallCache, BUILTIN_EXTENSION_ALIASES,
-    BUILTIN_EXTENSION_IRIS,
+    trap_to_diagnostic, try_prepare_path, PreparedCallCache, RegistryRef,
+    BUILTIN_EXTENSION_ALIASES, BUILTIN_EXTENSION_IRIS,
 };
 pub use gpu_inference_providers::{
     oracle_governed_token_step, oracle_gpu_affine_f32, oracle_gpu_gemv4_f32,

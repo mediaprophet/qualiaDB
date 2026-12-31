@@ -23,7 +23,7 @@ pub fn call_quin<H: Host>(
             Value::U64(n) => Ok(*n),
             Value::I64(n) => Ok(*n as u64),
             Value::Iri(s) | Value::String(s) => Ok(host.hash_iri(s)),
-            Value::Prefixed(p, l) => Ok(host.hash_iri(&format!("{p}:{l}"))),
+            Value::Prefixed(pair) => Ok(host.hash_iri(&format!("{}:{}", pair.0, pair.1))),
             _ => Err(Diagnostic::new(
                 DiagCode::E100,
                 span,

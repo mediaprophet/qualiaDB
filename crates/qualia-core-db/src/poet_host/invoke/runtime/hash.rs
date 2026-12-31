@@ -7,9 +7,9 @@ use vibe::{DiagCode, Diagnostic, Span, Value};
 pub fn iri(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let s = match args {
         Value::String(s) | Value::Iri(s) => s.as_str(),
-        Value::Prefixed(p, l) => {
+        Value::Prefixed(pair) => {
             return Ok(Value::U64(generate_60bit_token(
-                format!("{p}:{l}").as_bytes(),
+                format!("{}:{}", pair.0, pair.1).as_bytes(),
             )))
         }
         _ => {

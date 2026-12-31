@@ -48,12 +48,34 @@ impl<'a, H: Host> Engine<'a, H> {
                 return Err(constraint_error());
             }
         }
-        let previous_aliases = env.aliases.clone();
+        let previous_aliases = (!program.imports.is_empty()).then(|| env.aliases.clone());
+        let previous_enums = program
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Enum(_)))
+            .then(|| env.enums.clone());
+        let previous_fields = program
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Field(_)))
+            .then(|| env.fields.clone());
+        let previous_materials = program
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Material(_)))
+            .then(|| env.materials.clone());
+        let previous_laws = program
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Law(_)))
+            .then(|| env.laws.clone());
         if let Err(diag) = populate_import_aliases(env, &program.imports) {
-            env.aliases = previous_aliases;
+            if let Some(prev) = previous_aliases {
+                env.aliases = prev;
+            }
             return Err(diag);
         }
-        let pinned_registry_gen = self.extension_registry.generation();
+        let pinned_registry_gen = self.extension_registry.as_registry().generation();
         let pinned_policy_gen = self
             .sentinel_gate
             .as_ref()
@@ -63,8 +85,22 @@ impl<'a, H: Host> Engine<'a, H> {
         let result = self.eval_program(program, env);
         self.program = previous_program;
         self.granted = previous_grants;
-        env.aliases = previous_aliases;
-        if self.extension_registry.generation() != pinned_registry_gen {
+        if let Some(prev) = previous_aliases {
+            env.aliases = prev;
+        }
+        if let Some(prev) = previous_enums {
+            env.enums = prev;
+        }
+        if let Some(prev) = previous_fields {
+            env.fields = prev;
+        }
+        if let Some(prev) = previous_materials {
+            env.materials = prev;
+        }
+        if let Some(prev) = previous_laws {
+            env.laws = prev;
+        }
+        if self.extension_registry.as_registry().generation() != pinned_registry_gen {
             return Err(crate::extension_registry::trap_to_diagnostic(
                 vibescript_abi::VibeTrap::StaleRegistryGeneration,
                 "task.program",

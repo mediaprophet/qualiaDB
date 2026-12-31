@@ -78,7 +78,7 @@ pub fn eval_input_step(args: &[Value], span: Span) -> Result<Value, Diagnostic> 
             if let Some(hi) = max_opt.and_then(Value::as_f64) {
                 next = next.min(hi);
             }
-            Ok(Value::Quantity(Quantity {
+            Ok(Value::quantity(Quantity {
                 value: next,
                 unit: q.unit.clone(),
             }))
@@ -111,9 +111,9 @@ pub fn eval_input_step(args: &[Value], span: Span) -> Result<Value, Diagnostic> 
             if let Some(hi) = max_secs {
                 next_secs = next_secs.min(hi);
             }
-            Ok(Value::Instant(Instant {
+            Ok(Value::instant(Instant {
                 secs: next_secs,
-                ..inst.clone()
+                ..(**inst).clone()
             }))
         }
         _ => Err(Diagnostic::new(

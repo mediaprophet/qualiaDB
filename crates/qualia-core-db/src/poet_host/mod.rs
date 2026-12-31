@@ -907,7 +907,7 @@ impl Host for PoetSnapshot {
                 ));
             }
         };
-        Ok(Value::Instant(vibe::Instant::unix(secs, 0)))
+        Ok(Value::instant(vibe::Instant::unix(secs, 0)))
     }
 
     /// Host environment — `WasmSandbox` on wasm32, `NativeDesktop`
@@ -997,7 +997,7 @@ impl Host for PoetSnapshot {
     ) -> Result<Value, Diagnostic> {
         let metadata = 0;
         let _parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
-        Ok(Value::QuinRef(vibe::QuinRef::from_raw(
+        Ok(Value::quin_ref(vibe::QuinRef::from_raw(
             subject, predicate, object, context, metadata, _parity,
         )))
     }

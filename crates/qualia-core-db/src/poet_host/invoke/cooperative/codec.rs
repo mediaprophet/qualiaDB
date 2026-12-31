@@ -17,7 +17,7 @@ pub(super) fn vibe_to_json(v: &Value) -> Option<serde_json::Value> {
         Value::U64(n) => Some(serde_json::json!(*n)),
         Value::F64(n) => serde_json::Number::from_f64(*n).map(serde_json::Value::Number),
         Value::String(s) | Value::Iri(s) => Some(serde_json::Value::String(s.clone())),
-        Value::Prefixed(p, l) => Some(serde_json::Value::String(format!("{p}:{l}"))),
+        Value::Prefixed(pair) => Some(serde_json::Value::String(format!("{}:{}", pair.0, pair.1))),
         Value::List(xs) => {
             let mut out = Vec::with_capacity(xs.len());
             for x in xs {

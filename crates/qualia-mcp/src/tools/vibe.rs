@@ -50,7 +50,7 @@ pub fn vibe_to_json(v: &vibe::Value) -> serde_json::Value {
         | vibe::Value::Iri(s)
         | vibe::Value::Blank(s)
         | vibe::Value::Var(s) => serde_json::json!(s),
-        vibe::Value::Prefixed(p, s) => serde_json::json!(format!("{p}:{s}")),
+        vibe::Value::Prefixed(pair) => serde_json::json!(format!("{}:{}", pair.0, pair.1)),
         vibe::Value::List(list) => {
             serde_json::Value::Array(list.iter().map(vibe_to_json).collect())
         }
@@ -69,11 +69,11 @@ pub fn vibe_to_json(v: &vibe::Value) -> serde_json::Value {
             "p": vibe_to_json(p),
             "o": vibe_to_json(o),
         }),
-        vibe::Value::Reified { s, p, o, r } => serde_json::json!({
-            "s": vibe_to_json(s),
-            "p": vibe_to_json(p),
-            "o": vibe_to_json(o),
-            "r": vibe_to_json(r),
+        vibe::Value::Reified(q) => serde_json::json!({
+            "s": vibe_to_json(&q.s),
+            "p": vibe_to_json(&q.p),
+            "o": vibe_to_json(&q.o),
+            "r": vibe_to_json(&q.r),
         }),
         vibe::Value::Instant(i) => serde_json::json!({
             "secs": i.secs,

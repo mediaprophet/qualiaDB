@@ -20,18 +20,19 @@ pub(super) fn dispatch<H: Host>(
             .find(|(k, _)| k == "take")
             .and_then(|(_, v)| v.as_i64())
             .unwrap_or(0) as u64;
-        let cell = std::mem::size_of::<Value>() as u64;
-        // Cover the result header and Vec growth up to twice the requested cells
-        // (minimum initial growth four). This is a conservative retained-result
-        // admission, separate from a concrete host's fixed workspace reservation.
+        let header = std::mem::size_of::<Value>() as u64;
+        let row_cell = (std::mem::size_of::<Value>() + std::mem::size_of::<crate::QuinRef>()) as u64;
+        // Cover the result header and Vec growth up to twice the requested rows
+        // (minimum initial growth four). Each canonical query row stores a boxed
+        // 48-byte QuinRef inside a 32-byte Value slot (no string/container children).
         let cells = if take == 0 {
             Some(0)
         } else {
             take.max(4).checked_mul(2)
         };
         let bytes = cells
-            .and_then(|n| n.checked_mul(cell))
-            .and_then(|n| n.checked_add(cell))
+            .and_then(|n| n.checked_mul(row_cell))
+            .and_then(|n| n.checked_add(header))
             .ok_or_else(|| {
                 Diagnostic::new(DiagCode::E400, span, "graph result workspace overflow")
             })?;
@@ -75,7 +76,8 @@ mod tests {
     #[test]
     fn query_results_charge_before_host_and_repeated_calls_exhaust() {
         let mut host = QueryHost::default();
-        let bytes = 9 * std::mem::size_of::<Value>() as u64;
+        let row_cell = (std::mem::size_of::<Value>() + std::mem::size_of::<crate::QuinRef>()) as u64;
+        let bytes = std::mem::size_of::<Value>() as u64 + 8 * row_cell;
         let mut budget = Budget {
             steps_left: 10,
             workspace_left: bytes * 2,

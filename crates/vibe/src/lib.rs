@@ -141,9 +141,10 @@ pub use unicode_ident::{
     validate_identifier, IdentifierPolicyError, MAX_IDENT_LEN,
 };
 pub use value::{
-    CausalRelation, ConservationQuantity, ConservationResult, DisclosureBoundary, Duration,
-    EnumValue, FieldRef, Frame, Instant, MaterialRef, Miscibility, Mixture, MixturePhase, Pose,
-    Quantity, QuinRef, SpeciesRef, TimeScale, Transform, Value, WorldLine,
+    CausalRelation, ConservationQuantity, ConservationResult, DisclosureBoundary,
+    DisclosureDeniedInfo, Duration, EnumValue, FieldRef, Frame, Instant, LambdaValue, MaterialRef,
+    Miscibility, Mixture, MixturePhase, Pose, Quantity, QuinRef, ReifiedQuad, SpeciesRef,
+    TimeScale, Transform, Value, WorldLine,
 };
 
 /// Parse, check, and evaluate a Pure cell (`= expr`).

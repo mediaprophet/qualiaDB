@@ -50,7 +50,7 @@ impl<'a, H: Host> Engine<'a, H> {
             }
             ExprKind::QueryVar(n) => Ok(Value::Var(n.clone())),
             ExprKind::Iri(s) => Ok(Value::Iri(s.clone())),
-            ExprKind::Prefixed(p, l) => Ok(Value::Prefixed(p.clone(), l.clone())),
+            ExprKind::Prefixed(p, l) => Ok(Value::prefixed(p.clone(), l.clone())),
             ExprKind::Blank(n) => Ok(Value::Blank(n.clone())),
             ExprKind::IfElse {
                 cond,
@@ -86,7 +86,7 @@ impl<'a, H: Host> Engine<'a, H> {
                             }
                         }
                         Value::F64(n) => Ok(Value::F64(-n)),
-                        Value::Quantity(q) => Ok(Value::Quantity(crate::value::Quantity {
+                        Value::Quantity(q) => Ok(Value::quantity(crate::value::Quantity {
                             value: -q.value,
                             unit: q.unit,
                         })),
@@ -124,7 +124,7 @@ impl<'a, H: Host> Engine<'a, H> {
                             .iter()
                             .any(|v| v.name == *name && v.payload.is_empty())
                         {
-                            return Ok(Value::Enum(EnumValue::unit(enum_name, name)));
+                            return Ok(Value::Enum(Box::new(EnumValue::unit(enum_name, name))));
                         }
                     }
                 }
@@ -192,12 +192,12 @@ impl<'a, H: Host> Engine<'a, H> {
                 predicate,
                 object,
                 reifier,
-            } => Ok(Value::Reified {
-                s: Box::new(self.eval_expr(subject, env)?),
-                p: Box::new(self.eval_expr(predicate, env)?),
-                o: Box::new(self.eval_expr(object, env)?),
-                r: Box::new(self.eval_expr(reifier, env)?),
-            }),
+            } => Ok(Value::reified(
+                self.eval_expr(subject, env)?,
+                self.eval_expr(predicate, env)?,
+                self.eval_expr(object, env)?,
+                self.eval_expr(reifier, env)?,
+            )),
             ExprKind::Index { recv, index } => {
                 let target = self.eval_expr(recv, env)?;
                 let raw_idx = self.eval_expr(index, env)?.as_i64().unwrap_or(0);
@@ -367,7 +367,7 @@ impl<'a, H: Host> Engine<'a, H> {
             ExprKind::Await(e) => {
                 let val = self.eval_expr(e, env)?;
                 if matches!(&val, Value::Record(record) if crate::task_scheduler::is_task_record(record))
-                    || matches!(&val, Value::Lambda { .. })
+                    || matches!(&val, Value::Lambda(_))
                 {
                     self.check_phase_capability("task.await", expr.span)?;
                 }
@@ -375,10 +375,7 @@ impl<'a, H: Host> Engine<'a, H> {
             }
             ExprKind::Lambda { params, body } => {
                 check_non_capturing(body, params, env, expr.span)?;
-                Ok(Value::Lambda {
-                    params: params.clone(),
-                    body: body.clone(),
-                })
+                Ok(Value::lambda(params.clone(), (**body).clone()))
             }
             ExprKind::Tween {
                 from,
@@ -455,7 +452,7 @@ impl<'a, H: Host> Engine<'a, H> {
         };
         match (&from_v, &to_v) {
             (Value::Quantity(qa), Value::Quantity(qb)) if qa.unit == qb.unit => {
-                Ok(Value::Quantity(crate::value::Quantity {
+                Ok(Value::quantity(crate::value::Quantity {
                     value: t,
                     unit: qa.unit.clone(),
                 }))

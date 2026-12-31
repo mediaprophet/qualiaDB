@@ -12,7 +12,7 @@ pub(crate) fn hash_val(v: &Value) -> Option<u64> {
         Value::U64(n) => Some(*n),
         Value::I64(n) => Some(*n as u64),
         Value::Iri(s) | Value::String(s) => Some(generate_60bit_token(s.as_bytes())),
-        Value::Prefixed(p, l) => Some(generate_60bit_token(format!("{p}:{l}").as_bytes())),
+        Value::Prefixed(pair) => Some(generate_60bit_token(format!("{}:{}", pair.0, pair.1).as_bytes())),
         Value::QuinRef(qr) => Some(qr.raw_fields()[0]),
         _ => None,
     }
@@ -48,8 +48,8 @@ pub(crate) fn value_to_quin(term: &Value, context: u64) -> Option<NQuin> {
                 parity,
             })
         }
-        Value::Reified { s, p, o, .. } => {
-            value_to_quin(&Value::Triple(s.clone(), p.clone(), o.clone()), context)
+        Value::Reified(q) => {
+            value_to_quin(&Value::Triple(Box::new(q.s.clone()), Box::new(q.p.clone()), Box::new(q.o.clone())), context)
         }
         _ => None,
     }
@@ -57,12 +57,12 @@ pub(crate) fn value_to_quin(term: &Value, context: u64) -> Option<NQuin> {
 
 /// Builds a reifier quin for `term`.
 pub(crate) fn reifier_quin(term: &Value, context: u64) -> Option<NQuin> {
-    let Value::Reified { s, p, o, r } = term else {
+    let Value::Reified(q) = term else {
         return None;
     };
-    let subject = hash_val(r)?;
+    let subject = hash_val(&q.r)?;
     let predicate = generate_60bit_token(RDF_REIFIES);
-    let object = hash_val(s)? ^ hash_val(p)? ^ hash_val(o)?;
+    let object = hash_val(&q.s)? ^ hash_val(&q.p)? ^ hash_val(&q.o)?;
     let metadata = 0;
     let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
     Some(NQuin {
@@ -78,7 +78,7 @@ pub(crate) fn reifier_quin(term: &Value, context: u64) -> Option<NQuin> {
 /// Local name of a shape `Value`.
 pub(crate) fn shape_local_name(shape: &Value) -> String {
     match shape {
-        Value::Prefixed(_, local) => local.clone(),
+        Value::Prefixed(pair) => pair.1.clone(),
         Value::Iri(s) | Value::String(s) => {
             s.rsplit(['#', '/', ':']).next().unwrap_or(s).to_string()
         }

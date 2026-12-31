@@ -418,6 +418,29 @@ impl QuinRef {
     }
 }
 
+/// Boxed RDF-star reified quad keeping `Value` compact while preserving full `Value` terms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReifiedQuad {
+    pub s: Value,
+    pub p: Value,
+    pub o: Value,
+    pub r: Value,
+}
+
+/// Boxed payload for a non-capturing lambda expression.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LambdaValue {
+    pub params: Vec<String>,
+    pub body: crate::ast::Expr,
+}
+
+/// Boxed payload for a credentialed disclosure refusal (T55).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DisclosureDeniedInfo {
+    pub capability: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Null,
@@ -428,77 +451,122 @@ pub enum Value {
     String(String),
     Iri(String),
     Blank(String),
-    Prefixed(String, String),
+    Prefixed(Box<(String, String)>),
     Var(String),
     List(Vec<Value>),
     Record(BTreeMap<String, Value>),
     Triple(Box<Value>, Box<Value>, Box<Value>),
-    Reified {
-        s: Box<Value>,
-        p: Box<Value>,
-        o: Box<Value>,
-        r: Box<Value>,
-    },
+    Reified(Box<ReifiedQuad>),
     Receipt,
     Ok(Box<Value>),
     Err(Box<Value>),
     // ── T1–T6: Type lattice extensions ────────────────────────────────
     /// A point in time with scale, exact secs+nanos, and optional seal (T1).
-    Instant(Instant),
+    Instant(Box<Instant>),
     /// An exact duration: secs + nanos (T2).
     Duration(Duration),
     /// A physical quantity with a required unit IRI (T3).
-    Quantity(Quantity),
+    Quantity(Box<Quantity>),
     /// A reference frame: origin + basis (T4).
-    Frame(Frame),
+    Frame(Box<Frame>),
     /// A pose within a frame (T4).
-    Pose(Pose),
+    Pose(Box<Pose>),
     /// A transform: translate/rotate/scale/skew (T4).
-    Transform(Transform),
+    Transform(Box<Transform>),
     /// An opaque handle to a sampled field (T5).
-    FieldRef(FieldRef),
+    FieldRef(Box<FieldRef>),
     /// An opaque handle to a material signature (T5).
-    MaterialRef(MaterialRef),
+    MaterialRef(Box<MaterialRef>),
     /// An opaque handle to a 10D tensor on the host (T52).
     TensorRef(TensorRef),
     /// An opaque handle to a geometry asset on the host (T52).
     GeometryRef(GeometryRef),
     /// An opaque handle to a digital asset on the host (T52).
-    AssetRef(AssetRef),
+    AssetRef(Box<AssetRef>),
     /// A worldline: continuant through Instant × Pose (T6).
-    WorldLine(WorldLine),
+    WorldLine(Box<WorldLine>),
     /// An opaque 48-byte handle to a Super-Quin (T7). Scripts do not see
     /// the raw s/p/o/c/metadata/parity fields.
-    QuinRef(QuinRef),
+    QuinRef(Box<QuinRef>),
     /// A user-defined enum value (T9).
-    Enum(EnumValue),
+    Enum(Box<EnumValue>),
     /// Non-capturing lambda (body is AST; eval uses a fresh env of params only).
-    Lambda {
-        params: Vec<String>,
-        body: Box<crate::ast::Expr>,
-    },
+    Lambda(Box<LambdaValue>),
     /// A chemical species reference (T33).
-    SpeciesRef(SpeciesRef),
+    SpeciesRef(Box<SpeciesRef>),
     /// A mixture of chemical species with composition data (T33).
-    Mixture(Mixture),
+    Mixture(Box<Mixture>),
     /// A conservation law check result (T34).
-    Conservation(ConservationResult),
+    Conservation(Box<ConservationResult>),
     /// A causal relation between two events (T35).
     Causal(CausalRelation),
     /// A credentialed disclosure refusal (T55). The agent/host refused
     /// to disclose content because the requester lacks the required
     /// capability, consent, or authority. This is a first-class rights
     /// enforcement value, not a "file not found" error.
-    DisclosureDenied {
-        capability: String,
-        reason: String,
-    },
+    DisclosureDenied(Box<DisclosureDeniedInfo>),
     /// Four-bit disclosure boundary (T56). Each bit is independent:
     /// publication, replication, agency, exfiltration.
     DisclosureBoundary(DisclosureBoundary),
 }
 
+const _: () = assert!(std::mem::size_of::<Value>() <= 32);
+
 impl Value {
+    /// Construct a boxed [`Value::Instant`].
+    #[inline]
+    pub fn instant(inst: Instant) -> Self {
+        Self::Instant(Box::new(inst))
+    }
+
+    /// Construct a boxed [`Value::QuinRef`].
+    #[inline]
+    pub fn quin_ref(q: QuinRef) -> Self {
+        Self::QuinRef(Box::new(q))
+    }
+
+    /// Construct a boxed [`Value::Prefixed`].
+    #[inline]
+    pub fn prefixed(prefix: impl Into<String>, local: impl Into<String>) -> Self {
+        Self::Prefixed(Box::new((prefix.into(), local.into())))
+    }
+
+    /// Construct a boxed [`Value::Quantity`].
+    #[inline]
+    pub fn quantity(q: Quantity) -> Self {
+        Self::Quantity(Box::new(q))
+    }
+
+    /// Construct a boxed [`Value::Reified`].
+    #[inline]
+    pub fn reified(s: Value, p: Value, o: Value, r: Value) -> Self {
+        Self::Reified(Box::new(ReifiedQuad { s, p, o, r }))
+    }
+
+    /// Construct a boxed [`Value::Lambda`].
+    #[inline]
+    pub fn lambda(params: Vec<String>, body: crate::ast::Expr) -> Self {
+        Self::Lambda(Box::new(LambdaValue { params, body }))
+    }
+
+    /// Construct a boxed [`Value::DisclosureDenied`].
+    #[inline]
+    pub fn disclosure_denied(capability: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::DisclosureDenied(Box::new(DisclosureDeniedInfo {
+            capability: capability.into(),
+            reason: reason.into(),
+        }))
+    }
+
+    /// Extract prefix and local name if this value is `Value::Prefixed`.
+    #[inline]
+    pub fn as_prefixed(&self) -> Option<(&str, &str)> {
+        match self {
+            Value::Prefixed(pair) => Some((pair.0.as_str(), pair.1.as_str())),
+            _ => None,
+        }
+    }
+
     /// `true` when truthy.
     pub fn is_truthy(&self) -> bool {
         match self {
@@ -506,7 +574,7 @@ impl Value {
             Value::Null => false,
             Value::I64(0) | Value::U64(0) => false,
             // A disclosure denial is falsy — the disclosure did not happen.
-            Value::DisclosureDenied { .. } => false,
+            Value::DisclosureDenied(_) => false,
             _ => true,
         }
     }
@@ -688,8 +756,8 @@ impl Value {
     /// Returns (capability, reason).
     pub fn as_disclosure_denied(&self) -> Option<(&str, &str)> {
         match self {
-            Value::DisclosureDenied { capability, reason } => {
-                Some((capability.as_str(), reason.as_str()))
+            Value::DisclosureDenied(info) => {
+                Some((info.capability.as_str(), info.reason.as_str()))
             }
             _ => None,
         }
@@ -791,7 +859,7 @@ impl std::fmt::Display for Value {
             Value::String(s) => write!(f, "\"{s}\""),
             Value::Iri(s) => write!(f, "<{s}>"),
             Value::Blank(s) => write!(f, "_:{s}"),
-            Value::Prefixed(p, n) => write!(f, "{p}:{n}"),
+            Value::Prefixed(pair) => write!(f, "{}:{}", pair.0, pair.1),
             Value::Var(s) => write!(f, "?{s}"),
             Value::List(xs) => {
                 write!(f, "[")?;
@@ -906,8 +974,17 @@ mod tests {
     }
 
     #[test]
+    fn value_size_at_most_32_bytes() {
+        assert!(
+            std::mem::size_of::<Value>() <= 32,
+            "Value grew to {} bytes",
+            std::mem::size_of::<Value>()
+        );
+    }
+
+    #[test]
     fn value_instant_extract() {
-        let v = Value::Instant(Instant::unix(100, 0));
+        let v = Value::instant(Instant::unix(100, 0));
         let i = v.as_instant().unwrap();
         assert_eq!(i.secs, 100);
     }
@@ -921,14 +998,14 @@ mod tests {
 
     #[test]
     fn value_quantity_extract() {
-        let v = Value::Quantity(Quantity::new(1.0, "qudt:Meter"));
+        let v = Value::quantity(Quantity::new(1.0, "qudt:Meter"));
         let q = v.as_quantity().unwrap();
         assert_eq!(q.unit, "qudt:Meter");
     }
 
     #[test]
     fn value_quantity_as_f64() {
-        let v = Value::Quantity(Quantity::new(42.5, "qudt:KiloPascal"));
+        let v = Value::quantity(Quantity::new(42.5, "qudt:KiloPascal"));
         assert_eq!(v.as_f64(), Some(42.5));
     }
 
@@ -939,7 +1016,7 @@ mod tests {
             basis: vec![],
             parent: None,
         };
-        let v = Value::Frame(f);
+        let v = Value::Frame(Box::new(f));
         assert!(v.as_frame().is_some());
     }
 
@@ -950,7 +1027,7 @@ mod tests {
             orientation: vec![1.0, 0.0, 0.0, 0.0],
             frame: None,
         };
-        let v = Value::Pose(p);
+        let v = Value::Pose(Box::new(p));
         assert!(v.as_pose().is_some());
     }
 
@@ -962,7 +1039,7 @@ mod tests {
             scale: vec![1.0, 1.0],
             skew: vec![0.0, 0.0],
         };
-        let v = Value::Transform(t);
+        let v = Value::Transform(Box::new(t));
         assert!(v.as_transform().is_some());
     }
 
@@ -972,7 +1049,7 @@ mod tests {
             iri: "field:ambient_pressure".to_string(),
             hash: 0xDEAD_BEEF,
         };
-        let v = Value::FieldRef(f);
+        let v = Value::FieldRef(Box::new(f));
         let fr = v.as_field_ref().unwrap();
         assert_eq!(fr.iri, "field:ambient_pressure");
     }
@@ -983,7 +1060,7 @@ mod tests {
             iri: "material:sucrose".to_string(),
             hash: 0xCAFEBABE,
         };
-        let v = Value::MaterialRef(m);
+        let v = Value::MaterialRef(Box::new(m));
         let mr = v.as_material_ref().unwrap();
         assert_eq!(mr.iri, "material:sucrose");
     }
@@ -1020,7 +1097,7 @@ mod tests {
             iri: "asset:model.glb".to_string(),
             hash: 0xBEEF,
         };
-        let v = Value::AssetRef(a);
+        let v = Value::AssetRef(Box::new(a));
         let ar = v.as_asset_ref().unwrap();
         assert_eq!(ar.iri, "asset:model.glb");
         assert_eq!(ar.hash, 0xBEEF);
@@ -1059,7 +1136,7 @@ mod tests {
             asserted_by: "did:qualia:root:alice".to_string(),
             created_at: 1000,
         };
-        let v = Value::WorldLine(w);
+        let v = Value::WorldLine(Box::new(w));
         let wl = v.as_worldline().unwrap();
         assert_eq!(wl.iri, "worldline:observer-1");
     }
@@ -1067,7 +1144,7 @@ mod tests {
     #[test]
     fn value_quantity_truthy() {
         // A quantity with non-zero value is truthy.
-        let v = Value::Quantity(Quantity::new(0.0, "qudt:Meter"));
+        let v = Value::quantity(Quantity::new(0.0, "qudt:Meter"));
         // Zero quantity — is_truthy returns true for non-I64/U64/Null/Bool(false).
         assert!(v.is_truthy());
     }
@@ -1111,7 +1188,7 @@ mod tests {
     #[test]
     fn value_quin_ref_extract() {
         let q = QuinRef::from_raw(100, 200, 300, 400, 0, 0);
-        let v = Value::QuinRef(q);
+        let v = Value::quin_ref(q);
         let extracted = v.as_quin_ref().unwrap();
         assert_eq!(extracted.raw_fields(), [100, 200, 300, 400, 0, 0]);
     }
@@ -1119,7 +1196,7 @@ mod tests {
     #[test]
     fn value_quin_ref_is_copy() {
         let q = QuinRef::from_raw(1, 2, 3, 4, 5, 6);
-        let v1 = Value::QuinRef(q);
+        let v1 = Value::quin_ref(q);
         let v2 = v1.clone();
         // QuinRef is Copy — both should be equal.
         assert_eq!(v1, v2);
@@ -1133,7 +1210,7 @@ mod tests {
             iri: "qudt:CHEBI_17716".to_string(),
             hash: 0xCAFE_BABE,
         };
-        let v = Value::SpeciesRef(s);
+        let v = Value::SpeciesRef(Box::new(s));
         let sr = v.as_species_ref().unwrap();
         assert_eq!(sr.iri, "qudt:CHEBI_17716");
         assert_eq!(sr.hash, 0xCAFE_BABE);
@@ -1173,7 +1250,7 @@ mod tests {
             phase: MixturePhase::Liquid,
             miscibility: Miscibility::Miscible,
         };
-        let v = Value::Mixture(m);
+        let v = Value::Mixture(Box::new(m));
         let mx = v.as_mixture().unwrap();
         assert_eq!(mx.components.len(), 2);
         assert_eq!(mx.phase, MixturePhase::Liquid);
@@ -1198,7 +1275,7 @@ mod tests {
             phase: MixturePhase::Liquid,
             miscibility: Miscibility::Immiscible,
         };
-        let v = Value::Mixture(m);
+        let v = Value::Mixture(Box::new(m));
         let mx = v.as_mixture().unwrap();
         assert_eq!(mx.miscibility, Miscibility::Immiscible);
         assert!(mx.iri.is_none());
@@ -1264,7 +1341,7 @@ mod tests {
             iri: "qudt:CHEBI_15377".to_string(),
             hash: 1,
         };
-        let v = Value::SpeciesRef(s);
+        let v = Value::SpeciesRef(Box::new(s));
         assert!(v.as_mixture().is_none());
     }
 
@@ -1276,7 +1353,7 @@ mod tests {
             phase: MixturePhase::Liquid,
             miscibility: Miscibility::Miscible,
         };
-        let v = Value::Mixture(m);
+        let v = Value::Mixture(Box::new(m));
         assert!(v.as_species_ref().is_none());
     }
 
@@ -1291,7 +1368,7 @@ mod tests {
             conserved: true,
             tolerance: 1e-9,
         };
-        let v = Value::Conservation(r);
+        let v = Value::Conservation(Box::new(r));
         let c = v.as_conservation().unwrap();
         assert_eq!(c.quantity, ConservationQuantity::Mass);
         assert!(c.conserved);
@@ -1307,7 +1384,7 @@ mod tests {
             conserved: false,
             tolerance: 1e-9,
         };
-        let v = Value::Conservation(r);
+        let v = Value::Conservation(Box::new(r));
         let c = v.as_conservation().unwrap();
         assert!(!c.conserved);
         assert!((c.before - c.after).abs() > c.tolerance);
@@ -1368,7 +1445,7 @@ mod tests {
             conserved: true,
             tolerance: 1e-9,
         };
-        let v = Value::Conservation(r);
+        let v = Value::Conservation(Box::new(r));
         assert!(v.as_causal().is_none());
     }
 
@@ -1382,10 +1459,7 @@ mod tests {
 
     #[test]
     fn value_disclosure_denied_construction() {
-        let v = Value::DisclosureDenied {
-            capability: "graph.query".to_string(),
-            reason: "requester lacks consent".to_string(),
-        };
+        let v = Value::disclosure_denied("graph.query", "requester lacks consent");
         let (cap, reason) = v.as_disclosure_denied().unwrap();
         assert_eq!(cap, "graph.query");
         assert_eq!(reason, "requester lacks consent");
@@ -1393,29 +1467,20 @@ mod tests {
 
     #[test]
     fn value_disclosure_denied_is_falsy() {
-        let v = Value::DisclosureDenied {
-            capability: "graph.query".to_string(),
-            reason: "denied".to_string(),
-        };
+        let v = Value::disclosure_denied("graph.query", "denied");
         assert!(!v.is_truthy());
     }
 
     #[test]
     fn value_disclosure_denied_not_numeric() {
-        let v = Value::DisclosureDenied {
-            capability: "x".to_string(),
-            reason: "y".to_string(),
-        };
+        let v = Value::disclosure_denied("x", "y");
         assert!(v.as_f64().is_none());
         assert!(v.as_i64().is_none());
     }
 
     #[test]
     fn value_disclosure_denied_not_other_type() {
-        let v = Value::DisclosureDenied {
-            capability: "x".to_string(),
-            reason: "y".to_string(),
-        };
+        let v = Value::disclosure_denied("x", "y");
         assert!(v.as_causal().is_none());
         assert!(v.as_conservation().is_none());
         assert!(v.as_mixture().is_none());
@@ -1506,7 +1571,7 @@ mod tests {
     #[test]
     fn display_quantity_keeps_unit() {
         assert_eq!(
-            format!("{}", Value::Quantity(Quantity::new(500.0, "ms"))),
+            format!("{}", Value::quantity(Quantity::new(500.0, "ms"))),
             "500ms"
         );
     }

@@ -6,7 +6,7 @@ use crate::budget::Budget;
 use crate::error::{DiagCode, Diagnostic};
 use crate::extension_registry::{
     is_extension_namespace, CallExecutionContext, DispatchOutcome, ExtensionRegistry,
-    PreparedCallCache,
+    PreparedCallCache, RegistryRef,
 };
 use crate::span::Span;
 use crate::value::Value;
@@ -195,8 +195,8 @@ pub struct Engine<'a, H: Host> {
     phase_leaser: Option<&'a mut crate::deontic_interrupt::PhaseLeaser>,
     /// Capability ids granted by `using` / `requires` on the current program.
     granted: Vec<String>,
-    /// Generational extension registry (`Stage S6`).
-    pub(crate) extension_registry: ExtensionRegistry<'a>,
+    /// Generational extension registry (`Stage S6`), lazily copy-on-write from `builtin_providers()`.
+    pub(crate) extension_registry: RegistryRef<'a>,
     /// Zero-heap prepared call handle cache (`Stage S6`).
     pub(crate) prepared_cache: PreparedCallCache,
     /// Active extension execution context (`mode`, `actor_did_hash`, `context_world_hash`, `lamport_timestamp`).
@@ -238,7 +238,7 @@ impl<'a, H: Host> Engine<'a, H> {
             program: None,
             phase_leaser: None,
             granted: Vec::new(),
-            extension_registry: ExtensionRegistry::with_builtin_providers(),
+            extension_registry: RegistryRef::shared_builtin(),
             prepared_cache: PreparedCallCache::new(),
             call_context: default_call_context(),
             sentinel_gate: None,
@@ -274,7 +274,7 @@ impl<'a, H: Host> Engine<'a, H> {
         gate: Option<&'a mut dyn SentinelPolicyGate>,
     ) -> Self {
         let mut engine = Self::new(host, budget);
-        engine.extension_registry = registry;
+        engine.extension_registry = RegistryRef::owned(registry);
         engine.call_context = call_context;
         engine.sentinel_gate = gate;
         engine
@@ -283,13 +283,13 @@ impl<'a, H: Host> Engine<'a, H> {
     /// Returns a reference to the engine's `ExtensionRegistry`.
     #[inline]
     pub fn extension_registry(&self) -> &ExtensionRegistry<'a> {
-        &self.extension_registry
+        self.extension_registry.as_registry()
     }
 
     /// Returns a mutable reference to the engine's `ExtensionRegistry`.
     #[inline]
     pub fn extension_registry_mut(&mut self) -> &mut ExtensionRegistry<'a> {
-        &mut self.extension_registry
+        self.extension_registry.make_mut()
     }
 
     /// Configures the `CallExecutionContext` and optional `SentinelPolicyGate`.

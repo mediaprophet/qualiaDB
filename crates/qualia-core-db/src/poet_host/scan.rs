@@ -28,7 +28,7 @@ pub fn collect_matches(
         if !o.matches(q.object) {
             continue;
         }
-        out.push(Value::QuinRef(vibe::QuinRef::from_raw(
+        out.push(Value::quin_ref(vibe::QuinRef::from_raw(
             q.subject,
             q.predicate,
             q.object,
@@ -88,7 +88,7 @@ mod scoped_scan_tests {
         collect_matches(&[quin], None, None, None, 0, &mut output);
         assert!(output.is_empty());
         collect_matches(&[quin], None, None, None, 1, &mut output);
-        let Value::QuinRef(found) = output[0] else {
+        let Value::QuinRef(ref found) = output[0] else {
             panic!("expected canonical quin")
         };
         assert_eq!(

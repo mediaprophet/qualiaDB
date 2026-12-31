@@ -39,11 +39,11 @@ fn value_to_js(v: &Value) -> JsValue {
             Reflect::set(&o, &"value".into(), &JsValue::from_str(s)).ok();
             o.into()
         }
-        Value::Prefixed(p, l) => {
+        Value::Prefixed(pair) => {
             let o = Object::new();
             Reflect::set(&o, &"type".into(), &"prefixed".into()).ok();
-            Reflect::set(&o, &"prefix".into(), &JsValue::from_str(p)).ok();
-            Reflect::set(&o, &"local".into(), &JsValue::from_str(l)).ok();
+            Reflect::set(&o, &"prefix".into(), &JsValue::from_str(&pair.0)).ok();
+            Reflect::set(&o, &"local".into(), &JsValue::from_str(&pair.1)).ok();
             o.into()
         }
         Value::Var(s) => {

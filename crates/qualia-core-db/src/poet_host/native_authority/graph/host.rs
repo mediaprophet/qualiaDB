@@ -112,7 +112,7 @@ fn error(error: GraphError, span: Span) -> Diagnostic {
 fn leaf_bytes(value: &Value) -> Option<usize> {
     match value {
         Value::String(s) | Value::Iri(s) => Some(s.len()),
-        Value::Prefixed(p, l) => p.len().checked_add(l.len())?.checked_add(1),
+        Value::Prefixed(pair) => pair.0.len().checked_add(pair.1.len())?.checked_add(1),
         Value::U64(_) | Value::I64(_) | Value::QuinRef(_) => Some(0),
         _ => None,
     }
@@ -201,8 +201,8 @@ impl Host for NativeGraphHost {
         let bounded = match term {
             Value::QuinRef(_) => true,
             Value::Triple(s, p, o) => bounded_terms([s.as_ref(), p.as_ref(), o.as_ref()], false),
-            Value::Reified { s, p, o, r } => {
-                bounded_terms([s.as_ref(), p.as_ref(), o.as_ref(), r.as_ref()], false)
+            Value::Reified(q) => {
+                bounded_terms([&q.s, &q.p, &q.o, &q.r], false)
             }
             _ => false,
         };

@@ -54,9 +54,9 @@ pub fn as_bool(v: &Value) -> Option<bool> {
 pub fn as_str(v: &Value) -> Option<&str> {
     match v {
         Value::String(s) | Value::Iri(s) => Some(s.as_str()),
-        Value::Prefixed(p, l) => Some(l.as_str())
-            .filter(|_| p.is_empty())
-            .or(Some(l.as_str())),
+        Value::Prefixed(pair) => Some(pair.1.as_str())
+            .filter(|_| pair.0.is_empty())
+            .or(Some(pair.1.as_str())),
         _ => None,
     }
 }

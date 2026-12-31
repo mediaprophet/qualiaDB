@@ -36,7 +36,7 @@ pub fn await_scheduled_value<H: Host>(
 ) -> Result<Value, Diagnostic> {
     match value {
         Value::Record(rec) if is_task_record(&rec) => join(engine, env, Value::Record(rec), span),
-        Value::Lambda { params, body } if params.is_empty() => engine.eval_expr(&body, env),
+        Value::Lambda(lam) if lam.params.is_empty() => engine.eval_expr(&lam.body, env),
         other => Ok(other),
     }
 }
@@ -81,7 +81,7 @@ fn join<H: Host>(
         _scope: scope.clone(),
         id,
     };
-    let pinned_registry_gen = engine.extension_registry.generation();
+    let pinned_registry_gen = engine.extension_registry.as_registry().generation();
     let pinned_policy_gen = engine
         .sentinel_gate
         .as_ref()
@@ -90,7 +90,7 @@ fn join<H: Host>(
     let output = execute(engine, env, &source, span);
     engine.active_tasks.pop();
     let output = output.and_then(|value| {
-        if engine.extension_registry.generation() != pinned_registry_gen {
+        if engine.extension_registry.as_registry().generation() != pinned_registry_gen {
             return Err(crate::extension_registry::trap_to_diagnostic(
                 vibescript_abi::VibeTrap::StaleRegistryGeneration,
                 "task.await",

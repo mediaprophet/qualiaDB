@@ -111,6 +111,52 @@ impl ExtensionRegistry<'static> {
     }
 }
 
+/// Shared-or-owned extension registry slot enabling `Vm::new` and `Engine::new`
+/// to reuse the process-wide `OnceLock` built-in registry without re-registering
+/// and re-validating all 11 built-in providers on every instantiation.
+pub enum RegistryRef<'a> {
+    Shared(&'static ExtensionRegistry<'static>),
+    Owned(Box<ExtensionRegistry<'a>>),
+}
+
+impl<'a> RegistryRef<'a> {
+    /// Returns a zero-cost handle to the cached built-in provider registry.
+    #[inline]
+    pub fn shared_builtin() -> Self {
+        Self::Shared(ExtensionRegistry::builtin_providers())
+    }
+
+    /// Wraps an explicitly owned `ExtensionRegistry`.
+    #[inline]
+    pub fn owned(registry: ExtensionRegistry<'a>) -> Self {
+        Self::Owned(Box::new(registry))
+    }
+
+    /// Borrows the underlying registry without cloning.
+    #[inline]
+    pub fn as_registry(&self) -> &ExtensionRegistry<'a> {
+        match self {
+            Self::Shared(reg) => *reg,
+            Self::Owned(reg) => reg.as_ref(),
+        }
+    }
+
+    /// Returns a mutable reference, cloning the shared built-in registry on first mutation.
+    #[inline]
+    pub fn make_mut(&mut self) -> &mut ExtensionRegistry<'a> {
+        match self {
+            Self::Shared(reg) => {
+                *self = Self::Owned(Box::new((*reg).clone()));
+                match self {
+                    Self::Owned(owned) => owned.as_mut(),
+                    Self::Shared(_) => unreachable!(),
+                }
+            }
+            Self::Owned(reg) => reg.as_mut(),
+        }
+    }
+}
+
 /// Returns `true` if `ns` is a known built-in extension alias or canonical IRI.
 #[inline]
 pub fn is_extension_namespace(ns: &str) -> bool {
@@ -546,7 +592,7 @@ fn decode_single_elem(view: &BorrowedSliceView<'_>, idx: usize) -> Result<Value,
         PrimitiveKind::U8 => Ok(Value::U64(u64::from(view.read_u8(idx)?))),
         PrimitiveKind::NQuin48 => {
             let q = view.read_nquin(idx)?;
-            Ok(Value::QuinRef(crate::value::QuinRef::from_raw(
+            Ok(Value::quin_ref(crate::value::QuinRef::from_raw(
                 q.0[0], q.0[1], q.0[2], q.0[3], q.0[4], q.0[5],
             )))
         }
@@ -774,7 +820,7 @@ mod up02_eval_router_tests {
 
     fn eval_route(path: &str, pos_args: &[Value]) -> Result<Value, Diagnostic> {
         let mut host = LocalHost::default();
-        let registry = ExtensionRegistry::with_builtin_providers();
+        let registry = ExtensionRegistry::builtin_providers();
         let mut cache = PreparedCallCache::new();
         let actor = q_hash_str("did:q42:local_engine");
         let ctx = CallExecutionContext {

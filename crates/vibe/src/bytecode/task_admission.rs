@@ -53,7 +53,69 @@ fn boundary(bits: &[u64; 1024], target: usize, code_len: usize) -> bool {
     target < code_len && bits[target / 64] & (1u64 << (target % 64)) != 0
 }
 
+/// A bytecode chunk that passed whole-chunk admission validation once.
+///
+/// Reusing a `VerifiedChunk<'a>` across `Vm::from_verified` calls or repeated
+/// `Vm::call_function` invocations skips redundant full-chunk validation passes.
+#[derive(Clone, Copy)]
+pub struct VerifiedChunk<'a>(&'a Chunk);
+
+impl<'a> VerifiedChunk<'a> {
+    /// Validates `chunk` once and wraps it in a `VerifiedChunk<'a>`.
+    pub fn new(chunk: &'a Chunk) -> Result<Self, VmError> {
+        validate(chunk)?;
+        Ok(Self(chunk))
+    }
+
+    /// Underlying verified bytecode chunk.
+    #[inline]
+    pub fn chunk(&self) -> &'a Chunk {
+        self.0
+    }
+
+    /// Raw verified instruction bytes.
+    #[inline]
+    pub fn code(&self) -> &'a [u8] {
+        &self.0.code
+    }
+
+    /// Borrows a string (or IRI) constant without cloning.
+    #[inline]
+    pub fn get_string_const_ref(&self, idx: u16) -> Result<&'a str, VmError> {
+        match self.0.constants.get(idx as usize) {
+            Some(Const::String(s)) | Some(Const::Iri(s)) => Ok(s.as_str()),
+            None => Err(VmError::InvalidConstant(idx)),
+        }
+    }
+
+    /// Borrows an IRI (or string) constant without cloning.
+    #[inline]
+    pub fn get_iri_const_ref(&self, idx: u16) -> Result<&'a str, VmError> {
+        match self.0.constants.get(idx as usize) {
+            Some(Const::Iri(s)) | Some(Const::String(s)) => Ok(s.as_str()),
+            None => Err(VmError::InvalidConstant(idx)),
+        }
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static VALIDATION_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn reset_validation_calls() {
+    VALIDATION_CALLS.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub(super) fn validation_calls() -> usize {
+    VALIDATION_CALLS.with(|c| c.get())
+}
+
 pub(super) fn validate(chunk: &Chunk) -> Result<(), VmError> {
+    #[cfg(test)]
+    VALIDATION_CALLS.with(|c| c.set(c.get() + 1));
     if chunk.code.len() > MAX_CODE {
         return Err(VmError::CodeOutOfBounds);
     }

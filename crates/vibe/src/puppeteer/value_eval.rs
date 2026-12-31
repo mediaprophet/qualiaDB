@@ -17,7 +17,7 @@ pub fn eval_static_expr(expr: &Expr, consts: &HashMap<String, Value>) -> Option<
             Literal::Bool(b) => Some(Value::Bool(*b)),
             Literal::String(s) => Some(Value::String(s.clone())),
             Literal::Null => Some(Value::Null),
-            Literal::Quantity { value, unit } => Some(Value::Quantity(crate::value::Quantity {
+            Literal::Quantity { value, unit } => Some(Value::quantity(crate::value::Quantity {
                 value: f64::from_bits(*value),
                 unit: unit.clone(),
             })),

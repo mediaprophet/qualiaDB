@@ -39,7 +39,7 @@ impl<'a, H: Host> Engine<'a, H> {
         let gate = self.sentinel_gate.as_deref_mut();
         route_call(
             self.host,
-            &self.extension_registry,
+            self.extension_registry.as_registry(),
             &mut self.prepared_cache,
             &self.call_context,
             gate,
@@ -260,11 +260,11 @@ impl<'a, H: Host> Engine<'a, H> {
             let variant_name = &path[dot_pos + 1..];
             if let Some(enum_decl) = env.enums.get(enum_name) {
                 if enum_decl.variants.iter().any(|v| v.name == variant_name) {
-                    return Ok(Value::Enum(EnumValue::with_payload(
+                    return Ok(Value::Enum(Box::new(EnumValue::with_payload(
                         enum_name,
                         variant_name,
                         pos,
-                    )));
+                    ))));
                 }
             }
         }
@@ -295,15 +295,20 @@ impl<'a, H: Host> Engine<'a, H> {
                     }
                 }
                 let mut local = Env::with_task_scope(env.task_scope.clone());
-                local.aliases = env.aliases.clone();
-                local.enums = env.enums.clone();
-                local.fields = env.fields.clone();
-                local.materials = env.materials.clone();
-                local.laws = env.laws.clone();
+                local.aliases = std::mem::take(&mut env.aliases);
+                local.enums = std::mem::take(&mut env.enums);
+                local.fields = std::mem::take(&mut env.fields);
+                local.materials = std::mem::take(&mut env.materials);
+                local.laws = std::mem::take(&mut env.laws);
                 for (p, a) in f.params.iter().zip(pos.into_iter()) {
                     local.vars.insert(p.name.clone(), a);
                 }
                 let r = self.finish_block(&f.body, &mut local);
+                env.aliases = local.aliases;
+                env.enums = local.enums;
+                env.fields = local.fields;
+                env.materials = local.materials;
+                env.laws = local.laws;
                 self.depth -= 1;
                 return r;
             }
@@ -348,16 +353,18 @@ impl<'a, H: Host> Engine<'a, H> {
                             ));
                         }
                     };
-                    let Value::Lambda { params, body } = lambda else {
+                    let Value::Lambda(lam) = lambda else {
                         return Err(Diagnostic::new(
                             DiagCode::E100,
                             span,
                             format!(".{name} requires a non-capturing lambda"),
                         ));
                     };
+                    let params = &lam.params;
+                    let body = &lam.body;
                     if name == "find" {
                         for item in items {
-                            let v = self.apply_lambda(&params, &body, item.clone(), env, span)?;
+                            let v = self.apply_lambda(params, body, item.clone(), env, span)?;
                             if v.is_truthy() {
                                 return Ok(item);
                             }
@@ -366,7 +373,7 @@ impl<'a, H: Host> Engine<'a, H> {
                     }
                     if name == "any" || name == "some" {
                         for item in items {
-                            let v = self.apply_lambda(&params, &body, item.clone(), env, span)?;
+                            let v = self.apply_lambda(params, body, item.clone(), env, span)?;
                             if v.is_truthy() {
                                 return Ok(Value::Bool(true));
                             }
@@ -375,7 +382,7 @@ impl<'a, H: Host> Engine<'a, H> {
                     }
                     if name == "all" || name == "every" {
                         for item in items {
-                            let v = self.apply_lambda(&params, &body, item.clone(), env, span)?;
+                            let v = self.apply_lambda(params, body, item.clone(), env, span)?;
                             if !v.is_truthy() {
                                 return Ok(Value::Bool(false));
                             }
@@ -384,7 +391,7 @@ impl<'a, H: Host> Engine<'a, H> {
                     }
                     let mut out = Vec::new();
                     for item in items {
-                        let v = self.apply_lambda(&params, &body, item.clone(), env, span)?;
+                        let v = self.apply_lambda(params, body, item.clone(), env, span)?;
                         if name == "filter" {
                             if v.is_truthy() {
                                 out.push(item);
@@ -553,15 +560,9 @@ impl<'a, H: Host> Engine<'a, H> {
         params: &[String],
         body: &Expr,
         arg: Value,
-        env: &Env,
+        env: &mut Env,
         span: Span,
     ) -> Result<Value, Diagnostic> {
-        let mut local = Env::with_task_scope(env.task_scope.clone());
-        local.aliases = env.aliases.clone();
-        local.enums = env.enums.clone();
-        if let Some(p) = params.first() {
-            local.vars.insert(p.clone(), arg);
-        }
         if params.len() > 1 {
             return Err(Diagnostic::new(
                 DiagCode::E100,
@@ -574,7 +575,15 @@ impl<'a, H: Host> Engine<'a, H> {
             self.depth -= 1;
             return Err(Diagnostic::new(DiagCode::E400, span, "call depth exceeded"));
         }
+        let mut local = Env::with_task_scope(env.task_scope.clone());
+        local.aliases = std::mem::take(&mut env.aliases);
+        local.enums = std::mem::take(&mut env.enums);
+        if let Some(p) = params.first() {
+            local.vars.insert(p.clone(), arg);
+        }
         let r = self.eval_expr(body, &mut local);
+        env.aliases = local.aliases;
+        env.enums = local.enums;
         self.depth -= 1;
         r
     }

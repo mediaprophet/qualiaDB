@@ -168,7 +168,7 @@ impl LawPackage {
         rec.insert("kind".into(), Value::String(self.kind.as_str().into()));
         rec.insert(
             "asserted_at".into(),
-            Value::Instant(self.asserted_at.clone()),
+            Value::instant(self.asserted_at.clone()),
         );
         rec.insert("is_signed".into(), Value::Bool(self.is_signed()));
         if let Some(ref v) = self.version {

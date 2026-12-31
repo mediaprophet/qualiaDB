@@ -69,10 +69,10 @@ pub fn eval_parse_quantity(args: &[Value], span: Span) -> Result<Value, Diagnost
                 Diagnostic::new(DiagCode::E100, span, format!("input.parse_quantity: unknown target unit '{target_iri}'"))
             })?;
             let converted = src.convert(value, &dst).map_err(|msg| Diagnostic::new(DiagCode::E100, span, msg))?;
-            return Ok(Value::Quantity(Quantity { value: converted, unit: target_iri }));
+            return Ok(Value::quantity(Quantity { value: converted, unit: target_iri }));
         }
     }
-    Ok(Value::Quantity(Quantity { value, unit: unit_iri }))
+    Ok(Value::quantity(Quantity { value, unit: unit_iri }))
 }
 
 /// `input.parse_currency(text, currency_code, scale_decimals_opt)`
@@ -238,7 +238,7 @@ pub fn eval_parse_instant(args: &[Value], span: Span) -> Result<Value, Diagnosti
         },
         None => TimeScale::Unix,
     };
-    Ok(Value::Instant(Instant {
+    Ok(Value::instant(Instant {
         scale,
         secs,
         nanos: nanos as u32,

@@ -137,7 +137,7 @@ impl Host for LocalHost {
     /// Returns an `Instant` from the mock clock (X6).
     fn time_now(&mut self, span: Span) -> Result<Value, Diagnostic> {
         match self.clock_time {
-            Some(secs) => Ok(Value::Instant(Instant::unix(secs, 500_000_000))),
+            Some(secs) => Ok(Value::instant(Instant::unix(secs, 500_000_000))),
             None => Err(Diagnostic::new(
                 DiagCode::E702,
                 span,

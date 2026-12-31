@@ -149,7 +149,7 @@ fn time_now_dispatches_via_dispatch_table() {
 #[test]
 fn instant_to_unix_secs_dispatches() {
     let mut host = LocalHost::default();
-    let inst = Value::Instant(Instant::unix(1234567890, 42));
+    let inst = Value::instant(Instant::unix(1234567890, 42));
     let res = dispatch(
         &mut host,
         "instant.to_unix_secs",
@@ -177,7 +177,7 @@ fn instant_to_unix_secs_rejects_non_instant() {
 #[test]
 fn instant_to_unix_nanos_dispatches() {
     let mut host = LocalHost::default();
-    let inst = Value::Instant(Instant::unix(1, 500_000_000));
+    let inst = Value::instant(Instant::unix(1, 500_000_000));
     let res = dispatch(
         &mut host,
         "instant.to_unix_nanos",
@@ -428,7 +428,7 @@ impl Host for FieldLawHost {
         _pose: &Value,
         _span: Span,
     ) -> Result<Value, Diagnostic> {
-        Ok(Value::Quantity(crate::value::Quantity::new(
+        Ok(Value::quantity(crate::value::Quantity::new(
             field_ref as f64,
             "qudt:Meter",
         )))

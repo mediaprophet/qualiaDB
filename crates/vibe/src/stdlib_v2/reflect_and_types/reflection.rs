@@ -104,7 +104,7 @@ pub(crate) fn classify_value(val: &Value) -> (String, &'static str, bool, bool, 
             false,
         ),
         Value::String(_) => ("String".to_string(), "xsd:string", false, false, false, false),
-        Value::Iri(_) | Value::Prefixed(_, _) => {
+        Value::Iri(_) | Value::Prefixed(_) => {
             ("Iri".to_string(), "xsd:anyURI", false, false, false, false)
         }
         Value::Blank(_) => (
@@ -164,7 +164,7 @@ pub(crate) fn classify_value(val: &Value) -> (String, &'static str, bool, bool, 
             false,
             false,
         ),
-        Value::DisclosureDenied { .. } => (
+        Value::DisclosureDenied(_) => (
             "DisclosureDenied".to_string(),
             "https://qualia.world/context/vibe/v1#DisclosureDenied",
             false,

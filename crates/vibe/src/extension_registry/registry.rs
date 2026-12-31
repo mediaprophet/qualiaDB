@@ -13,6 +13,7 @@ pub const MAX_EXTENSION_PROVIDERS: usize = 32;
 /// Registration is cold and atomic: if any validation check fails (hash mismatch,
 /// duplicate IRI/alias/ID, `q_hash` collision, or invalid ontology parity/budget),
 /// the registry remains completely unchanged.
+#[derive(Clone)]
 pub struct ExtensionRegistry<'p> {
     slots: [Option<&'p dyn VibeNamespaceProvider>; MAX_EXTENSION_PROVIDERS],
     generation: RegistryGeneration,

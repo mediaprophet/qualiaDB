@@ -62,7 +62,7 @@ pub fn query_task_status(_: &Value, span: Span) -> Result<Value, Diagnostic> {
 pub fn await_value_standalone(value: Value, span: Span) -> Result<Value, Diagnostic> {
     match value {
         Value::Record(ref record) if is_task_record(record) => Err(unavailable(span)),
-        Value::Lambda { .. } => Err(unavailable(span)),
+        Value::Lambda(_) => Err(unavailable(span)),
         other => Ok(other),
     }
 }

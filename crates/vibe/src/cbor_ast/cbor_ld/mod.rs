@@ -255,20 +255,17 @@ mod tests {
         rec.insert("ui:target_id".to_string(), Value::String("btn_1".into()));
         rec.insert(
             "ui:value".to_string(),
-            Value::Quantity(Quantity::new(101.325, "qudt:KiloPascal")),
+            Value::quantity(Quantity::new(101.325, "qudt:KiloPascal")),
         );
-        rec.insert("instant".to_string(), Value::Instant(Instant::unix(1700000000, 42)));
+        rec.insert("instant".to_string(), Value::instant(Instant::unix(1700000000, 42)));
         rec.insert("duration".to_string(), Value::Duration(Duration::from_nanos(5_000_000)));
         rec.insert(
             "quin".to_string(),
-            Value::QuinRef(QuinRef::from_quin(11, 22, 33, 44)),
+            Value::quin_ref(QuinRef::from_quin(11, 22, 33, 44)),
         );
         rec.insert(
             "denied".to_string(),
-            Value::DisclosureDenied {
-                capability: "clinical.read".into(),
-                reason: "consent required".into(),
-            },
+            Value::disclosure_denied("clinical.read", "consent required"),
         );
         rec.insert("iri".to_string(), Value::Iri("qudt:Meter".into()));
         rec.insert("u64_val".to_string(), Value::U64(999));

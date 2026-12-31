@@ -30,12 +30,12 @@ pub fn call_rdf(path: &str, args: &[Value], span: Span) -> Result<Option<Value>,
                 ));
             }
             match &args[0] {
-                Value::Triple(s, p, o) => Ok(Some(Value::Reified {
-                    s: s.clone(),
-                    p: p.clone(),
-                    o: o.clone(),
-                    r: Box::new(args[1].clone()),
-                })),
+                Value::Triple(s, p, o) => Ok(Some(Value::reified(
+                    (**s).clone(),
+                    (**p).clone(),
+                    (**o).clone(),
+                    args[1].clone(),
+                ))),
                 _ => Err(Diagnostic::new(
                     DiagCode::E100,
                     span,

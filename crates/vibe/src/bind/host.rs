@@ -115,7 +115,7 @@ pub trait Host {
         span: Span,
     ) -> Result<Value, Diagnostic> {
         let _ = span;
-        Ok(Value::QuinRef(QuinRef::from_quin(
+        Ok(Value::quin_ref(QuinRef::from_quin(
             subject, predicate, object, context,
         )))
     }

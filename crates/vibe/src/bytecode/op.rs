@@ -340,7 +340,7 @@ pub struct FuncMeta {
 }
 
 /// A compiled bytecode chunk — the unit of compilation and execution.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Chunk {
     /// Constant pool (strings, IRIs).
     pub constants: Vec<Const>,
@@ -350,6 +350,16 @@ pub struct Chunk {
     pub functions: Vec<FuncMeta>,
     /// Module-level local count (for top-level execution).
     pub top_locals: u16,
+    intern: super::const_intern::ConstInternCache,
+}
+
+impl PartialEq for Chunk {
+    fn eq(&self, other: &Self) -> bool {
+        self.constants == other.constants
+            && self.code == other.code
+            && self.functions == other.functions
+            && self.top_locals == other.top_locals
+    }
 }
 
 impl Chunk {
@@ -360,35 +370,34 @@ impl Chunk {
             code: Vec::new(),
             functions: Vec::new(),
             top_locals: 0,
+            intern: super::const_intern::ConstInternCache::new(),
         }
     }
 
-    /// Add a string constant and return its index.
+    /// Construct a chunk from decoded segments without allocating the interning cache.
+    pub(crate) fn from_parts(
+        constants: Vec<Const>,
+        code: Vec<u8>,
+        functions: Vec<FuncMeta>,
+        top_locals: u16,
+    ) -> Self {
+        Self {
+            constants,
+            code,
+            functions,
+            top_locals,
+            intern: super::const_intern::ConstInternCache::new(),
+        }
+    }
+
+    /// Add a string constant and return its index (O(1) amortized via interning cache).
     pub fn add_string(&mut self, s: &str) -> u16 {
-        if let Some(idx) = self
-            .constants
-            .iter()
-            .position(|c| matches!(c, Const::String(x) if x == s))
-        {
-            return idx as u16;
-        }
-        let idx = self.constants.len();
-        self.constants.push(Const::String(s.to_string()));
-        idx as u16
+        self.intern.intern_string(&mut self.constants, s)
     }
 
-    /// Add an IRI constant and return its index.
+    /// Add an IRI constant and return its index (O(1) amortized via interning cache).
     pub fn add_iri(&mut self, s: &str) -> u16 {
-        if let Some(idx) = self
-            .constants
-            .iter()
-            .position(|c| matches!(c, Const::Iri(x) if x == s))
-        {
-            return idx as u16;
-        }
-        let idx = self.constants.len();
-        self.constants.push(Const::Iri(s.to_string()));
-        idx as u16
+        self.intern.intern_iri(&mut self.constants, s)
     }
 
     /// Find a function by name. Returns its index in `functions`.

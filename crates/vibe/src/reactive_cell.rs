@@ -361,7 +361,7 @@ impl ReactiveCellGraph {
                 if let Some(first_param) = self.cells[idx].decl.params.first() {
                     env.vars.insert(
                         first_param.name.clone(),
-                        Value::Instant(clock_instant.clone()),
+                        Value::instant(clock_instant.clone()),
                     );
                 }
             }
@@ -419,7 +419,7 @@ impl ReactiveCellGraph {
                     if let Some(first_param) = self.cells[idx].decl.params.first() {
                         env.vars.insert(
                             first_param.name.clone(),
-                            Value::Instant(clock_instant.clone()),
+                            Value::instant(clock_instant.clone()),
                         );
                     }
                 }

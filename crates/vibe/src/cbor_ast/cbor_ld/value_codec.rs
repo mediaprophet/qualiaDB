@@ -158,11 +158,11 @@ fn encode_val(enc: &mut CborEncoder, val: &Value) {
             enc.tag(TAG_VIBE_IRI);
             write_term_or_str(enc, iri);
         }
-        Value::Prefixed(prefix, local) => {
+        Value::Prefixed(pair) => {
             enc.tag(TAG_VIBE_PREFIXED);
             enc.array(2);
-            enc.str(prefix);
-            enc.str(local);
+            enc.str(&pair.0);
+            enc.str(&pair.1);
         }
         Value::Blank(b) => {
             enc.tag(TAG_VIBE_BLANK);
@@ -237,11 +237,11 @@ fn encode_val(enc: &mut CborEncoder, val: &Value) {
             }
             write_bytes(enc, &raw);
         }
-        Value::DisclosureDenied { capability, reason } => {
+        Value::DisclosureDenied(info) => {
             enc.tag(TAG_VIBE_DISCLOSURE_DENIED);
             enc.array(2);
-            enc.str(capability);
-            enc.str(reason);
+            enc.str(&info.capability);
+            enc.str(&info.reason);
         }
         Value::Receipt => {
             enc.tag(TAG_VIBE_RECEIPT);
@@ -262,13 +262,13 @@ fn encode_val(enc: &mut CborEncoder, val: &Value) {
             encode_val(enc, p);
             encode_val(enc, o);
         }
-        Value::Reified { s, p, o, r } => {
+        Value::Reified(q) => {
             enc.tag(TAG_VIBE_REIFIED);
             enc.array(4);
-            encode_val(enc, s);
-            encode_val(enc, p);
-            encode_val(enc, o);
-            encode_val(enc, r);
+            encode_val(enc, &q.s);
+            encode_val(enc, &q.p);
+            encode_val(enc, &q.o);
+            encode_val(enc, &q.r);
         }
         Value::Frame(f) => {
             enc.tag(TAG_VIBE_FRAME);
@@ -342,14 +342,14 @@ fn encode_val(enc: &mut CborEncoder, val: &Value) {
                 encode_val(enc, item);
             }
         }
-        Value::Lambda { params, body } => {
+        Value::Lambda(lam) => {
             enc.tag(TAG_VIBE_LAMBDA);
             enc.array(2);
-            enc.array(params.len() as u64);
-            for p in params {
+            enc.array(lam.params.len() as u64);
+            for p in &lam.params {
                 enc.str(p);
             }
-            encode_expr(enc, body);
+            encode_expr(enc, &lam.body);
         }
         Value::SpeciesRef(s) => {
             enc.tag(TAG_VIBE_SPECIES_REF);
@@ -463,7 +463,7 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             if dec.array()? != 2 {
                 return Err(DecodeError::InvalidCbor("prefixed requires len 2".into()));
             }
-            Ok(Value::Prefixed(dec.str()?, dec.str()?))
+            Ok(Value::prefixed(dec.str()?, dec.str()?))
         }
         TAG_VIBE_BLANK => Ok(Value::Blank(dec.str()?)),
         TAG_VIBE_VAR => Ok(Value::Var(dec.str()?)),
@@ -473,7 +473,7 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             }
             let value = read_f64(dec)?;
             let unit = read_term_or_str(dec, context_iri)?;
-            Ok(Value::Quantity(Quantity { value, unit }))
+            Ok(Value::quantity(Quantity { value, unit }))
         }
         TAG_VIBE_INSTANT => {
             if dec.array()? != 5 {
@@ -505,7 +505,7 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                     .map_err(|_| DecodeError::InvalidCbor("seal must be 64 bytes".into()))?;
                 Some(arr)
             };
-            Ok(Value::Instant(Instant {
+            Ok(Value::instant(Instant {
                 scale,
                 secs,
                 nanos,
@@ -533,7 +533,7 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                 b.copy_from_slice(&raw[i * 8..(i + 1) * 8]);
                 *w = u64::from_be_bytes(b);
             }
-            Ok(Value::QuinRef(QuinRef::from_raw(
+            Ok(Value::quin_ref(QuinRef::from_raw(
                 words[0], words[1], words[2], words[3], words[4], words[5],
             )))
         }
@@ -543,10 +543,7 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                     "DisclosureDenied requires len 2".into(),
                 ));
             }
-            Ok(Value::DisclosureDenied {
-                capability: dec.str()?,
-                reason: dec.str()?,
-            })
+            Ok(Value::disclosure_denied(dec.str()?, dec.str()?))
         }
         TAG_VIBE_RECEIPT => {
             dec.null()?;
@@ -568,12 +565,12 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             if dec.array()? != 4 {
                 return Err(DecodeError::InvalidCbor("Reified requires len 4".into()));
             }
-            Ok(Value::Reified {
-                s: Box::new(decode_val(dec, context_iri)?),
-                p: Box::new(decode_val(dec, context_iri)?),
-                o: Box::new(decode_val(dec, context_iri)?),
-                r: Box::new(decode_val(dec, context_iri)?),
-            })
+            Ok(Value::reified(
+                decode_val(dec, context_iri)?,
+                decode_val(dec, context_iri)?,
+                decode_val(dec, context_iri)?,
+                decode_val(dec, context_iri)?,
+            ))
         }
         TAG_VIBE_FRAME => {
             if dec.array()? != 3 {
@@ -586,41 +583,41 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                 basis.push(read_f64_vec(dec)?);
             }
             let parent = read_opt_str(dec)?;
-            Ok(Value::Frame(Frame {
+            Ok(Value::Frame(Box::new(Frame {
                 origin,
                 basis,
                 parent,
-            }))
+            })))
         }
         TAG_VIBE_POSE => {
             if dec.array()? != 3 {
                 return Err(DecodeError::InvalidCbor("Pose requires len 3".into()));
             }
-            Ok(Value::Pose(Pose {
+            Ok(Value::Pose(Box::new(Pose {
                 position: read_f64_vec(dec)?,
                 orientation: read_f64_vec(dec)?,
                 frame: read_opt_str(dec)?,
-            }))
+            })))
         }
         TAG_VIBE_TRANSFORM => {
             if dec.array()? != 4 {
                 return Err(DecodeError::InvalidCbor("Transform requires len 4".into()));
             }
-            Ok(Value::Transform(Transform {
+            Ok(Value::Transform(Box::new(Transform {
                 translate: read_f64_vec(dec)?,
                 rotate: read_f64_vec(dec)?,
                 scale: read_f64_vec(dec)?,
                 skew: read_f64_vec(dec)?,
-            }))
+            })))
         }
         TAG_VIBE_FIELD_REF => {
             if dec.array()? != 2 {
                 return Err(DecodeError::InvalidCbor("FieldRef requires len 2".into()));
             }
-            Ok(Value::FieldRef(FieldRef {
+            Ok(Value::FieldRef(Box::new(FieldRef {
                 iri: read_term_or_str(dec, context_iri)?,
                 hash: dec.uint()?,
-            }))
+            })))
         }
         TAG_VIBE_MATERIAL_REF => {
             if dec.array()? != 2 {
@@ -628,10 +625,10 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                     "MaterialRef requires len 2".into(),
                 ));
             }
-            Ok(Value::MaterialRef(MaterialRef {
+            Ok(Value::MaterialRef(Box::new(MaterialRef {
                 iri: read_term_or_str(dec, context_iri)?,
                 hash: dec.uint()?,
-            }))
+            })))
         }
         TAG_VIBE_TENSOR_REF => {
             if dec.array()? != 2 {
@@ -657,20 +654,20 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             if dec.array()? != 2 {
                 return Err(DecodeError::InvalidCbor("AssetRef requires len 2".into()));
             }
-            Ok(Value::AssetRef(AssetRef {
+            Ok(Value::AssetRef(Box::new(AssetRef {
                 iri: read_term_or_str(dec, context_iri)?,
                 hash: dec.uint()?,
-            }))
+            })))
         }
         TAG_VIBE_WORLDLINE => {
             if dec.array()? != 3 {
                 return Err(DecodeError::InvalidCbor("WorldLine requires len 3".into()));
             }
-            Ok(Value::WorldLine(WorldLine {
+            Ok(Value::WorldLine(Box::new(WorldLine {
                 iri: read_term_or_str(dec, context_iri)?,
                 asserted_by: dec.str()?,
                 created_at: dec.int()?,
-            }))
+            })))
         }
         TAG_VIBE_ENUM => {
             if dec.array()? != 3 {
@@ -683,11 +680,11 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             for _ in 0..n {
                 payload.push(decode_val(dec, context_iri)?);
             }
-            Ok(Value::Enum(EnumValue {
+            Ok(Value::Enum(Box::new(EnumValue {
                 enum_name,
                 variant_name,
                 payload,
-            }))
+            })))
         }
         TAG_VIBE_LAMBDA => {
             if dec.array()? != 2 {
@@ -698,17 +695,17 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             for _ in 0..n {
                 params.push(dec.str()?);
             }
-            let body = Box::new(decode_expr(dec)?);
-            Ok(Value::Lambda { params, body })
+            let body = decode_expr(dec)?;
+            Ok(Value::lambda(params, body))
         }
         TAG_VIBE_SPECIES_REF => {
             if dec.array()? != 2 {
                 return Err(DecodeError::InvalidCbor("SpeciesRef requires len 2".into()));
             }
-            Ok(Value::SpeciesRef(SpeciesRef {
+            Ok(Value::SpeciesRef(Box::new(SpeciesRef {
                 iri: read_term_or_str(dec, context_iri)?,
                 hash: dec.uint()?,
-            }))
+            })))
         }
         TAG_VIBE_MIXTURE => {
             if dec.array()? != 4 {
@@ -744,12 +741,12 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
                 2 => Miscibility::Partial,
                 m => return Err(DecodeError::InvalidCbor(format!("invalid Miscibility {m}"))),
             };
-            Ok(Value::Mixture(Mixture {
+            Ok(Value::Mixture(Box::new(Mixture {
                 iri,
                 components,
                 phase,
                 miscibility,
-            }))
+            })))
         }
         TAG_VIBE_CONSERVATION => {
             if dec.array()? != 5 {
@@ -774,13 +771,13 @@ fn decode_tagged_val(dec: &mut CborDecoder<'_>, context_iri: &str) -> Result<Val
             let after = read_f64(dec)?;
             let conserved = dec.bool()?;
             let tolerance = read_f64(dec)?;
-            Ok(Value::Conservation(ConservationResult {
+            Ok(Value::Conservation(Box::new(ConservationResult {
                 quantity,
                 before,
                 after,
                 conserved,
                 tolerance,
-            }))
+            })))
         }
         TAG_VIBE_CAUSAL => {
             let c = match dec.uint()? {

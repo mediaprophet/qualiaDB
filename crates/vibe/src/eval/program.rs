@@ -207,7 +207,7 @@ impl<'a, H: Host> Engine<'a, H> {
             {
                 let c = x.clamp(lo_n, hi_n);
                 chosen = match &chosen {
-                    Value::Quantity(q) => Value::Quantity(crate::value::Quantity {
+                    Value::Quantity(q) => Value::quantity(crate::value::Quantity {
                         value: c,
                         unit: q.unit.clone(),
                     }),
