@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const docsRoot = path.resolve(import.meta.dirname, '..');
+const docsRealRoot = fs.realpathSync(docsRoot);
+const rustdocDir = path.join(docsRoot, 'rustdoc');
+const rustdocPrefix = rustdocDir + path.sep;
 const read = (rel) => fs.readFileSync(path.join(docsRoot, rel), 'utf8');
 
 const menu = JSON.parse(read('menu.json').replace(/^\uFEFF/, ''));
@@ -23,9 +26,13 @@ const missingReadDocCounts = new Map();
 
 function checkLocalTarget(sourceFile, rawRef) {
   if (!rawRef || externalOrIgnoredScheme.test(rawRef)) return;
-  const [withoutHash] = rawRef.split('#');
-  const [clean, query] = withoutHash.split('?');
-  if (!clean || clean.startsWith('rustdoc/') || clean.includes('${')) return;
+  const hashIdx = rawRef.indexOf('#');
+  const withoutHash = hashIdx === -1 ? rawRef : rawRef.slice(0, hashIdx);
+  const qIdx = withoutHash.indexOf('?');
+  const clean = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+  const query = qIdx === -1 ? '' : withoutHash.slice(qIdx + 1);
+  if (!clean || clean.includes('${')) return;
+
   assert.ok(
     !clean.startsWith('/'),
     `${sourceFile}: root-relative local reference "${rawRef}" is disallowed (use relative paths within docs/)`,
@@ -35,15 +42,23 @@ function checkLocalTarget(sourceFile, rawRef) {
     target.startsWith(docsRoot + path.sep),
     `${sourceFile}: local reference "${rawRef}" escapes docs/ (resolved to ${target})`,
   );
+  // Skip existence check only for generated rustdoc/ paths confirmed inside docs/rustdoc/.
+  if (target === rustdocDir || target.startsWith(rustdocPrefix)) return;
+
   assert.ok(
     fs.existsSync(target),
     `${sourceFile}: broken local reference "${rawRef}" (resolved to ${path.relative(docsRoot, target)})`,
   );
+  const realTarget = fs.realpathSync(target);
+  assert.ok(
+    realTarget.startsWith(docsRealRoot + path.sep),
+    `${sourceFile}: symlinked target "${rawRef}" escapes docs/ (resolved to ${realTarget})`,
+  );
 
-  // Validate read.html?doc=<relative-path> targets exist inside docs/ (handles read.html, ./read.html, etc.).
+  // Validate every read.html?doc=<relative-path> parameter exists inside docs/.
   if (target === path.join(docsRoot, 'read.html') && query) {
-    const docParam = new URLSearchParams(query).get('doc');
-    if (docParam && !docParam.includes('${')) {
+    for (const docParam of new URLSearchParams(query).getAll('doc')) {
+      if (!docParam || docParam.includes('${')) continue;
       assert.ok(
         !path.isAbsolute(docParam),
         `${sourceFile}: absolute read.html?doc target "${docParam}" is disallowed`,
@@ -53,7 +68,13 @@ function checkLocalTarget(sourceFile, rawRef) {
         docTarget.startsWith(docsRoot + path.sep),
         `${sourceFile}: read.html?doc target "${docParam}" escapes docs/`,
       );
-      if (!fs.existsSync(docTarget)) {
+      if (fs.existsSync(docTarget)) {
+        const realDocTarget = fs.realpathSync(docTarget);
+        assert.ok(
+          realDocTarget.startsWith(docsRealRoot + path.sep),
+          `${sourceFile}: symlinked read.html?doc target "${docParam}" escapes docs/ (resolved to ${realDocTarget})`,
+        );
+      } else {
         const key = `${sourceFile}::${docParam}`;
         const limit = knownMissingReadDocLimits.get(key) ?? 0;
         const seen = (missingReadDocCounts.get(key) ?? 0) + 1;
@@ -92,9 +113,9 @@ const wctsProhibited = [
 
 for (const file of topLevelHtml) {
   const html = read(file);
-  // Pre-existing upstream Rust module path in hypermedia-studio.html:206 (outside DOCS-HUBS-NAV ownership).
+  // Single exact-literal exclusion for pre-existing Rust module path in hypermedia-studio.html:206.
   const textToCheck = file === 'hypermedia-studio.html'
-    ? html.replaceAll('Hypermedia/living_world_anatomy', 'Hypermedia/anatomy_module_ref')
+    ? html.replace('Hypermedia/living_world_anatomy', 'Hypermedia/anatomy_module_ref')
     : html;
   for (const rule of wctsProhibited) {
     assert.doesNotMatch(
