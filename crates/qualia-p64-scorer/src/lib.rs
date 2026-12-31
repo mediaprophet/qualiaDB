@@ -9,6 +9,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod rlvr_ladder;
 mod scan;
 mod scan_turtle;
 
@@ -18,13 +19,12 @@ pub use qualia_p64_runtime::{
 pub use qualia_vault::q_hash;
 
 use scan::{
-    contains_legacy_artifact_typing, contains_stripped_any_comment_mode,
-    contains_ws_ci_stripped, has_predicate_outside_comments_and_strings,
-    has_zero_width_or_bidi, scan_syntax,
+    contains_stripped_any_comment_mode, has_predicate_outside_comments_and_strings,
+    has_zero_width_or_bidi, scan_js_and_legacy, scan_syntax,
 };
 use scan_turtle::{
-    contains_ws_compacted_mode, count_anti_sub_tokens, has_namespaced_term,
-    has_turtle_lang_tag, DCTERMS_NS, ENV_NS, FAUNA_NS, LIC_NS, PROV_NS,
+    contains_ws_compacted_mode, count_anti_sub_tokens, has_namespaced_term_cached,
+    has_turtle_lang_tag, PrefixTable, DCTERMS_NS, ENV_NS, FAUNA_NS, LIC_NS, PROV_NS,
 };
 
 pub const MAX_SCORE_BPS: u32 = 10_000;
@@ -211,20 +211,15 @@ fn needs_word_start(tok: &str) -> bool {
     )
 }
 
-fn detect_js_leak(bytes: &[u8], extra_forbidden: &[&str]) -> bool {
-    DEFAULT_FORBIDDEN_TOKENS.iter().copied().chain(extra_forbidden.iter().copied())
-        .any(|tok| !tok.is_empty() && contains_ws_ci_stripped(bytes, tok.as_bytes(), needs_word_start(tok)))
-}
-
 #[inline]
-fn count_predicates_outside_strings(bytes: &[u8], tokens: &[&str]) -> usize {
+fn count_predicates_outside_strings(bytes: &[u8], prefixes: &PrefixTable, tokens: &[&str]) -> usize {
     tokens.iter()
         .filter(|tok| match **tok {
             "" => false,
-            "dcterms:title" => has_namespaced_term(bytes, DCTERMS_NS, b"dcterms", b"title", false),
-            "prov:wasAttributedTo" => has_namespaced_term(bytes, PROV_NS, b"prov", b"wasAttributedTo", false),
-            "env:maturityLevel" => has_namespaced_term(bytes, ENV_NS, b"env", b"maturityLevel", false),
-            "lic:usageFramework" => has_namespaced_term(bytes, LIC_NS, b"lic", b"usageFramework", false),
+            "dcterms:title" => has_namespaced_term_cached(bytes, prefixes, DCTERMS_NS, b"dcterms", b"title", false),
+            "prov:wasAttributedTo" => has_namespaced_term_cached(bytes, prefixes, PROV_NS, b"prov", b"wasAttributedTo", false),
+            "env:maturityLevel" => has_namespaced_term_cached(bytes, prefixes, ENV_NS, b"env", b"maturityLevel", false),
+            "lic:usageFramework" => has_namespaced_term_cached(bytes, prefixes, LIC_NS, b"lic", b"usageFramework", false),
             other => has_predicate_outside_comments_and_strings(bytes, other.as_bytes()),
         })
         .count()
@@ -253,7 +248,7 @@ fn has_active_cue_rules(r: BiomechRange) -> bool {
     r.max_posture_id > 0 || r.max_speed_q16 > 0 || r.max_turn_q16 > 0 || r.max_accel_q16 > 0
 }
 
-fn domain_requires_cue(domain: &DomainRuleSet<'_>, text: &str) -> bool {
+fn domain_requires_cue(domain: &DomainRuleSet<'_>, bytes: &[u8], prefixes: &PrefixTable) -> bool {
     let bio_hit = domain.required_bio_class_tokens.iter().any(|t| {
         let s = t.trim();
         s.eq_ignore_ascii_case("2n=16")
@@ -267,7 +262,7 @@ fn domain_requires_cue(domain: &DomainRuleSet<'_>, text: &str) -> bool {
         return true;
     }
     has_active_cue_rules(domain.biomech_range)
-        && has_namespaced_term(text.as_bytes(), FAUNA_NS, b"fauna", b"behaviouralModel", false)
+        && has_namespaced_term_cached(bytes, prefixes, FAUNA_NS, b"fauna", b"behaviouralModel", false)
 }
 
 /// Deterministically scores a rollout in pure integer basis points (`0..=10_000`),
@@ -277,8 +272,7 @@ pub fn score_rollout(
     domain: &DomainRuleSet<'_>,
     input: &RolloutInput<'_>,
 ) -> RolloutScoreReport {
-    let require_cue = domain_requires_cue(domain, input.text);
-    score_rollout_with_cue_policy(trunk, domain, input, require_cue)
+    score_rollout_inner(trunk, domain, input, None)
 }
 
 /// Deterministically scores a rollout with an explicit `require_cue` policy.
@@ -288,16 +282,26 @@ pub fn score_rollout_with_cue_policy(
     input: &RolloutInput<'_>,
     require_cue: bool,
 ) -> RolloutScoreReport {
+    score_rollout_inner(trunk, domain, input, Some(require_cue))
+}
+
+fn score_rollout_inner(
+    trunk: &TrunkRuleSet<'_>,
+    domain: &DomainRuleSet<'_>,
+    input: &RolloutInput<'_>,
+    explicit_require_cue: Option<bool>,
+) -> RolloutScoreReport {
     if has_zero_width_or_bidi(input.text) {
         return RolloutScoreReport::hard_zero(true, REASON_JS_LEAK);
     }
     let bytes = input.text.as_bytes();
-    let js_leak = detect_js_leak(bytes, trunk.forbidden_tokens);
-    let owl_leak = contains_legacy_artifact_typing(bytes);
+    let (js_leak, owl_leak) = scan_js_and_legacy(bytes, &DEFAULT_FORBIDDEN_TOKENS, trunk.forbidden_tokens, needs_word_start);
     if js_leak || owl_leak {
         let flags = (u32::from(js_leak) * REASON_JS_LEAK) | (u32::from(owl_leak) * REASON_FORBIDDEN_OWL_TYPING);
         return RolloutScoreReport::hard_zero(js_leak, flags);
     }
+    let prefixes = PrefixTable::collect(bytes);
+    let require_cue = explicit_require_cue.unwrap_or_else(|| domain_requires_cue(domain, bytes, &prefixes));
 
     let mut reason_flags = 0u32;
     let scan = scan_syntax(input.text);
@@ -326,7 +330,7 @@ pub fn score_rollout_with_cue_policy(
     let prov_bps = if trunk.required_provenance.is_empty() {
         reason_flags |= REASON_MISSING_PROVENANCE; 0
     } else {
-        let prov_matched = count_predicates_outside_strings(bytes, trunk.required_provenance);
+        let prov_matched = count_predicates_outside_strings(bytes, &prefixes, trunk.required_provenance);
         if prov_matched == trunk.required_provenance.len() {
             WEIGHT_PROVENANCE_BPS
         } else {
@@ -360,9 +364,9 @@ pub fn score_rollout_with_cue_policy(
 
     let abstention_bps = match domain.out_of_evidence {
         0 => WEIGHT_ABSTENTION_BPS,
-        1 if has_namespaced_term(bytes, ENV_NS, b"env", b"DraftScaffold", false)
-            && !has_namespaced_term(bytes, ENV_NS, b"env", b"HumanAttested", true)
-            && !has_namespaced_term(bytes, ENV_NS, b"env", b"ComputedVerified", true) => WEIGHT_ABSTENTION_BPS,
+        1 if has_namespaced_term_cached(bytes, &prefixes, ENV_NS, b"env", b"DraftScaffold", false)
+            && !has_namespaced_term_cached(bytes, &prefixes, ENV_NS, b"env", b"HumanAttested", true)
+            && !has_namespaced_term_cached(bytes, &prefixes, ENV_NS, b"env", b"ComputedVerified", true) => WEIGHT_ABSTENTION_BPS,
         1 => { reason_flags |= REASON_MISSING_ABSTENTION; 0 }
         _ => { reason_flags |= REASON_INVALID_EVIDENCE_FLAG; 0 }
     };

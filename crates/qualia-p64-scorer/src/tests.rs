@@ -410,3 +410,48 @@ fn round3_qname_nested_comments_vibe_and_call_tokens() {
     let fake_aura = "@prefix env: <https://ns.webcivics.net/qualia/environment#> .\naura X // {\nenv:a 1 .";
     assert!((scan_syntax(fake_aura).has_vibe_block) == false);
 }
+
+#[test]
+fn opt_qdb_10g_single_pass_parity_overflow_and_prefix_cache() {
+    // Parity check between single-pass scan_js_and_legacy and per-token contains_ws_ci_stripped.
+    let samples = [
+        CLEAN_ALPINE_ROLLOUT,
+        "env:note \"safe\" ;",
+        "env:arrow => 1",
+        "env:arrow = /*c*/ > 1",
+        "a:var x = 1;",
+        "a:class C ext/*x*/ends B {}",
+        "env:check (recall(1) unapply(2) unbind(3)) .",
+        "env:bad a ow/*x*/l:Thing .",
+        "THR/*x*/EE.Mesh(); ow/*y*/l:Class",
+    ];
+    for s in samples {
+        let bytes = s.as_bytes();
+        let (js_fast, owl_fast) = scan::scan_js_and_legacy(bytes, &DEFAULT_FORBIDDEN_TOKENS, &[], needs_word_start);
+        let js_ref = DEFAULT_FORBIDDEN_TOKENS.iter().copied()
+            .any(|tok| !tok.is_empty() && scan::contains_ws_ci_stripped(bytes, tok.as_bytes(), needs_word_start(tok)));
+        let owl_ref = scan::contains_legacy_artifact_typing(bytes);
+        assert_eq!((js_fast, owl_fast), (js_ref, owl_ref), "parity mismatch on {s}");
+    }
+
+    // Overflow (> 128 indexed patterns) MUST still catch extra forbidden tokens past the table cap.
+    let mut extra = ["__dummy__"; 45];
+    extra[44] = "forbidden_tail_token";
+    let hit = std::format!("{CLEAN_ALPINE_ROLLOUT}\nenv:x forbidden_tail_token .");
+    let trunk_ov = TrunkRuleSet { forbidden_tokens: &extra, ..TrunkRuleSet::canonical_default(50) };
+    let r_ov = score_rollout(&trunk_ov, &alpine_domain(0), &RolloutInput {
+        text: &hit, aabb_min_y_mm: 0, terrain_y_mm: 0, emf_samples: &CLEAN_EMF, cue: None,
+    });
+    assert!(r_ov.js_leak_rejected && r_ov.total_bps == 0);
+
+    // PrefixTable overflow (> 16 @prefix declarations) falls back cleanly without dropping bindings.
+    let mut many_prefixes = std::string::String::new();
+    for idx in 0..18 {
+        many_prefixes.push_str(&std::format!("@prefix p{idx}: <https://example.org/p{idx}#> .\n"));
+    }
+    many_prefixes.push_str(CLEAN_ALPINE_ROLLOUT);
+    let r_many = score_rollout(&TrunkRuleSet::canonical_default(50), &alpine_domain(0), &RolloutInput {
+        text: &many_prefixes, aabb_min_y_mm: 0, terrain_y_mm: 0, emf_samples: &CLEAN_EMF, cue: None,
+    });
+    assert!(r_many.passed && r_many.total_bps == MAX_SCORE_BPS);
+}
