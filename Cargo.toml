@@ -58,6 +58,14 @@ members = [
     "crates/synth-transpile",
     "crates/qualia-p64-scorer",
     "crates/qualia-p64-trunks",
+    "crates/qualia-core-types",
+    "crates/qualia-storage-primitives",
+    "crates/qualia-hypermedia-authoring",
+    "crates/qualia-research",
+    "crates/qualia-domain-licence",
+    "crates/qualia-acoustic-ble-mesh",
+    "crates/qualia-science-validation",
+    "crates/qualia-specialized-libs",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -108,6 +116,14 @@ qualia-p64-runtime = { path = "crates/qualia-p64-runtime", default-features = fa
 synth-transpile = { path = "crates/synth-transpile", default-features = false }
 qualia-p64-scorer = { path = "crates/qualia-p64-scorer", default-features = false }
 qualia-p64-trunks = { path = "crates/qualia-p64-trunks", default-features = false }
+qualia-core-types = { path = "crates/qualia-core-types" }
+qualia-storage-primitives = { path = "crates/qualia-storage-primitives" }
+qualia-hypermedia-authoring = { path = "crates/qualia-hypermedia-authoring" }
+qualia-research = { path = "crates/qualia-research" }
+qualia-domain-licence = { path = "crates/qualia-domain-licence" }
+qualia-acoustic-ble-mesh = { path = "crates/qualia-acoustic-ble-mesh" }
+qualia-science-validation = { path = "crates/qualia-science-validation" }
+qualia-specialized-libs = { path = "crates/qualia-specialized-libs", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
 ml-dsa = { version = "0.1.3", default-features = false, features = ["zeroize"] }
@@ -294,30 +310,8 @@ codegen-units = 1
 strip = "symbols"
 incremental = false
 
-# Bound per-CGU LLVM peak RAM for qualia-core-db on 7 GB CI runners (preventing SIGKILL OOM).
-[profile.release.package.qualia-core-db]
-codegen-units = 16
-
-[profile.webizen-host.package.qualia-core-db]
-opt-level = "s"
-codegen-units = 16
-
-[profile.webizen-desktop.package.qualia-core-db]
-opt-level = "s"
-codegen-units = 16
-
-[profile.webizen-subsystem.package.qualia-core-db]
-opt-level = "s"
-codegen-units = 16
-
-[profile.webizen-mobile.package.qualia-core-db]
-codegen-units = 16
-
-[profile.webizen-iot-headless.package.qualia-core-db]
-codegen-units = 16
-
-[profile.webizen-iot-display.package.qualia-core-db]
-codegen-units = 16
+# OPT-P3-CORE-SPLIT: Removed [profile.*.package.qualia-core-db] overrides (`opt-level = "s"`,
+# `codegen-units = 16`) so `qualia-core-db` inherits `opt-level = 3`, `codegen-units = 1`, `lto = "thin"`.
 
 [profile.test.package.ml-dsa]
 opt-level = 2

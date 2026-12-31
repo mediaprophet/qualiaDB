@@ -26,7 +26,7 @@ pub mod emf_profiles;
 /// Cross-domain electromagnetic/acoustic material coupling & constitutive transducers.
 pub mod material_coupling;
 /// First-principles science oracle validation (energy conservation, Stokes-Mueller, calibration).
-pub mod science_validation;
+pub use qualia_science_validation as science_validation;
 /// Shared candidate field-envelope structure and integrity; no scientific admission.
 pub mod field_envelope;
 /// Bounded shared field metadata/reference validation with domain-registry hooks.

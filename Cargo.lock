@@ -12034,6 +12034,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
+name = "qualia-acoustic-ble-mesh"
+version = "0.0.41"
+dependencies = [
+ "qualia-core-types",
+ "serde",
+]
+
+[[package]]
 name = "qualia-anatomy-pack"
 version = "0.0.41"
 dependencies = [
@@ -12349,9 +12357,17 @@ dependencies = [
  "pollster",
  "prism",
  "proptest",
+ "qualia-acoustic-ble-mesh",
  "qualia-audio",
  "qualia-cooperative-core",
+ "qualia-core-types",
+ "qualia-domain-licence",
+ "qualia-hypermedia-authoring",
  "qualia-inference-kernel",
+ "qualia-research",
+ "qualia-science-validation",
+ "qualia-specialized-libs",
+ "qualia-storage-primitives",
  "quick-xml 0.41.0",
  "rand 0.10.3",
  "rand 0.9.5",
@@ -12401,6 +12417,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-core-types"
+version = "0.0.41"
+dependencies = [
+ "bytemuck",
+ "serde",
+ "zeroize",
+]
+
+[[package]]
 name = "qualia-currency"
 version = "0.0.41"
 dependencies = [
@@ -12408,6 +12433,17 @@ dependencies = [
  "hmc-kit",
  "ml-dsa",
  "qualia-vault",
+]
+
+[[package]]
+name = "qualia-domain-licence"
+version = "0.0.41"
+dependencies = [
+ "ed25519-dalek 3.0.0",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -12470,6 +12506,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "qualia-hypermedia-authoring"
+version = "0.0.41"
 
 [[package]]
 name = "qualia-inference-kernel"
@@ -12653,6 +12693,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-research"
+version = "0.0.41"
+
+[[package]]
+name = "qualia-science-validation"
+version = "0.0.41"
+
+[[package]]
 name = "qualia-seal-10d"
 version = "0.0.41"
 dependencies = [
@@ -12711,6 +12759,23 @@ dependencies = [
  "serde_json",
  "tokio",
  "warp",
+]
+
+[[package]]
+name = "qualia-specialized-libs"
+version = "0.0.41"
+dependencies = [
+ "qualia-core-types",
+ "serde",
+]
+
+[[package]]
+name = "qualia-storage-primitives"
+version = "0.0.41"
+dependencies = [
+ "bytemuck",
+ "qualia-core-types",
+ "serde",
 ]
 
 [[package]]

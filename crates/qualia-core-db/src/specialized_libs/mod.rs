@@ -20,57 +20,57 @@
 //! Use [`active_specialized_lib_mask`] to query active modules with zero heap allocations.
 
 #[cfg(not(target_arch = "wasm32"))]
-pub mod category_theory;
+pub use qualia_specialized_libs::category_theory;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod chemistry_modeling;
 /// Computational economics and finance coordination layer: capability matrices,
 /// shared categorical transforms, and native economics kernels. Kept available
 /// to WASM because the first layer is metadata + zero-dependency utilities.
-pub mod computational_economics;
+pub use qualia_specialized_libs::computational_economics;
 /// Native computational geometry: robust predicates, topology/graph structures,
 /// Q42/10D adapters, and the computational-geometry algorithm families. Unlike the older
 /// specialized libraries this module is available to browser/WASM builds.
 pub mod computational_geometry;
 pub mod computer_vision;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod constructibility;
+pub use qualia_specialized_libs::constructibility;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cryptographic_library;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod engineering_analysis;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod financial_modeling;
+pub use qualia_specialized_libs::financial_modeling;
 pub mod linear_algebra;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod machine_learning;
-pub mod medical_computing;
+pub use qualia_specialized_libs::medical_computing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod multivar_calculus;
+pub use qualia_specialized_libs::multivar_calculus;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub mod physics_simulation;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod polynomial_algebra;
+pub use qualia_specialized_libs::polynomial_algebra;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod qpu_bridge;
 #[cfg(all(not(target_arch = "wasm32"), not(feature = "minimal-fast-build")))]
-pub mod quantum_biology;
+pub use qualia_specialized_libs::quantum_biology;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod statistical_computing;
-pub mod symbolic_algebra;
+pub use qualia_specialized_libs::symbolic_algebra;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_assumptions;
+pub use qualia_specialized_libs::symbolic_assumptions;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_integration;
+pub use qualia_specialized_libs::symbolic_integration;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_limits;
+pub use qualia_specialized_libs::symbolic_limits;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_ode;
+pub use qualia_specialized_libs::symbolic_ode;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_series;
+pub use qualia_specialized_libs::symbolic_series;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_solve;
+pub use qualia_specialized_libs::symbolic_solve;
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
-pub mod symbolic_trig;
+pub use qualia_specialized_libs::symbolic_trig;
 
 // Shared zero-heap utilities
 #[cfg(any(
@@ -79,7 +79,7 @@ pub mod symbolic_trig;
     feature = "wasm-logic",
     feature = "wasm-scientific"
 ))]
-pub mod shared;
+pub use qualia_specialized_libs::shared;
 #[cfg(any(
     not(target_arch = "wasm32"),
     feature = "portal",

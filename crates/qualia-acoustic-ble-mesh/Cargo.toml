@@ -1,0 +1,12 @@
+[package]
+name = "qualia-acoustic-ble-mesh"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Zero-infrastructure acoustic and BLE mesh networking primitives for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+
+[dependencies]
+qualia-core-types = { workspace = true }
+serde = { workspace = true, features = ["derive"] }

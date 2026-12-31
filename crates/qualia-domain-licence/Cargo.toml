@@ -1,0 +1,15 @@
+[package]
+name = "qualia-domain-licence"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Domain licence model, canonical codec, registry, and Ed25519 verification for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+
+[dependencies]
+ed25519-dalek = { workspace = true, default-features = false }
+hex = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true, default-features = false }

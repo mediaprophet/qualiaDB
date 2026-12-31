@@ -1,0 +1,13 @@
+[package]
+name = "qualia-core-types"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Core 48-byte NQuin ABI, 5-field XOR parity, q_hash, and routing lane primitives for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+
+[dependencies]
+bytemuck = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
+zeroize = { version = "1.9.1", features = ["zeroize_derive"] }

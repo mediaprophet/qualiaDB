@@ -4,4 +4,4 @@
 //! for QualiaDB, including SMILES parsing, molecular properties, drug-likeness
 //! filters, and chemical reaction analysis.
 
-pub mod organic_chemistry;
+pub use qualia_specialized_libs::organic_chemistry;

@@ -1,0 +1,8 @@
+[package]
+name = "qualia-hypermedia-authoring"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Pure-Rust hypermedia asset authoring primitives (image, video, 3D, interactive, portals, DMX) for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true

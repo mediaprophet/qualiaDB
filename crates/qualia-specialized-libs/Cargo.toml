@@ -1,0 +1,19 @@
+[package]
+name = "qualia-specialized-libs"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Acyclic specialized scientific, symbolic, economics, financial, medical, and exact-arithmetic libraries extracted from qualia-core-db"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+
+[features]
+default = []
+portal = []
+wasm-logic = []
+wasm-scientific = []
+minimal-fast-build = []
+
+[dependencies]
+qualia-core-types = { workspace = true }
+serde = { workspace = true, features = ["derive"] }

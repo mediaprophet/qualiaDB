@@ -1,0 +1,8 @@
+[package]
+name = "qualia-science-validation"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "First-principles science oracle validation (energy conservation, Stokes-Mueller, calibration) for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
