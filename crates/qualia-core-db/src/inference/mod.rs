@@ -193,3 +193,18 @@ pub use etalon_tensor_bridge::{
 pub use etalon_tensor_bridge::{
     try_shared_forward_arena, try_shared_fused_attention, try_shared_topk_pipeline,
 };
+
+// NS-WP4: Dual-Phase Cascaded `.q42` Decoding & Persistent `.q42` Spatial Working Memory.
+pub mod cascaded_q42_decode;
+pub mod q42_working_memory;
+pub use cascaded_q42_decode::{
+    decode_cascaded, decode_cascaded_strict, estimate_token_count, measure_compression,
+    scan_draft_nquins, token_compression_ratio, CascadedDecodeError, CascadedDecodeResult,
+    CompressionMetrics, RefFrame, RepairAction, SiUnits9, SubGraphRejection, ViolationKind,
+};
+pub use q42_working_memory::{
+    apply_turn_mutations, query_entities_in_frame, query_entity_state, restore_nquins,
+    snapshot_nquins, EntityMutation, SpatialEntityState, SpatialEntityStore, TurnCommitReceipt,
+    WorkingMemoryError,
+};
+
