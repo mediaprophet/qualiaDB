@@ -23,7 +23,7 @@ ggml = ["dep:half", "dep:bytemuck"]
 [dependencies]
 serde = { version = "1.0.229", default-features = false, optional = true, features = ["derive", "alloc"] }
 # Preserve the exact canonical kernel identity used by Qualia's existing facade.
-etalon-inference-kernel = { version = "0.0.2", git = "https://github.com/mediaprophet/etalon.git", rev = "5d59b28033ada17eb9c0782a3f96e176a0116dfc", optional = true }
+etalon-inference-kernel = { version = "0.0.2", git = "https://github.com/mediaprophet/etalon.git", rev = "df74783f6a30f40cede36d2cb680869ce2a53d2f", optional = true }
 half = { version = "2.7.1", default-features = false, optional = true }
 bytemuck = { version = "1.25.2", optional = true, features = ["extern_crate_alloc", "min_const_generics", "derive"] }
 

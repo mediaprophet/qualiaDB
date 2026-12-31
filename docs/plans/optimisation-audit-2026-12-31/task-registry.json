@@ -210,7 +210,7 @@
       "title": "Dual-Phase Cascaded Q42 LLM Decoding, Persistent Working Memory, 4-Rung RLVR (GRPO/RLOO) & Fused .p64 Kernels",
       "wave": 3,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["NS-WP2", "NS-WP3"],
       "blocked_by_external": [],
       "owned_files": [
@@ -218,6 +218,14 @@
         "C:\\github\\etalon\\etalon-inference\\**",
         "C:\\github\\synth\\src\\**"
       ],
+      "verified_commits": {
+        "etalon": "6369dc44fcd33882a94bc5a5cc663800583febda",
+        "etalon_opt_et_09": "f3469750bb65a1c70cb871545e33eca3e17e6468",
+        "qualiaDB_p64_scorer": "dbf32d169ef17a7a193d5be8fd10d0eeded589e1",
+        "qualiaDB": "60bf0ba8264427617c956a3865add3bc3edc4dd5",
+        "synth": "6ea66cf809abb178c71632f9963504cb8100ee91"
+      },
+      "adversarial_verdict": "ACCEPT (etalon R3 + OPT-ET-09 R1, qualia-p64-scorer R2, qualiaDB/synth bridge R4)",
       "verify": "10x-30x token compression benchmark, 4-Rung RLVR reward ladder unit tests, fused INT4/INT8/FP8/O-LoRA kernel parity"
     },
     {
@@ -225,7 +233,7 @@
       "title": "HMC Spatial Styling Cascade (ACEScg/AgX), SHACL Shadow-Boundary Membrane, OpenPBR, aura/pulse, Visibility Cohorts & Poet Live Polish",
       "wave": 3,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["NS-WP2", "NS-WP3"],
       "blocked_by_external": [],
       "owned_files": [
@@ -233,6 +241,13 @@
         "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\render\\**",
         "C:\\github\\Aether\\packages\\native\\src\\**"
       ],
+      "verified_commits": {
+        "etalon": "10f54b079fd2801ac7a63bd10297bb4fe0f67af0",
+        "Aether": "c15b1bbfbae0276ff9febc047249a07aab6f88ba",
+        "qualiaDB_vibe": "d008ce1c1fe309a4e6857f88e97884889f8fc525",
+        "qualiaDB_render": "14f095e8993a51f5fdc23d89deb1fb22b6ffc490"
+      },
+      "adversarial_verdict": "ACCEPT (etalon/Aether R2, vibe R4, render R1)",
       "verify": "60-120 Hz zero-PSO-hitch Poet Live Polish test, ACEScg/AgX parity, SHACL membrane boundary checks, visibility-buffer cohort batching"
     },
     {
