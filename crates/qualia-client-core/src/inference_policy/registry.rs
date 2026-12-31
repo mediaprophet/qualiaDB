@@ -4,7 +4,7 @@ use super::{
     store,
 };
 use qualia_cooperative_core::authoring::DocumentRevision;
-use qualia_core_db::poet_host::native_authority::{
+use qualia_poet_host::native_authority::{
     admission_digest, inference::AuthenticatedInferenceAssociation, NativeAuthority, SessionHandle,
     SignedAdmission,
 };

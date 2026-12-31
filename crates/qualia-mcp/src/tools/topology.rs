@@ -6,8 +6,8 @@
 //! Follows `AGENTS.md` §0-B (<350 lines).
 
 use crate::types::{parse_tool_args, McpSystemError};
-use qualia_core_db::poet_host::invoke::ids;
-use qualia_core_db::poet_host::PoetSnapshot;
+use qualia_poet_host::invoke::ids;
+use qualia_poet_host::PoetSnapshot;
 use serde_json::{json, Value};
 
 fn normalize_topology_payload(raw: &Value) -> Value {

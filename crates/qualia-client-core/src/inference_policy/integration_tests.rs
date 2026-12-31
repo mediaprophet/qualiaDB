@@ -7,10 +7,9 @@ use qualia_cooperative_core::{
     authoring::{DocumentRevision, IdentifierAssociationEvidence, PrincipalKind},
     projects::{Project, ProjectMembership, ProjectRole},
 };
-use qualia_core_db::{
-    key_vault::KeyRole,
-    llm_agent::governed::*,
-    poet_host::native_authority::{enrollment::NativeSigner, AdmissionSnapshot, SubjectAdmission},
+use qualia_core_db::{key_vault::KeyRole, llm_agent::governed::*};
+use qualia_poet_host::native_authority::{
+    enrollment::NativeSigner, AdmissionSnapshot, SubjectAdmission,
 };
 use std::{path::Path, sync::Arc};
 const BUDGET: usize = CONFIGURATION_BUDGET_BYTES;

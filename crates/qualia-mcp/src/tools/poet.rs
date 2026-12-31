@@ -3,7 +3,7 @@
 //! Follows `AGENTS.md` §0-B (<495 lines).
 
 use crate::types::{parse_tool_args, McpSystemError};
-use qualia_core_db::poet_host::PoetSnapshot;
+use qualia_poet_host::PoetSnapshot;
 use serde_json::{json, Value};
 #[path = "poet_export.rs"]
 mod export_support;
@@ -122,7 +122,7 @@ pub fn poet_authoring(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let base_op = op.strip_prefix("Poet.").unwrap_or(op);
     let res_json = match base_op {
         "shed_catalog" => {
-            let all_bound = qualia_core_db::poet_host::invoke::ids::ALL_BOUND;
+            let all_bound = qualia_poet_host::invoke::ids::ALL_BOUND;
             let mut capability_families = Vec::new();
             for &prefix in SHED_PREFIXES {
                 let count = all_bound.iter().filter(|id| id.starts_with(prefix)).count();

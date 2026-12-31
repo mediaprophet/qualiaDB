@@ -47,7 +47,8 @@ fn prepare_session(
         let capability = NativeHostCapability::from_installed(
             Arc::clone(&h.host),
             key.clone(),
-            Arc::clone(&h.owner),
+            Arc::clone(&h.owner)
+                as Arc<dyn qualia_core_db::llm_agent::governed::InferenceAuthorityOwner>,
         )
         .map_err(|e| e.to_string())?;
         actor.product_session(Arc::new(capability), preparation)

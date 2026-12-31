@@ -1,0 +1,91 @@
+[package]
+name = "qualia-poet-host"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Top-of-DAG VibeScript execution host (PoetSnapshot / VibeHost), capability.invoke registry, native authority, and browser harness extracted from qualia-core-db"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["vibe-host-full", "gpu-runtime", "gpu-native-dx12", "wgsl-forge", "zk-culling", "privacy-he", "pqc-full"]
+vibe-host-full = []
+device-harness = ["gpu-runtime", "qualia-core-db/device-harness"]
+gpu-runtime = ["qualia-core-db/gpu-runtime", "dep:etalon", "dep:etalon-render", "dep:etalon-wasm", "dep:prism"]
+gpu-native-dx12 = ["qualia-core-db/gpu-native-dx12"]
+gpu-native-portable = ["qualia-core-db/gpu-native-portable"]
+wgsl-forge = ["gpu-runtime", "qualia-core-db/wgsl-forge"]
+webgl2 = ["qualia-core-db/webgl2"]
+zk-culling = ["qualia-core-db/zk-culling"]
+privacy-he = ["qualia-core-db/privacy-he"]
+pqc-full = ["qualia-core-db/pqc-full"]
+sanctuary-crypto = ["qualia-core-db/sanctuary-crypto"]
+wasm-ontology = ["qualia-core-db/wasm-ontology"]
+wasm-logic = ["qualia-core-db/wasm-logic"]
+wasm-scientific = ["qualia-core-db/wasm-scientific"]
+wasm-llm = ["qualia-core-db/wasm-llm"]
+wasm-full = ["qualia-core-db/wasm-full", "vibe-host-full"]
+
+[dependencies]
+qualia-core-db = { workspace = true, default-features = false, features = ["profile_target_1024"] }
+qualia-cooperative-core = { workspace = true }
+qualia-specialized-libs = { workspace = true }
+qualia-audio-dsp = { workspace = true }
+qualia-nlp = { path = "../qualia-nlp" }
+qualia-tensor = { path = "../qualia-tensor" }
+qualia-computer-vision = { path = "../qualia-computer-vision" }
+qualia-geometry = { path = "../qualia-geometry" }
+qualia-solvers = { path = "../qualia-solvers" }
+qualia-medical = { path = "../qualia-medical" }
+qualia-crypto = { workspace = true }
+qualia-sci-libs = { workspace = true }
+vibe = { workspace = true }
+vibescript-abi = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+sha2 = { workspace = true, default-features = false }
+sha3 = { workspace = true }
+hkdf = { version = "0.13", default-features = false }
+ed25519-dalek = { workspace = true, default-features = false }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+blake3 = { workspace = true, default-features = false }
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65", "ml-dsa-87", "default-rng"] }
+zeroize = { version = "1.9.1", features = ["zeroize_derive"] }
+hex = { workspace = true }
+base64 = { workspace = true, default-features = false, features = ["alloc"] }
+bytemuck = { workspace = true, features = ["derive"] }
+quick-xml = "0.41"
+log = { workspace = true }
+etalon = { workspace = true, default-features = false, features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu", "webgl", "fragile-send-sync-non-atomic-wasm"], optional = true }
+etalon-render = { workspace = true, optional = true }
+etalon-wasm = { workspace = true, optional = true }
+etalon-wgsl-forge = { workspace = true }
+prism = { workspace = true, features = ["wgsl-in", "glsl-out"], optional = true }
+chrono = { workspace = true, default-features = true, features = ["serde", "wasmbind"] }
+tempfile = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2 = "0.9.11"
+tokio = { workspace = true, features = ["full"] }
+qualia-storage-primitives = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+wasm-bindgen-futures = "0.4"
+futures-channel = "0.3"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+serde_json = { workspace = true }
+qualia-qdnf-types = { workspace = true, features = ["test-support"] }
+qualia-audio = { path = "../qualia-audio" }
+etalon-inference-contract = { workspace = true }
+etalon-nquin = { workspace = true }

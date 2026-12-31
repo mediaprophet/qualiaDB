@@ -1,10 +1,12 @@
 //! Authenticated scalar Qwen route through the installed Webizen evidence host.
 use super::NativeProductSession;
-use super::super::governed::{InferenceAdmission, PolicyError, POLICY_COLD_BUDGET_BYTES};
+use super::super::governed::{
+    with_current_inference_association, IdentifierSelection, InferenceAdmission, PolicyError,
+    POLICY_COLD_BUDGET_BYTES,
+};
 use super::super::governed::evidence::{CandidateSource, EvidenceStorage, NumericalObservation,
     Payload, Proposal, ScoreMeaning};
 use crate::inference::qwen::{retained::QwenRetainedRuntime, Qwen4ExpSession, Qwen4ExpDecodeScratch};
-use crate::poet_host::native_authority::inference::IdentifierSelection;
 use sha2::{Digest, Sha256};
 
 impl NativeProductSession {
@@ -29,11 +31,20 @@ impl NativeProductSession {
             || prompt.len().checked_add(max_tokens.saturating_sub(1)).filter(|n| *n <= context_capacity).is_none()
         { return Err(PolicyError::Capacity); }
         let [value, scheme, issuer, project_id, evidence_ref] = &self.identifier;
-        let association = self.capability.owner.bind_inference_association(&self.session,
-            IdentifierSelection { value, scheme, issuer, project_id, evidence_ref })
+        let association = self
+            .capability
+            .owner
+            .bind_inference_association_handle(
+                &self.session,
+                IdentifierSelection { value, scheme, issuer, project_id, evidence_ref },
+            )
             .map_err(|_| PolicyError::WrongAuthority)?;
-        let actor = self.capability.owner.with_current_inference_association(&association,
-            |e| e.subject).map_err(|_| PolicyError::Revoked)?;
+        let actor = with_current_inference_association(
+            self.capability.owner.as_ref(),
+            &association,
+            |e| e.subject,
+        )
+        .map_err(|_| PolicyError::Revoked)?;
         let tokenizer_digest = owned.tokenizer.execution_digest(tokenizer_budget)
             .ok_or(PolicyError::Budget)?;
         let mut hash = Sha256::new();

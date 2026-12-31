@@ -416,21 +416,20 @@ mod native {
             observation: quin(crate::q_hash("actor"), 23, 31, 29),
         }
     }
-    use crate::poet_host::native_authority::{
-        self as identity,
-        inference::{AuthenticatedInferenceAssociation, IdentifierSelection},
-        NativeAuthority,
+    use super::super::{
+        test_authority::{
+            TestAdmissionSnapshot, TestAuthorityOwner, TestSubject, SESSION_CONTEXT,
+        },
+        IdentifierSelection, InferenceAssociationHandle, InferenceAuthorityOwner,
     };
     use qualia_cooperative_core::{
-        authoring::{DocumentRevision, IdentifierAssociationEvidence, PrincipalKind},
+        authoring::{IdentifierAssociationEvidence, PrincipalKind},
         projects::{Project, ProjectMembership, ProjectRole},
     };
     use std::sync::Arc;
-    fn actor_snapshot(kind: PrincipalKind) -> identity::AdmissionSnapshot {
-        identity::AdmissionSnapshot {
-            version: 1,
+    fn actor_snapshot(kind: PrincipalKind) -> TestAdmissionSnapshot {
+        TestAdmissionSnapshot {
             sequence: 1,
-            issuer_identifier: "independent-project-issuer".into(),
             project: Project {
                 id: "project".into(),
                 name: "independent".into(),
@@ -442,8 +441,7 @@ mod native {
             valid_from_unix: 1,
             valid_until_unix: 4_000_000_000,
             revoked: false,
-            package_reviews: vec![],
-            subjects: vec![identity::SubjectAdmission {
+            subjects: vec![TestSubject {
                 subject: "actor".into(),
                 kind,
                 controller_public_key: crate::crypto::network::ed25519::public_from_seed(&[23; 32]),
@@ -468,7 +466,6 @@ mod native {
                         valid_until_unix: 4_000_000_000,
                     })
                     .collect(),
-                reviews: vec![],
                 admission_ref: "explicit-project-adoption".into(),
                 valid_from_unix: 1,
                 valid_until_unix: 4_000_000_000,
@@ -476,63 +473,26 @@ mod native {
             }],
         }
     }
-    fn sign_actor(snapshot: identity::AdmissionSnapshot) -> identity::SignedAdmission {
-        let digest = identity::admission_digest(&snapshot, 1024 * 1024).unwrap();
-        let mut signature = [0; 64];
-        crate::crypto::network::ed25519::sign_with_context(
-            &[19; 32],
-            &digest,
-            identity::ADMISSION_CONTEXT,
-            &mut signature,
-        )
-        .unwrap();
-        identity::SignedAdmission {
-            snapshot,
-            signature: signature.to_vec(),
-        }
-    }
-    fn actor_owner(dir: &std::path::Path, kind: PrincipalKind) -> Arc<NativeAuthority> {
+    fn actor_owner(dir: &std::path::Path, kind: PrincipalKind) -> Arc<TestAuthorityOwner> {
         owner_from_snapshot(dir, actor_snapshot(kind))
     }
     fn owner_from_snapshot(
-        dir: &std::path::Path,
-        snapshot: identity::AdmissionSnapshot,
-    ) -> Arc<NativeAuthority> {
-        std::fs::create_dir_all(dir.join("actor")).unwrap();
-        Arc::new(
-            NativeAuthority::open(
-                &dir.join("actor"),
-                identity::TrustedProject {
-                    project_id: "project".into(),
-                    issuer_identifier: "independent-project-issuer".into(),
-                    public_key: crate::crypto::network::ed25519::public_from_seed(&[19; 32]),
-                },
-                sign_actor(snapshot),
-                DocumentRevision {
-                    project_id: "project".into(),
-                    document_id: "document".into(),
-                    source_id: "source".into(),
-                    revision: 1,
-                    source_digest: [9; 32],
-                    author_subject: Some("actor".into()),
-                },
-                1024 * 1024,
-                256,
-            )
-            .unwrap(),
-        )
+        _dir: &std::path::Path,
+        snapshot: TestAdmissionSnapshot,
+    ) -> Arc<TestAuthorityOwner> {
+        Arc::new(TestAuthorityOwner::new(snapshot))
     }
     fn association(
-        owner: &NativeAuthority,
+        owner: &TestAuthorityOwner,
         kind: PrincipalKind,
         index: usize,
-    ) -> AuthenticatedInferenceAssociation {
+    ) -> InferenceAssociationHandle {
         let challenge = owner.begin_session("actor", 300).unwrap();
         let mut signature = [0; 64];
         crate::crypto::network::ed25519::sign_with_context(
             &[23; 32],
             challenge.message_digest(),
-            identity::SESSION_CONTEXT,
+            SESSION_CONTEXT,
             &mut signature,
         )
         .unwrap();
@@ -540,7 +500,7 @@ mod native {
         let snapshot = actor_snapshot(kind);
         let id = &snapshot.subjects[0].identifiers[index];
         owner
-            .bind_inference_association(
+            .bind_inference_association_handle(
                 &session,
                 IdentifierSelection {
                     value: &id.value,
@@ -554,7 +514,7 @@ mod native {
     }
     struct TestHost {
         host: NativePolicyHost,
-        owner: Arc<NativeAuthority>,
+        owner: Arc<TestAuthorityOwner>,
     }
     impl std::ops::Deref for TestHost {
         type Target = NativePolicyHost;
@@ -577,7 +537,7 @@ mod native {
         ) -> Result<GovernedTokenSession, PolicyError> {
             let actor = association(&self.owner, PrincipalKind::Human, 0);
             self.host
-                .admit_at(key, request, now, budget, Arc::clone(&self.owner), actor)
+                .admit_at(key, request, now, budget, Arc::clone(&self.owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>, actor)
         }
     }
     trait EnqueueRecord {
@@ -615,7 +575,7 @@ mod native {
     fn reopen(
         dir: &std::path::Path,
         key: &SigningKey,
-        owner: Arc<NativeAuthority>,
+        owner: Arc<TestAuthorityOwner>,
     ) -> Result<TestHost, PolicyError> {
         let host = NativePolicyHost::open(
             &dir.join("policy"),
@@ -1017,7 +977,7 @@ mod native {
                         admission(),
                         20,
                         BUDGET,
-                        Arc::clone(&owner),
+                        Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
                         actor,
                     )
                     .unwrap();
@@ -1062,7 +1022,7 @@ mod native {
             .unwrap();
             host.install(&key, rules, 10, 100, 20, 0, BUDGET).unwrap();
             assert!(
-                host.admit_at(&key, admission(), 20, BUDGET, Arc::clone(&owner), actor)
+                host.admit_at(&key, admission(), 20, BUDGET, Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>, actor)
                     .is_err(),
                 "field {field}"
             );
@@ -1181,7 +1141,8 @@ mod native {
         let mut host = open(dir.path(), &key).unwrap();
         install(&mut host, &key, explicit_permissive_document().rules);
         let actor = association(&host.owner, PrincipalKind::Human, 0);
-        let owner = Arc::clone(&host.owner);
+        let owner: Arc<dyn InferenceAuthorityOwner> =
+            Arc::clone(&host.owner) as Arc<dyn InferenceAuthorityOwner>;
         assert!(host
             .host
             .admit(&key, admission(), BUDGET, owner, actor)
@@ -1231,14 +1192,14 @@ mod native {
             crate::crypto::network::ed25519::sign_with_context(
                 &[23; 32],
                 challenge.message_digest(),
-                identity::SESSION_CONTEXT,
+                SESSION_CONTEXT,
                 &mut signature,
             )
             .unwrap();
             let short = other.complete_session(challenge, &signature).unwrap();
             let id = &snapshot.subjects[0].identifiers[1];
             let actor = other
-                .bind_inference_association(
+                .bind_inference_association_handle(
                     &short,
                     IdentifierSelection {
                         value: &id.value,
@@ -1277,10 +1238,10 @@ mod native {
             host.install(&key, rules, now - 1, now + 100, now, 0, BUDGET)
                 .unwrap();
             let mut first = host
-                .admit(&key, admission(), BUDGET, Arc::clone(&owner), holder)
+                .admit(&key, admission(), BUDGET, Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>, holder)
                 .unwrap();
             let mut second = host
-                .admit(&key, admission(), BUDGET, Arc::clone(&other), actor)
+                .admit(&key, admission(), BUDGET, Arc::clone(&other) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>, actor)
                 .unwrap();
             let a = first.prepare(proposal()).unwrap();
             let b = second.prepare(proposal()).unwrap();

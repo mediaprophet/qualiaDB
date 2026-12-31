@@ -18,7 +18,13 @@ prism = { workspace = true, features = ["wgsl-in", "glsl-out"] }
 path = "../qualia-core-db"
 optional = true
 default-features = false
-features = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "cuda", "privacy-he", "vibe-host-full"]
+features = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "cuda", "privacy-he"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies.qualia-poet-host]
+path = "../qualia-poet-host"
+optional = true
+default-features = false
+features = ["vibe-host-full"]
 
 [dependencies.vibe]
 path = "../vibe"
@@ -50,7 +56,7 @@ features = ["portal"]
 
 [features]
 default = ["qualia"]
-qualia = ["qualia-core-db", "vibe"]
+qualia = ["qualia-core-db", "qualia-poet-host", "vibe"]
 
 [build-dependencies]
 cfg_aliases = "0.2"

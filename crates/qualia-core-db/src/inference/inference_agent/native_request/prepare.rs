@@ -37,10 +37,12 @@ impl NativeDecodeRequest {
         ) else {
             return Err(PolicyError::InvalidCandidate);
         };
-        let actor = request
-            .owner
-            .with_current_inference_association(&request.association, |evidence| evidence.subject)
-            .map_err(|_| PolicyError::Revoked)?;
+        let actor = super::super::governed::with_current_inference_association(
+            request.owner.as_ref(),
+            &request.association,
+            |evidence| evidence.subject,
+        )
+        .map_err(|_| PolicyError::Revoked)?;
         let providers = engine
             .capture_native_providers()
             .map_err(|_| PolicyError::InvalidCandidate)?;

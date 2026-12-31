@@ -4,10 +4,8 @@
 //! explicitly selected TrustedProject. No default project, principal or policy.
 use ed25519_dalek::{Signer, SigningKey};
 use qualia_cooperative_core::authoring::DocumentRevision;
-use qualia_core_db::{
-    llm_agent::governed::{TrustedPolicyIdentity, INFERENCE_POLICY_AUDIENCE},
-    poet_host::native_authority::TrustedProject,
-};
+use qualia_core_db::llm_agent::governed::{TrustedPolicyIdentity, INFERENCE_POLICY_AUDIENCE};
+use qualia_poet_host::native_authority::TrustedProject;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{

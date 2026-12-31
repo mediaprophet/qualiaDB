@@ -16,7 +16,7 @@
 //! the node's inputs (from the blackboard) injected into the prompt context.
 
 use qualia_core_db::modalities::blackboard::BlackboardBus;
-use qualia_core_db::poet_host::invoke::agent::dag_executor::{
+use qualia_core_db::agent_runtime::dag_executor::{
     execute_pipeline, NodeExecutor, PipelineResult,
 };
 use qualia_core_db::NQuin;

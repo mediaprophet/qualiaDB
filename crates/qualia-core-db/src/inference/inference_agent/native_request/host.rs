@@ -1,11 +1,11 @@
 //! Privileged product-host provisioning. Authentication and policy installation
 //! remain separate: opening this capability never creates a policy or subject.
-use super::super::governed::{NativePolicyHost, PolicyError, TrustedPolicyIdentity};
+use super::super::governed::{
+    with_current_inference_association, IdentifierSelection, InferenceAuthorityOwner,
+    InferenceSessionHandle, NativePolicyHost, PolicyError, TrustedPolicyIdentity,
+};
 use super::{
     NativeGovernedRequest, NativePreparation, NativePreparationSpec, NativePreparedReceipt,
-};
-use crate::poet_host::native_authority::{
-    inference::IdentifierSelection, NativeAuthority, SessionHandle,
 };
 use ed25519_dalek::SigningKey;
 use std::{
@@ -19,7 +19,7 @@ use std::{
 pub struct NativeHostCapability {
     pub(super) host: Arc<Mutex<NativePolicyHost>>,
     pub(super) installer: SigningKey,
-    pub(super) owner: Arc<NativeAuthority>,
+    pub(super) owner: Arc<dyn InferenceAuthorityOwner>,
 }
 
 impl NativeHostCapability {
@@ -30,7 +30,7 @@ impl NativeHostCapability {
         authority_root: &Path,
         trust: TrustedPolicyIdentity,
         installer: SigningKey,
-        owner: Arc<NativeAuthority>,
+        owner: Arc<dyn InferenceAuthorityOwner>,
         budget: usize,
     ) -> Result<Self, PolicyError> {
         if installer.verifying_key().to_bytes() != trust.controller_key() {
@@ -45,7 +45,7 @@ impl NativeHostCapability {
     pub fn from_installed(
         host: Arc<Mutex<NativePolicyHost>>,
         installer: SigningKey,
-        owner: Arc<NativeAuthority>,
+        owner: Arc<dyn InferenceAuthorityOwner>,
     ) -> Result<Self, PolicyError> {
         {
             let guard = host.lock().map_err(|_| PolicyError::Revoked)?;
@@ -68,23 +68,22 @@ impl NativeHostCapability {
     /// is still independently checked at admission and each publication boundary.
     pub fn bind_prepared(
         &self,
-        session: &SessionHandle,
+        session: &InferenceSessionHandle,
         identifier: IdentifierSelection<'_>,
         receipt: NativePreparedReceipt,
     ) -> Result<NativeGovernedRequest, PolicyError> {
         let association = self
             .owner
-            .bind_inference_association(session, identifier)
+            .bind_inference_association_handle(session, identifier)
             .map_err(|_| PolicyError::WrongAuthority)?;
-        self.owner
-            .with_current_inference_association(&association, |evidence| {
-                if evidence.subject == receipt.actor {
-                    Ok(())
-                } else {
-                    Err(PolicyError::WrongAuthority)
-                }
-            })
-            .map_err(|_| PolicyError::Revoked)??;
+        with_current_inference_association(self.owner.as_ref(), &association, |evidence| {
+            if evidence.subject == receipt.actor {
+                Ok(())
+            } else {
+                Err(PolicyError::WrongAuthority)
+            }
+        })
+        .map_err(|_| PolicyError::Revoked)??;
         Ok(NativeGovernedRequest {
             preparation: NativePreparation::Prepared(receipt),
             host: Arc::clone(&self.host),
@@ -99,16 +98,15 @@ impl NativeHostCapability {
     /// actual inputs/providers and seal the receipt before any prefill executes.
     pub fn bind_session(
         &self,
-        session: &SessionHandle,
+        session: &InferenceSessionHandle,
         identifier: IdentifierSelection<'_>,
         preparation: NativePreparationSpec,
     ) -> Result<NativeGovernedRequest, PolicyError> {
         let association = self
             .owner
-            .bind_inference_association(session, identifier)
+            .bind_inference_association_handle(session, identifier)
             .map_err(|_| PolicyError::WrongAuthority)?;
-        self.owner
-            .with_current_inference_association(&association, |_| ())
+        with_current_inference_association(self.owner.as_ref(), &association, |_| ())
             .map_err(|_| PolicyError::Revoked)?;
         Ok(NativeGovernedRequest {
             preparation: NativePreparation::Pending(preparation),

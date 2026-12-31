@@ -18,10 +18,7 @@ mod snapshot;
 pub(super) mod cancellation_fixture;
 pub(super) use context::NativeContextSnapshot;
 
-use super::governed::NativePolicyHost;
-use crate::poet_host::native_authority::{
-    inference::AuthenticatedInferenceAssociation, NativeAuthority,
-};
+use super::governed::{InferenceAssociationHandle, InferenceAuthorityOwner, NativePolicyHost};
 use ed25519_dalek::SigningKey;
 pub(super) use gate::PublicationGate;
 pub use host::NativeHostCapability;
@@ -38,8 +35,8 @@ pub struct NativeGovernedRequest {
     pub(super) preparation: NativePreparation,
     pub(super) host: Arc<Mutex<NativePolicyHost>>,
     pub(super) installer: SigningKey,
-    pub(super) owner: Arc<NativeAuthority>,
-    pub(super) association: AuthenticatedInferenceAssociation,
+    pub(super) owner: Arc<dyn InferenceAuthorityOwner>,
+    pub(super) association: InferenceAssociationHandle,
 }
 
 pub(super) enum NativePreparation {
@@ -167,8 +164,8 @@ impl NativeDecodeRequest {
         receipt: NativePreparedReceipt,
         host: Arc<Mutex<NativePolicyHost>>,
         installer: SigningKey,
-        owner: Arc<NativeAuthority>,
-        association: AuthenticatedInferenceAssociation,
+        owner: Arc<dyn InferenceAuthorityOwner>,
+        association: InferenceAssociationHandle,
     ) -> Self {
         Self::Governed(NativeGovernedRequest {
             preparation: NativePreparation::Prepared(receipt),

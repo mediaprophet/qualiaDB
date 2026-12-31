@@ -1,12 +1,118 @@
 //! Native actor and policy acceptance share one explicit linearization boundary.
 use super::{
     controller::{InstalledController, PolicyTokenSession},
-    ActorPolicyScope, InferenceAdmission, PolicyError, TokenDecision, TokenProposal,
+    ActorPolicyScope, IdentifierSelection, InferenceAdmission, InferenceAssociationError,
+    InferenceAssociationEvidence, PolicyError, TokenDecision, TokenProposal,
 };
-use crate::poet_host::native_authority::{
-    inference::AuthenticatedInferenceAssociation, NativeAuthority,
-};
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
+
+/// Locked owner validation view that cannot escape `with_inference_association_guard_dyn`.
+pub trait AssociationRevalidator {
+    fn revalidate_current(&self) -> Result<InferenceAssociationEvidence, InferenceAssociationError>;
+}
+
+/// Type-erased token owned by a concrete `InferenceAuthorityOwner`.
+/// Not `Clone` and not deserializable from evidence or identifier strings.
+pub trait InferenceAssociationToken: Send + Sync + 'static {
+    fn evidence(&self) -> InferenceAssociationEvidence;
+    fn as_any(&self) -> &dyn Any;
+}
+
+/// Opaque association handle bound to one concrete authority owner.
+pub struct InferenceAssociationHandle {
+    inner: Box<dyn InferenceAssociationToken>,
+}
+
+impl InferenceAssociationHandle {
+    pub fn new<T: InferenceAssociationToken>(token: T) -> Self {
+        Self {
+            inner: Box::new(token),
+        }
+    }
+
+    pub fn evidence(&self) -> InferenceAssociationEvidence {
+        self.inner.evidence()
+    }
+
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        self.inner.as_any().downcast_ref::<T>()
+    }
+}
+
+/// Type-erased authenticated session token owned by a concrete `InferenceAuthorityOwner`.
+pub trait InferenceSessionToken: Send + Sync + 'static {
+    fn clone_box(&self) -> Box<dyn InferenceSessionToken>;
+    fn as_any(&self) -> &dyn Any;
+}
+
+/// Opaque cloneable handle for an authenticated host session.
+pub struct InferenceSessionHandle {
+    inner: Box<dyn InferenceSessionToken>,
+}
+
+impl Clone for InferenceSessionHandle {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone_box(),
+        }
+    }
+}
+
+impl InferenceSessionHandle {
+    pub fn new<T: InferenceSessionToken>(token: T) -> Self {
+        Self {
+            inner: Box::new(token),
+        }
+    }
+
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        self.inner.as_any().downcast_ref::<T>()
+    }
+}
+
+/// Dependency-inverted authority owner implemented by `qualia_poet_host::native_authority::NativeAuthority`.
+pub trait InferenceAuthorityOwner: Send + Sync + 'static {
+    fn bind_inference_association_handle(
+        &self,
+        session: &InferenceSessionHandle,
+        selection: IdentifierSelection<'_>,
+    ) -> Result<InferenceAssociationHandle, InferenceAssociationError>;
+
+    /// Invoke `operation` while holding the owner's authority lock so lock order
+    /// stays strictly `owner -> policy controller -> storage`.
+    fn with_inference_association_guard_dyn(
+        &self,
+        association: &InferenceAssociationHandle,
+        operation: &mut dyn FnMut(&dyn AssociationRevalidator),
+    ) -> Result<(), InferenceAssociationError>;
+}
+
+/// Run `operation` once while holding `owner`'s authority lock.
+pub(crate) fn with_inference_association_guard<T>(
+    owner: &dyn InferenceAuthorityOwner,
+    association: &InferenceAssociationHandle,
+    operation: impl FnOnce(&dyn AssociationRevalidator) -> T,
+) -> Result<T, InferenceAssociationError> {
+    let mut op = Some(operation);
+    let mut output = None;
+    owner.with_inference_association_guard_dyn(association, &mut |view| {
+        if let Some(f) = op.take() {
+            output = Some(f(view));
+        }
+    })?;
+    output.ok_or(InferenceAssociationError::Stale)
+}
+
+/// Revalidate and project current association evidence under `owner`'s lock.
+pub(crate) fn with_current_inference_association<T>(
+    owner: &dyn InferenceAuthorityOwner,
+    association: &InferenceAssociationHandle,
+    operation: impl FnOnce(InferenceAssociationEvidence) -> T,
+) -> Result<T, InferenceAssociationError> {
+    with_inference_association_guard(owner, association, |view| {
+        view.revalidate_current().map(operation)
+    })?
+}
 
 /// Receipt of an accepted record, not a reusable permission or restored state.
 #[derive(Clone, Copy, Debug)]
@@ -19,8 +125,8 @@ pub struct AcceptedToken {
 /// No public constructor accepts copied evidence. This owns no numerical state.
 pub struct GovernedTokenSession {
     inner: PolicyTokenSession,
-    owner: Arc<NativeAuthority>,
-    association: AuthenticatedInferenceAssociation,
+    owner: Arc<dyn InferenceAuthorityOwner>,
+    association: InferenceAssociationHandle,
     terminal: bool,
 }
 impl GovernedTokenSession {
@@ -29,25 +135,24 @@ impl GovernedTokenSession {
         request: InferenceAdmission,
         session_id: u64,
         clock_override: Option<u64>,
-        owner: Arc<NativeAuthority>,
-        association: AuthenticatedInferenceAssociation,
+        owner: Arc<dyn InferenceAuthorityOwner>,
+        association: InferenceAssociationHandle,
     ) -> Result<Self, PolicyError> {
-        let inner = owner
-            .with_inference_association_guard(&association, |view| {
-                let _gate = controller.authority.lock()?;
-                let e = view
-                    .revalidate_current()
-                    .map_err(|_| PolicyError::Revoked)?;
-                let real_now = clock(None)?;
-                PolicyTokenSession::admit(
-                    Arc::clone(&controller),
-                    request,
-                    ActorPolicyScope::from_evidence(e),
-                    session_id,
-                    clock_override.unwrap_or(real_now),
-                )
-            })
-            .map_err(|_| PolicyError::Revoked)??;
+        let inner = with_inference_association_guard(owner.as_ref(), &association, |view| {
+            let _gate = controller.authority.lock()?;
+            let e = view
+                .revalidate_current()
+                .map_err(|_| PolicyError::Revoked)?;
+            let real_now = clock(None)?;
+            PolicyTokenSession::admit(
+                Arc::clone(&controller),
+                request,
+                ActorPolicyScope::from_evidence(e),
+                session_id,
+                clock_override.unwrap_or(real_now),
+            )
+        })
+        .map_err(|_| PolicyError::Revoked)??;
         Ok(Self {
             inner,
             owner,
@@ -76,9 +181,8 @@ impl GovernedTokenSession {
         }
         self.terminal = true;
         let controller = Arc::clone(&self.inner.controller);
-        let result = self
-            .owner
-            .with_inference_association_guard(&self.association, |view| {
+        let result =
+            with_inference_association_guard(self.owner.as_ref(), &self.association, |view| {
                 let _gate = controller.authority.lock()?;
                 let e = view
                     .revalidate_current()
@@ -98,7 +202,7 @@ impl GovernedTokenSession {
         }
         result
     }
-    /// Enqueue exactly one accepted record under NativeAuthority -> policy gate.
+    /// Enqueue exactly one accepted record under authority owner -> policy gate.
     /// The caller drains UI/user callbacks AFTER this returns, outside all locks.
     /// Revocation linearizes before refusal or after this accepted record; it
     /// cannot retroactively retract an earlier acceptance. Occupied output refuses.
@@ -161,9 +265,8 @@ impl GovernedTokenSession {
         // Sticky before entering any fallible code; also survives unwinding.
         self.terminal = true;
         let controller = Arc::clone(&self.inner.controller);
-        let result = self
-            .owner
-            .with_inference_association_guard(&self.association, |view| {
+        let result =
+            with_inference_association_guard(self.owner.as_ref(), &self.association, |view| {
                 let _gate = controller.authority.lock()?;
                 let e = view
                     .revalidate_current()

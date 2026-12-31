@@ -66,9 +66,11 @@ qualia-snow = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 qualia-core-db = { workspace = true, default-features = true }
+qualia-poet-host = { workspace = true, features = ["vibe-host-full"] }
 
 [target.'cfg(not(windows))'.dependencies]
-qualia-core-db = { workspace = true, default-features = false, features = ["profile_target_1024", "qdnf", "sanctuary-crypto", "vibe-host-full"] }
+qualia-core-db = { workspace = true, default-features = false, features = ["profile_target_1024", "qdnf", "sanctuary-crypto"] }
+qualia-poet-host = { workspace = true, features = ["vibe-host-full"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 io-uring = "0.7.12"

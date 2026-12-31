@@ -194,8 +194,8 @@ pub fn vibe_invoke(raw_args: &[u8]) -> Result<String, McpSystemError> {
     }
     let vibe_args = json_to_vibe(args_val);
 
-    let mut snap = qualia_core_db::poet_host::PoetSnapshot::live();
-    let seam = qualia_core_db::poet_host::invoke::ids::seam_for(id);
+    let mut snap = qualia_poet_host::PoetSnapshot::live();
+    let seam = qualia_poet_host::invoke::ids::seam_for(id);
 
     match snap.invoke_id(id, vibe_args) {
         Ok(val) => Ok(json!({
@@ -234,7 +234,7 @@ pub fn vibe_eval(raw_args: &[u8]) -> Result<String, McpSystemError> {
         McpSystemError::InvalidParameters
     })?;
 
-    let mut snap = qualia_core_db::poet_host::PoetSnapshot::live();
+    let mut snap = qualia_poet_host::PoetSnapshot::live();
     let mut env = vibe::Env::default();
     let mut engine = vibe::Engine::with_program(&mut snap, vibe::Budget::default(), &program);
     let val = engine.eval_program(&program, &mut env).map_err(|e| {
@@ -264,12 +264,12 @@ pub fn vibe_catalog(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let seam = v.get("seam").and_then(Value::as_str);
     let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
 
-    let all_bound = qualia_core_db::poet_host::invoke::ids::ALL_BOUND;
+    let all_bound = qualia_poet_host::invoke::ids::ALL_BOUND;
     let total_bound = all_bound.len();
 
     let mut matches = Vec::new();
     for &id in all_bound {
-        let id_seam = qualia_core_db::poet_host::invoke::ids::seam_for(id);
+        let id_seam = qualia_poet_host::invoke::ids::seam_for(id);
         if let Some(p) = prefix {
             if !id.starts_with(p) && !id.contains(p) {
                 continue;

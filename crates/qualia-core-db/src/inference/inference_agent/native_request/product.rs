@@ -1,8 +1,7 @@
 //! Retained authenticated product route. Setup supplies real session authority
 //! and explicit source/input budgets; each turn receives a fresh single-use bind.
-use super::super::governed::PolicyError;
+use super::super::governed::{IdentifierSelection, InferenceSessionHandle, PolicyError};
 use super::{NativeGovernedRequest, NativeHostCapability, NativePreparationSpec};
-use crate::poet_host::native_authority::{inference::IdentifierSelection, SessionHandle};
 use std::sync::Arc;
 
 impl NativePreparationSpec {
@@ -26,7 +25,7 @@ impl NativePreparationSpec {
 
 pub struct NativeProductSession {
     pub(super) capability: Arc<NativeHostCapability>,
-    pub(super) session: SessionHandle,
+    pub(super) session: InferenceSessionHandle,
     pub(super) identifier: [String; 5],
     preparation: NativePreparationSpec,
 }
@@ -36,7 +35,7 @@ impl NativeProductSession {
     /// establish a route. No policy, key or admission is created here.
     pub fn new(
         capability: Arc<NativeHostCapability>,
-        session: SessionHandle,
+        session: InferenceSessionHandle,
         selected: IdentifierSelection<'_>,
         preparation: NativePreparationSpec,
     ) -> Result<Self, PolicyError> {

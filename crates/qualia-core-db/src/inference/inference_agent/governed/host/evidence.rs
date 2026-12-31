@@ -4,9 +4,7 @@ use crate::inference::inference_agent::governed::evidence::{
     EvidencePolicy, EvidenceStorage, GovernedEvidenceSession, ObservationRequirements,
     SignedEvidencePolicy, AUDIENCE_V3,
 };
-use crate::poet_host::native_authority::{
-    inference::AuthenticatedInferenceAssociation, NativeAuthority,
-};
+use super::super::{InferenceAssociationHandle, InferenceAuthorityOwner};
 
 impl NativePolicyHost {
     /// Privileged local-host operation, never an actor self-grant or remote
@@ -74,8 +72,8 @@ impl NativePolicyHost {
         key: &SigningKey,
         request: InferenceAdmission,
         budget: usize,
-        owner: Arc<NativeAuthority>,
-        association: AuthenticatedInferenceAssociation,
+        owner: Arc<dyn InferenceAuthorityOwner>,
+        association: InferenceAssociationHandle,
         storage: &'slot mut EvidenceStorage<'bytes>,
     ) -> Result<GovernedEvidenceSession<'slot, 'bytes>, PolicyError> {
         check_budget(budget)?;

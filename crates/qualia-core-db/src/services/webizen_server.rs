@@ -850,11 +850,7 @@ async fn vibe_capabilities_handler(
         )
             .into_response();
     }
-    (
-        StatusCode::OK,
-        Json(crate::vibe_host::bridge::negotiation_document(true)),
-    )
-        .into_response()
+    crate::services::poet_api::negotiation_document_response(true)
 }
 
 /// `true` when `x-qualia-token` matches the configured token or a

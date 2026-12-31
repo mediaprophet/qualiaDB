@@ -3,6 +3,45 @@ use super::PolicyError;
 use qualia_cooperative_core::authoring::PrincipalKind;
 use serde::{Deserialize, Serialize};
 
+/// Pure identifier selection data passed into an `InferenceAuthorityOwner`.
+#[derive(Clone, Copy, Debug)]
+pub struct IdentifierSelection<'a> {
+    pub value: &'a str,
+    pub scheme: &'a str,
+    pub issuer: &'a str,
+    pub project_id: &'a str,
+    pub evidence_ref: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InferenceAssociationError {
+    Clock,
+    Poisoned,
+    Authentication,
+    Stale,
+    Scope,
+    Capacity,
+    UnsupportedDelegation,
+}
+
+/// Copyable evidence is NOT an authentication handle or inference
+/// grant. The opaque association and its owner must be rechecked at acceptance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InferenceAssociationEvidence {
+    pub subject: u64,
+    pub kind: PrincipalKind,
+    pub controller: [u8; 32],
+    pub project_digest: [u8; 32],
+    pub selected_identifier_digest: [u8; 32],
+    pub association_digest: [u8; 32],
+    pub admission_digest: [u8; 32],
+    pub admission_sequence: u64,
+    pub authority_generation: u64,
+    /// Signed association/admission deadline; excludes the possibly shorter
+    /// authenticated session lifetime, which is rechecked on every acceptance.
+    pub valid_until: u64,
+}
+
 /// One explicit association; a policy may list several identifiers for the same
 /// subject. Supported principal kinds do not define an exhaustive identity ontology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,10 +77,7 @@ impl ActorPolicyScope {
         }
         Ok(())
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn from_evidence(
-        e: crate::poet_host::native_authority::inference::InferenceAssociationEvidence,
-    ) -> Self {
+    pub fn from_evidence(e: InferenceAssociationEvidence) -> Self {
         Self {
             subject: e.subject,
             kind: e.kind,

@@ -5,7 +5,7 @@
 //! JSON responses so browser clients can render honest diagnostics.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use axum::{
     body::Bytes,
@@ -15,25 +15,57 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::poet_host::{format_value, PoetSnapshot};
+/// Outcome returned by a registered `VibeApiProvider`.
+#[derive(Debug, Clone, Serialize)]
+pub struct NativeEvalResponse {
+    pub ok: bool,
+    pub value: String,
+    pub diagnostic: Option<String>,
+    pub revision: u64,
+    pub committed: usize,
+    pub honesty: &'static str,
+}
 
-/// Process-sticky Poet host for HTTP `/eval` `/invoke` `/intent`.
-/// Desktop already keeps `Mutex<PoetSnapshot>`; recreating `from_daemon()`
-/// per request dropped `volume_open` loads so `volume_commit` saw an empty graph.
-static STICKY_POET_HOST: OnceLock<Mutex<PoetSnapshot>> = OnceLock::new();
+/// Dependency-inverted Vibe host port registered by `qualia-poet-host` at host startup.
+pub trait VibeApiProvider: Send + Sync + 'static {
+    fn eval(&self, source: &str, as_cell: bool, function: Option<&str>) -> NativeEvalResponse;
+    fn invoke(&self, id: &str, args: vibe::Value) -> NativeEvalResponse;
+    fn negotiation_document(&self, native_available: bool) -> serde_json::Value;
+}
 
-fn with_sticky_poet_host<R>(f: impl FnOnce(&mut PoetSnapshot) -> R) -> R {
-    let cell = STICKY_POET_HOST.get_or_init(|| Mutex::new(PoetSnapshot::from_daemon()));
-    let mut guard = cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    // While attached, refresh revision from the live daemon graph; detached
-    // sanctuary loads (volume_open) keep their resident committed set.
-    if guard.attached {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            guard.revision = crate::daemon_graph::graph_revision().max(1);
-        }
+static VIBE_API_PROVIDER: OnceLock<Arc<dyn VibeApiProvider>> = OnceLock::new();
+
+/// Install the process-wide Vibe HTTP API provider during native host startup.
+pub fn register_vibe_api_provider(
+    provider: Arc<dyn VibeApiProvider>,
+) -> Result<(), &'static str> {
+    VIBE_API_PROVIDER
+        .set(provider)
+        .map_err(|_| "a Vibe API provider is already registered")
+}
+
+fn provider_unavailable_response() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(serde_json::json!({
+            "ok": false,
+            "code": "vibe_host_unavailable",
+            "diagnostic": "Native Vibe host provider is not registered"
+        })),
+    )
+        .into_response()
+}
+
+/// Response helper for `/vibe/capabilities`.
+pub fn negotiation_document_response(native_available: bool) -> Response {
+    match VIBE_API_PROVIDER.get() {
+        Some(provider) => (
+            StatusCode::OK,
+            Json(provider.negotiation_document(native_available)),
+        )
+            .into_response(),
+        None => provider_unavailable_response(),
     }
-    f(&mut *guard)
 }
 
 pub const POET_PAYLOAD_LIMIT_BYTES: usize = 64 * 1024;
@@ -47,16 +79,6 @@ pub struct NativeEvalRequest {
     pub as_cell: bool,
     #[serde(default)]
     pub function: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct NativeEvalResponse {
-    pub ok: bool,
-    pub value: String,
-    pub diagnostic: Option<String>,
-    pub revision: u64,
-    pub committed: usize,
-    pub honesty: &'static str,
 }
 
 #[derive(Debug, Deserialize)]
@@ -126,30 +148,6 @@ fn decode_json<T: serde::de::DeserializeOwned>(body: &Bytes) -> Result<T, Respon
     })
 }
 
-fn eval_response(
-    snapshot: &PoetSnapshot,
-    result: Result<vibe::Value, vibe::Diagnostic>,
-) -> NativeEvalResponse {
-    match result {
-        Ok(value) => NativeEvalResponse {
-            ok: true,
-            value: format_value(&value),
-            diagnostic: None,
-            revision: snapshot.revision,
-            committed: snapshot.committed.len(),
-            honesty: "live",
-        },
-        Err(error) => NativeEvalResponse {
-            ok: false,
-            value: String::new(),
-            diagnostic: Some(error.to_string()),
-            revision: snapshot.revision,
-            committed: snapshot.committed.len(),
-            honesty: "live",
-        },
-    }
-}
-
 /// HTTP `eval` handler.
 pub async fn eval_handler(body: Bytes) -> Response {
     let request: NativeEvalRequest = match decode_json(&body) {
@@ -157,16 +155,11 @@ pub async fn eval_handler(body: Bytes) -> Response {
         Err(response) => return response,
     };
 
-    with_sticky_poet_host(|snapshot| {
-        let result = if let Some(function) = request.function.as_deref() {
-            snapshot.eval_fn(&request.source, function, Vec::new())
-        } else if request.as_cell {
-            snapshot.eval_cell_src(&request.source)
-        } else {
-            snapshot.eval_program_src(&request.source)
-        };
-        Json(eval_response(snapshot, result)).into_response()
-    })
+    let Some(provider) = VIBE_API_PROVIDER.get() else {
+        return provider_unavailable_response();
+    };
+    let response = provider.eval(&request.source, request.as_cell, request.function.as_deref());
+    Json(response).into_response()
 }
 
 fn json_to_vibe(
@@ -247,10 +240,10 @@ pub async fn invoke_handler(body: Bytes) -> Response {
         }
     };
 
-    with_sticky_poet_host(|snapshot| {
-        let result = snapshot.invoke_id(request.id.trim(), args);
-        Json(eval_response(snapshot, result)).into_response()
-    })
+    let Some(provider) = VIBE_API_PROVIDER.get() else {
+        return provider_unavailable_response();
+    };
+    Json(provider.invoke(request.id.trim(), args)).into_response()
 }
 
 /// HTTP `gazetteer` handler.
@@ -369,16 +362,33 @@ pub async fn intent_handler(body: Bytes) -> Response {
                 Ok(args) => args,
                 Err(error) => return intent_error("invalid_arguments", error),
             };
-            with_sticky_poet_host(|snapshot| match snapshot.invoke_id(&capability, args) {
-                Ok(value) => Json(serde_json::json!({
+            let Some(provider) = VIBE_API_PROVIDER.get() else {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(serde_json::json!({
+                        "ok": false,
+                        "status": "rejected",
+                        "error": "vibe_host_unavailable",
+                        "detail": "Native Vibe host provider is not registered",
+                    })),
+                )
+                    .into_response();
+            };
+            let outcome = provider.invoke(&capability, args);
+            if outcome.ok {
+                Json(serde_json::json!({
                     "ok": true,
                     "status": "accepted",
-                    "value": format_value(&value),
-                    "revision": snapshot.revision
+                    "value": outcome.value,
+                    "revision": outcome.revision
                 }))
-                .into_response(),
-                Err(error) => intent_error("invoke_failed", error.to_string()),
-            })
+                .into_response()
+            } else {
+                intent_error(
+                    "invoke_failed",
+                    outcome.diagnostic.unwrap_or_else(|| "invoke failed".into()),
+                )
+            }
         }
         "mutate" | "publish" | "annotate" => intent_error(
             "typed_contract_required",
@@ -449,56 +459,23 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn sticky_host_keeps_volume_open_for_commit() {
-        use vibe::Value;
-        let dir = std::env::temp_dir().join(format!(
-            "q42-sticky-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("uat-sanctuary.q42");
-        let path_s = path.to_string_lossy().to_string();
+    #[tokio::test]
+    async fn unregistered_provider_fails_closed_for_capabilities() {
+        let response = negotiation_document_response(true);
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 
-        // Reset sticky host so this test owns the sanctuary load.
-        with_sticky_poet_host(|snap| {
-            *snap = PoetSnapshot::with_seed(Vec::new());
+    #[tokio::test]
+    async fn unregistered_provider_fails_closed_for_intent() {
+        let envelope = serde_json::json!({
+            "@context": "https://qualiadb.org/schema/vibe#",
+            "action_type": "invoke",
+            "target_identifier": { "kind": "capability", "value": "Scene.create" },
+            "parameters": { "name": "test" }
         });
-
-        with_sticky_poet_host(|snap| {
-            let mut rec = std::collections::BTreeMap::new();
-            rec.insert("path".into(), Value::String(path_s.clone()));
-            rec.insert("create".into(), Value::Bool(true));
-            rec.insert("load".into(), Value::Bool(true));
-            let opened = snap
-                .invoke_id("GraphDatabase.volume_open", Value::Record(rec))
-                .expect("volume_open");
-            let Value::Record(r) = opened else {
-                panic!("expected record");
-            };
-            assert!(
-                matches!(r.get("quin_count"), Some(Value::U64(n)) if *n > 0),
-                "create-on-open should seed ≥1 quin"
-            );
-        });
-
-        with_sticky_poet_host(|snap| {
-            assert!(
-                !snap.committed.is_empty(),
-                "sticky host must retain volume_open load across calls"
-            );
-            let mut rec = std::collections::BTreeMap::new();
-            rec.insert("path".into(), Value::String(path_s.clone()));
-            rec.insert("sanctuary".into(), Value::Bool(true));
-            snap.invoke_id("GraphDatabase.volume_commit", Value::Record(rec))
-                .expect("volume_commit after sticky open");
-        });
-
-        let _ = std::fs::remove_dir_all(&dir);
+        let mut body = Vec::new();
+        ciborium::ser::into_writer(&envelope, &mut body).unwrap();
+        let response = intent_handler(Bytes::from(body)).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }

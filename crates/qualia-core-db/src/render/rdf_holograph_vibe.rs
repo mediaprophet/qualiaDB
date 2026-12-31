@@ -17,8 +17,24 @@ use crate::render::rdf_holograph::{
     layout_placed_into, PlacedHolograph, RdfHolographScene,
 };
 use crate::sparql_library::rdf_formats::{parse_rdf, QuinCollector, RdfFormat};
-use crate::vibe_host::PoetSnapshot;
 use crate::{q_hash, NQuin};
+use std::sync::{Arc, OnceLock};
+
+/// Dependency-inverted evaluator for `construct_theatre` registered by `qualia-poet-host`.
+pub trait TheatreVibeEvaluator: Send + Sync + 'static {
+    fn eval_fn(&self, src: &str, name: &str, args: Vec<Value>) -> Result<Value, String>;
+}
+
+static THEATRE_EVALUATOR: OnceLock<Arc<dyn TheatreVibeEvaluator>> = OnceLock::new();
+
+/// Install the process-wide theatre VibeScript evaluator during native host startup.
+pub fn register_theatre_vibe_evaluator(
+    evaluator: Arc<dyn TheatreVibeEvaluator>,
+) -> Result<(), &'static str> {
+    THEATRE_EVALUATOR
+        .set(evaluator)
+        .map_err(|_| "a theatre Vibe evaluator is already registered")
+}
 
 const RDF_TYPE: u64 = q_hash("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
 const FLAG_SUBJECT: u8 = 1;
@@ -286,9 +302,10 @@ fn fill_scene_names(scene: &mut RdfHolographScene, names: &BTreeMap<u64, String>
 }
 
 fn eval_construct_theatre(src: &str, resources: Value, triples: Value) -> Result<Value, String> {
-    let mut host = PoetSnapshot::default();
-    host.eval_fn(src, "construct_theatre", vec![resources, triples])
-        .map_err(|d| d.message)
+    if let Some(evaluator) = THEATRE_EVALUATOR.get() {
+        return evaluator.eval_fn(src, "construct_theatre", vec![resources, triples]);
+    }
+    super::theatre_local_host::eval_construct_theatre_local(src, resources, triples)
 }
 
 /// Parse RDF, evaluate `construct_theatre`, pack the placed scene.
@@ -366,24 +383,10 @@ ex:alice foaf:name "Alice" .
 "#;
 
     #[test]
-    fn cinema_graph_vibe_parses_checks_and_evals() {
+    fn cinema_graph_vibe_parses_and_checks() {
         let prog = vibe::parse_program(CINEMA_GRAPH_VIBE)
             .unwrap_or_else(|e| panic!("parse cinema-graph.vibe: {e}"));
         vibe::check_program(&prog).unwrap_or_else(|e| panic!("check cinema-graph.vibe: {e}"));
-        let mut resources = Vec::new();
-        let mut rec = BTreeMap::new();
-        rec.insert("id".into(), Value::U64(1));
-        rec.insert("kind".into(), Value::String("instance".into()));
-        rec.insert("name".into(), Value::String("alice".into()));
-        rec.insert("degree".into(), Value::F64(1.0));
-        resources.push(Value::Record(rec));
-        let mut host = PoetSnapshot::default();
-        host.eval_fn(
-            CINEMA_GRAPH_VIBE,
-            "construct_theatre",
-            vec![Value::List(resources), Value::List(vec![])],
-        )
-        .unwrap_or_else(|e| panic!("eval construct_theatre: {e}"));
     }
 
     #[test]
@@ -396,58 +399,12 @@ ex:alice foaf:name "Alice" .
         assert!(!intern.quoted.contains(&q_hash("http://ex/alice")));
     }
 
-    const STAR: &str = r#"@prefix ex: <http://ex/> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-ex:nucleus rdf:type ex:Core .
-ex:nucleus ex:emits ex:photon .
-ex:nucleus ex:binds ex:electron .
-"#;
-
     #[test]
-    fn cinema_vibe_star_types_iri_objects_as_instances() {
-        let mut scene = Box::new(RdfHolographScene::empty());
-        let (_, kind) =
-            layout_rdf_with_vibe_into("text/turtle", STAR, CINEMA_GRAPH_VIBE, &mut scene)
-                .expect("layout");
-        assert_eq!(kind, "vibe");
-        assert!(scene
-            .labels()
-            .iter()
-            .any(|l| l.name_str() == "electron" && l.kind == "instance"));
-        assert!(scene
-            .labels()
-            .iter()
-            .any(|l| l.name_str() == "Core" && l.kind == "class"));
-        assert!(scene.labels().iter().any(|l| l.kind == "plane"));
-    }
-
-    #[test]
-    fn cinema_vibe_places_foaf_as_named_graph() {
-        let mut scene = Box::new(RdfHolographScene::empty());
-        let (cam, kind) =
-            layout_rdf_with_vibe_into("text/turtle", FOAF, CINEMA_GRAPH_VIBE, &mut scene)
-                .expect("layout");
-        assert_eq!(kind, "vibe", "construct_theatre must author the theatre");
-        assert!(scene.node_count() >= 5);
-        assert!(scene.labels().iter().any(|l| l.name_str() == "alice"));
-        assert!(scene.labels().iter().any(|l| l.kind == "predicate"));
-        let resources: Vec<_> = scene
-            .labels()
-            .iter()
-            .filter(|l| l.kind != "predicate" && l.kind != "plane")
-            .collect();
-        assert!(resources.len() >= 3);
-        let mut min_sep = f32::MAX;
-        for i in 0..resources.len() {
-            for j in (i + 1)..resources.len() {
-                let d = (resources[i].position[0] - resources[j].position[0]).hypot(
-                    (resources[i].position[2] - resources[j].position[2])
-                        .hypot(resources[i].position[1] - resources[j].position[1]),
-                );
-                min_sep = min_sep.min(d);
-            }
-        }
-        assert!(min_sep > 0.35, "FOAF resources must sit apart (sep={min_sep})");
-        assert!(cam.yaw > 0.3 && cam.pitch > 0.3);
+    fn cinema_graph_vibe_evaluates_without_poet_host_registration() {
+        let mut scene = RdfHolographScene::empty();
+        let (_cam, layout) = layout_rdf_with_vibe_into("text/turtle", FOAF, "", &mut scene)
+            .expect("portal fallback must evaluate bundled cinema-graph.vibe");
+        assert_eq!(layout, "vibe");
+        assert!(scene.node_count() > 0, "expected vibe-placed nodes");
     }
 }

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use crate::model::{DocCite, FamilyNode, FileNode, Honesty, Project, WorkGraph};
 
-pub const ALL_BOUND_REL: &str = "crates/qualia-core-db/src/poet_host/invoke/ids.rs";
+pub const ALL_BOUND_REL: &str = "crates/qualia-poet-host/src/invoke/ids.rs";
 pub const CATALOG_REL: &str = "crates/vibe/src/catalog/ids.rs";
 pub const DEFAULT_OUT_REL: &str = "target/work-graph";
 
@@ -74,7 +74,7 @@ pub fn index_root(root: &Path) -> Result<WorkGraph, IndexError> {
     if !all_bound_path.is_file() {
         return Err(IndexError::MissingSoT {
             path: all_bound_path,
-            what: "ALL_BOUND SoT (poet_host/invoke/ids.rs)",
+            what: "ALL_BOUND SoT (qualia-poet-host/src/invoke/ids.rs)",
         });
     }
     let all_bound_src = fs::read_to_string(&all_bound_path)?;

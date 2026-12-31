@@ -2,13 +2,11 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use qualia_core_db::{
-    poet_host::{invoke::ids, PoetSnapshot},
-    services::poet_render_api::{
-        register_poet_render_provider as register_provider, PoetRenderProvider, PoetRenderRequest,
-        PoetRenderResponse,
-    },
+use qualia_core_db::services::poet_render_api::{
+    register_poet_render_provider as register_provider, PoetRenderProvider, PoetRenderRequest,
+    PoetRenderResponse,
 };
+use qualia_poet_host::{invoke::ids, PoetSnapshot};
 use vibe::Value;
 
 use crate::scene_contract::{

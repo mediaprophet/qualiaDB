@@ -16,7 +16,7 @@ const receipt = { schema: 'qualia.browser-render-lifecycle.v1', startedUtc: new 
   expectedTransport: process.env.NO_SAB ? 'transferable' : 'shared', checks: [], console: [],
   scope: 'Canonical render/picking/compute lifecycle through actual worker transport; independent native OffscreenCanvas ownership transfer and canonical stewardship admission; GPU renders to offscreen texture, not transferred canvas; Portal DOM recovery not exercised',
   artifacts: Object.fromEntries([...files.values(), __filename,
-    path.join(root, 'crates/qualia-core-db/src/etalon_vibe_browser/render_lifecycle.rs'),
+    path.join(root, 'crates/qualia-poet-host/src/etalon_vibe_browser/render_lifecycle.rs'),
     path.join(root, 'coordination/worktrees/etalon-migration/crates/etalon-render/src/picking_readback.rs'),
     path.join(root, 'coordination/worktrees/etalon-migration/crates/etalon-render/src/compute_readback.rs'),
     path.join(root, 'coordination/worktrees/etalon-migration/crates/etalon-wasm/src/worker_steward.rs'),

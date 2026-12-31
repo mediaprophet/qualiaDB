@@ -175,6 +175,9 @@ pub async fn serve_foreground(opts: &DaemonOpts, wait_for_ctrl_c: bool) {
         .expect("Failed to load KeyVault");
     let signing_key_bytes = vault.get_master_key_bytes();
     let vault_arc = std::sync::Arc::new(std::sync::Mutex::new(vault));
+    if let Err(error) = qualia_poet_host::http_api::register_default_providers() {
+        eprintln!("POET Vibe host providers were not replaced: {error}");
+    }
     if let Err(error) = webizen_render::poet_preview::register_poet_render_provider() {
         eprintln!("POET renderer provider was not replaced: {error}");
     }

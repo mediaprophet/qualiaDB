@@ -84,7 +84,7 @@ pub fn revoke_inference_policy(expected_generation: u64) -> Result<serde_json::V
 /// These typed inputs are not accepted from chat, tools, HTTP, or remote signers.
 pub fn configure_inference_host(
     configuration: crate::inference_policy::InferenceHostConfiguration,
-    admission: qualia_core_db::poet_host::native_authority::SignedAdmission,
+    admission: qualia_poet_host::native_authority::SignedAdmission,
     document: qualia_cooperative_core::authoring::DocumentRevision,
 ) -> Result<(), String> {
     crate::inference_policy::configure_inference_authority(
@@ -152,7 +152,7 @@ pub fn lock_inference_controller_vault() -> Result<(), String> {
     crate::inference_policy::lock_inference_controller_vault()
 }
 pub fn replace_inference_actor_admission(
-    admission: qualia_core_db::poet_host::native_authority::SignedAdmission,
+    admission: qualia_poet_host::native_authority::SignedAdmission,
 ) -> Result<(), String> {
     crate::inference_policy::replace_inference_admission(
         admission,

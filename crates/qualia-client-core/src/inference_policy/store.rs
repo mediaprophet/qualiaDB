@@ -10,8 +10,8 @@ use qualia_core_db::{
         GovernedTokenSession, InferenceAdmission, NativePolicyHost, PolicyError, PolicyRules,
         PolicyStatus, MAX_POLICY_JSON_BYTES, POLICY_COLD_BUDGET_BYTES,
     },
-    poet_host::native_authority::{NativeAuthority, SignedAdmission},
 };
+use qualia_poet_host::native_authority::{NativeAuthority, SignedAdmission};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
@@ -289,7 +289,14 @@ pub fn admit_inference(
         h.host
             .lock()
             .map_err(|_| "Policy host lock failed")?
-            .admit(key, request, budget, Arc::clone(&h.owner), association)
+            .admit(
+                key,
+                request,
+                budget,
+                Arc::clone(&h.owner)
+                    as Arc<dyn qualia_core_db::llm_agent::governed::InferenceAuthorityOwner>,
+                association.into(),
+            )
             .map_err(|e| e.to_string())
     })
 }

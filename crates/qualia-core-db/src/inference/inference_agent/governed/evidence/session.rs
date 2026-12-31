@@ -1,14 +1,14 @@
 //! One live admission, one retained slot across both candidate domains.
-use super::super::{ActorPolicyScope, InferenceAdmission, PolicyError};
+use super::super::{
+    with_inference_association_guard, ActorPolicyScope, InferenceAdmission,
+    InferenceAssociationHandle, InferenceAuthorityOwner, PolicyError,
+};
 use super::{
     artifact_session::ArtifactPolicyVerifier,
     controller::{clock, EvidenceController},
     retained::{AcceptedEvidence, AcceptedKey, EvidenceStorage},
     token_session::{self, TokenVerifier},
     Payload, Proposal,
-};
-use crate::poet_host::native_authority::{
-    inference::AuthenticatedInferenceAssociation, NativeAuthority,
 };
 use etalon_inference_contract::{self as c, artifact as a};
 use std::sync::Arc;
@@ -30,8 +30,8 @@ impl PendingEvidence {
 }
 pub struct GovernedEvidenceSession<'slot, 'bytes> {
     controller: Arc<EvidenceController>,
-    owner: Arc<NativeAuthority>,
-    association: AuthenticatedInferenceAssociation,
+    owner: Arc<dyn InferenceAuthorityOwner>,
+    association: InferenceAssociationHandle,
     actor: ActorPolicyScope,
     request: InferenceAdmission,
     identity: c::SessionIdentity,
@@ -47,13 +47,13 @@ impl<'slot, 'bytes> GovernedEvidenceSession<'slot, 'bytes> {
         controller: Arc<EvidenceController>,
         request: InferenceAdmission,
         session_id: u64,
-        owner: Arc<NativeAuthority>,
-        association: AuthenticatedInferenceAssociation,
+        owner: Arc<dyn InferenceAuthorityOwner>,
+        association: InferenceAssociationHandle,
         storage: &'slot mut EvidenceStorage<'bytes>,
     ) -> Result<Self, PolicyError> {
         let storage: &'slot EvidenceStorage<'bytes> = storage;
-        let (identity, actor, token, artifact) = owner
-            .with_inference_association_guard(&association, |view| {
+        let (identity, actor, token, artifact) =
+            with_inference_association_guard(owner.as_ref(), &association, |view| {
                 let _gate = controller.authority.lock()?;
                 let retained = storage.lock()?;
                 if !retained.is_empty() {
@@ -177,9 +177,8 @@ impl<'slot, 'bytes> GovernedEvidenceSession<'slot, 'bytes> {
         }
         self.terminal = true;
         let controller = Arc::clone(&self.controller);
-        let result = self
-            .owner
-            .with_inference_association_guard(&self.association, |view| {
+        let result =
+            with_inference_association_guard(self.owner.as_ref(), &self.association, |view| {
                 let _gate = controller.authority.lock()?;
                 if proposal.identity != self.identity
                     || proposal.request_digest != self.request.request_digest
@@ -298,8 +297,7 @@ impl<'slot, 'bytes> GovernedEvidenceSession<'slot, 'bytes> {
         if self.terminal {
             return Err(PolicyError::Revoked);
         }
-        self.owner
-            .with_inference_association_guard(&self.association, |view| {
+        with_inference_association_guard(self.owner.as_ref(), &self.association, |view| {
                 let _gate = self.controller.authority.lock()?;
                 let policy = &self.controller.policy.document;
                 if policy.base.rules.request
@@ -376,9 +374,8 @@ impl<'slot, 'bytes> GovernedEvidenceSession<'slot, 'bytes> {
         }
         self.terminal = true;
         let controller = Arc::clone(&self.controller);
-        let result = self
-            .owner
-            .with_inference_association_guard(&self.association, |view| {
+        let result =
+            with_inference_association_guard(self.owner.as_ref(), &self.association, |view| {
                 let _gate = controller.authority.lock()?;
                 let mut stored = self.storage.lock()?;
                 if stored.accepted.is_some() {

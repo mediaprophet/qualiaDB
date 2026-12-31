@@ -11,12 +11,10 @@ use super::{
     tokenizer::{self, PromptInput},
     CpuAdmissionError,
 };
-use crate::{
-    inference::inference_agent::governed::{
-        evidence::{EvidenceLimits, EvidenceStorage},
-        DigestScope, InferenceAdmission, NativePolicyHost, PolicyError, POLICY_COLD_BUDGET_BYTES,
-    },
-    poet_host::native_authority::{inference::AuthenticatedInferenceAssociation, NativeAuthority},
+use crate::inference::inference_agent::governed::{
+    evidence::{EvidenceLimits, EvidenceStorage},
+    DigestScope, InferenceAdmission, InferenceAssociationHandle, InferenceAuthorityOwner,
+    NativePolicyHost, PolicyError, POLICY_COLD_BUDGET_BYTES,
 };
 use ed25519_dalek::SigningKey;
 use etalon_model::tokenizer::{ExecutionBudget, TokenizerProfile, TOKENIZER_SEMANTICS_VERSION};
@@ -185,8 +183,8 @@ impl<'data, 'tables, 'input> PreparedGovernedCpu<'data, 'tables, 'input> {
         &'job self,
         host: &mut NativePolicyHost,
         installer: &SigningKey,
-        owner: Arc<NativeAuthority>,
-        association: AuthenticatedInferenceAssociation,
+        owner: Arc<dyn InferenceAuthorityOwner>,
+        association: InferenceAssociationHandle,
         storage: &'slot mut CpuEvidenceStorage<'bytes>,
         buffers: JobBuffers<'buf>,
     ) -> Result<GovernedCpuSession<'job, 'data, 'tables, 'slot, 'bytes, 'buf>, CpuStepError> {

@@ -1,6 +1,6 @@
 //! Real Studio.export failure propagation through both Qualia MCP tool routes.
 use super::super::{poet_artifact_lifecycle, poet_studio_domain};
-use qualia_core_db::poet_host::invoke::studio_store::{get_artifact, upsert_artifact, StudioArtifact};
+use qualia_poet_host::invoke::studio_store::{get_artifact, upsert_artifact, StudioArtifact};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 

@@ -37,5 +37,7 @@ pub use signature::{policy_digest, SignedPolicy, TrustedPolicyIdentity};
 
 #[cfg(test)]
 mod integration_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(in crate::inference::inference_agent) mod test_authority;
 #[cfg(test)]
 mod tests;

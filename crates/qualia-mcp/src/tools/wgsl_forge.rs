@@ -3,7 +3,7 @@
 //! Follows `AGENTS.md` §0-B (<500 lines).
 
 use crate::types::{parse_tool_args, McpSystemError};
-use qualia_core_db::poet_host::PoetSnapshot;
+use qualia_poet_host::PoetSnapshot;
 use qualia_core_db::wgsl_forge::{
     generate_builtin, roofline_for, synthesize_causal_attention, validate_wgsl,
     AdapterConstraints, AttentionSchedule, AttentionShape, BuiltinKernel, Schedule,

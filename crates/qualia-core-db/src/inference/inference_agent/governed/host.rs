@@ -213,8 +213,8 @@ impl NativePolicyHost {
         key: &SigningKey,
         request: InferenceAdmission,
         budget: usize,
-        owner: Arc<crate::poet_host::native_authority::NativeAuthority>,
-        association: crate::poet_host::native_authority::inference::AuthenticatedInferenceAssociation,
+        owner: Arc<dyn super::InferenceAuthorityOwner>,
+        association: super::InferenceAssociationHandle,
     ) -> Result<GovernedTokenSession, PolicyError> {
         self.admit_clock(key, request, None, budget, owner, association)
     }
@@ -225,8 +225,8 @@ impl NativePolicyHost {
         request: InferenceAdmission,
         now: u64,
         budget: usize,
-        owner: Arc<crate::poet_host::native_authority::NativeAuthority>,
-        association: crate::poet_host::native_authority::inference::AuthenticatedInferenceAssociation,
+        owner: Arc<dyn super::InferenceAuthorityOwner>,
+        association: super::InferenceAssociationHandle,
     ) -> Result<GovernedTokenSession, PolicyError> {
         self.admit_clock(key, request, Some(now), budget, owner, association)
     }
@@ -236,8 +236,8 @@ impl NativePolicyHost {
         request: InferenceAdmission,
         clock_override: Option<u64>,
         budget: usize,
-        owner: Arc<crate::poet_host::native_authority::NativeAuthority>,
-        association: crate::poet_host::native_authority::inference::AuthenticatedInferenceAssociation,
+        owner: Arc<dyn super::InferenceAuthorityOwner>,
+        association: super::InferenceAssociationHandle,
     ) -> Result<GovernedTokenSession, PolicyError> {
         check_budget(budget)?;
         self.check_key(key)?;

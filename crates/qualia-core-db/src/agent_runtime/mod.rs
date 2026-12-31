@@ -8,6 +8,7 @@
 //! - `evaluator`: Agent output evaluation against golden corpora.
 
 pub mod corpus;
+pub mod dag_executor;
 pub mod evaluator;
 pub mod orchestration;
 pub mod planner;

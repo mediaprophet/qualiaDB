@@ -235,7 +235,7 @@ struct RosterNodeExecutor {
     assignments: Vec<(u32, String)>,
 }
 
-impl crate::poet_host::invoke::agent::dag_executor::NodeExecutor for RosterNodeExecutor {
+impl crate::agent_runtime::dag_executor::NodeExecutor for RosterNodeExecutor {
     fn execute(
         &mut self,
         node_id: u32,
@@ -308,7 +308,7 @@ pub fn execute_session(session: &mut OrchestrationSession) -> Result<(), String>
     };
 
     // Run the real DAG executor.
-    let result = crate::poet_host::invoke::agent::dag_executor::execute_pipeline(
+    let result = crate::agent_runtime::dag_executor::execute_pipeline(
         &pipeline,
         &mut bus,
         Some(&mut leaser),

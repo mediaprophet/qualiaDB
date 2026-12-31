@@ -396,62 +396,7 @@ pub mod q42_lex_ns;
 // profiles retain the full browser capability host — except `wasm-webcivics`,
 // which is a slim decision-evidence package (typed wasm_bridge only; Vibe
 // LocalHost lives in the separate `vibe-wasm` crate).
-#[cfg(not(all(
-    target_arch = "wasm32",
-    any(
-        all(
-            feature = "wasm-ontology",
-            not(any(
-                feature = "wasm-webcivics",
-                feature = "wasm-logic",
-                feature = "wasm-scientific",
-                feature = "wasm-full",
-                feature = "portal"
-            ))
-        ),
-        all(
-            feature = "wasm-webcivics",
-            not(any(
-                feature = "wasm-logic",
-                feature = "wasm-scientific",
-                feature = "wasm-full",
-                feature = "portal"
-            ))
-        )
-    )
-)))]
-#[path = "poet_host/mod.rs"]
-pub mod vibe_host;
-#[cfg(any(all(target_arch = "wasm32", feature = "device-harness"), all(test, not(target_arch = "wasm32"))))]
-mod etalon_vibe_browser;
-/// Compatibility name for code written before the Vibe execution layer was
-/// separated from Poet, its current UI/client. New integrations use
-/// [`vibe_host`].
-#[cfg(not(all(
-    target_arch = "wasm32",
-    any(
-        all(
-            feature = "wasm-ontology",
-            not(any(
-                feature = "wasm-webcivics",
-                feature = "wasm-logic",
-                feature = "wasm-scientific",
-                feature = "wasm-full",
-                feature = "portal"
-            ))
-        ),
-        all(
-            feature = "wasm-webcivics",
-            not(any(
-                feature = "wasm-logic",
-                feature = "wasm-scientific",
-                feature = "wasm-full",
-                feature = "portal"
-            ))
-        )
-    )
-)))]
-pub use vibe_host as poet_host;
+// `vibe_host` / `poet_host` and `etalon_vibe_browser` live in the top-of-DAG `qualia-poet-host` crate.
 pub mod qubo_compiler;
 pub mod render;
 /// N8: Research / investigation / epistemics — enquiry, corpus, dark links, inference chains,

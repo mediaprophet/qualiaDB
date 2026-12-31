@@ -146,7 +146,7 @@ fn installed_vm_decision_and_persisted_revocation_are_real() {
             request(),
             20,
             POLICY_COLD_BUDGET_BYTES,
-            std::sync::Arc::clone(&owner),
+            std::sync::Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle)
         ),
         Err(PolicyError::MissingPolicy)
@@ -167,7 +167,7 @@ fn installed_vm_decision_and_persisted_revocation_are_real() {
             request(),
             20,
             POLICY_COLD_BUDGET_BYTES,
-            std::sync::Arc::clone(&owner),
+            std::sync::Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
         )
         .unwrap();
@@ -194,7 +194,7 @@ fn installed_vm_decision_and_persisted_revocation_are_real() {
             request(),
             22,
             POLICY_COLD_BUDGET_BYTES,
-            std::sync::Arc::clone(&owner),
+            std::sync::Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle)
         ),
         Err(PolicyError::MissingPolicy)
@@ -230,7 +230,7 @@ fn explicit_permissive_policy_is_allowed_but_disconnect_cannot_be_undone_for_old
             request(),
             20,
             POLICY_COLD_BUDGET_BYTES,
-            std::sync::Arc::clone(&owner),
+            std::sync::Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
         )
         .unwrap();
@@ -245,7 +245,7 @@ fn explicit_permissive_policy_is_allowed_but_disconnect_cannot_be_undone_for_old
             request(),
             21,
             POLICY_COLD_BUDGET_BYTES,
-            std::sync::Arc::clone(&owner),
+            std::sync::Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
         )
         .unwrap();
@@ -253,14 +253,15 @@ fn explicit_permissive_policy_is_allowed_but_disconnect_cannot_be_undone_for_old
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::poet_host::native_authority::{
-    inference::{AuthenticatedInferenceAssociation, IdentifierSelection},
-    NativeAuthority, SessionHandle,
+use super::{
+    test_authority::{TestAdmissionSnapshot, TestAuthorityOwner, TestSubject, SESSION_CONTEXT},
+    IdentifierSelection, InferenceAssociationHandle, InferenceAuthorityOwner,
+    InferenceSessionHandle,
 };
 #[cfg(not(target_arch = "wasm32"))]
-fn bind(owner: &NativeAuthority, handle: &SessionHandle) -> AuthenticatedInferenceAssociation {
+fn bind(owner: &TestAuthorityOwner, handle: &InferenceSessionHandle) -> InferenceAssociationHandle {
     owner
-        .bind_inference_association(
+        .bind_inference_association_handle(
             handle,
             IdentifierSelection {
                 value: "urn:actor:one",
@@ -280,22 +281,17 @@ fn actor_rules(scope: ActorPolicyScope) -> PolicyRules {
 }
 #[cfg(not(target_arch = "wasm32"))]
 fn actor(
-    path: &std::path::Path,
+    _path: &std::path::Path,
 ) -> (
-    std::sync::Arc<NativeAuthority>,
-    SessionHandle,
+    std::sync::Arc<TestAuthorityOwner>,
+    InferenceSessionHandle,
     ActorPolicyScope,
 ) {
     use crate::crypto::network::ed25519;
-    use crate::poet_host::native_authority::*;
     use qualia_cooperative_core::{authoring::*, projects::*};
-    std::fs::create_dir_all(path).unwrap();
-    let issuer = [71; 32];
     let controller = [72; 32];
-    let snapshot = AdmissionSnapshot {
-        version: 1,
+    let snapshot = TestAdmissionSnapshot {
         sequence: 1,
-        issuer_identifier: "issuer".into(),
         project: Project {
             id: "project".into(),
             name: "test".into(),
@@ -307,8 +303,7 @@ fn actor(
         valid_from_unix: 1,
         valid_until_unix: 4_000_000_000,
         revoked: false,
-        package_reviews: vec![],
-        subjects: vec![SubjectAdmission {
+        subjects: vec![TestSubject {
             subject: "actor".into(),
             kind: PrincipalKind::Human,
             controller_public_key: ed25519::public_from_seed(&controller),
@@ -329,41 +324,14 @@ fn actor(
                 valid_from_unix: 1,
                 valid_until_unix: 4_000_000_000,
             }],
-            reviews: vec![],
             admission_ref: "admitted".into(),
             valid_from_unix: 1,
             valid_until_unix: 4_000_000_000,
             revoked: false,
         }],
     };
-    let digest = admission_digest(&snapshot, 1024 * 1024).unwrap();
+    let owner = std::sync::Arc::new(TestAuthorityOwner::new(snapshot));
     let mut signature = [0; 64];
-    ed25519::sign_with_context(&issuer, &digest, ADMISSION_CONTEXT, &mut signature).unwrap();
-    let owner = std::sync::Arc::new(
-        NativeAuthority::open(
-            path,
-            TrustedProject {
-                project_id: "project".into(),
-                issuer_identifier: "issuer".into(),
-                public_key: ed25519::public_from_seed(&issuer),
-            },
-            SignedAdmission {
-                snapshot,
-                signature: signature.to_vec(),
-            },
-            DocumentRevision {
-                project_id: "project".into(),
-                document_id: "document".into(),
-                source_id: "source".into(),
-                revision: 1,
-                source_digest: [1; 32],
-                author_subject: Some("actor".into()),
-            },
-            1024 * 1024,
-            256,
-        )
-        .unwrap(),
-    );
     let challenge = owner.begin_session("actor", 300).unwrap();
     ed25519::sign_with_context(
         &controller,

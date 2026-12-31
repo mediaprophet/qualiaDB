@@ -2,12 +2,11 @@
 use super::{configuration, registry, store};
 use qualia_core_db::{
     key_vault::KeyVault,
-    llm_agent::governed::ActorPolicyScope,
-    poet_host::native_authority::{
-        enrollment::NativeSigner,
-        inference::{AuthenticatedInferenceAssociation, IdentifierSelection},
-        NativeAuthority, SessionHandle,
-    },
+    llm_agent::governed::{ActorPolicyScope, IdentifierSelection},
+};
+use qualia_poet_host::native_authority::{
+    enrollment::NativeSigner, inference::AuthenticatedInferenceAssociation, NativeAuthority,
+    SessionHandle,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -68,7 +67,7 @@ impl InferenceActorSession {
         self.current()?;
         qualia_core_db::llm_agent::native_request::NativeProductSession::new(
             capability,
-            self.session.clone(),
+            self.session.clone().into(),
             self.selected.selection(),
             preparation,
         )

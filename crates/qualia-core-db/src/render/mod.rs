@@ -206,6 +206,8 @@ pub mod rdf_holograph;
 /// VibeScript theatre adapter: eval `construct_theatre`, pack via `layout_placed_into`.
 #[cfg(feature = "gpu-runtime")]
 pub mod rdf_holograph_vibe;
+#[cfg(feature = "gpu-runtime")]
+mod theatre_local_host;
 /// Prism bridge: WGSL → prism IR → GLSL ES 300 compilation.
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
 pub mod prism_bridge;

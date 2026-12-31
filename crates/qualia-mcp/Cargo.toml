@@ -9,7 +9,7 @@ license-file.workspace = true
 [features]
 default = ["engine-tools"]
 engine-tools = [
-    "dep:qualia-core-db", "dep:qualia-sim", "dep:qualia-geospatial",
+    "dep:qualia-core-db", "dep:qualia-poet-host", "dep:qualia-sim", "dep:qualia-geospatial",
     "dep:qualia-vision", "dep:qualia-audio", "dep:vibe", "dep:tokio",
     "dep:bytemuck", "dep:log", "dep:env_logger", "dep:chrono",
     "dep:rio_turtle", "dep:rio_api",
@@ -18,6 +18,7 @@ authoring = []
 
 [dependencies]
 qualia-core-db = { workspace = true, default-features = true, optional = true }
+qualia-poet-host = { workspace = true, default-features = false, features = ["vibe-host-full", "gpu-runtime", "wgsl-forge", "zk-culling", "privacy-he", "pqc-full"], optional = true }
 qualia-sim = { workspace = true, optional = true }
 qualia-geospatial = { workspace = true, optional = true }
 qualia-vision = { workspace = true, optional = true }

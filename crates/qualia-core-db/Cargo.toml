@@ -18,21 +18,13 @@ path = "src/bin/ewm-first-paint.rs"
 # no required-features; never gpu-runtime
 
 [features]
-default = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-dx12", "wgsl-forge", "privacy-he", "vibe-host-full", "pqc-full"]
-
-# Enables the full VibeScript capability.invoke domain dispatchers (math/stats,
-# geometry/ML, science/studio, render/econ, governance/media, logic workbenches,
-# agent DAGs, and graph authoring/solvers). Enabled in `default`, `wasm-full`,
-# `wasm-playground`, and native profiles; omitted from slim `portal` browser builds
-# so world-host keeps core `vibe_host` + `PoetSnapshot` + `GraphDatabase.sparql`/Q42/SHACL/N3/HID
-# without bundling ~2+ MiB of unused domain RPC dispatch tables.
-vibe-host-full = []
+default = ["profile_target_1024", "zk-culling", "gpu-runtime", "gpu-native-dx12", "wgsl-forge", "privacy-he", "pqc-full"]
 
 # ── Qualia WASM build profiles (use with --no-default-features on wasm32) ──
 # WebCivics browser runtime:        --features wasm-webcivics (logic + Solid/CML + HCF yaml-ld-q42)
 # Ontology MCP kernel (exclusive):  --features wasm-ontology
 # WebCivics decision-evidence:      --features wasm-webcivics  (JSON-LD/SHACL/modal/SPARQL; NO GPU/LLM)
-# Slim browser world-host portal:   --features portal  (or portal-slim; omits vibe-host-full)
+# Slim browser world-host portal:   --features portal  (or portal-slim; Vibe host lives in qualia-poet-host)
 # Full browser portal with all RPCs:--features portal-full
 # Logic + WASM-safe science:        --features wasm-logic
 # Science playground:               --features wasm-scientific
@@ -77,7 +69,7 @@ vision-onnx = ["dep:ort"]
 dxc = ["etalon-wgsl-forge/dxc"]
 portal = ["wasm_simd", "gpu-runtime", "wasm-logic", "wasm-scientific", "qualia-specialized-libs/portal"]
 portal-slim = ["portal"]
-portal-full = ["portal", "vibe-host-full"]
+portal-full = ["portal"]
 device-harness = ["wasm_simd", "gpu-runtime"]
 wasm-ontology = []
 # Civics / decision-evidence package: semantic interchange + SHACL + modal logic +
@@ -91,8 +83,8 @@ wasm-llm = ["gpu-runtime", "wasm-logic", "wasm-scientific"]
 # Optional browser GPU differential probes and legacy readback experiments.
 # Kept out of release bundles; enable explicitly while developing MC8 kernels.
 wasm-llm-diagnostics = ["wasm-llm"]
-wasm-playground = ["wasm-logic", "wasm-scientific", "vibe-host-full"]
-wasm-full = ["portal", "wasm-logic", "wasm-scientific", "wasm-llm", "wasm-playground", "vibe-host-full"]
+wasm-playground = ["wasm-logic", "wasm-scientific"]
+wasm-full = ["portal", "wasm-logic", "wasm-scientific", "wasm-llm", "wasm-playground"]
 
 # Enforces explicit stack boundaries restricting memory caching paths under 512MB RAM rules
 profile_minimal_512 = []
@@ -160,12 +152,12 @@ qdnf = []
 
 # Canonical Webizen Debian native feature bundles (PLAN-WEBIZEN-DEBIAN-NATIVE-PROFILES-2026-11-26).
 # None of these enable `gpu-native-dx12`; Debian / non-Windows hosts stay on `gpu-native-portable`.
-webizen-native-host = ["profile_target_1024", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he", "vibe-host-full"]
-webizen-native-desktop = ["profile_accelerated", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "tensor-10d", "tensor-gpu", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he", "vibe-host-full"]
-webizen-native-subsystem = ["profile_accelerated", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "tensor-10d", "tensor-gpu", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he", "vibe-host-full"]
-webizen-native-mobile = ["profile_minimal_512", "gpu-runtime", "gpu-native-portable", "tensor-10d", "qdnf", "sanctuary-crypto", "vibe-host-full"]
-webizen-native-iot-headless = ["profile_minimal_512", "qdnf", "sanctuary-crypto", "vibe-host-full"]
-webizen-native-iot-display = ["profile_minimal_512", "gpu-runtime", "gpu-native-portable", "tensor-10d", "qdnf", "sanctuary-crypto", "vibe-host-full"]
+webizen-native-host = ["profile_target_1024", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he"]
+webizen-native-desktop = ["profile_accelerated", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "tensor-10d", "tensor-gpu", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he"]
+webizen-native-subsystem = ["profile_accelerated", "gpu-runtime", "gpu-native-portable", "wgsl-forge", "tensor-10d", "tensor-gpu", "qdnf", "sanctuary-crypto", "zk-culling", "privacy-he"]
+webizen-native-mobile = ["profile_minimal_512", "gpu-runtime", "gpu-native-portable", "tensor-10d", "qdnf", "sanctuary-crypto"]
+webizen-native-iot-headless = ["profile_minimal_512", "qdnf", "sanctuary-crypto"]
+webizen-native-iot-display = ["profile_minimal_512", "gpu-runtime", "gpu-native-portable", "tensor-10d", "qdnf", "sanctuary-crypto"]
 
 # Inherited libp2p transition stack (LIG). Native Independent is the default
 # daemon path (E20.2). Opt in with `--features libp2p-compat`.
@@ -187,7 +179,6 @@ minimal-fast-build = ["qualia-specialized-libs/minimal-fast-build"]
 qualia-core-types = { workspace = true }
 qualia-qdnf-types = { workspace = true }
 qualia-crypto = { workspace = true }
-qualia-crypto-library = { workspace = true }
 qualia-sci-libs = { workspace = true }
 qualia-audio-dsp = { workspace = true }
 qualia-nlp = { path = "../qualia-nlp" }
@@ -201,7 +192,6 @@ qualia-research = { workspace = true }
 qualia-domain-licence = { workspace = true }
 qualia-science-validation = { workspace = true }
 qualia-specialized-libs = { workspace = true }
-vibescript-abi = { workspace = true }
 vibe = { workspace = true }
 qualia-cooperative-core = { workspace = true }
 qualia-inference-kernel = { workspace = true }
@@ -400,6 +390,7 @@ etalon-inference = { workspace = true, features = ["cpu-inference", "gguf-cpu", 
 etalon-inference-lab = { workspace = true, features = ["operator-lab"] }
 libc = "0.2"
 qualia-acoustic-ble-mesh = { workspace = true }
+qualia-crypto-library = { workspace = true }
 qualia-storage-primitives = { workspace = true }
 qualia-audio = { path = "../qualia-audio" }
 keyring = "4"

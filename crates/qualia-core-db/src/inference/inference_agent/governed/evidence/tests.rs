@@ -136,7 +136,7 @@ fn explicit_version_install_preserves_legacy_until_requested_and_reloads_v3() {
             &key,
             request(),
             POLICY_COLD_BUDGET_BYTES,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut s
         ),
@@ -161,7 +161,7 @@ fn explicit_version_install_preserves_legacy_until_requested_and_reloads_v3() {
             &key,
             request(),
             POLICY_COLD_BUDGET_BYTES,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as std::sync::Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle)
         ),
         Err(PolicyError::PolicyVersionRequired)
