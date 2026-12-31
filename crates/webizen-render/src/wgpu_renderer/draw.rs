@@ -119,46 +119,178 @@ impl<'a> WgpuRenderer<'a> {
         outcome
     }
 
-    /// Clear the frame to a solid background color.
-    pub fn clear(&self, color: &str) {
-        let rgba = Self::parse_color(color, 1.0);
-        let frame = match self.begin_frame() {
-            Ok(frame) => frame,
-            Err(_) => return,
-        };
+    /// Compute `(vertex_offset, next_cursor)` inside a ring buffer of `capacity` vertices.
+    /// Wraps to `0` when the incoming batch does not fit in the tail of the ring.
+    pub(super) fn ring_alloc_offset(cursor: usize, count: usize, capacity: usize) -> (usize, usize) {
+        if capacity == 0 || count == 0 {
+            return (0, cursor.min(capacity));
+        }
+        if count >= capacity {
+            return (0, 0);
+        }
+        if cursor.saturating_add(count) <= capacity {
+            (cursor, cursor + count)
+        } else {
+            (0, count)
+        }
+    }
 
-        let mut encoder = self
-            .device
-            .create_command_encoder(&etalon::CommandEncoderDescriptor {
-                label: Some("webizen-clear-encoder"),
-            });
+    /// Begin accumulating 2D primitives into a single batched `RenderPass` until [`Self::end_frame`].
+    pub fn begin_batch(&self) {
+        if let Ok(mut batch) = self.batch.lock() {
+            batch.in_frame = true;
+            batch.clear_color = None;
+            batch.vertices.clear();
+        }
+    }
 
-        {
-            let _render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
-                label: Some("webizen-clear-pass"),
-                color_attachments: &[Some(etalon::RenderPassColorAttachment {
-                    view: frame.view(),
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: etalon::Operations {
-                        load: etalon::LoadOp::Clear(etalon::Color {
-                            r: rgba[0] as f64,
-                            g: rgba[1] as f64,
-                            b: rgba[2] as f64,
-                            a: rgba[3] as f64,
-                        }),
-                        store: etalon::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+    /// Number of queued `ScreenVertex` items awaiting flush.
+    pub fn pending_vertex_count(&self) -> usize {
+        self.batch.lock().map(|b| b.vertices.len()).unwrap_or(0)
+    }
+
+    /// Flush all queued primitives and any pending clear in one `RenderPass`, submitting and presenting once.
+    pub fn flush_batch(&self) -> Result<(), String> {
+        let mut batch = self
+            .batch
+            .lock()
+            .map_err(|_| "webizen-render batch lock poisoned".to_string())?;
+        self.flush_batch_locked(&mut batch)
+    }
+
+    /// End an explicit frame batch started with [`Self::begin_batch`], acquiring, submitting, and presenting once.
+    pub fn end_frame(&self) -> Result<(), String> {
+        let mut batch = self
+            .batch
+            .lock()
+            .map_err(|_| "webizen-render batch lock poisoned".to_string())?;
+        batch.in_frame = false;
+        self.flush_batch_locked(&mut batch)
+    }
+
+    fn flush_batch_locked(
+        &self,
+        batch: &mut super::renderer::DrawBatchState,
+    ) -> Result<(), String> {
+        let clear_color = batch.clear_color.take();
+        if clear_color.is_none() && batch.vertices.is_empty() {
+            return Ok(());
+        }
+        let queued = std::mem::take(&mut batch.vertices);
+        let frame = self.begin_frame()?;
+        let max_tri_verts = (self.max_vertices / 3).max(1) * 3;
+        let stride = std::mem::size_of::<ScreenVertex>() as u64;
+
+        if queued.is_empty() {
+            if let Some(rgba) = clear_color {
+                let mut encoder =
+                    self.device
+                        .create_command_encoder(&etalon::CommandEncoderDescriptor {
+                            label: Some("webizen-clear-encoder"),
+                        });
+                {
+                    let _render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                        label: Some("webizen-clear-pass"),
+                        color_attachments: &[Some(etalon::RenderPassColorAttachment {
+                            view: frame.view(),
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: etalon::Operations {
+                                load: etalon::LoadOp::Clear(etalon::Color {
+                                    r: rgba[0] as f64,
+                                    g: rgba[1] as f64,
+                                    b: rgba[2] as f64,
+                                    a: rgba[3] as f64,
+                                }),
+                                store: etalon::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                }
+                self.queue.submit(Some(encoder.finish()));
+            }
+            frame.present(&self.queue);
+            return Ok(());
         }
 
-        self.queue.submit(Some(encoder.finish()));
+        let mut pending_clear = clear_color;
+        for chunk in queued.chunks(max_tri_verts) {
+            let (offset_verts, next_cursor) =
+                Self::ring_alloc_offset(batch.ring_cursor, chunk.len(), self.max_vertices);
+            batch.ring_cursor = next_cursor;
+            let byte_offset = offset_verts as u64 * stride;
+            let byte_len = chunk.len() as u64 * stride;
+            self.queue.write_buffer(
+                &self.vertex_buffer,
+                byte_offset,
+                bytemuck::cast_slice(chunk),
+            );
+
+            let load_op = match pending_clear.take() {
+                Some(rgba) => etalon::LoadOp::Clear(etalon::Color {
+                    r: rgba[0] as f64,
+                    g: rgba[1] as f64,
+                    b: rgba[2] as f64,
+                    a: rgba[3] as f64,
+                }),
+                None => etalon::LoadOp::Load,
+            };
+
+            let mut encoder =
+                self.device
+                    .create_command_encoder(&etalon::CommandEncoderDescriptor {
+                        label: Some("webizen-render-batch-encoder"),
+                    });
+            {
+                let mut render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                    label: Some("webizen-render-batch-pass"),
+                    color_attachments: &[Some(etalon::RenderPassColorAttachment {
+                        view: frame.view(),
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: etalon::Operations {
+                            load: load_op,
+                            store: etalon::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+
+                render_pass.set_pipeline(&self.render_pipeline);
+                render_pass.set_vertex_buffer(
+                    0,
+                    self.vertex_buffer
+                        .slice(byte_offset..byte_offset + byte_len),
+                );
+                render_pass.draw(0..chunk.len() as u32, 0..1);
+            }
+            self.queue.submit(Some(encoder.finish()));
+        }
+
         frame.present(&self.queue);
+        Ok(())
+    }
+
+    /// Clear the frame to a solid background color.
+    /// When called between [`Self::begin_batch`] and [`Self::end_frame`], the clear is
+    /// fused into the single frame `RenderPass`.
+    pub fn clear(&self, color: &str) {
+        let rgba = Self::parse_color(color, 1.0);
+        let Ok(mut batch) = self.batch.lock() else {
+            return;
+        };
+        batch.clear_color = Some(rgba);
+        batch.vertices.clear();
+        if !batch.in_frame {
+            let _ = self.flush_batch_locked(&mut batch);
+        }
     }
 
     /// Project a world-space point to screen space.
@@ -218,75 +350,134 @@ impl<'a> WgpuRenderer<'a> {
         self.hover_anchor(x, y)
     }
 
-    /// Draw a screen-space line segment.
-    pub fn line(&self, a: ScreenPoint, b: ScreenPoint, color: &str, alpha: f64, width: f64) {
-        let rgba = Self::parse_color(color, alpha);
-
-        let width_px = self.viewport_size.0 as f32;
-        let height_px = self.viewport_size.1 as f32;
+    pub(super) fn push_line_triangles(
+        out: &mut Vec<ScreenVertex>,
+        viewport: (f64, f64),
+        a: ScreenPoint,
+        b: ScreenPoint,
+        rgba: [f32; 4],
+        width: f64,
+    ) {
+        let width_px = viewport.0.max(1.0) as f32;
+        let height_px = viewport.1.max(1.0) as f32;
 
         let x1 = ((a.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
         let y1 = 1.0 - (a.y as f32 / height_px) * 2.0;
         let x2 = ((b.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
         let y2 = 1.0 - (b.y as f32 / height_px) * 2.0;
 
-        let line_width = width as f32 / width_px;
         let dx = x2 - x1;
         let dy = y2 - y1;
         let len = (dx * dx + dy * dy).sqrt();
+        if !len.is_finite() || len <= f32::EPSILON {
+            return;
+        }
+        let line_width = width as f32 / width_px;
         let nx = -dy / len * line_width;
         let ny = dx / len * line_width;
 
-        let vertices = [
-            ScreenVertex {
-                position: [x1 + nx, y1 + ny],
-                color: rgba,
-            },
-            ScreenVertex {
-                position: [x1 - nx, y1 - ny],
-                color: rgba,
-            },
-            ScreenVertex {
-                position: [x2 + nx, y2 + ny],
-                color: rgba,
-            },
-            ScreenVertex {
-                position: [x2 - nx, y2 - ny],
-                color: rgba,
-            },
-        ];
+        let v0 = ScreenVertex {
+            position: [x1 + nx, y1 + ny],
+            color: rgba,
+        };
+        let v1 = ScreenVertex {
+            position: [x1 - nx, y1 - ny],
+            color: rgba,
+        };
+        let v2 = ScreenVertex {
+            position: [x2 + nx, y2 + ny],
+            color: rgba,
+        };
+        let v3 = ScreenVertex {
+            position: [x2 - nx, y2 - ny],
+            color: rgba,
+        };
+        out.extend_from_slice(&[v0, v1, v2, v2, v1, v3]);
+    }
 
-        self.render_vertices(&vertices, etalon::PrimitiveTopology::TriangleStrip);
+    pub(super) fn push_disc_triangles(
+        out: &mut Vec<ScreenVertex>,
+        viewport: (f64, f64),
+        p: ScreenPoint,
+        radius: f64,
+        rgba: [f32; 4],
+    ) {
+        let width_px = viewport.0.max(1.0) as f32;
+        let height_px = viewport.1.max(1.0) as f32;
+
+        let cx = ((p.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
+        let cy = 1.0 - (p.y as f32 / height_px) * 2.0;
+        let r = (radius as f32 / width_px) * 2.0;
+        let center = ScreenVertex {
+            position: [cx, cy],
+            color: rgba,
+        };
+
+        let segments = 16usize;
+        out.reserve(segments * 3);
+        let mut prev_x = cx + r;
+        let mut prev_y = cy;
+        for i in 1..=segments {
+            let angle = (i as f32 / segments as f32) * std::f32::consts::PI * 2.0;
+            let x = cx + angle.cos() * r;
+            let y = cy + angle.sin() * r;
+            out.push(center);
+            out.push(ScreenVertex {
+                position: [prev_x, prev_y],
+                color: rgba,
+            });
+            out.push(ScreenVertex {
+                position: [x, y],
+                color: rgba,
+            });
+            prev_x = x;
+            prev_y = y;
+        }
+    }
+
+    pub(super) fn push_polygon_triangles(
+        out: &mut Vec<ScreenVertex>,
+        viewport: (f64, f64),
+        points: &[ScreenPoint],
+        rgba: [f32; 4],
+    ) {
+        if points.len() < 3 {
+            return;
+        }
+        let width_px = viewport.0.max(1.0) as f32;
+        let height_px = viewport.1.max(1.0) as f32;
+        let to_vertex = |p: &ScreenPoint| ScreenVertex {
+            position: [
+                ((p.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px),
+                1.0 - (p.y as f32 / height_px) * 2.0,
+            ],
+            color: rgba,
+        };
+        let v0 = to_vertex(&points[0]);
+        out.reserve((points.len() - 2) * 3);
+        let mut prev = to_vertex(&points[1]);
+        for p in &points[2..] {
+            let curr = to_vertex(p);
+            out.push(v0);
+            out.push(prev);
+            out.push(curr);
+            prev = curr;
+        }
+    }
+
+    /// Draw a screen-space line segment.
+    pub fn line(&self, a: ScreenPoint, b: ScreenPoint, color: &str, alpha: f64, width: f64) {
+        let rgba = Self::parse_color(color, alpha);
+        let mut vertices = Vec::with_capacity(6);
+        Self::push_line_triangles(&mut vertices, self.viewport_size, a, b, rgba, width);
+        self.render_vertices(&vertices, etalon::PrimitiveTopology::TriangleList);
     }
 
     /// Draw a filled screen-space disc (billboarded point).
     pub fn point(&self, p: ScreenPoint, radius: f64, color: &str, alpha: f64) {
         let rgba = Self::parse_color(color, alpha);
-
-        let width_px = self.viewport_size.0 as f32;
-        let height_px = self.viewport_size.1 as f32;
-
-        let cx = ((p.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
-        let cy = 1.0 - (p.y as f32 / height_px) * 2.0;
-        let r = (radius as f32 / width_px) * 2.0;
-
-        let segments = 16;
-        let mut vertices = Vec::with_capacity(segments + 2);
-        vertices.push(ScreenVertex {
-            position: [cx, cy],
-            color: rgba,
-        });
-
-        for i in 0..=segments {
-            let angle = (i as f32 / segments as f32) * std::f32::consts::PI * 2.0;
-            let x = cx + angle.cos() * r;
-            let y = cy + angle.sin() * r;
-            vertices.push(ScreenVertex {
-                position: [x, y],
-                color: rgba,
-            });
-        }
-
+        let mut vertices = Vec::with_capacity(48);
+        Self::push_disc_triangles(&mut vertices, self.viewport_size, p, radius, rgba);
         self.render_vertices(&vertices, etalon::PrimitiveTopology::TriangleList);
     }
 
@@ -295,70 +486,22 @@ impl<'a> WgpuRenderer<'a> {
         if points.len() < 3 {
             return;
         }
-
         let rgba = Self::parse_color(color, alpha);
-
-        let width_px = self.viewport_size.0 as f32;
-        let height_px = self.viewport_size.1 as f32;
-
-        let vertices: Vec<ScreenVertex> = points
-            .iter()
-            .map(|p| {
-                let x = ((p.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
-                let y = 1.0 - (p.y as f32 / height_px) * 2.0;
-                ScreenVertex {
-                    position: [x, y],
-                    color: rgba,
-                }
-            })
-            .collect();
-
+        let mut vertices = Vec::with_capacity((points.len() - 2) * 3);
+        Self::push_polygon_triangles(&mut vertices, self.viewport_size, points, rgba);
         self.render_vertices(&vertices, etalon::PrimitiveTopology::TriangleList);
     }
 
     fn render_vertices(&self, vertices: &[ScreenVertex], _topology: etalon::PrimitiveTopology) {
-        if vertices.is_empty() || vertices.len() > self.max_vertices {
+        if vertices.is_empty() {
             return;
         }
-
-        let frame = match self.begin_frame() {
-            Ok(frame) => frame,
-            Err(_) => return,
+        let Ok(mut batch) = self.batch.lock() else {
+            return;
         };
-
-        self.queue
-            .write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(vertices));
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&etalon::CommandEncoderDescriptor {
-                label: Some("webizen-render-encoder"),
-            });
-
-        {
-            let mut render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
-                label: Some("webizen-render-pass"),
-                color_attachments: &[Some(etalon::RenderPassColorAttachment {
-                    view: frame.view(),
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: etalon::Operations {
-                        load: etalon::LoadOp::Load,
-                        store: etalon::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-            render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            render_pass.draw(0..vertices.len() as u32, 0..1);
+        batch.vertices.extend_from_slice(vertices);
+        if !batch.in_frame {
+            let _ = self.flush_batch_locked(&mut batch);
         }
-
-        self.queue.submit(Some(encoder.finish()));
-        frame.present(&self.queue);
     }
 }

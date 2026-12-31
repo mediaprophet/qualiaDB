@@ -136,6 +136,40 @@ impl Frame {
     }
 }
 
+/// Double-buffered persistent readback slot.
+pub(super) struct ReadbackSlot {
+    pub(super) buffer: etalon::Buffer,
+    pub(super) bytes: u64,
+    pub(super) _reservation: GraphicsReservation,
+    pub(super) pending_rx:
+        Option<std::sync::mpsc::Receiver<Result<(), etalon::BufferAsyncError>>>,
+    pub(super) generation: u64,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) padded_bytes_per_row: u32,
+    pub(super) unpadded_bytes_per_row: u32,
+    pub(super) output_bytes: usize,
+}
+
+/// Persistent double-buffered readback ring and deferred retired target queue.
+#[derive(Default)]
+pub(super) struct ReadbackRing {
+    pub(super) slots: [Option<ReadbackSlot>; 2],
+    pub(super) next_slot: usize,
+    pub(super) next_generation: u64,
+    pub(super) retired_buffers: Vec<ReadbackSlot>,
+    pub(super) retired_targets: Vec<(etalon::Texture, Option<GraphicsReservation>)>,
+}
+
+/// Batched 2D primitive draw queue backed by a ring offset in `vertex_buffer`.
+#[derive(Default)]
+pub(super) struct DrawBatchState {
+    pub(super) in_frame: bool,
+    pub(super) clear_color: Option<[f32; 4]>,
+    pub(super) vertices: Vec<ScreenVertex>,
+    pub(super) ring_cursor: usize,
+}
+
 /// WGPU-based renderer implementation.
 pub struct WgpuRenderer<'a> {
     pub(super) device: etalon::Device,
@@ -153,6 +187,8 @@ pub struct WgpuRenderer<'a> {
     pub(super) projector_vertex_buffer: etalon::Buffer,
     pub(super) max_vertices: usize,
     pub(super) reservations: RendererReservations,
+    pub(super) batch: std::sync::Mutex<DrawBatchState>,
+    pub(super) readback: std::sync::Mutex<ReadbackRing>,
     pub(super) node_positions: Vec<(usize, ScreenPoint, f64)>,
     #[cfg(not(feature = "qualia"))]
     pub(super) ambient_config: AmbientConfig,
@@ -177,10 +213,33 @@ impl<'a> WgpuRenderer<'a> {
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
-        let instance = etalon::Instance::default();
-
-        let (device, queue, adapter, capabilities) =
-            Self::request_device(&instance, Some(&surface)).await?;
+        #[cfg(feature = "qualia")]
+        let (device, queue, adapter, capabilities) = {
+            if let Some(shared) = qualia_core_db::gpu_context::try_shared_gpu() {
+                let caps = surface.get_capabilities(&shared.adapter);
+                if !caps.formats.is_empty() && !caps.alpha_modes.is_empty() {
+                    let capabilities =
+                        capability_report_from_adapter(&shared.adapter, Some(&shared.device));
+                    (
+                        shared.device.clone(),
+                        shared.queue.clone(),
+                        shared.adapter.clone(),
+                        capabilities,
+                    )
+                } else {
+                    let instance = etalon::Instance::default();
+                    Self::request_device(&instance, Some(&surface)).await?
+                }
+            } else {
+                let instance = etalon::Instance::default();
+                Self::request_device(&instance, Some(&surface)).await?
+            }
+        };
+        #[cfg(not(feature = "qualia"))]
+        let (device, queue, adapter, capabilities) = {
+            let instance = etalon::Instance::default();
+            Self::request_device(&instance, Some(&surface)).await?
+        };
         let mut reservations = RendererReservations::default();
         reservations.geometry = Some(reserve_vertex_buffer_residency()?);
 
@@ -246,6 +305,8 @@ impl<'a> WgpuRenderer<'a> {
             projector_vertex_buffer,
             max_vertices,
             reservations,
+            batch: std::sync::Mutex::new(DrawBatchState::default()),
+            readback: std::sync::Mutex::new(ReadbackRing::default()),
             node_positions: Vec::new(),
             #[cfg(not(feature = "qualia"))]
             ambient_config,
@@ -328,6 +389,8 @@ impl<'a> WgpuRenderer<'a> {
             projector_vertex_buffer,
             max_vertices,
             reservations,
+            batch: std::sync::Mutex::new(DrawBatchState::default()),
+            readback: std::sync::Mutex::new(ReadbackRing::default()),
             node_positions: Vec::new(),
             #[cfg(not(feature = "qualia"))]
             ambient_config,
@@ -484,9 +547,25 @@ impl<'a> WgpuRenderer<'a> {
                 let retired_reservation = self.reservations.frame_target.replace(reservation);
                 self.viewport_size = (width as f64, height as f64);
                 self.requested_extent = requested_extent;
-                let _ = self.device.poll(etalon::PollType::wait_indefinitely());
-                drop(retired_texture);
-                drop(retired_reservation);
+                let mut ring = self
+                    .readback
+                    .lock()
+                    .map_err(|_| "webizen-render readback lock poisoned".to_string())?;
+                ring.retired_targets
+                    .push((retired_texture, retired_reservation));
+                // Non-blocking poll lets completed GPU work retire old targets without stalling.
+                let poll_done = matches!(
+                    self.device.poll(etalon::PollType::Poll),
+                    Ok(etalon::PollStatus::QueueEmpty)
+                );
+                if poll_done {
+                    ring.retired_targets.clear();
+                    ring.retired_buffers.clear();
+                } else if ring.retired_targets.len() >= 2 {
+                    let _ = self.device.poll(etalon::PollType::wait_indefinitely());
+                    ring.retired_targets.clear();
+                    ring.retired_buffers.clear();
+                }
                 Ok((width, height))
             }
         }

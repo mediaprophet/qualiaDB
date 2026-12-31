@@ -15,8 +15,64 @@ use crate::ui_msdf_text::{
     generate_procedural_msdf_atlas_into, MSDF_ATLAS_HEIGHT, MSDF_ATLAS_WIDTH,
 };
 
+use std::sync::OnceLock;
+
 /// Embedded `prism`-validated WGSL source for curved vector geometry and MSDF/SDF labels.
 pub const VECTOR_OVERLAY_WGSL: &str = include_str!("vector_overlay.wgsl");
+
+/// Process-wide cached RGBA8 bytes for the procedural 96-glyph MSDF atlas.
+pub fn cached_msdf_atlas_rgba8() -> &'static [u8] {
+    static MSDF_ATLAS_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    MSDF_ATLAS_BYTES
+        .get_or_init(|| {
+            let mut atlas_rgba8 = vec![0u8; MSDF_ATLAS_WIDTH * MSDF_ATLAS_HEIGHT * 4];
+            let _ = generate_procedural_msdf_atlas_into(&mut atlas_rgba8);
+            atlas_rgba8
+        })
+        .as_slice()
+}
+
+fn upload_msdf_atlas(
+    device: &etalon::Device,
+    queue: &etalon::Queue,
+) -> (etalon::Texture, etalon::TextureView) {
+    let atlas_rgba8 = cached_msdf_atlas_rgba8();
+    let texture = device.create_texture(&etalon::TextureDescriptor {
+        label: Some("geo-viewport-procedural-msdf-atlas"),
+        size: etalon::Extent3d {
+            width: MSDF_ATLAS_WIDTH as u32,
+            height: MSDF_ATLAS_HEIGHT as u32,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: etalon::TextureDimension::D2,
+        format: etalon::TextureFormat::Rgba8Unorm,
+        usage: etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        etalon::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: etalon::Origin3d::ZERO,
+            aspect: etalon::TextureAspect::All,
+        },
+        atlas_rgba8,
+        etalon::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some((MSDF_ATLAS_WIDTH * 4) as u32),
+            rows_per_image: Some(MSDF_ATLAS_HEIGHT as u32),
+        },
+        etalon::Extent3d {
+            width: MSDF_ATLAS_WIDTH as u32,
+            height: MSDF_ATLAS_HEIGHT as u32,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = texture.create_view(&etalon::TextureViewDescriptor::default());
+    (texture, view)
+}
 
 /// Live Etalon GPU pipelines for curved PMTiles/MVT vector overlays and curve-following SDF labels.
 pub struct VectorOverlayPipeline {
@@ -247,43 +303,7 @@ impl VectorOverlayPipeline {
             cache: None,
         });
 
-        let mut atlas_rgba8 = vec![0u8; MSDF_ATLAS_WIDTH * MSDF_ATLAS_HEIGHT * 4];
-        let _ = generate_procedural_msdf_atlas_into(&mut atlas_rgba8);
-        let sdf_atlas_texture = device.create_texture(&etalon::TextureDescriptor {
-            label: Some("geo-viewport-procedural-msdf-atlas"),
-            size: etalon::Extent3d {
-                width: MSDF_ATLAS_WIDTH as u32,
-                height: MSDF_ATLAS_HEIGHT as u32,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: etalon::TextureDimension::D2,
-            format: etalon::TextureFormat::Rgba8Unorm,
-            usage: etalon::TextureUsages::TEXTURE_BINDING | etalon::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            etalon::TexelCopyTextureInfo {
-                texture: &sdf_atlas_texture,
-                mip_level: 0,
-                origin: etalon::Origin3d::ZERO,
-                aspect: etalon::TextureAspect::All,
-            },
-            &atlas_rgba8,
-            etalon::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some((MSDF_ATLAS_WIDTH * 4) as u32),
-                rows_per_image: Some(MSDF_ATLAS_HEIGHT as u32),
-            },
-            etalon::Extent3d {
-                width: MSDF_ATLAS_WIDTH as u32,
-                height: MSDF_ATLAS_HEIGHT as u32,
-                depth_or_array_layers: 1,
-            },
-        );
-        let sdf_atlas_view =
-            sdf_atlas_texture.create_view(&etalon::TextureViewDescriptor::default());
+        let (sdf_atlas_texture, sdf_atlas_view) = upload_msdf_atlas(device, queue);
         let sdf_atlas_sampler = device.create_sampler(&etalon::SamplerDescriptor {
             label: Some("geo-viewport-msdf-linear-sampler"),
             address_mode_u: etalon::AddressMode::ClampToEdge,
@@ -431,5 +451,19 @@ impl VectorOverlayPipeline {
             pass.set_vertex_buffer(0, self.glyph_instance_buffer.slice(..));
             pass.draw(0..6, 0..count);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn msdf_atlas_bytes_are_cached_in_oncelock() {
+        let first = cached_msdf_atlas_rgba8();
+        let second = cached_msdf_atlas_rgba8();
+        assert_eq!(first.len(), MSDF_ATLAS_WIDTH * MSDF_ATLAS_HEIGHT * 4);
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        assert!(first.iter().any(|&b| b != 0));
     }
 }

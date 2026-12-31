@@ -144,3 +144,169 @@ fn adapter_backed_pixel_acceptance_is_optional_and_reported() {
         readback.receipt.content_hash
     );
 }
+
+#[test]
+fn ring_alloc_offset_advances_and_wraps_cleanly() {
+    assert_eq!(WgpuRenderer::ring_alloc_offset(0, 12, 100), (0, 12));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(12, 48, 100), (12, 60));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(60, 48, 100), (0, 48));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(48, 52, 100), (48, 100));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(100, 6, 100), (0, 6));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(10, 0, 100), (0, 10));
+    assert_eq!(WgpuRenderer::ring_alloc_offset(10, 100, 100), (0, 0));
+}
+
+#[test]
+fn batched_primitives_emit_triangle_list_vertices_and_guard_degenerate_lines() {
+    let mut verts = Vec::new();
+    let vp = (100.0, 100.0);
+    let rgba = [1.0, 0.0, 0.0, 1.0];
+
+    // Degenerate zero-length line must emit nothing (no NaN).
+    WgpuRenderer::push_line_triangles(
+        &mut verts,
+        vp,
+        ScreenPoint { x: 10.0, y: 10.0 },
+        ScreenPoint { x: 10.0, y: 10.0 },
+        rgba,
+        2.0,
+    );
+    assert!(verts.is_empty());
+
+    // Valid line emits 2 triangles (6 vertices).
+    WgpuRenderer::push_line_triangles(
+        &mut verts,
+        vp,
+        ScreenPoint { x: 10.0, y: 10.0 },
+        ScreenPoint { x: 90.0, y: 10.0 },
+        rgba,
+        2.0,
+    );
+    assert_eq!(verts.len(), 6);
+
+    // Disc emits 16 triangles (48 vertices).
+    WgpuRenderer::push_disc_triangles(&mut verts, vp, ScreenPoint { x: 50.0, y: 50.0 }, 8.0, rgba);
+    assert_eq!(verts.len(), 54);
+
+    // Quad polygon emits 2 fan triangles (6 vertices).
+    WgpuRenderer::push_polygon_triangles(
+        &mut verts,
+        vp,
+        &[
+            ScreenPoint { x: 10.0, y: 10.0 },
+            ScreenPoint { x: 40.0, y: 10.0 },
+            ScreenPoint { x: 40.0, y: 40.0 },
+            ScreenPoint { x: 10.0, y: 40.0 },
+        ],
+        rgba,
+    );
+    assert_eq!(verts.len(), 60);
+    assert_eq!(verts.len() % 3, 0);
+    assert!(verts
+        .iter()
+        .all(|v| v.position[0].is_finite() && v.position[1].is_finite()));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn explicit_batch_and_double_buffered_readback_roundtrip_if_gpu_present() {
+    let renderer = match pollster::block_on(WgpuRenderer::new_offscreen(32, 32)) {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            eprintln!("skipping batched offscreen test: no GPU adapter ({error})");
+            return;
+        }
+    };
+    renderer.begin_batch();
+    renderer.clear("#101820");
+    renderer.line(
+        ScreenPoint { x: 2.0, y: 2.0 },
+        ScreenPoint { x: 30.0, y: 30.0 },
+        "#67e8f9",
+        1.0,
+        2.0,
+    );
+    renderer.point(ScreenPoint { x: 16.0, y: 16.0 }, 6.0, "#ff0000", 1.0);
+    assert_eq!(renderer.pending_vertex_count(), 54);
+    renderer.end_frame().expect("single batched end_frame succeeds");
+    assert_eq!(renderer.pending_vertex_count(), 0);
+    let slot = renderer.submit_readback().expect("enqueue readback");
+    let mut result = None;
+    for _ in 0..1000 {
+        if let Some(r) = renderer.try_collect_readback(slot) {
+            result = Some(r);
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let readback = result.unwrap_or_else(|| renderer.read_pixels_with_receipt());
+    assert!(readback.pixels.is_some());
+    assert_eq!(readback.receipt.status, PixelReceiptStatus::Observed);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn readback_slots_do_not_alias_or_drop_dimensions_across_resize() {
+    let mut renderer = match pollster::block_on(WgpuRenderer::new_offscreen(16, 16)) {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            eprintln!("skipping resize readback aliasing test: no GPU adapter ({error})");
+            return;
+        }
+    };
+    renderer.clear("#112233");
+    let slot0 = renderer.submit_readback().expect("submit slot 0 (16x16)");
+    assert_eq!(slot0, 0);
+    let gen0 = renderer.readback.lock().unwrap().slots[slot0]
+        .as_ref()
+        .unwrap()
+        .generation;
+    assert!(gen0 >= 1);
+
+    let (rw, rh) = renderer.try_resize(48, 48).expect("resize to 48x48");
+    assert_eq!((rw, rh), (48, 48));
+    renderer.clear("#445566");
+    let slot1 = renderer.submit_readback().expect("submit slot 1 (48x48)");
+    assert_ne!(slot0, slot1);
+    let gen1 = renderer.readback.lock().unwrap().slots[slot1]
+        .as_ref()
+        .unwrap()
+        .generation;
+    assert!(gen1 > gen0, "generation must advance monotonically");
+
+    // 3rd submit while both slots remain uncollected MUST fail closed without retiring slot 0.
+    let err = renderer
+        .submit_readback()
+        .expect_err("3rd submit must fail closed while slots 0 and 1 are in flight");
+    assert!(err.contains("readback ring full"), "unexpected error: {err}");
+    assert!(renderer.readback.lock().unwrap().slots[slot0]
+        .as_ref()
+        .is_some_and(|s| s.pending_rx.is_some() && s.width == 16 && s.height == 16 && s.generation == gen0));
+
+    let collect_slot = |idx: usize| {
+        for _ in 0..2000 {
+            if let Some(r) = renderer.try_collect_readback(idx) {
+                return r;
+            }
+            let _ = renderer.device.poll(etalon::PollType::wait_indefinitely());
+        }
+        panic!("timed out collecting readback slot {idx}");
+    };
+    let rb0 = collect_slot(slot0);
+    assert_eq!((rb0.receipt.width, rb0.receipt.height), (16, 16));
+    assert_eq!(rb0.pixels.as_ref().map(|p| p.len()), Some(16 * 16 * 4));
+    let rb1 = collect_slot(slot1);
+    assert_eq!((rb1.receipt.width, rb1.receipt.height), (48, 48));
+    assert_eq!(rb1.pixels.as_ref().map(|p| p.len()), Some(48 * 48 * 4));
+
+    // Once collected, slot 0 can be reused cleanly with a strictly newer generation.
+    let slot0_again = renderer.submit_readback().expect("reuse slot 0 after collect");
+    assert_eq!(slot0_again, 0);
+    let gen2 = renderer.readback.lock().unwrap().slots[slot0_again]
+        .as_ref()
+        .unwrap()
+        .generation;
+    assert!(gen2 > gen1);
+    let rb0_again = collect_slot(slot0_again);
+    assert_eq!((rb0_again.receipt.width, rb0_again.receipt.height), (48, 48));
+}

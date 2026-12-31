@@ -14,6 +14,7 @@ use super::{ScreenPoint, WgpuRenderer};
 /// host until a real `SemanticScene` is wired in. Native-only.
 pub fn render_preview_png(width: u32, height: u32) -> Option<Vec<u8>> {
     let renderer = pollster::block_on(WgpuRenderer::new_offscreen(width, height)).ok()?;
+    renderer.begin_batch();
     renderer.clear("#101820");
     // A simple cyan triangle so there is visible, non-trivial content to confirm.
     let (w, h) = (width as f64, height as f64);
@@ -35,6 +36,7 @@ pub fn render_preview_png(width: u32, height: u32) -> Option<Vec<u8>> {
         "#67e8f9",
         1.0,
     );
+    renderer.end_frame().ok()?;
     renderer.read_png()
 }
 
@@ -196,192 +198,241 @@ pub fn render_scene_png_with_time_and_telemetry(
             None
         };
 
-        {
-            let mut render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
-                label: Some("scene-render-pass"),
-                color_attachments: &[Some(etalon::RenderPassColorAttachment {
-                    view: frame_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: etalon::Operations {
-                        load: etalon::LoadOp::Clear(etalon::Color {
+        // Batch all faces, edges, and nodes into one flat vertex array before encoding.
+        let mut batched_vertices: Vec<ScreenVertex> = Vec::with_capacity(
+            scene.faces.len() * 3 + scene.edges.len() * 6 + scene.nodes.len() * 48,
+        );
+        let viewport = (w, h);
+
+        for face in &scene.faces {
+            let mut face_pts = Vec::with_capacity(face.vertices.len());
+            for (idx, v) in face.vertices.iter().enumerate() {
+                let interpolated = if let Some(ref prev_pos) =
+                    previous_positions_map.get(&format!("face_{idx}"))
+                {
+                    crate::scene_contract::ScenePoint {
+                        x: lerp(prev_pos.x, v.x, transition_progress),
+                        y: lerp(prev_pos.y, v.y, transition_progress),
+                        z: lerp(prev_pos.z, v.z, transition_progress),
+                    }
+                } else {
+                    *v
+                };
+                face_pts.push(ScreenPoint {
+                    x: interpolated.x * w,
+                    y: interpolated.y * h,
+                });
+            }
+            let rgba = WgpuRenderer::parse_color(&face.color, face.alpha);
+            WgpuRenderer::push_polygon_triangles(&mut batched_vertices, viewport, &face_pts, rgba);
+        }
+
+        for edge in &scene.edges {
+            let from_interpolated = if let Some(ref prev_pos) =
+                previous_positions_map.get(&format!("edge_from_{}", edge.from.x))
+            {
+                crate::scene_contract::ScenePoint {
+                    x: lerp(prev_pos.x, edge.from.x, transition_progress),
+                    y: lerp(prev_pos.y, edge.from.y, transition_progress),
+                    z: lerp(prev_pos.z, edge.from.z, transition_progress),
+                }
+            } else {
+                edge.from
+            };
+            let to_interpolated = if let Some(ref prev_pos) =
+                previous_positions_map.get(&format!("edge_to_{}", edge.to.x))
+            {
+                crate::scene_contract::ScenePoint {
+                    x: lerp(prev_pos.x, edge.to.x, transition_progress),
+                    y: lerp(prev_pos.y, edge.to.y, transition_progress),
+                    z: lerp(prev_pos.z, edge.to.z, transition_progress),
+                }
+            } else {
+                edge.to
+            };
+            let rgba = WgpuRenderer::parse_color(&edge.color, edge.alpha);
+            WgpuRenderer::push_line_triangles(
+                &mut batched_vertices,
+                viewport,
+                ScreenPoint {
+                    x: from_interpolated.x * w,
+                    y: from_interpolated.y * h,
+                },
+                ScreenPoint {
+                    x: to_interpolated.x * w,
+                    y: to_interpolated.y * h,
+                },
+                rgba,
+                edge.width,
+            );
+        }
+
+        for (node_index, node) in scene.nodes.iter().enumerate() {
+            let interpolated_position =
+                if let Some(ref prev_pos) = previous_positions_map.get(&node.id) {
+                    crate::scene_contract::ScenePoint {
+                        x: lerp(prev_pos.x, node.position.x, transition_progress),
+                        y: lerp(prev_pos.y, node.position.y, transition_progress),
+                        z: lerp(prev_pos.z, node.position.z, transition_progress),
+                    }
+                } else {
+                    node.position
+                };
+
+            let is_selected = scene.selected_node_index == Some(node_index);
+            let is_hovered = scene.hovered_node_index == Some(node_index);
+
+            let animated_radius = if node.is_inferencing && node.pulse_rate > 0.0 {
+                let pulse_phase = 2.0 * std::f64::consts::PI * node.pulse_rate * time_seconds;
+                let pulse_factor = 1.0 + 0.3 * pulse_phase.sin();
+                node.radius * pulse_factor.abs()
+            } else {
+                node.radius
+            };
+
+            let spectral_color = if node.tensor.sigma != 0.0 {
+                node.tensor.spectral_to_color()
+            } else {
+                node.color.clone()
+            };
+
+            let (final_radius, final_color) = if is_selected {
+                (animated_radius * 1.5, "#ffffff".to_string())
+            } else if is_hovered {
+                (animated_radius * 1.2, "#ffff00".to_string())
+            } else {
+                (animated_radius, spectral_color)
+            };
+
+            let screen_pos = ScreenPoint {
+                x: interpolated_position.x * w,
+                y: interpolated_position.y * h,
+            };
+            let rgba = WgpuRenderer::parse_color(&final_color, node.alpha);
+            WgpuRenderer::push_disc_triangles(
+                &mut batched_vertices,
+                viewport,
+                screen_pos,
+                final_radius,
+                rgba,
+            );
+            renderer
+                .node_positions
+                .push((node_index, screen_pos, final_radius));
+        }
+
+        let max_tri_verts = (renderer.max_vertices / 3).max(1) * 3;
+        let has_ambient = ambient_bind_group.is_some() && renderer.ambient_pipeline.is_some();
+
+        if batched_vertices.len() <= max_tri_verts {
+            if !batched_vertices.is_empty() {
+                renderer.queue.write_buffer(
+                    &renderer.vertex_buffer,
+                    0,
+                    bytemuck::cast_slice(&batched_vertices),
+                );
+            }
+            {
+                let mut render_pass = encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                    label: Some("scene-render-pass"),
+                    color_attachments: &[Some(etalon::RenderPassColorAttachment {
+                        view: frame_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: etalon::Operations {
+                            load: etalon::LoadOp::Clear(etalon::Color {
+                                r: bg_rgba[0] as f64,
+                                g: bg_rgba[1] as f64,
+                                b: bg_rgba[2] as f64,
+                                a: bg_rgba[3] as f64,
+                            }),
+                            store: etalon::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+
+                if let Some(ref bind_group) = ambient_bind_group {
+                    if let Some(ambient_pipeline) = &renderer.ambient_pipeline {
+                        render_pass.set_pipeline(ambient_pipeline);
+                        render_pass.set_bind_group(0, bind_group, &[]);
+                        render_pass.draw(0..6, 0..renderer.particle_count as u32);
+                    }
+                }
+                if !batched_vertices.is_empty() {
+                    let byte_len =
+                        (batched_vertices.len() * std::mem::size_of::<ScreenVertex>()) as u64;
+                    render_pass.set_pipeline(&renderer.render_pipeline);
+                    render_pass.set_vertex_buffer(0, renderer.vertex_buffer.slice(..byte_len));
+                    render_pass.draw(0..batched_vertices.len() as u32, 0..1);
+                }
+            }
+            renderer.queue.submit(Some(encoder.finish()));
+        } else {
+            // Submit ambient + clear first, then stream geometry chunks without overwriting in-flight offsets.
+            let mut cleared = false;
+            for chunk in batched_vertices.chunks(max_tri_verts) {
+                let mut chunk_encoder =
+                    renderer
+                        .device
+                        .create_command_encoder(&etalon::CommandEncoderDescriptor {
+                            label: Some("scene-render-chunk-encoder"),
+                        });
+                renderer.queue.write_buffer(
+                    &renderer.vertex_buffer,
+                    0,
+                    bytemuck::cast_slice(chunk),
+                );
+                {
+                    let load = if !cleared {
+                        cleared = true;
+                        etalon::LoadOp::Clear(etalon::Color {
                             r: bg_rgba[0] as f64,
                             g: bg_rgba[1] as f64,
                             b: bg_rgba[2] as f64,
                             a: bg_rgba[3] as f64,
-                        }),
-                        store: etalon::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-            // Render ambient visualization first (background layer)
-            if let Some(ref bind_group) = ambient_bind_group {
-                if let Some(ambient_pipeline) = &renderer.ambient_pipeline {
-                    render_pass.set_pipeline(ambient_pipeline);
-                    render_pass.set_bind_group(0, bind_group, &[]);
-                    render_pass.draw(0..6, 0..renderer.particle_count as u32);
-                }
-            }
-
-            // Render faces (filled polygons) first (background layer)
-            for face in &scene.faces {
-                let vertices: Vec<ScreenPoint> = face
-                    .vertices
-                    .iter()
-                    .map(|v| {
-                        let interpolated = if let Some(ref prev_pos) =
-                            previous_positions_map.get(&format!(
-                                "face_{}",
-                                face.vertices.iter().position(|p| p == v).unwrap_or(0)
-                            )) {
-                            crate::scene_contract::ScenePoint {
-                                x: lerp(prev_pos.x, v.x, transition_progress),
-                                y: lerp(prev_pos.y, v.y, transition_progress),
-                                z: lerp(prev_pos.z, v.z, transition_progress),
-                            }
-                        } else {
-                            *v
-                        };
-                        ScreenPoint {
-                            x: interpolated.x * w,
-                            y: interpolated.y * h,
-                        }
-                    })
-                    .collect();
-
-                let width_px = w as f32;
-                let height_px = h as f32;
-                let clip_vertices: Vec<ScreenVertex> = vertices
-                    .iter()
-                    .map(|p| {
-                        let x = ((p.x as f32 / width_px) * 2.0 - 1.0) * (width_px / height_px);
-                        let y = 1.0 - (p.y as f32 / height_px) * 2.0;
-                        let rgba = WgpuRenderer::parse_color(&face.color, face.alpha);
-                        ScreenVertex {
-                            position: [x, y],
-                            color: rgba,
-                        }
-                    })
-                    .collect();
-
-                if !clip_vertices.is_empty() && clip_vertices.len() <= renderer.max_vertices {
-                    renderer.queue.write_buffer(
-                        &renderer.vertex_buffer,
-                        0,
-                        bytemuck::cast_slice(&clip_vertices),
-                    );
-
-                    if let Some(projector) = &renderer.projector_pipeline {
-                        render_pass.set_pipeline(projector);
-                        render_pass
-                            .set_vertex_buffer(0, renderer.projector_vertex_buffer.slice(..));
+                        })
                     } else {
-                        render_pass.set_pipeline(&renderer.render_pipeline);
-                        render_pass.set_vertex_buffer(0, renderer.vertex_buffer.slice(..));
-                    }
-
-                    render_pass.draw(0..clip_vertices.len() as u32, 0..1);
-                }
-            }
-
-            // Render edges (lines)
-            for edge in &scene.edges {
-                let from_interpolated = if let Some(ref prev_pos) =
-                    previous_positions_map.get(&format!("edge_from_{}", edge.from.x))
-                {
-                    crate::scene_contract::ScenePoint {
-                        x: lerp(prev_pos.x, edge.from.x, transition_progress),
-                        y: lerp(prev_pos.y, edge.from.y, transition_progress),
-                        z: lerp(prev_pos.z, edge.from.z, transition_progress),
-                    }
-                } else {
-                    edge.from
-                };
-
-                let to_interpolated = if let Some(ref prev_pos) =
-                    previous_positions_map.get(&format!("edge_to_{}", edge.to.x))
-                {
-                    crate::scene_contract::ScenePoint {
-                        x: lerp(prev_pos.x, edge.to.x, transition_progress),
-                        y: lerp(prev_pos.y, edge.to.y, transition_progress),
-                        z: lerp(prev_pos.z, edge.to.z, transition_progress),
-                    }
-                } else {
-                    edge.to
-                };
-
-                renderer.line(
-                    ScreenPoint {
-                        x: from_interpolated.x * w,
-                        y: from_interpolated.y * h,
-                    },
-                    ScreenPoint {
-                        x: to_interpolated.x * w,
-                        y: to_interpolated.y * h,
-                    },
-                    &edge.color,
-                    edge.width,
-                    edge.alpha,
-                );
-            }
-
-            // Render nodes (vertices) last (foreground layer)
-            for (node_index, node) in scene.nodes.iter().enumerate() {
-                let interpolated_position =
-                    if let Some(ref prev_pos) = previous_positions_map.get(&node.id) {
-                        crate::scene_contract::ScenePoint {
-                            x: lerp(prev_pos.x, node.position.x, transition_progress),
-                            y: lerp(prev_pos.y, node.position.y, transition_progress),
-                            z: lerp(prev_pos.z, node.position.z, transition_progress),
-                        }
-                    } else {
-                        node.position
+                        etalon::LoadOp::Load
                     };
-
-                let is_selected = scene.selected_node_index == Some(node_index);
-                let is_hovered = scene.hovered_node_index == Some(node_index);
-
-                let animated_radius = if node.is_inferencing && node.pulse_rate > 0.0 {
-                    let pulse_phase = 2.0 * std::f64::consts::PI * node.pulse_rate * time_seconds;
-                    let pulse_factor = 1.0 + 0.3 * pulse_phase.sin();
-                    node.radius * pulse_factor.abs()
-                } else {
-                    node.radius
-                };
-
-                let spectral_color = if node.tensor.sigma != 0.0 {
-                    node.tensor.spectral_to_color()
-                } else {
-                    node.color.clone()
-                };
-
-                let (final_radius, final_color) = if is_selected {
-                    (animated_radius * 1.5, "#ffffff".to_string())
-                } else if is_hovered {
-                    (animated_radius * 1.2, "#ffff00".to_string())
-                } else {
-                    (animated_radius, spectral_color)
-                };
-
-                let screen_pos = ScreenPoint {
-                    x: interpolated_position.x * w,
-                    y: interpolated_position.y * h,
-                };
-
-                renderer.point(screen_pos, final_radius, &final_color, node.alpha);
-
-                renderer
-                    .node_positions
-                    .push((node_index, screen_pos, final_radius));
+                    let mut render_pass =
+                        chunk_encoder.begin_render_pass(&etalon::RenderPassDescriptor {
+                            label: Some("scene-render-chunk-pass"),
+                            color_attachments: &[Some(etalon::RenderPassColorAttachment {
+                                view: frame_view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: etalon::Operations {
+                                    load,
+                                    store: etalon::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                    if has_ambient && load != etalon::LoadOp::Load {
+                        if let (Some(ref bind_group), Some(ref ambient_pipeline)) =
+                            (&ambient_bind_group, &renderer.ambient_pipeline)
+                        {
+                            render_pass.set_pipeline(ambient_pipeline);
+                            render_pass.set_bind_group(0, bind_group, &[]);
+                            render_pass.draw(0..6, 0..renderer.particle_count as u32);
+                        }
+                    }
+                    let byte_len = (chunk.len() * std::mem::size_of::<ScreenVertex>()) as u64;
+                    render_pass.set_pipeline(&renderer.render_pipeline);
+                    render_pass.set_vertex_buffer(0, renderer.vertex_buffer.slice(..byte_len));
+                    render_pass.draw(0..chunk.len() as u32, 0..1);
+                }
+                renderer.queue.submit(Some(chunk_encoder.finish()));
             }
+            let _ = encoder.finish();
         }
-
-        renderer.queue.submit(Some(encoder.finish()));
         frame.present(&renderer.queue);
 
         renderer.read_png()
