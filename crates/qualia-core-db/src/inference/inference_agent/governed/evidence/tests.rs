@@ -91,7 +91,7 @@ fn proposal<'a>(
             object: value,
             context: 44,
             metadata: 0,
-            parity: 9 ^ 12 ^ value ^ 44,
+            parity: crate::NQuin::calculate_parity(9, 12, value, 44, 0),
         },
         provenance_digest: [3; 32],
     }

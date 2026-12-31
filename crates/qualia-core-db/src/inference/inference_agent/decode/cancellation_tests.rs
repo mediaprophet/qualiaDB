@@ -70,7 +70,7 @@ fn finish_with_closed_ring(gate: &mut PublicationGate<'_, '_>, closed: bool) -> 
             object: 3,
             context: 71,
             metadata: 0,
-            parity: 1 ^ 2 ^ 3 ^ 71,
+            parity: NQuin::calculate_parity(1, 2, 3, 71, 0),
         }),
         sieve_failed: false,
         tok: &tok,

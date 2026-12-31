@@ -19,19 +19,18 @@ pub fn jni_insert_ledger_transaction(bytes: &[u8]) -> bool {
 
     let quins: &[NQuin] = bytemuck::cast_slice(bytes);
     let mut normalized = Vec::with_capacity(quins.len());
-    // Ingress normalization: classify non-zero wire parity (accepting canonical
+    // Ingress normalization: classify every wire quin (accepting canonical
     // 5-field or legacy 4-field only at this boundary) and re-stamp canonical 5-field.
     for &q in quins {
-        if q.parity != 0
-            && crate::governance::webizen::classify_parity(
-                q.parity,
-                q.subject,
-                q.predicate,
-                q.object,
-                q.context,
-                q.metadata,
-            )
-            .is_err()
+        if crate::governance::webizen::classify_parity(
+            q.parity,
+            q.subject,
+            q.predicate,
+            q.object,
+            q.context,
+            q.metadata,
+        )
+        .is_err()
         {
             return false;
         }
@@ -362,6 +361,14 @@ mod tests {
         corrupt.recalculate_parity();
         corrupt.parity ^= 0xDEAD;
         assert!(!jni_insert_ledger_transaction(bytemuck::bytes_of(&corrupt)));
+        assert_eq!(jni_query_ledger_transactions().len(), 1);
+
+        let mut zeroed = q;
+        zeroed.parity = 0;
+        assert!(
+            !jni_insert_ledger_transaction(bytemuck::bytes_of(&zeroed)),
+            "zeroed parity must fail closed at JNI ingress"
+        );
         assert_eq!(jni_query_ledger_transactions().len(), 1);
     }
 
