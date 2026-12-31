@@ -908,18 +908,24 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 formatName = 'HMC1 Merkle Stream Header (v1.1)';
                 statusCls = bytes.length >= 128 ? 'ib-ok' : 'ib-warn';
                 let hmcInvalid = false;
+                let hFlags = 0;
                 if (bytes.length < 128) {
-                    formatName = 'HMC1 Merkle Stream Header (truncated < 128 B)';
-                    rows.push(['Header Size', `${bytes.length} / 128 B`, 'Incomplete Hmc1Header (HMC_HEADER_LEN = 128)']);
+                    formatName = 'HMC1 Merkle Stream Header (truncated &lt; 128 B)';
+                    rows.push(['Header Size', `${bytes.length} / 128 B`, 'Incomplete Hmc1Header (size_of::&lt;Hmc1Header&gt;() == 128)']);
                 }
                 if (bytes.length >= 12) {
                     const maj = readU16LE(bytes, 4);
                     const min = readU16LE(bytes, 6);
-                    const hFlags = readU16LE(bytes, 8);
+                    hFlags = readU16LE(bytes, 8);
+                    const cc = readU16LE(bytes, 10);
                     const verOk = maj === 1 && min === 1;
-                    const flagOk = (hFlags & 0x0001) !== 0;
-                    if (!verOk || !flagOk) hmcInvalid = true;
-                    rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `v${maj}.${min}${verOk ? '' : ' (expected v1.1)'} · flags: 0x${hFlags.toString(16).padStart(4, '0')}${flagOk ? '' : ' (missing 0x0001)'}`]);
+                    const knownFlagsOk = (hFlags & ~0x0003) === 0;
+                    const flagOk = (hFlags & 0x0001) !== 0 && knownFlagsOk;
+                    const ccOk = cc >= 2 && cc <= 16;
+                    if (!verOk || !flagOk || !ccOk) hmcInvalid = true;
+                    const flagNote = !knownFlagsOk ? ' (unknown flag bits; mask 0x0003)' : ((hFlags & 0x0001) === 0 ? ' (missing 0x0001)' : '');
+                    const ccNote = ccOk ? '' : ' (expected 2..=16: ≥1 data + footer)';
+                    rows.push(['chunk_count (10..12)', `${cc}${ccNote}`, `v${maj}.${min}${verOk ? '' : ' (expected v1.1)'} · flags: 0x${hFlags.toString(16).padStart(4, '0')}${flagNote}`]);
                 }
                 if (bytes.length >= 16) {
                     const pa = readU32LE(bytes, 12);
@@ -930,15 +936,21 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 if (bytes.length >= 32) {
                     const tblOff = readU64LE(bytes, 16);
                     const totLen = readU64LE(bytes, 24);
+                    const maxBytes = (hFlags & 0x0002) !== 0 ? 44040192n : 65536n;
                     const tblOk = tblOff === 128n;
-                    const totOk = totLen >= 7477n && (totLen - 3381n) % 4096n === 0n;
+                    const totOk = totLen >= 7477n && (totLen - 3381n) % 4096n === 0n && totLen <= maxBytes;
                     if (!tblOk || !totOk) hmcInvalid = true;
-                    rows.push(['chunk_table_offset (16..24)', `${tblOff} B`, tblOk ? '=== 128 B (HMC_HEADER_LEN) ✓' : 'Expected 128 B (HMC_HEADER_LEN)']);
-                    rows.push(['total_len (24..32)', `${totLen} B`, totOk ? '4096·k + 3381 B footer ✓' : 'Invalid for signed HMC1 v1.1 (expected 4096·k + 3381, ≥ 7477 B)']);
+                    rows.push(['chunk_table_offset (16..24)', `${tblOff} B`, tblOk ? '=== 128 B (size_of::&lt;Hmc1Header&gt;() == 128) ✓' : 'Expected 128 B (size_of::&lt;Hmc1Header&gt;() == 128)']);
+                    rows.push(['total_len (24..32)', `${totLen} B`, totOk ? `4096·k + 3381 B footer, ≤ ${maxBytes} B ✓` : `Invalid for signed HMC1 v1.1 (expected 4096·k + 3381, 7477..=${maxBytes} B)`]);
                 }
                 if (bytes.length >= 64) {
                     const rootHex = Array.from(bytes.slice(32, 40)).map(b => b.toString(16).padStart(2, '0')).join('');
                     rows.push(['merkle_root (32..64)', `${rootHex}…`, 'domain-separated BLAKE3 [u8; 32] prefix']);
+                }
+                if (bytes.length >= 128) {
+                    const resZero = bytes.slice(104, 128).every(b => b === 0);
+                    if (!resZero) hmcInvalid = true;
+                    rows.push(['reserved (104..128)', resZero ? 'All zero ✓' : 'Non-zero padding ✗', 'Must be [0u8; 24] (NonZeroPadding)']);
                 }
                 if (hmcInvalid) statusCls = 'ib-bad';
             } else if (m4 === 'p64\0') {
