@@ -68,7 +68,7 @@ function resolveHref(href) {
     const raw = String(href ?? '').trim();
     if (!raw || /[\u0000-\u001f]/.test(raw)) return '#';
     const probe = raw.replace(/[\u0000-\u0020]+/g, '');
-    if (!probe || probe.startsWith('//') || raw.startsWith('\\\\') || probe.startsWith('\\') || probe.startsWith('/\\')) return '#';
+    if (!probe || probe.startsWith('/') || raw.startsWith('\\\\') || probe.startsWith('\\')) return '#';
     if (probe.startsWith('#')) return raw;
     if (/^https?:\/\//i.test(raw)) return raw;
     if (/^[a-z][a-z0-9+.-]*:/i.test(probe)) return '#';
@@ -249,7 +249,7 @@ function renderMenu(menu) {
 
         desktopGroupsHtml += `
             <div class="${groupCls}" data-qnav-group="${escapeHtml(slug)}">
-                <button type="button" class="qnav-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="${escapeHtml(panelId)}">
+                <button type="button" class="qnav-trigger" aria-expanded="false" aria-controls="${escapeHtml(panelId)}">
                     <span>${escapeHtml(groupName)}</span>
                     ${QNAV_CHEVRON_SVG}
                 </button>
