@@ -2,582 +2,766 @@
   "version": "0.0.41",
   "brand": {
     "name": "Webizen",
-    "tagline": "Life-domain habitat · QualiaDB engine",
+    "tagline": "Human-centric habitat · QualiaDB engine",
     "icon": "W"
   },
+  "quickJump": [
+    "neuro-symbolic-synthesis.html",
+    "characterized-place-synthesis.html",
+    "capabilities.html",
+    "data-formats.html",
+    "benchmark.html",
+    "vibe/playground.html"
+  ],
   "navigation": [
     {
       "label": "Home",
       "href": "index.html",
       "icon": "fa-house",
-      "group": "Core"
-    },
-    {
-      "label": "POET WASM (Live)",
-      "href": "poet-app/index.html",
-      "icon": "fa-cube",
-      "highlight": true,
-      "group": "Core"
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "QualiaDB & Webizen 0.0.41 architectural landing hub"
     },
     {
       "label": "0.0.41 Release",
       "href": "progress-0.0.41.html",
       "icon": "fa-rocket",
       "highlight": true,
-      "group": "Core"
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Tri-source architecture guide and 0.0.41.8 release notes"
     },
     {
       "label": "Demos & Showcases",
       "href": "release-showcase-0.0.41.html",
       "icon": "fa-play",
       "highlight": true,
-      "group": "Core"
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Filterable navigator across 27 interactive 0.0.41 destinations"
     },
     {
       "label": "Capabilities Map",
       "href": "capabilities.html",
       "icon": "fa-sitemap",
       "highlight": true,
-      "group": "Core"
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Searchable ecosystem index with explicit evidence badges"
+    },
+    {
+      "label": "Release Matrix",
+      "href": "release-matrix.html",
+      "icon": "fa-table-cells",
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Six Debian native profiles, WSL2/Lima, and installer matrix"
+    },
+    {
+      "label": "Features",
+      "href": "advanced-features.html",
+      "icon": "fa-cubes",
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Overview of core engine and habitat capabilities"
+    },
+    {
+      "label": "API Docs",
+      "href": "api.html",
+      "icon": "fa-code",
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Rust API reference across the 66-crate workspace"
+    },
+    {
+      "label": "Manuals",
+      "href": "manuals/index.html",
+      "icon": "fa-book",
+      "group": "Overview",
+      "section": "Start Here",
+      "desc": "Guides, architectural references, and WCTS standards"
     },
     {
       "label": "0.0.40 Baseline",
       "href": "progress-0.0.40.html",
       "icon": "fa-wand-magic-sparkles",
       "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "PQC Suite (M1–M5)",
-      "href": "pqc-suite-showcase.html",
-      "icon": "fa-shield-halved",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Visual & Biometric Anchors",
-      "href": "visual-physical-anchors.html",
-      "icon": "fa-fingerprint",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Asset Repos & Portal Stream (53)",
-      "href": "assets-showcase.html",
-      "icon": "fa-boxes-stacked",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Hypermedia Studio (1,300)",
-      "href": "hypermedia-studio.html",
-      "icon": "fa-cubes",
-      "group": "Studio"
-    },
-    {
-      "label": "WESL .emf & Story Studio (256)",
-      "href": "wesl-emf-storytelling-studio.html",
-      "icon": "fa-film",
-      "highlight": true,
-      "group": "Studio"
-    },
-    {
-      "label": "Neuro-Symbolic Synthesis",
-      "href": "neuro-symbolic-synthesis.html",
-      "icon": "fa-wand-magic-sparkles",
-      "highlight": true,
-      "group": "Studio"
-    },
-    {
-      "label": "Qualia-Vision (rPPG)",
-      "href": "vision-showcase.html",
-      "icon": "fa-eye",
-      "group": "Sensing"
-    },
-    {
-      "label": "Qualia-Audio (HRTF)",
-      "href": "audio-showcase.html",
-      "icon": "fa-headphones",
-      "group": "Sensing"
-    },
-    {
-      "label": "Domains & Solvers",
-      "href": "domains-solvers.html",
-      "icon": "fa-layer-group",
-      "group": "Core"
-    },
-    {
-      "label": "Geospatial & GIS",
-      "href": "spatial.html",
-      "icon": "fa-mountain",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "AAA Graphics & WebGPU",
-      "href": "graphics.html",
-      "icon": "fa-vr-cardboard",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "RDF Holograph Theatre",
-      "href": "graph.html",
-      "icon": "fa-atom",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Semantic Instruments",
-      "href": "semantic-instruments.html",
-      "icon": "fa-toolbox",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Agreement Instruments",
-      "href": "agreement-instruments.html",
-      "icon": "fa-handshake",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Agreement Ledger",
-      "href": "agreement-ledger.html",
-      "icon": "fa-book-open",
-      "group": "Core"
-    },
-    {
-      "label": "Human-Centric Authoring",
-      "href": "human-centric-authoring.html",
-      "icon": "fa-pen-ruler",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Prompt Precision",
-      "href": "prompt-precision.html",
-      "icon": "fa-sliders",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "WASM Engine",
-      "href": "wasm-engine.html",
-      "icon": "fa-microchip",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "QDNF",
-      "href": "qdnf.html",
-      "icon": "fa-circle-nodes",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "QDNF Status",
-      "href": "qdnf-status.html",
-      "icon": "fa-tower-broadcast",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "QBDL Streaming",
-      "href": "qbdl-streaming.html",
-      "icon": "fa-layer-group",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "did:qi & Identifier Fabric",
-      "href": "qdnf-did-qi.html",
-      "icon": "fa-id-card",
-      "highlight": true,
-      "group": "Core"
-    },
-    {
-      "label": "Release Matrix",
-      "href": "release-matrix.html",
-      "icon": "fa-table-cells",
-      "group": "Core"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "Studio Bay, qualia-sim, geospatial, and MCP baseline"
     },
     {
       "label": "0.0.39 Progress",
       "href": "progress-0.0.39.html",
       "icon": "fa-clock-rotate-left",
-      "group": "Core"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "Token budget simulator and B0–B5 precision optimization"
     },
     {
       "label": "0.0.38 Progress",
       "href": "progress-0.0.38.html",
       "icon": "fa-heart-pulse",
-      "group": "Core"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "Human-first directory, CSCP mail, and handle separation"
     },
     {
       "label": "0.0.37 Archive",
       "href": "progress-0.0.37.html",
       "icon": "fa-clock-rotate-left",
-      "group": "Core"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "WASM-safe portal architecture and package size budgets"
     },
     {
       "label": "0.0.33 Archive",
       "href": "progress-0.0.33.html",
       "icon": "fa-clock-rotate-left",
-      "group": "Core"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "Historical 0.0.33 milestone record and test summary"
     },
     {
       "label": "0.0.30 Archive",
       "href": "progress-0.0.30.html",
       "icon": "fa-clock-rotate-left",
-      "group": "Core"
-    },
-    {
-      "label": "Features",
-      "href": "advanced-features.html",
-      "icon": "fa-cubes",
-      "group": "Core"
-    },
-    {
-      "label": "API Docs",
-      "href": "api.html",
-      "icon": "fa-code",
-      "group": "Core"
-    },
-    {
-      "label": "Manuals",
-      "href": "manuals/index.html",
-      "icon": "fa-book",
-      "group": "Core"
-    },
-    {
-      "label": "VibeScript Present",
-      "href": "vibe/index.html",
-      "icon": "fa-code",
-      "highlight": true,
-      "group": "VibeScript"
-    },
-    {
-      "label": "Playground",
-      "href": "vibe/playground.html",
-      "icon": "fa-play",
-      "highlight": true,
-      "group": "VibeScript"
-    },
-    {
-      "label": "Showcase & Demos",
-      "href": "vibe/showcase.html",
-      "icon": "fa-star",
-      "group": "VibeScript"
-    },
-    {
-      "label": "RDF → Q42 → Vibe",
-      "href": "rdf-q42-vibe-demo.html",
-      "icon": "fa-diagram-project",
-      "highlight": true,
-      "group": "VibeScript"
-    },
-    {
-      "label": "Execution Profiles",
-      "href": "vibe-host-native-bridge.html",
-      "icon": "fa-link",
-      "group": "VibeScript"
-    },
-    {
-      "label": "Specification",
-      "href": "vibe/spec.html",
-      "icon": "fa-book",
-      "group": "VibeScript"
-    },
-    {
-      "label": "Dev Docs (API)",
-      "href": "vibe/dev-docs.html",
-      "icon": "fa-code-branch",
-      "group": "VibeScript"
-    },
-    {
-      "label": "Benchmarks",
-      "href": "vibe/benchmarks.html",
-      "icon": "fa-gauge-high",
-      "group": "VibeScript"
-    },
-    {
-      "label": "Benchmark Hub",
-      "href": "benchmark.html",
-      "icon": "fa-gauge-high",
-      "group": "Benchmarks",
-      "highlight": true
-    },
-    {
-      "label": "Comparative Benchmarks",
-      "href": "comparative_benchmarks.html",
-      "icon": "fa-chart-bar",
-      "group": "Benchmarks",
-      "highlight": true
-    },
-    {
-      "label": "VibeScript vs V8",
-      "href": "benchmark.html#vibescript",
-      "icon": "fa-bolt",
-      "highlight": true,
-      "group": "Benchmarks"
-    },
-    {
-      "label": "Etalon, 10D, EMF & 3D Bench",
-      "href": "geometry-10d-showcase.html",
-      "icon": "fa-cubes-stacked",
-      "highlight": true,
-      "group": "Benchmarks"
-    },
-    {
-      "label": "Geometry & Renderer (Tab)",
-      "href": "benchmark.html#geometry",
-      "icon": "fa-shapes",
-      "group": "Benchmarks"
-    },
-    {
-      "label": "Browser LLM",
-      "href": "benchmark.html#llm",
-      "icon": "fa-robot",
-      "group": "Benchmarks"
-    },
-    {
-      "label": "WASM bench compare",
-      "href": "wasm-bench-compare.html",
-      "icon": "fa-code-compare",
-      "group": "Benchmarks"
-    },
-    {
-      "label": "Browser Harness",
-      "href": "playground/benchmark.html",
-      "icon": "fa-vial",
-      "group": "Benchmarks"
-    },
-    {
-      "label": "SPARQL",
-      "href": "sparql-showcase.html",
-      "icon": "fa-database",
-      "group": "SPARQL"
-    },
-    {
-      "label": "Examples",
-      "href": "sparql-examples.html",
-      "icon": "fa-terminal",
-      "group": "SPARQL"
-    },
-    {
-      "label": "Analytics",
-      "href": "analytics.html",
-      "icon": "fa-chart-pie",
-      "group": "Analytics"
-    },
-    {
-      "label": "Sciences",
-      "href": "science-playground.html",
-      "icon": "fa-flask",
-      "group": "Sciences"
-    },
-    {
-      "label": "Sci Computing",
-      "href": "scientific-computing.html",
-      "icon": "fa-calculator",
-      "group": "Sciences"
-    },
-    {
-      "label": "Computational Engine",
-      "href": "compute-engine.html",
-      "icon": "fa-calculator",
-      "highlight": true,
-      "group": "Sciences"
-    },
-    {
-      "label": "Knowledge Universe",
-      "href": "universe.html",
-      "icon": "fa-globe",
-      "highlight": true,
-      "group": "Sciences"
-    },
-    {
-      "label": "Place-Synthesis Lab (STEP)",
-      "href": "characterized-place-synthesis.html",
-      "icon": "fa-leaf",
-      "highlight": true,
-      "group": "Sciences"
-    },
-    {
-      "label": "Phone Console",
-      "href": "phone-console.html",
-      "icon": "fa-mobile-screen",
-      "group": "Tools"
-    },
-    {
-      "label": "Neuro-Symbolic",
-      "href": "playground/neuro-symbolic.html",
-      "icon": "fa-brain",
-      "group": "Tools"
-    },
-    {
-      "label": "Semantic Drift",
-      "href": "playground/semantics.html",
-      "icon": "fa-wave-square",
-      "group": "Tools"
-    },
-    {
-      "label": "3D Welfare Anatomy",
-      "href": "playground/anatomy.html",
-      "icon": "fa-heart-pulse",
-      "group": "Tools"
-    },
-    {
-      "label": "Edge LLM",
-      "href": "edge-llm.html",
-      "icon": "fa-brain",
-      "group": "LLM"
-    },
-    {
-      "label": "Online LLM",
-      "href": "online-llm-demo.html",
-      "icon": "fa-cloud",
-      "group": "LLM"
-    },
-    {
-      "label": "LLM Showcase",
-      "href": "edge-llm-showcase.html",
-      "icon": "fa-microchip",
-      "group": "LLM"
-    },
-    {
-      "label": "WASM LLM test",
-      "href": "wasm-llm-test.html",
-      "icon": "fa-vial",
-      "group": "LLM"
-    },
-    {
-      "label": "Modalities",
-      "href": "modalities-showcase.html",
-      "icon": "fa-atom",
-      "highlight": true,
-      "group": "Tools"
-    },
-    {
-      "label": "Logic Showcase",
-      "href": "logic-showcase.html",
-      "icon": "fa-gavel",
-      "group": "Tools"
-    },
-    {
-      "label": "Values Credentials",
-      "href": "values-credentials.html",
-      "icon": "fa-scale-balanced",
-      "highlight": true,
-      "group": "Tools"
-    },
-    {
-      "label": "CML Studio",
-      "href": "cml-studio.html",
-      "icon": "fa-diagram-project",
-      "group": "Tools"
-    },
-    {
-      "label": "DocuQuin pipeline",
-      "href": "docuquin-pipeline.html",
-      "icon": "fa-file-lines",
-      "group": "Tools"
-    },
-    {
-      "label": "WGSL Forge",
-      "href": "forge-showcase.html",
-      "icon": "fa-fire-flame-curved",
-      "highlight": true,
-      "group": "Tools"
-    },
-    {
-      "label": "Utils",
-      "href": "utils.html",
-      "icon": "fa-wrench",
-      "group": "Tools"
-    },
-    {
-      "label": "Playground",
-      "href": "playground/index.html",
-      "icon": "fa-play",
-      "group": "Tools"
-    },
-    {
-      "label": "RDF Compare",
-      "href": "playground/compare.html",
-      "icon": "fa-scale-balanced",
-      "group": "Tools"
-    },
-    {
-      "label": "API Explorer",
-      "href": "api-explorer/",
-      "icon": "fa-compass",
-      "highlight": true,
-      "group": "Tools"
-    },
-    {
-      "label": "Test Suite",
-      "href": "tests/",
-      "icon": "fa-vial-circle-check",
-      "highlight": true,
-      "group": "Tools"
+      "group": "Overview",
+      "section": "Release Archive",
+      "desc": "Historical 0.0.30 milestone record and foundation notes"
     },
     {
       "label": "Data Formats",
       "href": "data-formats.html",
       "icon": "fa-file-code",
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": ".q42 v4 volumes, 48B NQuin parity, .10d, .m64, and .p64"
     },
     {
       "label": "EMF & QAC Showcase",
       "href": "emf-qac-showcase.html",
       "icon": "fa-wave-square",
       "highlight": true,
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "Interactive EMF64 field and QAC64 audio container demos"
     },
     {
       "label": "EMF & QAC Architecture",
       "href": "emf-qac-architecture.html",
       "icon": "fa-compass-drafting",
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "64-byte aligned layouts for wavefield and acoustic data"
     },
     {
       "label": "Zero-Heap",
       "href": "zero-heap-compliance.html",
       "icon": "fa-memory",
-      "group": "Data"
-    },
-    {
-      "label": "Ontology browse",
-      "href": "ontology.html",
-      "icon": "fa-book-open",
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "42 MiB Sentinel bounds and Tier-1 allocation checks"
     },
     {
       "label": "Q42 Integrity",
       "href": "integrity.html",
       "icon": "fa-shield-halved",
       "highlight": true,
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "5-field XOR parity, checksums, and vault verification"
+    },
+    {
+      "label": "WASM Engine",
+      "href": "wasm-engine.html",
+      "icon": "fa-microchip",
+      "highlight": true,
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "Browser WebAssembly profiles and raw/gzip size gates"
+    },
+    {
+      "label": "DocuQuin pipeline",
+      "href": "docuquin-pipeline.html",
+      "icon": "fa-file-lines",
+      "group": "Engine & Data",
+      "section": "Storage & Containers",
+      "desc": "Document ingestion into deterministic NQuin records"
+    },
+    {
+      "label": "SPARQL",
+      "href": "sparql-showcase.html",
+      "icon": "fa-database",
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Interactive SPARQL query execution over .q42 volumes"
+    },
+    {
+      "label": "Examples",
+      "href": "sparql-examples.html",
+      "icon": "fa-terminal",
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Curated SPARQL patterns for RDF and modal queries"
+    },
+    {
+      "label": "RDF Holograph Theatre",
+      "href": "graph.html",
+      "icon": "fa-atom",
+      "highlight": true,
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Interactive graph visualization of semantic triples"
+    },
+    {
+      "label": "Ontology browse",
+      "href": "ontology.html",
+      "icon": "fa-book-open",
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "HTTP Range demand-paged Q42LEX v4 ontology browser"
     },
     {
       "label": "WordNet",
       "href": "ontology.html?dataset=wordnet",
       "icon": "fa-language",
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Inspect WordNet 3.1 synsets directly in the browser"
     },
     {
       "label": "WordNet Demo",
       "href": "playground/wordnet-demo.html",
       "icon": "fa-diagram-project",
-      "group": "Data"
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Interactive lexical traversal over WordNet .q42 data"
+    },
+    {
+      "label": "Knowledge Universe",
+      "href": "universe.html",
+      "icon": "fa-globe",
+      "highlight": true,
+      "group": "Engine & Data",
+      "section": "Semantic Graph & Query",
+      "desc": "Map of bundled W3C, Schema.org, FIBO, and CODATA packs"
+    },
+    {
+      "label": "Neuro-Symbolic Synthesis",
+      "href": "neuro-symbolic-synthesis.html",
+      "icon": "fa-wand-magic-sparkles",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "NS-WP1–6 ABI, SLM aliasing, RLVR, and adjoint IR hub"
+    },
+    {
+      "label": "Place-Synthesis Lab (STEP)",
+      "href": "characterized-place-synthesis.html",
+      "icon": "fa-leaf",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "Accrual slow variables, STEP places, and STEM-E forms"
+    },
+    {
+      "label": "AAA Graphics & WebGPU",
+      "href": "graphics.html",
+      "icon": "fa-vr-cardboard",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "Pure-Rust Etalon GPU, raymarching, XPBD, and audio stack"
+    },
+    {
+      "label": "WGSL Forge",
+      "href": "forge-showcase.html",
+      "icon": "fa-fire-flame-curved",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "Typed kernel IR, Prism checks, and adapter-keyed tuning"
+    },
+    {
+      "label": "Geospatial & GIS",
+      "href": "spatial.html",
+      "icon": "fa-mountain",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "OCS cosmic frames, ICRS/ITRS transforms, and GIS tiles"
+    },
+    {
+      "label": "Etalon, 10D, EMF & 3D Bench",
+      "href": "geometry-10d-showcase.html",
+      "icon": "fa-cubes-stacked",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "Holographic 10D v2, EMF64, and geometry benchmarks"
+    },
+    {
+      "label": "Asset Repos & Portal Stream (53)",
+      "href": "assets-showcase.html",
+      "icon": "fa-boxes-stacked",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Synthesis & Spatial",
+      "desc": "39 biosphere forms and 14 Engineered Twins over WASM"
+    },
+    {
+      "label": "Hypermedia Studio (1,300)",
+      "href": "hypermedia-studio.html",
+      "icon": "fa-cubes",
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "84-category catalog of 1,300 Synth morphisms and units"
+    },
+    {
+      "label": "WESL .emf & Story Studio (256)",
+      "href": "wesl-emf-storytelling-studio.html",
+      "icon": "fa-film",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "256 WESL .emf entries and 8-step storytelling pipeline"
+    },
+    {
+      "label": "POET WASM (Live)",
+      "href": "poet-app/index.html",
+      "icon": "fa-cube",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "Live browser build of the Poet native authoring studio"
+    },
+    {
+      "label": "CML Studio",
+      "href": "cml-studio.html",
+      "icon": "fa-diagram-project",
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "Constraint and compositional modeling studio interface"
+    },
+    {
+      "label": "Qualia-Vision (rPPG)",
+      "href": "vision-showcase.html",
+      "icon": "fa-eye",
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "Cardio-respiratory rPPG waveforms and PAD diagnostics"
+    },
+    {
+      "label": "Qualia-Audio (HRTF)",
+      "href": "audio-showcase.html",
+      "icon": "fa-headphones",
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "Binaural HRTF, Ambisonics, and acoustic DSP showcase"
+    },
+    {
+      "label": "Human-Centric Authoring",
+      "href": "human-centric-authoring.html",
+      "icon": "fa-pen-ruler",
+      "highlight": true,
+      "group": "Graphics & Studio",
+      "section": "Authoring & Media",
+      "desc": "Four-plane identifiers and agency-first authoring flows"
+    },
+    {
+      "label": "VibeScript Present",
+      "href": "vibe/index.html",
+      "icon": "fa-code",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "Pure functional core, VBC1 bytecode, and 32 B Value VM"
+    },
+    {
+      "label": "Playground",
+      "href": "vibe/playground.html",
+      "icon": "fa-play",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "Compile and run VibeScript cells directly in WASM"
+    },
+    {
+      "label": "Showcase & Demos",
+      "href": "vibe/showcase.html",
+      "icon": "fa-star",
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "Guided scripts demonstrating effects and EcoPunk calls"
+    },
+    {
+      "label": "RDF → Q42 → Vibe",
+      "href": "rdf-q42-vibe-demo.html",
+      "icon": "fa-diagram-project",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "End-to-end semantic graph to VibeScript execution demo"
+    },
+    {
+      "label": "Execution Profiles",
+      "href": "vibe-host-native-bridge.html",
+      "icon": "fa-link",
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "Native host bridge and explicit capability boundaries"
+    },
+    {
+      "label": "Specification",
+      "href": "vibe/spec.html",
+      "icon": "fa-book",
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "Formal syntax, effect rules, and bytecode semantics"
+    },
+    {
+      "label": "Dev Docs (API)",
+      "href": "vibe/dev-docs.html",
+      "icon": "fa-code-branch",
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "SDK contracts, provider descriptors, and embedding API"
+    },
+    {
+      "label": "Benchmarks",
+      "href": "vibe/benchmarks.html",
+      "icon": "fa-gauge-high",
+      "group": "VibeScript & AI",
+      "section": "VibeScript Language",
+      "desc": "VibeScript VM execution clocks and memory footprints"
+    },
+    {
+      "label": "Edge LLM",
+      "href": "edge-llm.html",
+      "icon": "fa-brain",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "P64 weight vaults and Sentinel-governed local inference"
+    },
+    {
+      "label": "Online LLM",
+      "href": "online-llm-demo.html",
+      "icon": "fa-cloud",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "Browser WebGPU language model demo with OPFS caching"
+    },
+    {
+      "label": "LLM Showcase",
+      "href": "edge-llm-showcase.html",
+      "icon": "fa-microchip",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "Bifurcated inference pipeline and quantization summary"
+    },
+    {
+      "label": "WASM LLM test",
+      "href": "wasm-llm-test.html",
+      "icon": "fa-vial",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "In-browser smoke harness for compact WASM inference"
+    },
+    {
+      "label": "Prompt Precision",
+      "href": "prompt-precision.html",
+      "icon": "fa-sliders",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "6-zone token algebra and B0–B5 precision optimization"
+    },
+    {
+      "label": "Neuro-Symbolic",
+      "href": "playground/neuro-symbolic.html",
+      "icon": "fa-brain",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "Interactive hybrid neural and symbolic rule playground"
+    },
+    {
+      "label": "Modalities",
+      "href": "modalities-showcase.html",
+      "icon": "fa-atom",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "22 logical modalities including deontic, LTL, and Accrual"
+    },
+    {
+      "label": "Logic Showcase",
+      "href": "logic-showcase.html",
+      "icon": "fa-gavel",
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "N3, SHACL, ASP, and defeasible rule engine demos"
+    },
+    {
+      "label": "Semantic Instruments",
+      "href": "semantic-instruments.html",
+      "icon": "fa-toolbox",
+      "highlight": true,
+      "group": "VibeScript & AI",
+      "section": "Local AI & Logic",
+      "desc": "SI-01–SI-12 bounded runners with auditable receipts"
+    },
+    {
+      "label": "QDNF",
+      "href": "qdnf.html",
+      "icon": "fa-circle-nodes",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "QDNF Network Fabric",
+      "desc": "384-bit QSR routing, CSCP sessions, and handle safety"
+    },
+    {
+      "label": "QDNF Status",
+      "href": "qdnf-status.html",
+      "icon": "fa-tower-broadcast",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "QDNF Network Fabric",
+      "desc": "Component matrix covering QLink, QSR, QPolicy, and QSync"
+    },
+    {
+      "label": "QBDL Streaming",
+      "href": "qbdl-streaming.html",
+      "icon": "fa-layer-group",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "QDNF Network Fabric",
+      "desc": "Selective mixed-HMC streaming over Q42 HTTP Range"
+    },
+    {
+      "label": "did:qi & Identifier Fabric",
+      "href": "qdnf-did-qi.html",
+      "icon": "fa-id-card",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "QDNF Network Fabric",
+      "desc": "Four-plane separation keeping handles distinct from people"
+    },
+    {
+      "label": "Phone Console",
+      "href": "phone-console.html",
+      "icon": "fa-mobile-screen",
+      "group": "Trust & Network",
+      "section": "QDNF Network Fabric",
+      "desc": "Mobile companion diagnostics and local node console"
+    },
+    {
+      "label": "PQC Suite (M1–M5)",
+      "href": "pqc-suite-showcase.html",
+      "icon": "fa-shield-halved",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "Cryptography & Agreements",
+      "desc": "FIPS 203/204/205, X-Wing, HPKE, pq_sd, and zk_pq suite"
+    },
+    {
+      "label": "Visual & Biometric Anchors",
+      "href": "visual-physical-anchors.html",
+      "icon": "fa-fingerprint",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "Cryptography & Agreements",
+      "desc": "Polar-256 SCL-8, S1–S6 carriers, BioSeal, and custody FSM"
+    },
+    {
+      "label": "Agreement Instruments",
+      "href": "agreement-instruments.html",
+      "icon": "fa-handshake",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "Cryptography & Agreements",
+      "desc": "Multi-party consent, guardianship, and deontic terms"
+    },
+    {
+      "label": "Agreement Ledger",
+      "href": "agreement-ledger.html",
+      "icon": "fa-book-open",
+      "group": "Trust & Network",
+      "section": "Cryptography & Agreements",
+      "desc": "Evidentiary ledger views for ratified agreements"
+    },
+    {
+      "label": "Values Credentials",
+      "href": "values-credentials.html",
+      "icon": "fa-scale-balanced",
+      "highlight": true,
+      "group": "Trust & Network",
+      "section": "Cryptography & Agreements",
+      "desc": "7-tier epistemic provenance and 4-axis decay workbench"
+    },
+    {
+      "label": "Benchmark Hub",
+      "href": "benchmark.html",
+      "icon": "fa-gauge-high",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Reproducible telemetry across VM, graph, and GPU stacks"
+    },
+    {
+      "label": "Comparative Benchmarks",
+      "href": "comparative_benchmarks.html",
+      "icon": "fa-chart-bar",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Schema.org 30.0, WordNet 3.1, and zero-heap comparisons"
+    },
+    {
+      "label": "VibeScript vs V8",
+      "href": "benchmark.html#vibescript",
+      "icon": "fa-bolt",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Head-to-head VibeScript bytecode vs JavaScript timing"
+    },
+    {
+      "label": "Geometry & Renderer (Tab)",
+      "href": "benchmark.html#geometry",
+      "icon": "fa-shapes",
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Zero-heap geometry builder and WebGPU frame timings"
+    },
+    {
+      "label": "Browser LLM",
+      "href": "benchmark.html#llm",
+      "icon": "fa-robot",
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "In-browser language model throughput and RSS metrics"
+    },
+    {
+      "label": "WASM bench compare",
+      "href": "wasm-bench-compare.html",
+      "icon": "fa-code-compare",
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Side-by-side comparison of WASM engine snapshots"
+    },
+    {
+      "label": "Browser Harness",
+      "href": "playground/benchmark.html",
+      "icon": "fa-vial",
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Interactive benchmark runner executing inside WASM"
+    },
+    {
+      "label": "Analytics",
+      "href": "analytics.html",
+      "icon": "fa-chart-pie",
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Repository metrics and cross-stack coverage overview"
+    },
+    {
+      "label": "Test Suite",
+      "href": "tests/",
+      "icon": "fa-vial-circle-check",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Benchmarks & Telemetry",
+      "desc": "Docs integrity, consistency, and WASM verification suite"
+    },
+    {
+      "label": "Sciences",
+      "href": "science-playground.html",
+      "icon": "fa-flask",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "ODE, MCMC, clinical scores, and bioinformatics in WASM"
+    },
+    {
+      "label": "Sci Computing",
+      "href": "scientific-computing.html",
+      "icon": "fa-calculator",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "SSDM/NRICP calibration, SKL2 v2, and solver regimes"
+    },
+    {
+      "label": "Computational Engine",
+      "href": "compute-engine.html",
+      "icon": "fa-calculator",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Clifford PGA, linear algebra, and exact CRT arithmetic"
+    },
+    {
+      "label": "Domains & Solvers",
+      "href": "domains-solvers.html",
+      "icon": "fa-layer-group",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Specialized life-domain engines and solver dispatch"
+    },
+    {
+      "label": "3D Welfare Anatomy",
+      "href": "playground/anatomy.html",
+      "icon": "fa-heart-pulse",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "HuBMAP/CCF reference organ meshes streamed from .hmc"
+    },
+    {
+      "label": "Semantic Drift",
+      "href": "playground/semantics.html",
+      "icon": "fa-wave-square",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Inspect vocabulary alignment and meaning drift checks"
+    },
+    {
+      "label": "Playground",
+      "href": "playground/index.html",
+      "icon": "fa-play",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Compile SPARQL/N3, test SHACL, and inspect NQuin bits"
+    },
+    {
+      "label": "RDF Compare",
+      "href": "playground/compare.html",
+      "icon": "fa-scale-balanced",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Measure Turtle/JSON-LD vs compact .q42 v4 binary size"
+    },
+    {
+      "label": "API Explorer",
+      "href": "api-explorer/",
+      "icon": "fa-compass",
+      "highlight": true,
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Browse workspace modules, contracts, and MCP endpoints"
+    },
+    {
+      "label": "Utils",
+      "href": "utils.html",
+      "icon": "fa-wrench",
+      "group": "Labs & Bench",
+      "section": "Sciences & Workbenches",
+      "desc": "Helper utilities, format inspectors, and encoding tools"
     }
   ],
   "footer": {
     "links": [
       {
-        "label": "GitHub",
+        "label": "GitHub Releases",
         "href": "https://github.com/mediaprophet/qualiaDB/releases",
         "icon": "fa-brands fa-github"
       },
@@ -590,6 +774,16 @@
         "label": "Standards",
         "href": "manuals/standards/index.html",
         "icon": "fa-ruler"
+      },
+      {
+        "label": "Capabilities Map",
+        "href": "capabilities.html",
+        "icon": "fa-sitemap"
+      },
+      {
+        "label": "WCTS-0001",
+        "href": "read.html?doc=manuals/standards/human-centric-nomenclature.md",
+        "icon": "fa-scale-balanced"
       }
     ]
   }

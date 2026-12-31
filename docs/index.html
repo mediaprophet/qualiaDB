@@ -3,657 +3,1282 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QualiaDB &amp; Webizen 0.0.41 | Human-Centric Semantic Engine &amp; Life-Domain Habitat</title>
+    <title>Webizen / QualiaDB 0.0.41 | Human-Centric Semantic Engine &amp; Habitat</title>
+    <meta name="description" content="QualiaDB &amp; Webizen 0.0.41 (0.0.41.8): 48-byte NQuin local-first semantic engine, 42 MiB Sentinel, 22 modalities incl. Accrual, Neuro-Symbolic Synthesis v3.0, Characterized Place (STEP) &amp; Form (STEM-E), Etalon GPU stack, and VibeScript.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2334d399'/%3E%3Cstop offset='100%25' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' font-family='system-ui,sans-serif' font-size='36' font-weight='800' fill='%23041016'%3EW%3C/text%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
     <link rel="stylesheet" href="css/tailwind-built.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="css/site-nav.css">
+    <script src="js/menu-loader.js"></script>
     <style>
-        body { font-family: 'Inter', system_ui, sans-serif; }
-        .glass-strong { background: rgba(255, 255, 255, 0.06); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.12); }
-        .feature-card { transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s, border-color 0.2s; }
-        .feature-card:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.25), 0 8px 10px -6px rgb(0 0 0 / 0.2); }
-        .section-kicker {
+        :root {
+            --qh-bg: #05070c;
+            --qh-surface: rgba(12, 18, 30, 0.78);
+            --qh-surface-hover: rgba(17, 25, 42, 0.9);
+            --qh-border: rgba(148, 180, 220, 0.14);
+            --qh-border-strong: rgba(148, 180, 220, 0.28);
+            --qh-ink: #e8eef7;
+            --qh-muted: rgba(232, 238, 247, 0.66);
+            --qh-faint: rgba(232, 238, 247, 0.44);
+            --qh-cyan: #22d3ee;
+            --qh-emerald: #34d399;
+            --qh-violet: #a78bfa;
+            --qh-amber: #fbbf24;
+            --qh-rose: #fb7185;
+            --qh-sky: #38bdf8;
+        }
+        * { box-sizing: border-box; }
+        html {
+            scroll-behavior: smooth;
+            background: var(--qh-bg);
+            color-scheme: dark;
+        }
+        body {
+            margin: 0;
+            background: var(--qh-bg);
+            color: var(--qh-ink);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            line-height: 1.55;
+            overflow-x: hidden;
+            position: relative;
+        }
+        .qh-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                radial-gradient(1100px 540px at 14% -8%, rgba(52, 211, 153, 0.13), transparent 58%),
+                radial-gradient(960px 520px at 88% -4%, rgba(34, 211, 238, 0.13), transparent 56%),
+                radial-gradient(860px 460px at 52% 28%, rgba(167, 139, 250, 0.08), transparent 60%),
+                linear-gradient(rgba(148, 180, 220, 0.032) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148, 180, 220, 0.032) 1px, transparent 1px);
+            background-size: auto, auto, auto, 56px 56px, 56px 56px;
+            mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0, 0, 0, 0.25) 100%);
+        }
+        .qh-shell {
+            position: relative;
+            z-index: 1;
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 0 1.5rem 4rem;
+        }
+        .qh-nav {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            border-bottom: 1px solid rgba(148, 180, 220, 0.14);
+            background: rgba(7, 10, 18, 0.88);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+        }
+        .qh-nav-inner {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 0.5rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            min-height: 4rem;
+        }
+        .qh-nav-right {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-shrink: 0;
+        }
+        .qh-status-pill {
+            display: none;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.3rem 0.65rem;
+            border-radius: 9999px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.68rem;
+            font-weight: 500;
+            color: #94a3b8;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            white-space: nowrap;
+        }
+        .qh-status-pill.is-wasm-online {
+            color: #67e8f9;
+            background: rgba(34, 211, 238, 0.1);
+            border-color: rgba(34, 211, 238, 0.32);
+        }
+        .qh-status-pill.is-daemon-online {
+            color: #6ee7b7;
+            background: rgba(52, 211, 153, 0.1);
+            border-color: rgba(52, 211, 153, 0.32);
+        }
+        @media (min-width: 1280px) {
+            .qh-status-pill {
+                display: inline-flex;
+            }
+        }
+        .qh-status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 9999px;
+            background: #64748b;
+            flex-shrink: 0;
+        }
+        .qh-gh-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.38rem 0.72rem;
+            border-radius: 0.65rem;
+            color: #cbd5e1;
+            font-size: 0.78rem;
+            font-weight: 500;
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+        .qh-gh-link:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(148, 163, 184, 0.22);
+            color: #fff;
+        }
+        .qh-gh-link:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+        .qh-gh-label {
+            display: none;
+        }
+        @media (min-width: 1440px) {
+            .qh-gh-label {
+                display: inline;
+            }
+        }
+
+        /* Hero */
+        .qh-hero {
+            padding: 4.5rem 0 3.25rem;
+            text-align: center;
+        }
+        .qh-eyebrow {
             display: inline-flex;
             align-items: center;
             gap: 0.5rem;
-            font-size: 0.75rem;
+            padding: 0.34rem 0.9rem;
+            border-radius: 9999px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #6ee7b7;
+            background: rgba(52, 211, 153, 0.1);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+            margin-bottom: 1.5rem;
+        }
+        .qh-eyebrow-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 9999px;
+            background: var(--qh-emerald);
+            box-shadow: 0 0 12px rgba(52, 211, 153, 0.8);
+        }
+        .qh-h1 {
+            font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+            font-size: clamp(2.5rem, 5.4vw, 4.4rem);
             font-weight: 700;
+            line-height: 1.04;
+            letter-spacing: -0.04em;
+            margin: 0 auto 1.15rem;
+            max-width: 18ch;
+            color: #f8fafc;
+        }
+        .qh-h1-accent {
+            background: linear-gradient(95deg, #6ee7b7 0%, #67e8f9 50%, #c4b5fd 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .qh-hero-lead {
+            max-width: 62ch;
+            margin: 0 auto 2rem;
+            font-size: clamp(1rem, 1.4vw, 1.15rem);
+            color: var(--qh-muted);
+            line-height: 1.65;
+        }
+        .qh-hero-ctas {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            margin-bottom: 2.75rem;
+        }
+        .qh-btn-primary,
+        .qh-btn-secondary,
+        .qh-btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.25rem;
+            border-radius: 0.85rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform 0.14s ease, opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+        }
+        .qh-btn-primary {
+            background: linear-gradient(120deg, #34d399 0%, #22d3ee 100%);
+            color: #041016;
+            font-weight: 700;
+            box-shadow: 0 10px 28px rgba(34, 211, 238, 0.22);
+        }
+        .qh-btn-primary:hover { transform: translateY(-1px); opacity: 0.94; }
+        .qh-btn-secondary {
+            background: rgba(255, 255, 255, 0.06);
+            color: #f1f5f9;
+            border: 1px solid rgba(148, 180, 220, 0.28);
+        }
+        .qh-btn-secondary:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(34, 211, 238, 0.45); }
+        .qh-btn-ghost {
+            background: transparent;
+            color: #67e8f9;
+            border: 1px solid rgba(34, 211, 238, 0.28);
+        }
+        .qh-btn-ghost:hover { background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.5); }
+        .qh-btn-primary:focus-visible,
+        .qh-btn-secondary:focus-visible,
+        .qh-btn-ghost:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+
+        /* 4-metric Telemetry Strip */
+        .qh-telemetry {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.85rem;
+            max-width: 980px;
+            margin: 0 auto;
+        }
+        .qh-metric {
+            background: var(--qh-surface);
+            border: 1px solid var(--qh-border);
+            border-radius: 1rem;
+            padding: 1rem 1.1rem;
+            text-align: left;
+            backdrop-filter: blur(16px);
+        }
+        .qh-metric-val {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 1.45rem;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+        }
+        .qh-metric-label {
+            font-size: 0.76rem;
+            color: var(--qh-muted);
+            margin-top: 0.25rem;
+        }
+
+        /* Section headers */
+        .qh-section {
+            margin-top: 4rem;
+        }
+        .qh-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.7rem;
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.08em;
-            padding: 0.3rem 0.85rem;
+            letter-spacing: 0.09em;
+            padding: 0.26rem 0.72rem;
             border-radius: 9999px;
             margin-bottom: 0.75rem;
         }
-        .role-links a {
+        .qh-h2 {
+            font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+            font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            color: #f8fafc;
+            margin: 0 0 0.4rem;
+        }
+        .qh-sub {
+            color: var(--qh-muted);
+            font-size: 0.92rem;
+            margin: 0 0 1.5rem;
+            max-width: 72ch;
+        }
+
+        /* Native Distribution Banner */
+        .qh-distro-banner {
+            margin-top: 2.75rem;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(12, 18, 30, 0.85) 55%, rgba(167, 139, 250, 0.08) 100%);
+            border: 1px solid rgba(52, 211, 153, 0.24);
+            border-radius: 1.35rem;
+            padding: 1.65rem 1.85rem;
+            display: grid;
+            grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+            gap: 1.5rem;
+            align-items: center;
+            backdrop-filter: blur(18px);
+        }
+        .qh-distro-title {
+            font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #f8fafc;
+            margin: 0 0 0.45rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.55rem;
+        }
+        .qh-distro-copy {
+            font-size: 0.85rem;
+            color: var(--qh-muted);
+            margin: 0;
+            line-height: 1.6;
+        }
+        .qh-distro-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            justify-content: flex-end;
+        }
+        .qh-chip-btn {
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
-            padding: 0.35rem 0.75rem;
-            border-radius: 0.75rem;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            font-size: 0.78rem;
+            gap: 0.42rem;
+            padding: 0.56rem 0.9rem;
+            border-radius: 0.72rem;
+            font-size: 0.76rem;
             font-weight: 600;
-            transition: background 0.15s, border-color 0.15s;
+            text-decoration: none;
+            transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
         }
-        .role-links a:hover {
-            background: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.28);
+        .qh-chip-btn:hover { transform: translateY(-1px); }
+        .qh-chip-btn:focus-visible { outline: 2px solid var(--qh-cyan); outline-offset: 2px; }
+
+        /* Shared card system */
+        .qh-card {
+            background: var(--qh-surface);
+            border: 1px solid var(--qh-border);
+            border-radius: 1.25rem;
+            padding: 1.35rem 1.4rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            backdrop-filter: blur(16px);
+            transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+            text-decoration: none;
+            color: inherit;
+            height: 100%;
+        }
+        .qh-card:hover {
+            transform: translateY(-2px);
+            background: var(--qh-surface-hover);
+            border-color: var(--qh-border-strong);
+            box-shadow: 0 18px 38px -18px rgba(0, 0, 0, 0.7);
+        }
+        .qh-card:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+        .qh-card-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.65rem;
+        }
+        .qh-card-title {
+            font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+            font-size: 1.12rem;
+            font-weight: 600;
+            color: #f8fafc;
+            line-height: 1.25;
+            margin: 0;
+        }
+        .qh-card-desc {
+            font-size: 0.84rem;
+            color: var(--qh-muted);
+            line-height: 1.55;
+            margin: 0;
+            flex: 1 1 auto;
+        }
+        .qh-card-desc code {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.85em;
+            color: #bae6fd;
+        }
+        .qh-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.18rem 0.52rem;
+            border-radius: 9999px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.64rem;
+            font-weight: 600;
+            letter-spacing: 0.03em;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .qh-card-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            padding-top: 0.75rem;
+            margin-top: auto;
+            border-top: 1px solid rgba(148, 180, 220, 0.12);
+        }
+        .qh-inline-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.3rem 0.62rem;
+            border-radius: 0.55rem;
+            font-size: 0.74rem;
+            font-weight: 600;
+            text-decoration: none;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(148, 180, 220, 0.18);
+            color: #e2e8f0;
+            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+        .qh-inline-link:hover {
+            background: rgba(34, 211, 238, 0.12);
+            border-color: rgba(34, 211, 238, 0.38);
+            color: #fff;
+        }
+        .qh-inline-link:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+
+        /* Grids */
+        .qh-grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+        }
+        .qh-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+        }
+        .qh-grid-6 {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+
+        /* Filterable Directory Controls */
+        .qh-dir-bar {
+            background: var(--qh-surface);
+            border: 1px solid var(--qh-border);
+            border-radius: 1.05rem;
+            padding: 0.9rem 1rem;
+            margin-bottom: 1.25rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.85rem;
+        }
+        .qh-dir-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+        .qh-tab {
+            appearance: none;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(148, 180, 220, 0.18);
+            border-radius: 9999px;
+            color: #cbd5e1;
+            font-family: inherit;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 0.4rem 0.78rem;
+            cursor: pointer;
+            transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        .qh-tab:hover {
+            background: rgba(255, 255, 255, 0.09);
+            color: #fff;
+        }
+        .qh-tab.active {
+            background: rgba(34, 211, 238, 0.16);
+            border-color: rgba(34, 211, 238, 0.48);
+            color: #a5f3fc;
+        }
+        .qh-tab:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+        .qh-dir-search-row {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            flex: 1 1 260px;
+            max-width: 380px;
+        }
+        .qh-dir-input {
+            width: 100%;
+            min-width: 0;
+            height: 2.3rem;
+            padding: 0 0.8rem;
+            border-radius: 0.65rem;
+            border: 1px solid rgba(148, 180, 220, 0.24);
+            background: rgba(5, 7, 12, 0.82);
+            color: #f8fafc;
+            font-family: inherit;
+            font-size: 0.82rem;
+        }
+        .qh-dir-input::placeholder { color: #64748b; }
+        .qh-dir-input:focus {
+            outline: none;
+            border-color: var(--qh-cyan);
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.15);
+        }
+        .qh-count-badge {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.72rem;
+            color: #67e8f9;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .qh-dir-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 2.5rem 1rem;
+            border: 1px dashed rgba(148, 180, 220, 0.26);
+            border-radius: 1rem;
+            color: var(--qh-muted);
+            font-size: 0.88rem;
+        }
+        .qh-card[hidden] { display: none !important; }
+
+        /* Milestone Timeline */
+        .qh-milestone {
+            background: var(--qh-surface);
+            border: 1px solid var(--qh-border);
+            border-radius: 1rem;
+            padding: 1rem 1.05rem;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            transition: border-color 0.14s ease, transform 0.14s ease;
+        }
+        .qh-milestone:hover {
+            transform: translateY(-2px);
+            border-color: rgba(52, 211, 153, 0.42);
+        }
+        .qh-milestone:focus-visible {
+            outline: 2px solid var(--qh-cyan);
+            outline-offset: 2px;
+        }
+        .qh-milestone-ver {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+        .qh-milestone-note {
+            font-size: 0.74rem;
+            color: var(--qh-muted);
+            line-height: 1.4;
+        }
+
+        /* Semantic Footer */
+        .qh-footer {
+            position: relative;
+            z-index: 1;
+            margin-top: 4rem;
+            border-top: 1px solid rgba(148, 180, 220, 0.14);
+            background: rgba(5, 7, 12, 0.92);
+        }
+        .qh-footer-inner {
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 3rem 1.5rem 2.25rem;
+        }
+        .qh-footer-grid {
+            display: grid;
+            grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr));
+            gap: 2rem;
+            margin-bottom: 2.25rem;
+        }
+        .qh-footer-heading {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #f1f5f9;
+            margin: 0 0 0.8rem;
+        }
+        .qh-footer-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.48rem;
+        }
+        .qh-footer-list a {
+            color: var(--qh-muted);
+            font-size: 0.82rem;
+            text-decoration: none;
+            transition: color 0.12s ease;
+        }
+        .qh-footer-list a:hover { color: var(--qh-cyan); }
+        .qh-footer-list a:focus-visible { outline: 2px solid var(--qh-cyan); outline-offset: 2px; border-radius: 3px; }
+        .qh-footer-bottom {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid rgba(148, 180, 220, 0.1);
+            font-size: 0.76rem;
+            color: var(--qh-faint);
+        }
+
+        /* Responsive */
+        @media (max-width: 1120px) {
+            .qh-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .qh-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .qh-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .qh-distro-banner { grid-template-columns: 1fr; }
+            .qh-distro-actions { justify-content: flex-start; }
+        }
+        @media (max-width: 900px) {
+            .qh-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .qh-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .qh-hero { padding: 3rem 0 2.25rem; }
+            .qh-dir-tabs {
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                width: 100%;
+                padding-bottom: 0.25rem;
+            }
+            .qh-tab { flex-shrink: 0; }
+        }
+        @media (max-width: 640px) {
+            .qh-shell { padding: 0 1rem 3rem; }
+            .qh-grid-4,
+            .qh-grid-3,
+            .qh-grid-6,
+            .qh-footer-grid { grid-template-columns: 1fr; }
+            .qh-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+            .qh-distro-banner { padding: 1.25rem; }
+            .qh-hero-ctas { flex-direction: column; align-items: stretch; }
+            .qh-btn-primary, .qh-btn-secondary, .qh-btn-ghost { justify-content: center; }
         }
     </style>
-    <link rel="stylesheet" href="css/site-nav.css">
-    <script src="js/menu-loader.js"></script>
 </head>
-<body class="bg-zinc-950 text-zinc-200">
-    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(17,23,31,0.88);backdrop-filter:blur(32px)">
-        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8">
-            <div class="flex items-center justify-between gap-3 min-h-[4rem] py-2">
-                <a href="index.html" class="flex items-center gap-3 shrink-0">
-                    <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-xl flex items-center justify-center">
-                        <span class="text-black font-bold text-xl">Q</span>
-                    </div>
-                    <div class="hidden sm:block"><span class="font-semibold tracking-tight text-xl">Webizen</span><span class="text-violet-400 text-xl"> / QualiaDB</span></div>
+<body>
+    <div class="qh-backdrop" aria-hidden="true"></div>
+
+    <nav class="qh-nav" aria-label="Primary navigation">
+        <div class="qh-nav-inner">
+            <a href="index.html" class="flex items-center gap-2 shrink-0">
+                <span class="qnav-brand-mark" aria-hidden="true">W</span>
+                <span class="qnav-brand-text"><span class="qnav-brand-primary">Webizen</span><span class="qnav-brand-secondary">/ QualiaDB</span></span>
+            </a>
+            <div id="dynamic-nav" class="qnav-host">
+                <!-- Navigation loaded dynamically by menu-loader.js -->
+            </div>
+            <div class="qh-nav-right">
+                <div id="wasm-badge" class="qh-status-pill" aria-live="polite">
+                    <span class="qh-status-dot" id="wasm-dot"></span>
+                    <span id="wasm-text">WASM…</span>
+                </div>
+                <div id="daemon-badge" class="qh-status-pill" aria-live="polite">
+                    <span class="qh-status-dot" id="daemon-dot"></span>
+                    <span id="daemon-text">Checking…</span>
+                </div>
+                <a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank" rel="noopener noreferrer" class="qh-gh-link" aria-label="QualiaDB GitHub Releases">
+                    <i class="fab fa-github" aria-hidden="true"></i>
+                    <span class="qh-gh-label">GitHub</span>
                 </a>
-                <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2">
-                    <!-- Navigation loaded dynamically by menu-loader.js -->
-                </div>
-                <div class="flex items-center gap-2 sm:gap-4 shrink-0">
-                    <div id="wasm-badge" class="hidden xl:flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
-                        <div class="w-2 h-2 rounded-full bg-slate-500" id="wasm-dot"></div>
-                        <span id="wasm-text">WASM…</span>
-                    </div>
-                    <div id="daemon-badge" class="hidden xl:flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
-                        <div class="w-2 h-2 rounded-full bg-slate-500" id="daemon-dot"></div>
-                        <span id="daemon-text">Checking...</span>
-                    </div>
-                    <a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank"
-                       class="flex items-center gap-2 px-3 sm:px-4 py-2 text-sm hover:bg-white/5 rounded-2xl transition-colors">
-                        <i class="fab fa-github"></i><span class="hidden sm:inline">GitHub</span>
-                    </a>
-                </div>
             </div>
         </div>
     </nav>
 
-    <div class="max-w-screen-2xl mx-auto px-8 pt-12 pb-16">
-        <!-- LAYER 1: HERO & PLAIN-LANGUAGE OVERVIEW -->
-        <header class="text-center mb-14">
-            <div class="inline-flex items-center gap-x-2 px-4 py-1 rounded-2xl bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-sm mb-4">
-                <i class="fa-solid fa-microchip"></i>
-                <span>Release 0.0.41 · Local-First Semantic Graph, Etalon GPU Stack &amp; Human-Centric Habitat</span>
+    <main id="main" class="qh-shell">
+        <!-- 1. ATMOSPHERIC HERO -->
+        <header class="qh-hero">
+            <div class="qh-eyebrow">
+                <span class="qh-eyebrow-dot" aria-hidden="true"></span>
+                <span>Release 0.0.41 · Milestone 0.0.41.8 Wave 1–4 Complete</span>
             </div>
-            <h1 class="font-display text-5xl sm:text-6xl font-semibold tracking-[-2.5px] mb-4">
-                Webizen <span class="text-white/40 text-3xl sm:text-4xl font-normal">/ QualiaDB 0.0.41</span>
+            <h1 class="qh-h1">
+                Webizen <span class="qh-h1-accent">/ QualiaDB</span>
             </h1>
-            <p class="text-2xl text-white/80 max-w-3xl mx-auto">
-                A local-first semantic graph engine, human-centric operating habitat, pure-Rust GPU/physics accelerator ecosystem, and checked authoring environment.
+            <p class="qh-hero-lead">
+                A local-first semantic graph engine, human-centric operating habitat, pure-Rust Etalon GPU and physics stack, and checked VibeScript authoring environment. Every fact, norm, and spatial coordinate lives in a deterministic 48-byte <code>NQuin</code> record under a strict 42 MiB hot-path ceiling.
             </p>
-            <p class="mt-4 text-white/65 max-w-4xl mx-auto text-sm leading-relaxed">
-                <strong>What it is:</strong> <strong>QualiaDB</strong> stores every semantic fact, rule, and spatial coordinate in a deterministic 48-byte <code>NQuin</code> record within a strict 42 MB hot-path memory ceiling. <strong>Webizen</strong> is the human-centric desktop and browser habitat designed around human dignity, agency, and life domains—where people, claims, network handles, and computational instruments remain cryptographically distinct. <strong>Etalon</strong> provides the pure-Rust WebGPU, volumetric rendering, 3D XPBD physics, and spatial audio stack, while <strong>VibeScript &amp; Poet</strong> connect checked functional authoring directly to native and WebAssembly execution.
-            </p>
-            <p class="mt-3 text-white/60 max-w-4xl mx-auto text-sm leading-relaxed">
-                <strong>Why it exists:</strong> Modern software should protect human agency rather than extract attention or lock personal memory inside opaque cloud silos. Every computation in QualiaDB and Webizen is local-first, zero-allocation on hot paths, and verifiable through cryptographic provenance.
-            </p>
-            <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <a href="progress-0.0.41.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-zinc-950 font-bold text-sm shadow-md hover:opacity-95 transition">
-                    <span>0.0.41 Release Overview &amp; Architecture</span>
-                    <i class="fa-solid fa-arrow-right"></i>
+            <div class="qh-hero-ctas">
+                <a href="capabilities.html" class="qh-btn-primary">
+                    <i class="fa-solid fa-sitemap" aria-hidden="true"></i>
+                    <span>Explore Capabilities Map</span>
                 </a>
-                <a href="release-showcase-0.0.41.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-emerald-300 font-semibold text-sm transition">
-                    <i class="fa-solid fa-compass"></i>
-                    <span>Interactive 0.0.41 Showcase Navigator</span>
+                <a href="progress-0.0.41.html" class="qh-btn-secondary">
+                    <i class="fa-solid fa-rocket" aria-hidden="true"></i>
+                    <span>0.0.41.8 Release &amp; Architecture</span>
                 </a>
-                <a href="assets-showcase.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 font-semibold text-sm transition">
-                    <i class="fa-solid fa-boxes-stacked"></i>
-                    <span>53 Asset Repos &amp; Portal WASM Stream</span>
-                </a>
-                <a href="geometry-10d-showcase.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-200 font-semibold text-sm transition">
-                    <i class="fa-solid fa-cubes-stacked"></i>
-                    <span>Etalon, 10D, EMF &amp; 3D Benchmarks</span>
-                </a>
-                <a href="wesl-emf-storytelling-studio.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 font-semibold text-sm transition">
-                    <i class="fa-solid fa-film"></i>
-                    <span>WESL .emf (256) &amp; Story Studio</span>
-                </a>
-                <a href="capabilities.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 font-semibold text-sm transition">
-                    <i class="fa-solid fa-sitemap"></i>
-                    <span>Capabilities Map (All Domains)</span>
-                </a>
-                <a href="release-matrix.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 font-semibold text-sm transition">
-                    <i class="fa-solid fa-table-cells"></i>
-                    <span>0.0.41 Release Matrix</span>
+                <a href="release-showcase-0.0.41.html" class="qh-btn-ghost">
+                    <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                    <span>Interactive Showcases</span>
                 </a>
             </div>
-            <p class="mt-4 text-xs sm:text-sm text-white/55">
-                <a href="neuro-symbolic-synthesis.html" class="text-violet-300 hover:underline font-semibold">Neuro-Symbolic Synthesis v3.0 →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="characterized-place-synthesis.html" class="text-emerald-300 hover:underline font-semibold">Place-Synthesis Lab (STEP) &amp; Accrual →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="progress-0.0.40.html" class="text-emerald-300 hover:underline font-semibold">0.0.40 Baseline Archive →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="spatial.html" class="text-sky-300 hover:underline font-semibold">Geospatial &amp; OCS Engine →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="semantic-instruments.html" class="text-violet-300 hover:underline font-semibold">Semantic Instruments →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="graphics.html" class="text-emerald-300 hover:underline font-semibold">Etalon 3D &amp; WebGPU →</a>
-                <span class="text-white/30 mx-2">·</span>
-                <a href="qdnf.html" class="text-cyan-300 hover:underline font-semibold">QDNF Network Fabric →</a>
-            </p>
+
+            <div class="qh-telemetry" aria-label="Release 0.0.41.8 headline metrics">
+                <div class="qh-metric">
+                    <div class="qh-metric-val" style="color:var(--qh-emerald);">66</div>
+                    <div class="qh-metric-label">Workspace crates (+8 split)</div>
+                </div>
+                <div class="qh-metric">
+                    <div class="qh-metric-val" style="color:var(--qh-cyan);">48 B</div>
+                    <div class="qh-metric-label">NQuin ABI · 42 MiB Sentinel</div>
+                </div>
+                <div class="qh-metric">
+                    <div class="qh-metric-val" style="color:var(--qh-violet);">22</div>
+                    <div class="qh-metric-label">Logical modalities incl. Accrual</div>
+                </div>
+                <div class="qh-metric">
+                    <div class="qh-metric-val" style="color:var(--qh-amber);">5/5</div>
+                    <div class="qh-metric-label">Neuro-Symbolic audit PASS</div>
+                </div>
+            </div>
         </header>
 
-        <!-- Install Banner -->
-        <div class="glass-strong rounded-3xl p-8 mb-14 max-w-5xl mx-auto border border-emerald-500/20 bg-gradient-to-br from-emerald-950/20 via-zinc-900/40 to-slate-900/60">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <!-- 2. COMPACT NATIVE DISTRIBUTION STRIP -->
+        <section class="qh-distro-banner" aria-label="Native profiles and post-quantum release assets">
+            <div>
+                <h2 class="qh-distro-title">
+                    <i class="fa-brands fa-debian" style="color:var(--qh-rose);" aria-hidden="true"></i>
+                    <span>Six Canonical Debian Native Profiles &amp; PQC M1–M5</span>
+                    <span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.34);">v0.0.41</span>
+                </h2>
+                <p class="qh-distro-copy">
+                    Built on <code>debian:bookworm</code> (<code>glibc &ge; 2.36</code>, zero WebKit2GTK) with Aether + Etalon GPU shells: Bare-Metal Desktop, Windows 11 WSL2 <code>.wsl</code> &amp; macOS Lima Second-OS appliances (<code>ext4.vhdx</code> Sanctuary guard), Android 16 AVF Mobile, Headless VPS/Server, and Raspberry Pi IoT robotics &amp; display kiosks with QECP <code>collect != activate</code>.
+                </p>
+            </div>
+            <div class="qh-distro-actions">
+                <a href="release-matrix.html#debian-native-profiles" class="qh-chip-btn" style="background:rgba(225,29,72,0.18);color:#fda4af;border:1px solid rgba(251,113,133,0.38);">
+                    <i class="fa-brands fa-debian" aria-hidden="true"></i>
+                    <span>6 Native Profiles</span>
+                </a>
+                <a href="pqc-suite-showcase.html" class="qh-chip-btn" style="background:rgba(139,92,246,0.18);color:#ddd6fe;border:1px solid rgba(167,139,250,0.4);">
+                    <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                    <span>PQC Suite (M1–M5)</span>
+                </a>
+                <a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank" rel="noopener noreferrer" class="qh-chip-btn" style="background:rgba(255,255,255,0.06);color:#f1f5f9;border:1px solid rgba(148,180,220,0.28);">
+                    <i class="fa-brands fa-github" aria-hidden="true"></i>
+                    <span>GitHub Releases</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- 3. START BY ROLE (4 CARDS) -->
+        <section class="qh-section" aria-labelledby="start-by-role-heading">
+            <span class="qh-kicker" style="background:rgba(34,211,238,0.12);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">
+                <i class="fa-solid fa-route" aria-hidden="true"></i> Guided Tracks
+            </span>
+            <h2 id="start-by-role-heading" class="qh-h2">Start by Role</h2>
+            <p class="qh-sub">Choose the path aligned with your work—from interactive browser tours to zero-heap binary specifications.</p>
+
+            <div class="qh-grid-4">
+                <div class="qh-card" style="border-color:rgba(52,211,153,0.28);">
+                    <div class="qh-card-head">
+                        <span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">01 · Overview</span>
+                        <i class="fa-solid fa-compass" style="color:var(--qh-emerald);" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="qh-card-title">New Visitors &amp; Evaluators</h3>
+                    <p class="qh-card-desc">Explore guided demonstrations, the tri-source architecture across 7 repos, and verified Wave 1–4 qualification results.</p>
+                    <div class="qh-card-links">
+                        <a href="release-showcase-0.0.41.html" class="qh-inline-link">0.0.41 Showcase →</a>
+                        <a href="capabilities.html" class="qh-inline-link">Capabilities →</a>
+                    </div>
+                </div>
+
+                <div class="qh-card" style="border-color:rgba(34,211,238,0.28);">
+                    <div class="qh-card-head">
+                        <span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">02 · Authoring</span>
+                        <i class="fa-solid fa-code" style="color:var(--qh-cyan);" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="qh-card-title">Application &amp; VibeScript Developers</h3>
+                    <p class="qh-card-desc">Write checked VibeScript cells (<code>32 B Value</code>), compile SPARQL/N3/SHACL rules, and integrate the 66-crate Rust API.</p>
+                    <div class="qh-card-links">
+                        <a href="vibe/index.html" class="qh-inline-link">VibeScript →</a>
+                        <a href="vibe/playground.html" class="qh-inline-link">Playground →</a>
+                        <a href="api.html" class="qh-inline-link">API Docs →</a>
+                    </div>
+                </div>
+
+                <div class="qh-card" style="border-color:rgba(167,139,250,0.28);">
+                    <div class="qh-card-head">
+                        <span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">03 · Simulation</span>
+                        <i class="fa-solid fa-cubes" style="color:var(--qh-violet);" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="qh-card-title">Graphics, 10D Place-Synthesis &amp; Physics Engineers</h3>
+                    <p class="qh-card-desc">Work with Etalon GPU raymarching, PGA motor skinning, 3D SDF XPBD fracture, OCS coordinates, and 3D FDTD fields.</p>
+                    <div class="qh-card-links">
+                        <a href="graphics.html" class="qh-inline-link">Etalon GPU →</a>
+                        <a href="spatial.html" class="qh-inline-link">Spatial &amp; OCS →</a>
+                        <a href="compute-engine.html" class="qh-inline-link">Compute →</a>
+                    </div>
+                </div>
+
+                <div class="qh-card" style="border-color:rgba(251,191,36,0.28);">
+                    <div class="qh-card-head">
+                        <span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">04 · Trust</span>
+                        <i class="fa-solid fa-shield-halved" style="color:var(--qh-amber);" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="qh-card-title">Identity, Cryptography &amp; Network Architects</h3>
+                    <p class="qh-card-desc">Inspect the Four-Plane Identifier Fabric, 384-bit QSR routing, CSCP sessions, and <code>.q42</code> v4 Unified Volumes.</p>
+                    <div class="qh-card-links">
+                        <a href="qdnf.html" class="qh-inline-link">QDNF Fabric →</a>
+                        <a href="human-centric-authoring.html" class="qh-inline-link">Identity →</a>
+                        <a href="data-formats.html" class="qh-inline-link">.q42 v4 →</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 6-CARD 0.0.41.8 FLAGSHIP BENTO GRID -->
+        <section class="qh-section" aria-labelledby="flagship-heading">
+            <span class="qh-kicker" style="background:rgba(52,211,153,0.12);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">
+                <i class="fa-solid fa-bolt" aria-hidden="true"></i> Release 0.0.41.8 Core Pillars
+            </span>
+            <h2 id="flagship-heading" class="qh-h2">Flagship Architecture</h2>
+            <p class="qh-sub">Six verified pillars uniting symbolic verification, continuous phase-space rendering, post-quantum cryptography, and human-centric networking.</p>
+
+            <div class="qh-grid-3">
+                <a href="neuro-symbolic-synthesis.html" class="qh-card" style="border-color:rgba(167,139,250,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#ddd6fe;">Neuro-Symbolic Synthesis v3.0</h3>
+                        <span class="qh-tag" style="background:rgba(167,139,250,0.16);color:#c4b5fd;border:1px solid rgba(167,139,250,0.35);">NS-WP1–6</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        Single-source Rust-WGSL <code>AbiStructSchema</code>, SLM aliasing (<code>55,296 → 16,384 B</code>), SHACL physical verifier + <code>EGraphArena</code>, cascaded <code>.q42</code> decode, <code>818 ns</code> <code>#![no_std]</code> RLVR scorer, and checkpointed adjoint IR (<code>120 → 37</code> VGPRs, <strong>5/5 <code>synth-audit</code> PASS</strong>).
+                    </p>
+                </a>
+
+                <a href="characterized-place-synthesis.html" class="qh-card" style="border-color:rgba(52,211,153,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#a7f3d0;">Characterized Place (STEP) &amp; Form (STEM-E)</h3>
+                        <span class="qh-tag" style="background:rgba(52,211,153,0.16);color:#6ee7b7;border:1px solid rgba(52,211,153,0.35);">22ND MODALITY</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        Non-collapsible slow variables and irreversible loss via <code>modalities/accrual.rs</code>, 18 EcoPunk continuum capabilities, 39 IntentEco biosphere species Characterized Forms (<code>STEM-E</code>), and 14 Qualia Poiesis Engineered Twins sealed as <code>HOLO 0x0306</code>.
+                    </p>
+                </a>
+
+                <a href="data-formats.html" class="qh-card" style="border-color:rgba(34,211,238,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#a5f3fc;">.q42 v4 Unified Volumes &amp; NQuin Parity</h3>
+                        <span class="qh-tag" style="background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.35);">Q42 v4</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        5-field <code>NQuin</code> XOR parity (including <code>metadata</code>), <code>PCAT</code> prose catalogue, demand-paged <code>Q42LEX</code> v4 lexicon, Sanctuary vs. Commons publication gates, and 256-bit CRT exact arithmetic.
+                    </p>
+                </a>
+
+                <a href="graphics.html" class="qh-card" style="border-color:rgba(56,189,248,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#bae6fd;">Etalon 73-Crate GPU, Physics &amp; Audio</h3>
+                        <span class="qh-tag" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border:1px solid rgba(56,189,248,0.35);">ETALON STACK</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        Pure-Rust <code>wgpu 30.0.0-etalon</code> powering volumetric raymarching, PGA motor skinning with FABRIK IK, substepped 3D SDF XPBD fracture, 3D FDTD CFL electromagnetic grids, Holosonic HRTF audio, and <code>etalon-wgsl-forge</code>.
+                    </p>
+                </a>
+
+                <div class="qh-card" style="border-color:rgba(167,139,250,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#6ee7b7;">Post-Quantum Cryptography M1–M5 &amp; Anchors</h3>
+                        <span class="qh-tag" style="background:rgba(52,211,153,0.16);color:#6ee7b7;border:1px solid rgba(52,211,153,0.35);">PQC-1..10</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        FIPS 203/204/205, X-Wing &amp; CNSA 2.0 hybrid KEM, RFC 9180 HPKE, <code>pq_sd</code>, <code>zk_pq</code> STARKs, plus <code>CA-Polar(256,112)</code> SCL-8, <code>S1–S6</code> physical carriers, and cancelable LWE <code>BioSeal</code>.
+                    </p>
+                    <div class="qh-card-links">
+                        <a href="pqc-suite-showcase.html" class="qh-inline-link">PQC Suite (M1–M5) →</a>
+                        <a href="visual-physical-anchors.html" class="qh-inline-link">Physical &amp; Bio Anchors →</a>
+                    </div>
+                </div>
+
+                <div class="qh-card" style="border-color:rgba(251,191,36,0.34);">
+                    <div class="qh-card-head">
+                        <h3 class="qh-card-title" style="color:#fde68a;">QDNF Network Fabric &amp; Four-Plane Identity</h3>
+                        <span class="qh-tag" style="background:rgba(251,191,36,0.16);color:#fcd34d;border:1px solid rgba(251,191,36,0.35);">NET-18–23</span>
+                    </div>
+                    <p class="qh-card-desc">
+                        384-bit radix-16 QSR source routing, <code>CSCP</code> SHA-384 sessions, 40-scenario egress policy, selective <code>QBDL</code> mixed-HMC streaming, and cryptographic separation across Entity, Claim, Handle, and Instrument planes.
+                    </p>
+                    <div class="qh-card-links">
+                        <a href="qdnf.html" class="qh-inline-link">QDNF Fabric →</a>
+                        <a href="qbdl-streaming.html" class="qh-inline-link">QBDL Streaming →</a>
+                        <a href="human-centric-authoring.html" class="qh-inline-link">Four-Plane DID →</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. INTERACTIVE FILTERABLE SHOWCASE & LABORATORY DIRECTORY -->
+        <section class="qh-section" id="directory" aria-labelledby="directory-heading">
+            <span class="qh-kicker" style="background:rgba(167,139,250,0.12);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">
+                <i class="fa-solid fa-flask" aria-hidden="true"></i> Interactive Labs &amp; Reference
+            </span>
+            <h2 id="directory-heading" class="qh-h2">Showcase &amp; Laboratory Directory</h2>
+            <p class="qh-sub">Filter browser-native WebAssembly engines, synthesis studios, trust matrices, scientific workbenches, and binary format references.</p>
+
+            <div class="qh-dir-bar" role="search" aria-label="Filter showcase directory">
+                <div class="qh-dir-tabs" role="tablist" aria-label="Directory categories">
+                    <button type="button" class="qh-tab active" role="tab" aria-selected="true" data-cat="all">All</button>
+                    <button type="button" class="qh-tab" role="tab" aria-selected="false" data-cat="engine">Engine &amp; Data</button>
+                    <button type="button" class="qh-tab" role="tab" aria-selected="false" data-cat="graphics">Graphics &amp; Studio</button>
+                    <button type="button" class="qh-tab" role="tab" aria-selected="false" data-cat="vibe">VibeScript &amp; AI</button>
+                    <button type="button" class="qh-tab" role="tab" aria-selected="false" data-cat="trust">Trust &amp; Network</button>
+                    <button type="button" class="qh-tab" role="tab" aria-selected="false" data-cat="bench">Benchmarks &amp; Sciences</button>
+                </div>
+                <div class="qh-dir-search-row">
+                    <input id="qh-dir-search" type="search" class="qh-dir-input" placeholder="Filter labs (e.g. HRTF, Q42, B_total, LLM)…" aria-label="Filter showcase cards" autocomplete="off">
+                    <span id="qh-dir-count" class="qh-count-badge" role="status" aria-live="polite">33 / 33</span>
+                </div>
+            </div>
+
+            <div id="qh-dir-grid" class="qh-grid-3">
+                <!-- Engine & Data -->
+                <a href="integrity.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Q42 Integrity &amp; Parity</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">ENGINE</span></div>
+                    <p class="qh-card-desc">Verify 5-field <code>NQuin</code> XOR parity, vault checksums, and deterministic binary integrity invariants.</p>
+                </a>
+                <a href="zero-heap-compliance.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Zero-Heap Compliance</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">42 MiB</span></div>
+                    <p class="qh-card-desc">Inspect Tier-1 <code>assert_zero_alloc</code> guarantees and the 42 MiB Prolog Sentinel arena ceiling.</p>
+                </a>
+                <a href="wasm-engine.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">WASM Engine Profiles</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">WASM</span></div>
+                    <p class="qh-card-desc">Ontology MCP (800 KiB raw / 260 KiB gzip) and Portal/Playground WebAssembly size gates.</p>
+                </a>
+                <a href="ontology.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Ontology Browser</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">Q42LEX</span></div>
+                    <p class="qh-card-desc">Explore bundled vocabularies via HTTP Range demand-paging and <code>Q42LEX</code> v4 lexicon decoding.</p>
+                </a>
+                <a href="universe.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Knowledge Universe</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">PACKS</span></div>
+                    <p class="qh-card-desc">Celestial map of W3C, Schema.org, FIBO, WordNet, Yale Bright Star Catalogue, and CODATA packs.</p>
+                </a>
+                <a href="playground/compare.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">RDF ↔ .q42 Comparator</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">COMPARE</span></div>
+                    <p class="qh-card-desc">Benchmark Turtle, N-Triples, and JSON-LD payloads against binary <code>.q42</code> v4 compression ratios.</p>
+                </a>
+                <a href="api.html" class="qh-card" data-cat="engine">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Rust API Reference</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">66 CRATES</span></div>
+                    <p class="qh-card-desc">Complete <code>rustdoc</code> across Core DB (+8 split crates), Webizen VM, Etalon bridges, <code>.p64</code> v5.0, and MCP.</p>
+                </a>
+
+                <!-- Graphics & Studio -->
+                <a href="hypermedia-studio.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Hypermedia Studio (1,300 Morphisms)</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">84 CATS</span></div>
+                    <p class="qh-card-desc">1,300 Synth morphisms, 3,900 <code>NQuin48</code> triples, 63 QUDT v3.5.3 units, SDFB cutaways, and SKL2 motion.</p>
+                </a>
+                <a href="wesl-emf-storytelling-studio.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">WESL .emf &amp; Story Studio (256)</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">STUDIO</span></div>
+                    <p class="qh-card-desc">256 WESL <code>.emf</code> entries and the 8-step storytelling pipeline producing validated <code>.10d</code> v2 bundles.</p>
+                </a>
+                <a href="assets-showcase.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">53 Repos &amp; Portal WASM Stream</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">HOLO 0x0306</span></div>
+                    <p class="qh-card-desc">39 biosphere species Characterized Forms (<code>STEM-E</code>) and 14 Engineered Twins streamed over WASM.</p>
+                </a>
+                <a href="geometry-10d-showcase.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Etalon, 10D, EMF &amp; 3D Bench</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">10D v2</span></div>
+                    <p class="qh-card-desc">Continuous phase-space raymarching, harmonic LOD benchmarks, <code>M64</code>, and <code>EMF64</code> container telemetry.</p>
+                </a>
+                <a href="forge-showcase.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">WGSL Forge</h3><span class="qh-tag" style="background:rgba(251,113,133,0.14);color:#fda4af;border:1px solid rgba(251,113,133,0.3);">FORGE</span></div>
+                    <p class="qh-card-desc">Typed kernel and schedule IR, Prism shader validation, CPU oracle, and adapter-keyed tuning cache.</p>
+                </a>
+                <a href="spatial.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Geospatial &amp; OCS Engine</h3><span class="qh-tag" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(56,189,248,0.3);">OCS-10–13</span></div>
+                    <p class="qh-card-desc">64-byte <code>CB-USRI</code> addresses, Lorentz boosts, IAU <code>ICRS → ITRS</code> transforms, and flat &Lambda;CDM distances.</p>
+                </a>
+                <a href="audio-showcase.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Qualia-Audio &amp; Spatial HRTF</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">1,502 FN</span></div>
+                    <p class="qh-card-desc">Binaural HRTF, Ambisonics, acoustic feature extraction, and VibeScript DSP synthesis.</p>
+                </a>
+                <a href="vision-showcase.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Qualia-Vision Observatory</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">rPPG</span></div>
+                    <p class="qh-card-desc">Real-time rPPG cardiac/respiration extraction, liveness PAD, and physiological waveform inspection.</p>
+                </a>
+                <a href="human-centric-authoring.html" class="qh-card" data-cat="graphics">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Human-Centric Authoring</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">IDF-01–05</span></div>
+                    <p class="qh-card-desc">Four-plane separation across Entity, Claim, Handle, and Instrument planes with agency-first workflows.</p>
+                </a>
+
+                <!-- VibeScript & AI -->
+                <a href="vibe/index.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">VibeScript (vibe-0.03)</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">32 B VALUE</span></div>
+                    <p class="qh-card-desc">Pure functional core, <code>effect fn</code> boundaries, <code>VBC1</code> bytecode, and 18 EcoPunk continuum capabilities.</p>
+                </a>
+                <a href="semantic-instruments.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Semantic Instruments</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">SI-01–12</span></div>
+                    <p class="qh-card-desc">Inspectable computational instruments with explicit dependency manifests and auditable receipts.</p>
+                </a>
+                <a href="prompt-precision.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Prompt Precision</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">MATH</span></div>
+                    <p class="qh-card-desc">Deterministic 6-zone token algebra (<em>B</em><sub>total</sub>), zero-heap emitters, and <code>B0–B5</code> precision optimization.</p>
+                </a>
+                <a href="modalities-showcase.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Modalities Observatory</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">22 MODES</span></div>
+                    <p class="qh-card-desc">Deontic, epistemic, LTL, paraconsistent, ASP, Allen interval algebra, SHACL, N3, and Accrual loss.</p>
+                </a>
+                <a href="playground/index.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Interactive Playground</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">VM</span></div>
+                    <p class="qh-card-desc">Compile SPARQL and N3 rules into Webizen VM bytecode, check SHACL shapes, and inspect <code>NQuin</code> bits.</p>
+                </a>
+                <a href="edge-llm.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Edge LLM Hub</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">.p64</span></div>
+                    <p class="qh-card-desc">64-byte aligned <code>P64</code> weight containers, bifurcated inference, and Sentinel-governed token generation.</p>
+                </a>
+                <a href="online-llm-demo.html" class="qh-card" data-cat="vibe">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Online LLM Demo</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">OPFS</span></div>
+                    <p class="qh-card-desc">Run compact language models in-browser via Qualia WASM, WebGPU acceleration, and OPFS caching.</p>
+                </a>
+
+                <!-- Trust & Network -->
+                <a href="qbdl-streaming.html" class="qh-card" data-cat="trust">
+                    <div class="qh-card-head"><h3 class="qh-card-title">QBDL Mixed HMC Streaming</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">IN-TREE</span></div>
+                    <p class="qh-card-desc">Selective governed streaming over QDNF: many entries per family, Q42 HTTP Range, native IPC, and WSS.</p>
+                </a>
+                <a href="qdnf-status.html" class="qh-card" data-cat="trust">
+                    <div class="qh-card-head"><h3 class="qh-card-title">QDNF Implementation Matrix</h3><span class="qh-tag" style="background:rgba(34,211,238,0.14);color:#67e8f9;border:1px solid rgba(34,211,238,0.3);">STATUS</span></div>
+                    <p class="qh-card-desc">Verification matrix for QLink, DNI, QSR 384-bit routing, QResolve, QPolicy, CSCP, and QSync.</p>
+                </a>
+                <a href="release-matrix.html" class="qh-card" data-cat="trust">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Qualia · Webizen · Poet Matrix</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">MATRIX</span></div>
+                    <p class="qh-card-desc">0.0.41 distribution map covering CLI binaries, desktop installers, WASM bundles, and Debian profiles.</p>
+                </a>
+                <a href="values-credentials.html#epistemic-provenance-workbench" class="qh-card" data-cat="trust">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Epistemic Provenance &amp; Decay</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">7-TIER</span></div>
+                    <p class="qh-card-desc">7-tier <code>EpistemicTier</code>, 52-variant <code>q42m:*</code> methods, 4-axis half-life decay, and restricted sealing.</p>
+                </a>
+
+                <!-- Benchmarks & Sciences -->
+                <a href="comparative_benchmarks.html" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Comparative Benchmarks</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">TELEMETRY</span></div>
+                    <p class="qh-card-desc">Schema.org 30.0 <code>.q42</code>: <strong>2.65 ms</strong> ingest, <strong>7.11 MB</strong> RSS, <strong>23 ns</strong> point p50, <strong>33 ns</strong> two-hop p50.</p>
+                </a>
+                <a href="benchmark.html" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Benchmark Hub</h3><span class="qh-tag" style="background:rgba(251,191,36,0.14);color:#fcd34d;border:1px solid rgba(251,191,36,0.3);">HUB</span></div>
+                    <p class="qh-card-desc">Reproducible clocks across VibeScript VM, Schema.org queries, zero-heap geometry, and WebGPU kernels.</p>
+                </a>
+                <a href="science-playground.html" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Sciences &amp; Math Playground</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">WASM</span></div>
+                    <p class="qh-card-desc">Run Clifford PGA, RK4 ODE integrators, MCMC thermodynamics, clinical scores, and sequence alignment.</p>
+                </a>
+                <a href="scientific-computing.html#anatomical-calibration-kinematics" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Anatomical Calibration &amp; Kinematics</h3><span class="qh-tag" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(56,189,248,0.3);">SKL2 v2</span></div>
+                    <p class="qh-card-desc">3-Stage SSDM + NRICP + Harmonic/TPS (<code>det(J)&gt;0</code>), 64 B <code>SKL2</code> v2, and Etalon solver Regimes I–V.</p>
+                </a>
+                <a href="playground/anatomy.html" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">3D Anatomy (WebGPU)</h3><span class="qh-tag" style="background:rgba(167,139,250,0.14);color:#c4b5fd;border:1px solid rgba(167,139,250,0.3);">HMC</span></div>
+                    <p class="qh-card-desc">Stream HuBMAP/CCF reference organ meshes from binary <code>.hmc</code> volumes with interactive picking.</p>
+                </a>
+                <a href="domains-solvers.html" class="qh-card" data-cat="bench">
+                    <div class="qh-card-head"><h3 class="qh-card-title">Life-Domains &amp; Solver Dispatch</h3><span class="qh-tag" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border:1px solid rgba(52,211,153,0.3);">SOLVERS</span></div>
+                    <p class="qh-card-desc">Explore QualiaDB domain engines, specialized libraries, and deterministic solver dispatch.</p>
+                </a>
+
+                <div id="qh-dir-empty" class="qh-dir-empty" hidden>
+                    No cards matched your filter. Try clearing the search box or switching to <strong>All</strong>.
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. COMPACT MILESTONE ARCHIVE STRIP -->
+        <section class="qh-section" aria-labelledby="archive-heading">
+            <span class="qh-kicker" style="background:rgba(148,163,184,0.12);color:#cbd5e1;border:1px solid rgba(148,163,184,0.28);">
+                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Milestone Timeline
+            </span>
+            <h2 id="archive-heading" class="qh-h2">Release Archive (0.0.41.8 → 0.0.37)</h2>
+            <p class="qh-sub">Inspect verified progress records and historical baselines across the QualiaDB ecosystem.</p>
+
+            <div class="qh-grid-6">
+                <a href="progress-0.0.41.html#release-0-0-41-8" class="qh-milestone" style="border-color:rgba(52,211,153,0.4);">
+                    <span class="qh-milestone-ver" style="color:var(--qh-emerald);">0.0.41.8</span>
+                    <span class="qh-milestone-note">Neuro-Symbolic v3.0, STEP/STEM-E, 32 B VM, 8-crate split</span>
+                </a>
+                <a href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md" class="qh-milestone">
+                    <span class="qh-milestone-ver" style="color:#a7f3d0;">0.0.41.7</span>
+                    <span class="qh-milestone-note">v2.5 RLN-ZK, .p64 v5.0, Synth 1,300 morphisms, QMSH v2</span>
+                </a>
+                <a href="progress-0.0.40.html" class="qh-milestone">
+                    <span class="qh-milestone-ver" style="color:#bae6fd;">0.0.40</span>
+                    <span class="qh-milestone-note">Studio Bay, 5-station Habitat, qualia-sim, MCP server</span>
+                </a>
+                <a href="progress-0.0.39.html" class="qh-milestone">
+                    <span class="qh-milestone-ver" style="color:#67e8f9;">0.0.39</span>
+                    <span class="qh-milestone-note">Token budget simulator &amp; B0–B5 precision optimization</span>
+                </a>
+                <a href="progress-0.0.38.html" class="qh-milestone">
+                    <span class="qh-milestone-ver" style="color:#ddd6fe;">0.0.38</span>
+                    <span class="qh-milestone-note">Human-first directory, CSCP mail, handle separation</span>
+                </a>
+                <a href="progress-0.0.37.html" class="qh-milestone">
+                    <span class="qh-milestone-ver" style="color:#cbd5e1;">0.0.37</span>
+                    <span class="qh-milestone-note">WASM-safe portal engine &amp; package size budgets</span>
+                </a>
+            </div>
+        </section>
+    </main>
+
+    <!-- 7. PROPER SEMANTIC FOOTER (preserved from menu-loader overwrite via data-footer-custom) -->
+    <footer class="qh-footer" data-footer-custom="1">
+        <div class="qh-footer-inner">
+            <div class="qh-footer-grid">
                 <div>
-                    <div class="flex items-center gap-2 mb-1.5">
-                        <span class="font-semibold text-xl text-white">Native Webizen Habitat, Second-OS Subsystem &amp; Local IoT Suite</span>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">v0.0.41 RELEASE</span>
+                    <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.8rem;">
+                        <span class="qnav-brand-mark" aria-hidden="true">W</span>
+                        <span style="font-family:'Space Grotesk',sans-serif;font-size:1.1rem;font-weight:700;color:#f8fafc;">QualiaDB <span style="color:var(--qh-violet);font-weight:500;">/ Webizen</span></span>
                     </div>
-                    <div class="text-white/70 text-sm max-w-2xl leading-relaxed">
-                        Offline-first native Aether + Etalon GPU shell, local semantic daemon (<code>:4242</code>), <code>.q42</code> v4 Unified Volumes, and <strong>Six Canonical Debian Native Profiles</strong> (<code>debian:bookworm</code>, <code>glibc &ge; 2.36</code>, zero WebKit2GTK): Bare-Metal Desktop, Windows 11 WSL2 <code>.wsl</code> &amp; macOS Lima Second-OS Guest Appliances (with <code>ext4.vhdx</code> Sanctuary Keep isolation), Android 16 AVF Mobile, Headless VPS/Home Server, and Raspberry Pi Local IoT Robotics, Homestead Automation &amp; Shop Window Display Signage.
-                    </div>
+                    <p style="font-size:0.82rem;color:var(--qh-muted);max-width:40ch;margin:0;line-height:1.6;">
+                        Local-first semantic graph engine and human-centric operating habitat built for dignity, verifiable provenance, and human agency at the edge.
+                    </p>
                 </div>
-                <div class="flex flex-wrap gap-2.5 shrink-0">
-                    <a href="release-matrix.html#debian-native-profiles"
-                       class="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition shadow-lg shadow-rose-900/30">
-                        <i class="fa-brands fa-debian"></i>
-                        <span>Debian .deb / WSL2 .wsl / IoT (6 Profiles)</span>
-                    </a>
-                    <a href="https://github.com/mediaprophet/qualiaDB/releases/tag/v0.0.41.12" target="_blank"
-                       class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition shadow-lg shadow-emerald-900/30">
-                        <i class="fa-brands fa-windows"></i>
-                        <span>v0.0.41.12 Release</span>
-                    </a>
-                    <a href="pqc-suite-showcase.html"
-                       class="px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition shadow-lg shadow-violet-900/30">
-                        <i class="fa-solid fa-shield-halved"></i>
-                        <span>PQC Suite (M1–M5)</span>
-                    </a>
-                    <a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank"
-                       class="px-4 py-2.5 border border-white/20 hover:bg-white/10 text-white rounded-2xl font-semibold text-xs flex items-center gap-x-2 transition">
-                        <i class="fa-brands fa-github"></i>
-                        <span>All Release Assets</span>
-                    </a>
+                <div>
+                    <h3 class="qh-footer-heading">Documentation</h3>
+                    <ul class="qh-footer-list">
+                        <li><a href="capabilities.html">Capabilities Map</a></li>
+                        <li><a href="progress-0.0.41.html">0.0.41 Release Guide</a></li>
+                        <li><a href="manuals/index.html">Manuals</a></li>
+                        <li><a href="api.html">Rust API Reference</a></li>
+                        <li><a href="data-formats.html">Data Formats (.q42 / .10d)</a></li>
+                    </ul>
                 </div>
+                <div>
+                    <h3 class="qh-footer-heading">Standards</h3>
+                    <ul class="qh-footer-list">
+                        <li><a href="manuals/standards/index.html">Standards Index</a></li>
+                        <li><a href="read.html?doc=manuals/standards/human-centric-nomenclature.md">WCTS-0001 Nomenclature</a></li>
+                        <li><a href="manuals/standards/qualia-decentralized-network-fabric/index.html">QDNF Specification</a></li>
+                        <li><a href="zero-heap-compliance.html">Zero-Heap Contract</a></li>
+                        <li><a href="integrity.html">Q42 Integrity &amp; Parity</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="qh-footer-heading">Repository</h3>
+                    <ul class="qh-footer-list">
+                        <li><a href="https://github.com/mediaprophet/qualiaDB" target="_blank" rel="noopener noreferrer">mediaprophet/qualiaDB</a></li>
+                        <li><a href="https://github.com/mediaprophet/qualiaDB/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
+                        <li><a href="release-matrix.html">Release Matrix</a></li>
+                        <li><a href="tests/">Verification Test Suite</a></li>
+                        <li><a href="benchmark.html">Benchmark Hub</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="qh-footer-bottom">
+                <span>Built for dignity. Designed for the edge. Powered by human agency.</span>
+                <span>Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</span>
             </div>
         </div>
+    </footer>
 
-        <!-- LAYER 2: START BY ROLE STRIP (4 CARDS) -->
-        <section class="mb-14" aria-labelledby="start-by-role-heading">
-            <div class="mb-5">
-                <span class="section-kicker bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                    <i class="fa-solid fa-route"></i> Guided Entry Points
-                </span>
-                <h2 id="start-by-role-heading" class="text-2xl sm:text-3xl font-semibold text-white">Start by Role</h2>
-                <p class="text-white/60 text-sm mt-1">Select the path tailored to your technical focus—from interactive browser tours to low-level binary specifications.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                <!-- Role 1 -->
-                <div class="feature-card glass-strong rounded-3xl p-6 border border-emerald-500/30 bg-gradient-to-br from-emerald-950/30 to-slate-900/60 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">01 · Overview &amp; Evaluation</span>
-                            <i class="fa-solid fa-compass text-emerald-400"></i>
-                        </div>
-                        <h3 class="font-semibold text-lg text-white mb-2">New Visitors &amp; Evaluators</h3>
-                        <p class="text-white/70 text-sm mb-4">
-                            Explore guided browser demonstrations, understand the tri-source ecosystem architecture, and inspect verified qualification results across native and WASM targets.
-                        </p>
-                    </div>
-                    <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
-                        <a href="release-showcase-0.0.41.html" class="text-emerald-300">0.0.41 Showcase <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="progress-0.0.41.html" class="text-cyan-300">0.0.41 Architecture <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                    </div>
-                </div>
+    <script>
+        (function initDirectoryFilter() {
+            const tabs = [...document.querySelectorAll('.qh-tab[data-cat]')];
+            const input = document.getElementById('qh-dir-search');
+            const countEl = document.getElementById('qh-dir-count');
+            const emptyEl = document.getElementById('qh-dir-empty');
+            const cards = [...document.querySelectorAll('#qh-dir-grid > a.qh-card[data-cat]')];
+            if (!cards.length) return;
 
-                <!-- Role 2 -->
-                <div class="feature-card glass-strong rounded-3xl p-6 border border-cyan-500/30 bg-gradient-to-br from-cyan-950/30 to-slate-900/60 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">02 · Authoring &amp; Querying</span>
-                            <i class="fa-solid fa-code text-cyan-400"></i>
-                        </div>
-                        <h3 class="font-semibold text-lg text-white mb-2">Application &amp; VibeScript Developers</h3>
-                        <p class="text-white/70 text-sm mb-4">
-                            Write checked VibeScript cells, compile SPARQL/N3/SHACL rules into Webizen bytecode, and integrate with the 66-crate Rust API and JSON-RPC 2.0 MCP server.
-                        </p>
-                    </div>
-                    <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
-                        <a href="vibe/index.html" class="text-emerald-300">VibeScript Hub <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="playground/index.html" class="text-cyan-300">Playground <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="api.html" class="text-white/80">API Docs <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                    </div>
-                </div>
+            let activeCat = 'all';
 
-                <!-- Role 3 -->
-                <div class="feature-card glass-strong rounded-3xl p-6 border border-violet-500/30 bg-gradient-to-br from-violet-950/30 to-slate-900/60 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-bold uppercase tracking-wider text-violet-300">03 · Simulation &amp; Rendering</span>
-                            <i class="fa-solid fa-cubes text-violet-400"></i>
-                        </div>
-                        <h3 class="font-semibold text-lg text-white mb-2">Graphics, 10D Worlds &amp; Physics Engineers</h3>
-                        <p class="text-white/70 text-sm mb-4">
-                            Dive into the pure-Rust Etalon GPU stack, volumetric raymarching, PGA motor skinning, 3D SDF XPBD fracture, Omni-Scale Coordinates, and 3D FDTD electromagnetics.
-                        </p>
-                    </div>
-                    <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
-                        <a href="graphics.html" class="text-violet-300">Graphics &amp; GPU <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="spatial.html" class="text-sky-300">Spatial &amp; OCS <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="compute-engine.html" class="text-cyan-300">Compute <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                    </div>
-                </div>
+            function applyFilter() {
+                const q = (input ? input.value : '').trim().toLowerCase();
+                let visible = 0;
+                for (const card of cards) {
+                    const catOk = activeCat === 'all' || card.dataset.cat === activeCat;
+                    const textOk = !q || card.textContent.toLowerCase().includes(q) || (card.getAttribute('href') || '').toLowerCase().includes(q);
+                    const show = catOk && textOk;
+                    card.hidden = !show;
+                    if (show) visible += 1;
+                }
+                if (countEl) countEl.textContent = `${visible} / ${cards.length}`;
+                if (emptyEl) emptyEl.hidden = visible !== 0;
+            }
 
-                <!-- Role 4 -->
-                <div class="feature-card glass-strong rounded-3xl p-6 border border-amber-500/30 bg-gradient-to-br from-amber-950/30 to-slate-900/60 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">04 · Protocols &amp; Binary Specs</span>
-                            <i class="fa-solid fa-shield-halved text-amber-400"></i>
-                        </div>
-                        <h3 class="font-semibold text-lg text-white mb-2">Identity, Cryptography &amp; Network Architects</h3>
-                        <p class="text-white/70 text-sm mb-4">
-                            Inspect the Four-Plane Identifier Fabric, 384-bit QSR source routing, CSCP SHA-384 encrypted sessions, and the <code>.q42</code> v4 Unified Volume binary layout.
-                        </p>
-                    </div>
-                    <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
-                        <a href="qdnf.html" class="text-emerald-300">QDNF Fabric <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="human-centric-authoring.html" class="text-amber-300">Identity Planes <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                        <a href="data-formats.html" class="text-cyan-300">.q42 v4 Spec <i class="fa-solid fa-arrow-right text-xs"></i></a>
-                    </div>
-                </div>
-            </div>
-        </section>
+            tabs.forEach((tab) => {
+                tab.addEventListener('click', () => {
+                    activeCat = tab.dataset.cat || 'all';
+                    tabs.forEach((t) => {
+                        const on = t === tab;
+                        t.classList.toggle('active', on);
+                        t.setAttribute('aria-selected', on ? 'true' : 'false');
+                    });
+                    applyFilter();
+                });
+            });
 
-        <!-- LAYER 3: UPDATED 0.0.41 CAPABILITY GRID -->
-        <section class="mb-14" aria-labelledby="new-in-041-heading">
-            <div class="mb-5">
-                <span class="section-kicker bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                    <i class="fa-solid fa-bolt"></i> Release 0.0.41 Core Pillars
-                </span>
-                <h2 id="new-in-041-heading" class="text-2xl sm:text-3xl font-semibold text-white">0.0.41 Architectural Capabilities</h2>
-                <p class="text-white/60 text-sm mt-1">Completed capabilities across unified binary volumes, four-plane identity separation, relativistic cosmic coordinates, pure-Rust GPU simulation, and 384-bit network routing.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                <!-- Pillar A: .q42 v4 Unified Volumes & 5-Field NQuin Parity -->
-                <a href="data-formats.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/40 bg-gradient-to-br from-cyan-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-300">.q42 v4 Volumes &amp; NQuin Parity</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Q42 v4</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        5-field <code>NQuin</code> XOR parity (including <code>metadata</code>), <code>PCAT</code> length-prefixed prose catalogue, namespaced <code>Q42LEX</code> v4 demand-paged lexicon, Sanctuary vs. Commons publication gates, and <code>ExactnessProfile</code> with 256-bit Chinese Remainder Theorem (CRT) exact reconstruction.
-                    </p>
-                </a>
-
-                <!-- Pillar B: Four-Plane Identifier Fabric -->
-                <a href="human-centric-authoring.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/40 bg-gradient-to-br from-emerald-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">Four-Plane Identifier Fabric</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">IDF-01–05</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Cryptographic separation across <code>Entity</code>, <code>Claim</code>, <code>Handle</code>, and <code>Instrument</code> planes enforced by the <code>F5</code>/<code>F6</code> anti-feature firewall. Side-by-side resolution for <code>did:q42:</code> topological pointers, <code>did:webizen:</code> rights-bearing entities, and <code>did:qi:</code> network handles.
-                    </p>
-                </a>
-
-                <!-- Pillar C: Omni-Scale Coordinate System (OCS) & 10D Containers -->
-                <a href="spatial.html" class="feature-card glass-strong rounded-3xl p-6 block border border-sky-500/40 bg-gradient-to-br from-sky-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-sky-300">Omni-Scale Coordinates &amp; 10D</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">OCS-10–13</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        <code>USRI</code> and 64-byte <code>CB-USRI</code> addresses, 27 cosmic opcodes, exact Lorentz boosts, IAU 2006/2000B <code>ICRS → ITRS</code> frame transforms, flat &Lambda;CDM Gauss–Kronrod <em>G</em><sub>7</sub>/<em>K</em><sub>15</sub> comoving distances, plus <code>Container10D</code>, <code>M64</code>, <code>EMF64</code>, and Semantic QEM mesh decimation.
-                    </p>
-                </a>
-
-                <!-- Pillar D: Etalon Pure-Rust GPU, Physics & Audio Stack -->
-                <a href="graphics.html" class="feature-card glass-strong rounded-3xl p-6 block border border-violet-500/40 bg-gradient-to-br from-violet-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-violet-300">Etalon GPU, Physics &amp; Audio</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">ETALON STACK</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Powered by <code>wgpu 30.0.0-etalon</code>: volumetric raymarching, PGA motor dual-quaternion skinning with ABSM and Two-Bone/FABRIK IK, substepped 3D SDF XPBD stress-cleavage fracture, 3D FDTD CFL electromagnetic grids, Holosonic HRTF spatial audio, and <code>etalon-wgsl-forge</code>.
-                    </p>
-                </a>
-
-                <!-- Pillar E: QDNF Human-Centric Network Fabric & 384-Bit QSR -->
-                <a href="qdnf.html" class="feature-card glass-strong rounded-3xl p-6 block border border-amber-500/40 bg-gradient-to-br from-amber-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-amber-300">QDNF &amp; 384-Bit QSR Routing</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">NET-18–23</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        384-bit radix-16 Qualia Source Routing (QSR), Bellman–Ford dual shortest-path witness verification, <code>SHA-384</code>/<code>HKDF-SHA384</code> <code>CSCP</code> authenticated sessions, chunk-to-SuperBlock <code>.q42</code> replication, a 40-scenario egress policy matrix, and in-tree <a href="qbdl-streaming.html" class="text-amber-200 underline">QBDL mixed-HMC streaming</a> (many entries per family, Q42 HTTP Range).
-                    </p>
-                </a>
-
-                <!-- Pillar F: 0.0.41 Tri-Source Architecture & Release Guide -->
-                <a href="progress-0.0.41.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/40 bg-gradient-to-br from-cyan-950/40 via-emerald-950/30 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-200">0.0.41 Tri-Source Architecture</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">0.0.41 GUIDE</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Explore how <code>qualiaDB</code> (semantic graph &amp; governance), <code>etalon</code> (GPU, physics &amp; tensor execution), and <code>vibe-script</code> (checked language &amp; editor tooling) compose into a unified, verified ecosystem.
-                    </p>
-                </a>
-
-                <!-- Pillar PQC: Comprehensive Post-Quantum Cryptography Suite (M1-M5) -->
-                <a href="pqc-suite-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/45 bg-gradient-to-br from-emerald-950/45 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">Post-Quantum Cryptography (M1–M5)</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">PQC-1..10</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Full FIPS 203 (<code>ML-KEM-512/768/1024</code>), FIPS 204 (<code>ML-DSA</code> + <code>HashML-DSA</code>), FIPS 205 (<code>SLH-DSA</code>), X-Wing &amp; CNSA 2.0 Hybrid KEM, <code>CRY-02</code> PQ Handshake (no 0-RTT), RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, <code>pq_sd</code> selective disclosure, and transparent <code>zk_pq</code> STARKs — with 48-byte zero-heap sidecar handles.
-                    </p>
-                </a>
-
-                <!-- Pillar Anchors: Visual, Physical (S1-S6), Biometric (BioSeal) & EMF Anchors -->
-                <a href="visual-physical-anchors.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/45 bg-gradient-to-br from-cyan-950/45 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-300">Visual, Physical &amp; Biometric Anchors</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">v0.5.1 · WP-00..11</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        <code>#![no_std]</code> <code>CA-Polar(256,112)</code> SCL-8 (<code>6.03 KiB</code> stack, <code>120/256</code> scratch erasures), <code>S1–S6</code> 3D-printed carriers, <code>mmap</code> 12-bit <code>KAnonShardView</code> (<em>k</em> &ge; 1,024, 0 B heap), cancelable LWE <code>BioSeal</code>, &lt; 30 ms Live Photon-Loop anti-deepfake shield, and SHACL Natural-Order Jurisprudence.
-                    </p>
-                </a>
-
-                <!-- Pillar Benchmarks: Dec 2026 Comparative & Zero-Heap Benchmarks -->
-                <a href="comparative_benchmarks.html" class="feature-card glass-strong rounded-3xl p-6 block border border-amber-500/45 bg-gradient-to-br from-amber-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-amber-300">Comparative &amp; Zero-Heap Benchmarks</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">DEC 2026 TELEMETRY</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Schema.org 30.0 <code>.q42</code>: <strong>2.65 ms</strong> ingest, <strong>7.11 MB</strong> RSS, <strong>23 ns</strong> point p50, <strong>33 ns</strong> two-hop p50 (12.3&times; faster &amp; 7.5&times; leaner than Oxigraph), plus WordNet 3.1, Platform Suite, and zero-heap PQC/Polar-256 microbenchmarks.
-                    </p>
-                </a>
-
-                <!-- Pillar H: Neuro-Symbolic Physical & Compute Synthesis v3.0 (0.0.41.8) -->
-                <a href="neuro-symbolic-synthesis.html" class="feature-card glass-strong rounded-3xl p-6 block border border-violet-500/45 bg-gradient-to-br from-violet-950/45 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-violet-300">Neuro-Symbolic Synthesis v3.0</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">0.0.41.8 · NS-WP1..6</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Single-source Rust-WGSL <code>AbiStructSchema</code>, <code>etalon-forge</code> SLM aliasing (<code>55,296 → 16,384 B</code>), SHACL physical verifier + <code>EGraphArena</code>, cascaded <code>.q42</code> decode, <code>818 ns</code> <code>#![no_std]</code> RLVR scorer, Poet Live Polish (<code>0</code> PSO hitches), checkpointed adjoint IR (<code>120 → 37</code> VGPRs, <code>2 → 6</code> waves/SIMD), and <strong>5/5 <code>synth-audit</code> tracks PASS</strong>.
-                    </p>
-                </a>
-
-                <!-- Pillar I: Characterized Place (STEP) & Form (STEM-E) Synthesis (0.0.41.8) -->
-                <a href="characterized-place-synthesis.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/45 bg-gradient-to-br from-emerald-950/45 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">Characterized Place (STEP) &amp; Form (STEM-E)</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">22ND MODALITY</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Non-collapsible slow variables and irreversible loss via <code>modalities/accrual.rs</code>, 18 EcoPunk continuum capabilities, 39 IntentEco biosphere species Characterized Forms (<code>STEM-E</code>) + 14 Qualia Poiesis Engineered Twins (<code>HOLO 0x0306</code>), and 17-system anatomical Characterized Forms.
-                    </p>
-                </a>
-
-                <!-- Pillar J: Cross-Stack Optimisations & Capabilities Map (0.0.41.8) -->
-                <a href="capabilities.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/45 bg-gradient-to-br from-cyan-950/45 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-200">0.0.41.8 Optimisations &amp; Map</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">WAVE 1–4 COMPLETE</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        <code>32 B</code> VibeScript <code>Value</code> (from <code>104 B</code>), 8-crate <code>qualia-core-db</code> split (<code>-58,105</code> LOC across 66 workspace crates), unified 7-repo single-rev <code>Cargo.lock</code> pins, and <code>1.89&times;</code>/<code>2.06&times;</code> fused INT4/INT8 CPU microbench (<code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code>). Explore all domains with explicit evidence badges.
-                    </p>
-                </a>
-
-                <!-- Pillar G: 6 Canonical Debian Native Profiles, WSL2/Lima Second-OS & Local IoT Stewardship -->
-                <a href="release-matrix.html#debian-native-profiles" class="feature-card glass-strong rounded-3xl p-6 block border border-rose-500/40 bg-gradient-to-br from-rose-950/40 via-slate-900/60 to-zinc-900/60 md:col-span-2 lg:col-span-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <div class="font-semibold text-xl text-rose-200"><i class="fa-brands fa-debian text-rose-400 mr-2"></i>Six Canonical Debian Native Profiles, WSL2/Lima Second-OS &amp; Local IoT Stewardship</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">DEBIAN BOOKWORM · GLIBC &ge; 2.36</span>
-                    </div>
-                    <p class="text-white/80 text-sm leading-relaxed">
-                        Built natively on <code>debian:bookworm</code> with pure <code>aether-native</code> + <code>etalon</code> Vulkan/GLES (zero <code>libwebkit2gtk</code>): <code>webizen-native-host</code> (VPS/Home Server), <code>webizen-native-desktop</code> (Bare-Metal Workstation &amp; Synth Studio), <code>webizen-native-subsystem</code> (Windows 11 WSL2 <code>.wsl</code> &amp; macOS Lima Second-OS Appliance with <code>ext4.vhdx</code> Sanctuary mount guard rejecting <code>/mnt/c</code>), <code>webizen-native-mobile</code> (Android 16 AVF <code>pKVM</code> &amp; Mobian), <code>webizen-native-iot-headless</code> (Raspberry Pi robotics &amp; homestead automation hubs with GPIO/PWM/I2C/SPI/Modbus/CAN bus actuation), and <code>webizen-native-iot-display</code> (retail shop window display advertising &amp; interactive holographic kiosks enforcing QECP <code>collect != activate</code>).
-                    </p>
-                </a>
-            </div>
-        </section>
-
-        <!-- LAYER 4: WORKBENCHES, EXPLORERS & ARCHIVES -->
-        <section aria-labelledby="workbenches-heading">
-            <div class="mb-5">
-                <span class="section-kicker bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                    <i class="fa-solid fa-flask"></i> Workbenches, Reference &amp; Archives
-                </span>
-                <h2 id="workbenches-heading" class="text-2xl sm:text-3xl font-semibold text-white">Interactive Laboratories &amp; Documentation</h2>
-                <p class="text-white/60 text-sm mt-1">Run browser-native WebAssembly engines, inspect benchmarks, test 22 logical modalities (incl. Accrual), or browse previous milestone records.</p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                <a href="vibe/index.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/30 bg-gradient-to-br from-emerald-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">VibeScript (vibe-0.03)</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">VBC1 BYTECODE</span>
-                    </div>
-                    <p class="text-white/80 text-sm">Pure functional core with explicit <code>effect fn</code> boundaries, reusable <code>CompiledCell</code> compilation, value-producing <code>if-else</code> expressions, and 18 EcoPunk continuum capabilities.</p>
-                </a>
-
-                <a href="semantic-instruments.html" class="feature-card glass-strong rounded-3xl p-6 block border border-violet-500/40 bg-gradient-to-br from-violet-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-violet-300">Semantic Instruments</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">SI-01–SI-12</span>
-                    </div>
-                    <p class="text-white/80 text-sm">Inspectable computational instruments with explicit dependency manifests, bounded reference execution, and cryptographically auditable execution receipts.</p>
-                </a>
-
-                <a href="prompt-precision.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/40 bg-gradient-to-br from-cyan-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-300">Prompt Precision</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">SPEC &amp; MATH</span>
-                    </div>
-                    <p class="text-white/80 text-sm">Deterministic 6-zone token algebra ($B_{total}$), zero-heap byte layout emitters, 14 cross-cutting invariants, and <code>ModelPrecisionOptimizer</code> strategies B0 through B5.</p>
-                </a>
-
-                <a href="wasm-engine.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/30">
-                    <div class="font-semibold text-xl mb-2 text-cyan-200">WASM Engine Profiles</div>
-                    <p class="text-white/70 text-sm">Inspect the three browser WebAssembly bundles and their strict size gates: Ontology MCP (800 KiB raw / 260 KiB gzip) and full Portal &amp; Playground engines (16 MiB raw / 4 MiB gzip).</p>
-                </a>
-
-                <a href="qdnf-status.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/30">
-                    <div class="font-semibold text-xl mb-2 text-cyan-200">QDNF Implementation Matrix</div>
-                    <p class="text-white/70 text-sm">Component-by-component verification status for QLink, DNI, QSR 384-bit routing, QResolve, QPolicy 40-scenario egress checks, CSCP sessions, and QSync replication.</p>
-                </a>
-
-                <a href="qbdl-streaming.html" class="feature-card glass-strong rounded-3xl p-6 block border border-amber-500/30 bg-gradient-to-br from-amber-950/40 to-slate-900/60">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-amber-200">QBDL Mixed HMC Streaming</div>
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">IN-TREE SOURCE</span>
-                    </div>
-                    <p class="text-white/70 text-sm">Selective, governed streaming of a heterogeneous QBDL-profile Hyper Media Container over QDNF: many entries per family, Q42 HTTP Range, native IPC, HTTP, and WSS. ProtectedSession 17/17; Wave 3 cargo next.</p>
-                </a>
-
-                <a href="release-matrix.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/20">
-                    <div class="font-semibold text-xl mb-2 text-emerald-200">Qualia · Webizen · Poet Matrix</div>
-                    <p class="text-white/70 text-sm">Complete 0.0.41 product map and distribution guide covering native CLI binaries, signed desktop installers, browser WASM engines, and P64 model containers.</p>
-                </a>
-
-                <a href="benchmark.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Benchmark Hub</div>
-                    <p class="text-white/70 text-sm">Reproducible telemetry across VibeScript execution clocks, Schema.org 30.0 graph queries, zero-heap geometry builders, and WebGPU compute kernels.</p>
-                </a>
-
-                <a href="playground/compare.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">RDF ↔ .q42 Comparator</div>
-                    <p class="text-white/70 text-sm">Compare standard Turtle, N-Triples, and JSON-LD payloads against binary <code>.q42</code> v4 volumes to measure compression ratios and zero-copy parse throughput.</p>
-                </a>
-
-                <a href="universe.html" class="feature-card glass-strong rounded-3xl p-6 block border border-indigo-500/30">
-                    <div class="font-semibold text-xl mb-2">Knowledge Universe</div>
-                    <p class="text-white/70 text-sm">Interactive celestial map of bundled knowledge volumes—exploring W3C, Schema.org, FIBO, WordNet, Yale Bright Star Catalogue, and CODATA physical constants.</p>
-                </a>
-
-                <a href="ontology.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Ontology Browser</div>
-                    <p class="text-white/70 text-sm">Explore bundled vocabulary volumes directly in the browser through HTTP Range demand-paging and <code>Q42LEX</code> v4 namespaced lexicon reconstruction.</p>
-                </a>
-
-                <a href="modalities-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Modalities Observatory</div>
-                    <p class="text-white/70 text-sm">Interactive verification of all 22 logical modalities (incl. Accrual)—including deontic, epistemic, temporal LTL, paraconsistent, ASP, Allen interval algebra, SHACL, N3, and slow-variable loss.</p>
-                </a>
-
-                <a href="playground/index.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Interactive Playground</div>
-                    <p class="text-white/70 text-sm">Compile SPARQL and N3 rules into Webizen VM bytecode, validate SHACL shapes, and inspect 48-byte <code>NQuin</code> bit layouts in real time.</p>
-                </a>
-
-                <a href="science-playground.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Sciences &amp; Math Playground</div>
-                    <p class="text-white/70 text-sm">Run Clifford geometric algebra, Runge–Kutta ODE integrators, MCMC thermodynamics, clinical risk scores, and sequence alignment in-browser via WASM.</p>
-                </a>
-
-                <a href="edge-llm.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Edge LLM Hub</div>
-                    <p class="text-white/70 text-sm">Explore 64-byte aligned <code>P64</code> weight containers, Phase 8 bifurcated inference, and Sentinel-governed local token generation.</p>
-                </a>
-
-                <a href="online-llm-demo.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Online LLM Demo</div>
-                    <p class="text-white/70 text-sm">Execute compact language models directly in your browser using Qualia WASM, WebGPU acceleration, and Origin Private File System (OPFS) caching.</p>
-                </a>
-
-                <a href="playground/anatomy.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">3D Anatomy (WebGPU)</div>
-                    <p class="text-white/70 text-sm">Stream HuBMAP/CCF reference organ meshes from binary <code>.hmc</code> volumes with interactive anatomical selection and cross-platform WebGPU rendering.</p>
-                </a>
-
-                <a href="values-credentials.html#epistemic-provenance-workbench" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Epistemic Provenance &amp; Decay</div>
-                    <p class="text-white/70 text-sm">Interactive 7-tier <code>EpistemicTier</code>, 52-variant <code>q42m:*</code> <code>ObservationMethod</code>, 4-axis half-life decay, and <code>SensitivityClass::Restricted</code> sealing.</p>
-                </a>
-
-                <a href="scientific-computing.html#anatomical-calibration-kinematics" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Anatomical Calibration &amp; Kinematics</div>
-                    <p class="text-white/70 text-sm">3-Stage SSDM + NRICP + Harmonic/TPS (<code>det(J)&gt;0</code>), <code>SKL2</code> v2 64B, 24-joint <code>FaunaRig</code>, and Etalon Regimes I–V solvers.</p>
-                </a>
-
-                <a href="data-formats.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Binary Containers (.10d / .m64 / .emf)</div>
-                    <p class="text-white/70 text-sm">64-byte cache-line-aligned <code>SKL2</code> v2, <code>M64BioTissueRecord</code> (Mode <code>0x05</code>), <code>Q42EMF64</code>, and <code>Q42QAC64</code> layouts.</p>
-                </a>
-
-                <a href="vision-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Qualia-Vision Observatory</div>
-                    <p class="text-white/70 text-sm">Real-time rPPG cardiac/respiration extraction, liveness PAD, and interactive physiological waveform inspection.</p>
-                </a>
-
-                <a href="audio-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Qualia-Audio &amp; Spatial HRTF</div>
-                    <p class="text-white/70 text-sm">Binaural HRTF, Ambisonics, acoustic feature extraction, and VibeScript audio synthesis.</p>
-                </a>
-
-                <a href="hypermedia-studio.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Hypermedia Studio (1,300 Morphisms)</div>
-                    <p class="text-white/70 text-sm">84-category / 1,300-morphism (150 seed + 1,150 expansion, 3,900 NQuin48 triples, 63 QUDT v3.5.3 units) Synth v0.0.41.35 &amp; Hypermedia catalog including SDFB cutaways, SKL2 motion, S1–S6 anchor carriers, UTF-8/UTF-16 GeoTIFF/COG/JPEG2000, and biological calibration.</p>
-                </a>
-
-                <a href="domains-solvers.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Life-Domains &amp; Solver Dispatch</div>
-                    <p class="text-white/70 text-sm">Explore QualiaDB domain engines, specialized libraries, and deterministic solver dispatch.</p>
-                </a>
-
-                <a href="api.html" class="feature-card glass-strong rounded-3xl p-6 block">
-                    <div class="font-semibold text-xl mb-2">Rust API Reference</div>
-                    <p class="text-white/70 text-sm">Complete <code>rustdoc</code> documentation across the 66-crate workspace: Core DB (+8 extracted crates), Webizen VM, Etalon GPU bridges, Geospatial, Simulation, v2.5 Bio-PoUW/Guilds/CashVM, <code>.p64</code> v5.0 runtime, and MCP.</p>
-                </a>
-
-                <a href="progress-0.0.41.html#release-0-0-41-8" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/40 hover:border-emerald-400/70">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">0.0.41.8 Wave 1–4 Complete</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">LATEST</span>
-                    </div>
-                    <p class="text-white/70 text-sm">Neuro-Symbolic Synthesis v3.0 (<code>NS-WP1</code>–<code>NS-WP6</code>, 5/5 <code>synth-audit</code> PASS), Characterized Place (STEP) &amp; Form (STEM-E) Synthesis + Accrual Modality, <code>32 B</code> VibeScript <code>Value</code>, 8-crate <code>qualia-core-db</code> split (<code>-58,105</code> LOC), unified 7-repo <code>Cargo.lock</code> pins, and <code>818 ns</code> <code>#![no_std]</code> RLVR scorer.</p>
-                </a>
-
-                <a href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/25 hover:border-emerald-400/50">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-200">0.0.41.7 Release Report</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">0.0.41.7</span>
-                    </div>
-                    <p class="text-white/70 text-sm">QualiaDB v2.5 (24-round Poseidon-M31 RLN-ZK, Bio-PoUW guilds, CashVM 70/20/10), Multi-Host <code>.p64</code> v5.0, Synth <code>v0.0.41.35</code> (1,300 morphisms), UTF-8/UTF-16 GeoTIFF/BigTIFF/COG/JPEG2000, <code>QMSH v2</code>, <code>MAT6</code>, and <code>O(delta)</code> GPU slot residency (39.4 FPS WebGL2 / 33.8 FPS WebGPU).</p>
-                </a>
-
-                <a href="progress-0.0.40.html" class="feature-card glass-strong rounded-3xl p-6 block border border-white/10 hover:border-emerald-500/30">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-200">0.0.40 Milestone</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">BASELINE</span>
-                    </div>
-                    <p class="text-white/70 text-sm">Semantic Instruments Studio Bay, 5-station Desktop Habitat, 6-domain <code>qualia-sim</code> multi-physics, <code>qualia-geospatial</code>, and <code>qualia-mcp</code> JSON-RPC 2.0 server.</p>
-                </a>
-
-                <a href="progress-0.0.39.html" class="feature-card glass-strong rounded-3xl p-6 block border border-white/10 hover:border-cyan-500/30">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-cyan-200">0.0.39 Milestone</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">ARCHIVE</span>
-                    </div>
-                    <p class="text-white/70 text-sm">Interactive Token Budget Simulator, Automated Model Precision Optimization (B0–B5), and NLP evaluation substrate under the 42 MB Sentinel.</p>
-                </a>
-
-                <a href="progress-0.0.38.html" class="feature-card glass-strong rounded-3xl p-6 block border border-white/10 hover:border-violet-500/30">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-white/80">0.0.38 Milestone</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">ARCHIVE</span>
-                    </div>
-                    <p class="text-white/70 text-sm">Human-first Directory, CSCP encrypted Mail, open vocabulary pack catalogue, and cryptographic separation between network handle revocation and personal identity.</p>
-                </a>
-
-                <a href="progress-0.0.37.html" class="feature-card glass-strong rounded-3xl p-6 block border border-white/10 hover:border-white/20">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-white/70">0.0.37 Milestone</div>
-                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">ARCHIVE</span>
-                    </div>
-                    <p class="text-white/55 text-sm">WASM-safe portal engine architecture, three-tier WebAssembly package budget enforcement, and comparative benchmark telemetry.</p>
-                </a>
-            </div>
-        </section>
-
-        <div class="mt-12 text-center text-white/50 text-sm">
-            <p>Built for dignity. Designed for the edge. Powered by human agency.</p>
-            <p class="mt-2 text-xs text-white/40">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
-        </div>
-    </div>
+            input?.addEventListener('input', applyFilter);
+            applyFilter();
+        })();
+    </script>
 
     <script type="module">
         import { bindEngineBadge } from './js/qualia-wasm-runtime.js';
 
-        bindEngineBadge('wasm-text').then(ver => {
+        bindEngineBadge('wasm-text').then((ver) => {
             const dot = document.getElementById('wasm-dot');
             const badge = document.getElementById('wasm-badge');
+            const text = document.getElementById('wasm-text');
+            if (!dot || !badge || !text) return;
             if (ver) {
-                dot.className = 'w-2 h-2 rounded-full bg-cyan-400';
-                document.getElementById('wasm-text').textContent = `WASM v${ver}`;
-                badge.className = 'flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20';
+                dot.style.background = '#22d3ee';
+                text.textContent = `WASM v${ver}`;
+                badge.classList.add('is-wasm-online');
             } else {
-                dot.className = 'w-2 h-2 rounded-full bg-slate-500';
-                document.getElementById('wasm-text').textContent = 'WASM offline';
+                dot.style.background = '#64748b';
+                text.textContent = 'WASM offline';
+                badge.classList.remove('is-wasm-online');
             }
+        }).catch(() => {
+            const text = document.getElementById('wasm-text');
+            if (text) text.textContent = 'WASM offline';
         });
     </script>
     <script>
         async function checkDaemon() {
+            const dot = document.getElementById('daemon-dot');
+            const badge = document.getElementById('daemon-badge');
+            const text = document.getElementById('daemon-text');
+            if (!dot || !badge || !text) return;
             try {
-                const res = await fetch('http://localhost:4242/health', { signal: AbortSignal.timeout(2000) });
+                const res = await fetch('http://localhost:4242/health', { signal: AbortSignal.timeout(1500) });
                 if (res.ok) {
                     const d = await res.json();
-                    document.getElementById('daemon-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-                    document.getElementById('daemon-text').textContent = `Daemon v${d.version} • Active`;
-                    document.getElementById('daemon-badge').className =
-                        'flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+                    dot.style.background = '#34d399';
+                    text.textContent = `Daemon v${d.version}`;
+                    badge.classList.add('is-daemon-online');
+                    return;
                 }
-            } catch(e) {
-                document.getElementById('daemon-dot').className = 'w-2 h-2 rounded-full bg-slate-500';
-                document.getElementById('daemon-text').textContent = 'Daemon Offline';
-            }
+            } catch (_) { /* expected offline on static preview */ }
+            dot.style.background = '#64748b';
+            text.textContent = 'Daemon offline';
+            badge.classList.remove('is-daemon-online');
         }
         window.addEventListener('DOMContentLoaded', checkDaemon);
     </script>
