@@ -95,6 +95,8 @@ pub struct HmcLoopBound {
 pub struct HmcProgramSummary {
     pub container_id: String,
     pub instructions: u32,
+    /// Inter-procedural DAG worst-case instruction estimate populated by `scan_shader_or_vibe_source`.
+    pub worst_case_instructions: Option<u32>,
     pub nesting_depth: u32,
     pub workgroup_bytes: u32,
     pub loops: Vec<HmcLoopBound>,
@@ -166,8 +168,13 @@ pub(crate) fn verify_hmc_quota_inner(
         }
         bounds.push(bound);
     }
-    let estimated = if let Some(wc) = scanned_wc_cost {
-        wc.max(program.instructions)
+    let estimated = if let Some(wc) = scanned_wc_cost.or(program.worst_case_instructions) {
+        if wc < program.instructions {
+            return Err(HmcSandboxError::InvalidSummary {
+                detail: "worst_case_instructions must be >= instructions".into(),
+            });
+        }
+        wc
     } else {
         // Sort descending and sum products of `nesting_depth`-sized chunks for a conservative multiplier.
         bounds.sort_unstable_by(|a, b| b.cmp(a));

@@ -252,7 +252,7 @@ fn main() {
         // #9: conservative chunk-product multiplication + clean checked_mul overflow.
         let mut q = quota(&[]); q.max_static_loop_bound = 16_000; q.max_instructions = HARD_MAX_INSTRUCTIONS;
         let mul_ovf = HmcProgramSummary {
-            container_id: q.container_id.clone(), instructions: HARD_MAX_INSTRUCTIONS, nesting_depth: 1, workgroup_bytes: 0,
+            container_id: q.container_id.clone(), instructions: HARD_MAX_INSTRUCTIONS, worst_case_instructions: None, nesting_depth: 1, workgroup_bytes: 0,
             loops: vec![HmcLoopBound { label: "l0".into(), static_bound: Some(5000), shape_derived: false }],
             buffer_accesses: vec![], prov_header: hdr(),
         };
@@ -285,7 +285,7 @@ fn main() {
     fn buffer_escapes_injections_and_comment_string_non_false_positives() {
         let q = quota(&["local_buf"]);
         let foreign = HmcProgramSummary {
-            container_id: q.container_id.clone(), instructions: 4, nesting_depth: 0, workgroup_bytes: 0, loops: vec![],
+            container_id: q.container_id.clone(), instructions: 4, worst_case_instructions: None, nesting_depth: 0, workgroup_bytes: 0, loops: vec![],
             buffer_accesses: vec![HmcBufferAccess { buffer_name: "local_buf".into(), owner_container_id: "hmc:other".into(), mode: HmcBufferAccessMode::Read }],
             prov_header: hdr(),
         };
@@ -362,7 +362,67 @@ fn main() {
         for ts in ["// ok\u{202E}bad\n", "/* ok\u{202E}bad */", "fn main() { let s = \"\u{202E}\"; }", "/* \0 */"] {
             assert!(matches!(attach_dc_prov_header(ts, &h, &q), Err(HmcSandboxError::InvalidSource { .. })), "{ts:?}");
         }
-        let huge = "a".repeat(MAX_SOURCE_BYTES + 1);
+        let huge = "a".repeat(MAX_SOURCE_BYTES + header::MAX_CANONICAL_HEADER_BYTES + 1);
         assert!(matches!(verify_dc_prov_wgsl_header(&huge), Err(HmcSandboxError::SourceTooLarge { .. })));
+    }
+
+    #[test]
+    fn round3_findings_1_to_6_regressions() {
+        let (q, h) = (quota(&["albedo_in", "radiance_out"]), hdr());
+        // #1: two-step public API avoids double-multiplication and enforces DAG cost.
+        let s_valid = scan_shader_or_vibe_source(valid_wgsl(), &q.container_id, h.clone()).unwrap();
+        assert!(s_valid.worst_case_instructions.is_some());
+        assert!(verify_hmc_quota(&q, &s_valid).is_ok());
+        let mut q_big = quota(&[]); q_big.max_static_loop_bound = 200; q_big.max_instructions = 5_000;
+        let xfn = "fn f() { for (var j = 0u; j < 100u; j += 1u) { let x = 1u; } }\nfn main() { for (var i = 0u; i < 100u; i += 1u) { f(); } }";
+        let s_xfn = scan_shader_or_vibe_source(xfn, &q_big.container_id, h.clone()).unwrap();
+        assert!(matches!(verify_hmc_quota(&q_big, &s_xfn), Err(HmcSandboxError::InstructionLimitExceeded { estimated, limit: 5_000 }) if estimated >= 10_000));
+        let mut cdag = String::from("fn f0() { let x = 1u; }\n");
+        for k in 1..=25 { cdag.push_str(&format!("fn f{k}() {{ f{}(); f{}(); }}\n", k - 1, k - 1)); }
+        let s_cdag = scan_shader_or_vibe_source(&cdag, &q.container_id, h.clone()).unwrap();
+        assert!(matches!(verify_hmc_quota(&q, &s_cdag), Err(HmcSandboxError::InstructionLimitExceeded { estimated, .. }) if estimated > HARD_MAX_INSTRUCTIONS));
+        for k in 26..=31 { cdag.push_str(&format!("fn f{k}() {{ f{}(); f{}(); }}\n", k - 1, k - 1)); }
+        assert!(matches!(scan_shader_or_vibe_source(&cdag, &q.container_id, h.clone()), Err(HmcSandboxError::InstructionOverflow)));
+        let bogus_sum = HmcProgramSummary { worst_case_instructions: Some(1), instructions: 10, nesting_depth: 0, workgroup_bytes: 0, loops: vec![], buffer_accesses: vec![], container_id: q.container_id.clone(), prov_header: h.clone() };
+        assert!(matches!(verify_hmc_quota(&q, &bogus_sum), Err(HmcSandboxError::InvalidSummary { .. })));
+
+        // #2: assignment-form for-loops rejected (prevents outer pointer / callee counter mutation).
+        for bad in [
+            "fn main() { var i = 0u; let p = &i; for (i = 0u; i < 4u; i += 1u) { *p = 0u; } }",
+            "var<private> i: u32 = 0u; fn reset() { i = 0u; } fn main() { for (i = 0u; i < 4u; i += 1u) { reset(); } }",
+        ] {
+            assert!(matches!(attach_dc_prov_header(bad, &h, &quota(&[])), Err(HmcSandboxError::UnboundedLoop { .. })), "{bad}");
+        }
+
+        // #3: top-level loop calling a looped function folds into worst-case cost.
+        for top in [
+            "fn f() { for (var j = 0u; j < 100u; j += 1u) { let x = 1u; } }\nfor i in 0..100 { f(); }",
+            "fn f() { for (var j = 0u; j < 100u; j += 1u) { let x = 1u; } }\nfor (var i = 0u; i < 100u; i += 1u) { f(); }",
+        ] {
+            assert!(matches!(attach_dc_prov_header(top, &h, &q_big), Err(HmcSandboxError::InstructionLimitExceeded { estimated, limit: 5_000 }) if estimated >= 10_000), "{top}");
+        }
+
+        // #4: nested/multi-line/unterminated block comments and unclosed quote against verify_dc_prov_wgsl_header.
+        let hdr_txt = emit_dc_prov_wgsl_header(&h).unwrap();
+        for bad_body in [
+            "/* ok /* dcterms:title: spoof */ */",
+            "/* ok\ndcterms:title: spoof */",
+            "/* dcterms:title: spoof",
+            "\"// dcterms:title: spoof",
+        ] {
+            let signed = format!("{hdr_txt}// prov:sourceDigest: sha256:{}\n\n{bad_body}", crate::crypto::sha256_hex(bad_body.as_bytes()));
+            assert!(matches!(verify_dc_prov_wgsl_header(&signed), Err(HmcSandboxError::MalformedHeader { .. })), "{bad_body:?}");
+        }
+
+        // #5: empty-body nested loop amplification charged via cur_mult * bound.
+        let empty_nested = "fn f() { for (var j = 0u; j < 100u; j += 1u) {} }\nfn main() { for (var i = 0u; i < 100u; i += 1u) { f(); } }";
+        assert!(matches!(attach_dc_prov_header(empty_nested, &h, &q_big), Err(HmcSandboxError::InstructionLimitExceeded { estimated, limit: 5_000 }) if estimated >= 10_000));
+
+        // #6: exact MAX_SOURCE_BYTES body round-trips cleanly through attach + verify.
+        let prefix = "fn main() {}\n// ";
+        let max_src = format!("{prefix}{}", "x".repeat(MAX_SOURCE_BYTES - prefix.len()));
+        assert_eq!(max_src.len(), MAX_SOURCE_BYTES);
+        let ann_max = attach_dc_prov_header(&max_src, &h, &quota(&[])).unwrap();
+        assert_eq!(verify_dc_prov_wgsl_header(&ann_max).unwrap(), h);
     }
 }

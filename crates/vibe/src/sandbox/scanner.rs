@@ -116,8 +116,9 @@ pub(crate) fn scan_shader_or_vibe_source_with_cost(
             }
             "for" => {
                 bump(&mut static_instr)?;
-                bump_fn(&mut fn_stats, cur_fn, cur_mult)?;
                 let (bound, next_i) = parse_for_construct(&tokens, i)?;
+                let iter_charge = cur_mult.checked_mul(bound.unwrap_or(1).max(1)).ok_or(HmcSandboxError::InstructionOverflow)?;
+                bump_fn(&mut fn_stats, cur_fn, iter_charge)?;
                 pending_loop_bound = bound;
                 loops.push(HmcLoopBound { label: format!("for_line_{}", tok.1), static_bound: bound, shape_derived: false });
                 i = next_i;
@@ -143,8 +144,10 @@ pub(crate) fn scan_shader_or_vibe_source_with_cost(
                     bump(&mut static_instr)?;
                     bump_fn(&mut fn_stats, cur_fn, cur_mult)?;
                     let is_method = i > 0 && tokens[i - 1].0 == ".";
-                    if !is_method && cur_fn != TOP_LEVEL_KEY {
-                        call_graph.entry(cur_fn).or_default().insert(tok.0);
+                    if !is_method {
+                        if cur_fn != TOP_LEVEL_KEY {
+                            call_graph.entry(cur_fn).or_default().insert(tok.0);
+                        }
                         fn_stats.entry(cur_fn).or_default().calls.push((tok.0, cur_mult));
                     }
                 }
@@ -158,7 +161,8 @@ pub(crate) fn scan_shader_or_vibe_source_with_cost(
     Ok((
         HmcProgramSummary {
             container_id: container_id.to_string(),
-            instructions: wc_cost,
+            instructions: static_instr,
+            worst_case_instructions: Some(wc_cost),
             nesting_depth: max_nest,
             workgroup_bytes: wg_bytes,
             loops,
@@ -323,7 +327,8 @@ fn parse_wgsl_for_header<'a>(header: &[Tok<'a>]) -> Option<(&'a str, u32)> {
     let parts: Vec<&[Tok<'a>]> = header.split(|t| t.0 == ";").collect();
     if parts.len() != 3 { return None; }
     let (init, cond, upd) = (parts[0], parts[1], parts[2]);
-    let var = if init.first()?.0 == "var" { init.get(1)?.0 } else { init.first()?.0 };
+    if init.first()?.0 != "var" { return None; }
+    let var = init.get(1)?.0;
     let eq = init.iter().position(|t| t.0 == "=")?;
     let ty_kind = if init.get(2).is_some_and(|t| t.0 == ":") {
         match init.get(3)?.0 { "u32" => Some(IntKind::U32), "i32" => Some(IntKind::I32), _ => return None }
@@ -430,10 +435,9 @@ fn compute_dag_worst_case_cost<'a>(
     stats: &BTreeMap<&'a str, FnStats<'a>>,
 ) -> Result<u32, HmcSandboxError> {
     let mut costs: BTreeMap<&'a str, u32> = BTreeMap::new();
-    let mut max_cost = stats.get(TOP_LEVEL_KEY).map_or(0u32, |s| s.self_cost);
-    for &f in topo_order {
-        let mut total = stats.get(f).map_or(0u32, |s| s.self_cost);
-        if let Some(st) = stats.get(f) {
+    let fold_fn = |name: &'a str, costs: &BTreeMap<&'a str, u32>| -> Result<u32, HmcSandboxError> {
+        let mut total = stats.get(name).map_or(0u32, |s| s.self_cost);
+        if let Some(st) = stats.get(name) {
             for &(callee, mult) in &st.calls {
                 if !defs.contains(callee) { continue; }
                 let callee_cost = costs.get(callee).copied().unwrap_or(0);
@@ -441,8 +445,14 @@ fn compute_dag_worst_case_cost<'a>(
                 total = total.checked_add(add).ok_or(HmcSandboxError::InstructionOverflow)?;
             }
         }
+        Ok(total)
+    };
+    let mut max_cost = 0u32;
+    for &f in topo_order {
+        let total = fold_fn(f, &costs)?;
         costs.insert(f, total);
         max_cost = max_cost.max(total);
     }
-    Ok(max_cost)
+    let top_total = fold_fn(TOP_LEVEL_KEY, &costs)?;
+    Ok(max_cost.max(top_total))
 }

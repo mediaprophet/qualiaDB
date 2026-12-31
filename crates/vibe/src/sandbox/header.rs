@@ -36,6 +36,8 @@ const RESERVED_KEYS_LOWER: [&str; 8] = [
     "prov:sourcedigest",
 ];
 
+pub(crate) const MAX_CANONICAL_HEADER_BYTES: usize = 4_096;
+
 /// Required Dublin Core (`dcterms:*`) and W3C PROV (`prov:*`) shader header metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DcProvHeader {
@@ -111,10 +113,10 @@ pub fn attach_dc_prov_header(
 
 /// Parse and cryptographically verify a canonical DC/PROV WGSL header.
 pub fn verify_dc_prov_wgsl_header(annotated_wgsl: &str) -> Result<DcProvHeader, HmcSandboxError> {
-    if annotated_wgsl.len() > MAX_SOURCE_BYTES {
+    if annotated_wgsl.len() > MAX_SOURCE_BYTES + MAX_CANONICAL_HEADER_BYTES {
         return Err(HmcSandboxError::SourceTooLarge {
             bytes: annotated_wgsl.len(),
-            limit: MAX_SOURCE_BYTES,
+            limit: MAX_SOURCE_BYTES + MAX_CANONICAL_HEADER_BYTES,
         });
     }
     let mal = |detail: String| HmcSandboxError::MalformedHeader { detail };
@@ -150,6 +152,12 @@ pub fn verify_dc_prov_wgsl_header(annotated_wgsl: &str) -> Result<DcProvHeader, 
         }
         let src_hex = &rest.as_bytes()[..64];
         let body = &rest[66..];
+        if body.len() > MAX_SOURCE_BYTES {
+            return Err(HmcSandboxError::SourceTooLarge {
+                bytes: body.len(),
+                limit: MAX_SOURCE_BYTES,
+            });
+        }
         if !constant_time_eq(src_hex, sha256_hex(body.as_bytes()).as_bytes()) {
             return Err(HmcSandboxError::DigestMismatch { field: "prov:sourceDigest" });
         }
@@ -184,12 +192,11 @@ fn has_reserved_header_key(comment: &str) -> bool {
 /// arbitrary WGSL §4.1 line breaks, mixed casing, or spaces before `:`.
 fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
     let err = || HmcSandboxError::MalformedHeader {
-        detail: "duplicate or spoofed DC/PROV header line inside shader body".into(),
+        detail: "duplicate or spoofed DC/PROV header line or unterminated comment/string inside shader body".into(),
     };
     let mut chars = body.char_indices().peekable();
     let mut in_str: Option<char> = None;
-    let mut block_depth: usize = 0;
-    let mut block_buf = String::new();
+    let mut block_stack: Vec<String> = Vec::new();
     while let Some((idx, ch)) = chars.next() {
         if let Some(q) = in_str {
             if ch == '\\' {
@@ -199,18 +206,18 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
             }
             continue;
         }
-        if block_depth > 0 {
+        if !block_stack.is_empty() {
             if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
                 chars.next();
-                block_depth += 1;
+                block_stack.push(String::new());
             } else if ch == '*' && matches!(chars.peek(), Some((_, '/'))) {
                 chars.next();
-                block_depth -= 1;
-                if block_depth == 0 && has_reserved_header_key(&block_buf) {
+                let buf = block_stack.pop().ok_or_else(err)?;
+                if buf.split(is_wgsl_nl).any(has_reserved_header_key) {
                     return Err(err());
                 }
-            } else {
-                block_buf.push(ch);
+            } else if let Some(top) = block_stack.last_mut() {
+                top.push(ch);
             }
             continue;
         }
@@ -218,8 +225,7 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
             in_str = Some(ch);
         } else if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
             chars.next();
-            block_depth = 1;
-            block_buf.clear();
+            block_stack.push(String::new());
         } else if ch == '/' && matches!(chars.peek(), Some((_, '/'))) {
             chars.next();
             let start = idx + 2;
@@ -237,6 +243,9 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
                 return Err(err());
             }
         }
+    }
+    if !block_stack.is_empty() || in_str.is_some() {
+        return Err(err());
     }
     Ok(())
 }
