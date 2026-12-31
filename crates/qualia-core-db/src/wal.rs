@@ -12,21 +12,39 @@ use crate::modalities::logic::core::WebizenOpcode;
 use crate::NQuin;
 use crate::PermissiveRoutingLane;
 
-// ── WAL file layout ──────────────────────────────────────────────────────────
+// ── WAL file layout (v2, 64-byte cache-line-aligned header) ───────────────────
 //
-// Byte 0..32   — `prev_dag_hash`: SHA-256 of the last DagNode committed from this WAL.
+// Byte 0..8    — `WAL_MAGIC_V2` (`b"QWAL\0\0\x02\0"`).
+// Byte 8..40   — `prev_dag_hash`: SHA-256 of the last DagNode committed from this WAL.
 //                All-zero = no prior checkpoint.
-// Byte 32..    — Packed 48-byte NQuin records (append-only).
+// Byte 40..48  — `flags` (u64 LE, currently 0).
+// Byte 48..64  — zero-padded reserved bytes (64-byte header alignment).
+// Byte 64..    — Packed 48-byte NQuin records (append-only).
 //
-// On `checkpoint_to_dag()` the current quins are committed to the DagStore, then
-// `prev_dag_hash` is rewritten in-place and the NQuin region is truncated.
-// On crash-recovery the `prev_dag_hash` survives so the new checkpoint chains
-// correctly onto the previous DAG node.
+// Legacy v1 files (32-byte raw `prev_dag_hash` header where `(file_len - 32) % 48 == 0`)
+// remain readable on open and are upgraded to the 64-byte v2 header on `truncate()`.
 
 /// Magic sentinel written as the message for WAL checkpoint DagNodes.
 const WAL_CHECKPOINT_MSG: &str = "wal:checkpoint";
-/// Size of the fixed WAL header (just the prev_dag_hash).
-const WAL_HEADER_SIZE: u64 = 32;
+/// Magic + version tag for the 64-byte aligned v2 WAL header.
+const WAL_MAGIC_V2: [u8; 8] = *b"QWAL\0\0\x02\0";
+/// Size of the fixed v2 WAL header (cache-line aligned).
+const WAL_HEADER_SIZE: u64 = 64;
+/// Legacy v1 header size (raw 32-byte `prev_dag_hash`).
+const WAL_LEGACY_HEADER_SIZE: u64 = 32;
+/// Use read-only `mmap` in `recover()` once payload reaches 64 KiB; stream below.
+#[cfg(not(target_arch = "wasm32"))]
+const WAL_MMAP_THRESHOLD_BYTES: u64 = 64 * 1024;
+const _: () = assert!(WAL_HEADER_SIZE == 64);
+
+/// Build a canonical 64-byte v2 WAL header carrying `prev_dag_hash`.
+#[inline]
+fn encode_v2_header(prev_dag_hash: &[u8; 32]) -> [u8; 64] {
+    let mut header = [0u8; 64];
+    header[0..8].copy_from_slice(&WAL_MAGIC_V2);
+    header[8..40].copy_from_slice(prev_dag_hash);
+    header
+}
 
 /// The Write-Ahead Log (WAL) ensures mobile fault tolerance by appending all
 /// 48-byte Quin mutations directly to flash memory synchronously before they are
@@ -39,6 +57,8 @@ pub struct WriteAheadLog {
     file: File,
     #[cfg(target_arch = "wasm32")]
     file: Vec<u8>,
+    /// Active header size (64 for v2 files, 32 when reopening a legacy v1 file).
+    header_size: u64,
     /// SHA-256 of the most recent DagNode committed from this WAL.
     /// `[0u8; 32]` means no prior checkpoint — next call to `checkpoint_to_dag` triggers `genesis_node`.
     pub prev_dag_hash: [u8; 32],
@@ -48,8 +68,9 @@ pub struct WriteAheadLog {
 impl WriteAheadLog {
     /// Opens or creates the append-only WAL file at `path`.
     ///
-    /// If the file already has a 32-byte header (prior checkpoint hash), it is read
-    /// back so the chain is preserved across restarts.
+    /// New files receive the 64-byte cache-line-aligned v2 header. Existing v2 files
+    /// validate `WAL_MAGIC_V2`. Legacy v1 files (32-byte raw hash header with valid
+    /// 48-byte record framing) are accepted fail-closed and upgraded on `truncate()`.
     pub fn open<P: AsRef<Path>>(path: P) -> std::io::Result<Self> {
         let mut file = OpenOptions::new()
             .create(true)
@@ -58,36 +79,59 @@ impl WriteAheadLog {
             .open(path)?;
 
         let file_len = file.seek(SeekFrom::End(0))?;
+        let quin_size = std::mem::size_of::<NQuin>() as u64;
 
-        // Read existing prev_dag_hash from the header, or write a zero header for new files.
-        let prev_dag_hash = if file_len >= WAL_HEADER_SIZE {
+        let (header_size, prev_dag_hash) = if file_len == 0 {
+            let header = encode_v2_header(&[0u8; 32]);
             file.seek(SeekFrom::Start(0))?;
-            let mut h = [0u8; 32];
+            file.write_all(&header)?;
+            file.sync_data()?;
+            file.seek(SeekFrom::End(0))?;
+            (WAL_HEADER_SIZE, [0u8; 32])
+        } else if file_len >= WAL_HEADER_SIZE {
+            file.seek(SeekFrom::Start(0))?;
+            let mut h = [0u8; 64];
             file.read_exact(&mut h)?;
-            // Seek back to end for appending.
-            file.seek(SeekFrom::End(0))?;
-            h
-        } else {
-            // New or empty file: write zero header so the layout is established.
+            if h[0..8] == WAL_MAGIC_V2 {
+                let mut hash = [0u8; 32];
+                hash.copy_from_slice(&h[8..40]);
+                file.seek(SeekFrom::End(0))?;
+                (WAL_HEADER_SIZE, hash)
+            } else if (file_len - WAL_LEGACY_HEADER_SIZE) % quin_size == 0 {
+                let mut hash = [0u8; 32];
+                hash.copy_from_slice(&h[0..32]);
+                file.seek(SeekFrom::End(0))?;
+                (WAL_LEGACY_HEADER_SIZE, hash)
+            } else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid WAL header magic or corrupted legacy framing",
+                ));
+            }
+        } else if file_len == WAL_LEGACY_HEADER_SIZE {
             file.seek(SeekFrom::Start(0))?;
-            file.write_all(&[0u8; 32])?;
-            file.sync_all()?;
+            let mut hash = [0u8; 32];
+            file.read_exact(&mut hash)?;
             file.seek(SeekFrom::End(0))?;
-            [0u8; 32]
+            (WAL_LEGACY_HEADER_SIZE, hash)
+        } else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "truncated WAL header",
+            ));
         };
 
         Ok(Self {
             file,
+            header_size,
             prev_dag_hash,
         })
     }
 
-    /// Synchronously appends a NQuin to the log and flushes to disk.
-    /// This prevents data loss if the OS kills the process.
+    /// Synchronously appends a NQuin to the log and flushes data durability via `sync_data()`.
     pub fn append_mutation(&mut self, quin: &NQuin) -> std::io::Result<()> {
-        // Always append — the file cursor is already at the end after open().
         self.file.write_all(quin_as_bytes(quin))?;
-        self.file.sync_all()?;
+        self.file.sync_data()?;
         Ok(())
     }
 
@@ -108,23 +152,45 @@ impl WriteAheadLog {
     /// Append with volatile field scrub after durable sync (wipes transient reasoning state).
     pub fn append_mutation_volatile(&mut self, quin: &mut NQuin) -> std::io::Result<()> {
         self.file.write_all(quin_as_bytes(quin))?;
-        self.file.sync_all()?;
+        self.file.sync_data()?;
         scrub_quin_volatile(quin);
         Ok(())
     }
 
-    /// Reconstructs uncommitted NQuins from the WAL (skips the 32-byte header)
-    /// using fixed-size streaming reads instead of buffering the entire file.
+    /// Active WAL header size in bytes (64 for v2, 32 for reopened legacy v1).
+    pub fn header_size(&self) -> u64 {
+        self.header_size
+    }
+
+    /// Reconstructs uncommitted NQuins from the WAL without `read_to_end`.
+    /// Uses a read-only `mmap` for payloads >= 64 KiB (with streaming fallback) and
+    /// fixed 48 KiB chunked reads for smaller logs.
     pub fn recover(&mut self) -> std::io::Result<Vec<NQuin>> {
         let file_len = self.file.seek(SeekFrom::End(0))?;
-        if file_len <= WAL_HEADER_SIZE {
+        if file_len <= self.header_size {
             return Ok(Vec::new());
         }
-        let payload_len = (file_len - WAL_HEADER_SIZE) as usize;
-        self.file.seek(SeekFrom::Start(WAL_HEADER_SIZE))?;
-
+        let payload_len = file_len - self.header_size;
         let quin_size = std::mem::size_of::<NQuin>();
-        let mut recovered = Vec::with_capacity(payload_len / quin_size);
+        let mut recovered = Vec::with_capacity((payload_len as usize) / quin_size);
+
+        if payload_len >= WAL_MMAP_THRESHOLD_BYTES {
+            // SAFETY: File is read-only mapped for the duration of this synchronous scan
+            // while `&mut self` prevents concurrent writes through this `WriteAheadLog`.
+            if let Ok(mmap) = unsafe { memmap2::Mmap::map(&self.file) } {
+                let start = self.header_size as usize;
+                if mmap.len() > start {
+                    for chunk in mmap[start..].chunks_exact(quin_size) {
+                        let quin: NQuin =
+                            unsafe { std::ptr::read_unaligned(chunk.as_ptr() as *const NQuin) };
+                        recovered.push(quin);
+                    }
+                    return Ok(recovered);
+                }
+            }
+        }
+
+        self.file.seek(SeekFrom::Start(self.header_size))?;
         let mut buf = vec![0u8; quin_size * 1024];
         let mut carry = 0usize;
 
@@ -149,26 +215,20 @@ impl WriteAheadLog {
         Ok(recovered)
     }
 
-    /// Wipes the NQuin region of the WAL after a SuperBlock commit, preserving the header.
-    ///
-    /// Call `checkpoint_to_dag` **before** this so the hash chain is updated first.
+    /// Wipes the NQuin region of the WAL after a SuperBlock commit, preserving `prev_dag_hash`
+    /// and upgrading legacy v1 headers to the 64-byte aligned v2 header format.
     pub fn truncate(&mut self) -> std::io::Result<()> {
+        let header = encode_v2_header(&self.prev_dag_hash);
         self.file.set_len(WAL_HEADER_SIZE)?;
+        self.file.seek(SeekFrom::Start(0))?;
+        self.file.write_all(&header)?;
         self.file.seek(SeekFrom::End(0))?;
-        self.file.sync_all()?;
+        self.file.sync_data()?;
+        self.header_size = WAL_HEADER_SIZE;
         Ok(())
     }
 
     /// Commit the current WAL contents as a DagNode, updating `prev_dag_hash`.
-    ///
-    /// If the WAL is empty (no quins since the last checkpoint), this is a no-op and
-    /// returns the existing `prev_dag_hash`.
-    ///
-    /// Typical call sequence:
-    /// ```text
-    /// wal.checkpoint_to_dag(&mut dag_store, author_did, now_ms())?;
-    /// wal.truncate()?;
-    /// ```
     pub fn checkpoint_to_dag(
         &mut self,
         dag_store: &mut crate::git_bridge::DagStore,
@@ -192,11 +252,15 @@ impl WriteAheadLog {
             )
         };
 
-        // Persist the new hash into the WAL header so it survives a crash.
-        self.file.seek(SeekFrom::Start(0))?;
-        self.file.write_all(&new_hash)?;
-        self.file.sync_all()?;
-        // Restore cursor to end for continued appending.
+        // Persist the new hash into the active header without shifting payload bytes.
+        if self.header_size == WAL_HEADER_SIZE {
+            self.file.seek(SeekFrom::Start(8))?;
+            self.file.write_all(&new_hash)?;
+        } else {
+            self.file.seek(SeekFrom::Start(0))?;
+            self.file.write_all(&new_hash)?;
+        }
+        self.file.sync_data()?;
         self.file.seek(SeekFrom::End(0))?;
 
         self.prev_dag_hash = new_hash;
@@ -206,19 +270,20 @@ impl WriteAheadLog {
     /// Return the number of NQuin records currently buffered in the WAL.
     pub fn buffered_count(&mut self) -> std::io::Result<usize> {
         let file_len = self.file.seek(SeekFrom::End(0))?;
-        let data_len = file_len.saturating_sub(WAL_HEADER_SIZE);
+        let data_len = file_len.saturating_sub(self.header_size);
         Ok((data_len as usize) / std::mem::size_of::<NQuin>())
     }
 }
 
 #[cfg(target_arch = "wasm32")]
 impl WriteAheadLog {
-    /// Opens.
+    /// Opens an in-memory v2 WAL buffer (64-byte aligned header).
     pub fn open<P: AsRef<Path>>(_path: P) -> std::io::Result<Self> {
         let mut file = Vec::with_capacity(1024);
-        file.extend_from_slice(&[0u8; 32]);
+        file.extend_from_slice(&encode_v2_header(&[0u8; 32]));
         Ok(Self {
             file,
+            header_size: WAL_HEADER_SIZE,
             prev_dag_hash: [0; 32],
         })
     }
@@ -229,6 +294,16 @@ impl WriteAheadLog {
         Ok(())
     }
 
+    /// Group-commits a batch of NQuins into the in-memory WAL buffer.
+    pub fn append_mutations_batch(&mut self, quins: &[NQuin]) -> std::io::Result<()> {
+        self.file
+            .reserve(quins.len() * std::mem::size_of::<NQuin>());
+        for q in quins {
+            self.file.extend_from_slice(quin_as_bytes(q));
+        }
+        Ok(())
+    }
+
     /// Appends a mutation flagged volatile (not expected to survive crash recovery).
     pub fn append_mutation_volatile(&mut self, quin: &mut NQuin) -> std::io::Result<()> {
         self.file.extend_from_slice(quin_as_bytes(quin));
@@ -236,13 +311,19 @@ impl WriteAheadLog {
         Ok(())
     }
 
+    /// Active WAL header size in bytes (64 for v2).
+    pub fn header_size(&self) -> u64 {
+        self.header_size
+    }
+
     /// Replays the log, returning all durable mutations in order.
     pub fn recover(&mut self) -> std::io::Result<Vec<NQuin>> {
-        if self.file.len() < WAL_HEADER_SIZE as usize {
+        let start = self.header_size as usize;
+        if self.file.len() < start {
             return Ok(Vec::new());
         }
         let quin_size = std::mem::size_of::<NQuin>();
-        let data = &self.file[WAL_HEADER_SIZE as usize..];
+        let data = &self.file[start..];
         let mut recovered = Vec::with_capacity(data.len() / quin_size);
 
         for chunk in data.chunks_exact(quin_size) {
@@ -256,6 +337,8 @@ impl WriteAheadLog {
     /// Clears the log after successful checkpoint.
     pub fn truncate(&mut self) -> std::io::Result<()> {
         self.file.truncate(WAL_HEADER_SIZE as usize);
+        self.file[0..64].copy_from_slice(&encode_v2_header(&self.prev_dag_hash));
+        self.header_size = WAL_HEADER_SIZE;
         Ok(())
     }
 
@@ -283,8 +366,8 @@ impl WriteAheadLog {
             )
         };
 
-        if self.file.len() >= 32 {
-            self.file[0..32].copy_from_slice(&new_hash);
+        if self.file.len() >= 40 {
+            self.file[8..40].copy_from_slice(&new_hash);
         }
         self.prev_dag_hash = new_hash;
         Ok(new_hash)
@@ -292,7 +375,7 @@ impl WriteAheadLog {
 
     /// Mutations buffered but not yet checkpointed.
     pub fn buffered_count(&mut self) -> std::io::Result<usize> {
-        let data_len = self.file.len().saturating_sub(WAL_HEADER_SIZE as usize);
+        let data_len = self.file.len().saturating_sub(self.header_size as usize);
         Ok(data_len / std::mem::size_of::<NQuin>())
     }
 }
@@ -542,5 +625,73 @@ mod tests {
         wal.append_mutation(&make_quin(1, 1)).unwrap();
         wal.append_mutation(&make_quin(2, 2)).unwrap();
         assert_eq!(wal.buffered_count().unwrap(), 2);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn wal_v2_64b_header_and_legacy_v1_upgrade() {
+        let tmp = NamedTempFile::new().unwrap();
+        {
+            let mut wal = WriteAheadLog::open(tmp.path()).unwrap();
+            assert_eq!(wal.header_size(), 64);
+            wal.append_mutation(&make_quin(7, 77)).unwrap();
+        }
+        let raw = std::fs::read(tmp.path()).unwrap();
+        assert_eq!(&raw[0..8], &WAL_MAGIC_V2);
+        assert_eq!(raw.len(), 64 + 48);
+
+        // Write a legacy v1 file (32 B raw prev_dag_hash + 2 × 48 B records).
+        let legacy_tmp = NamedTempFile::new().unwrap();
+        let prev_hash = [0xABu8; 32];
+        let mut legacy = Vec::with_capacity(32 + 96);
+        legacy.extend_from_slice(&prev_hash);
+        let q1 = make_quin(11, 22);
+        let q2 = make_quin(33, 44);
+        legacy.extend_from_slice(quin_as_bytes(&q1));
+        legacy.extend_from_slice(quin_as_bytes(&q2));
+        std::fs::write(legacy_tmp.path(), &legacy).unwrap();
+
+        let mut wal_v1 = WriteAheadLog::open(legacy_tmp.path()).unwrap();
+        assert_eq!(wal_v1.header_size(), 32);
+        assert_eq!(wal_v1.prev_dag_hash, prev_hash);
+        let rec = wal_v1.recover().unwrap();
+        assert_eq!(rec.len(), 2);
+        assert_eq!(rec[0].subject, 11);
+        assert_eq!(rec[1].object, 44);
+
+        // Truncate upgrades legacy v1 header to 64 B v2 while keeping prev_dag_hash.
+        wal_v1.truncate().unwrap();
+        assert_eq!(wal_v1.header_size(), 64);
+        let upgraded = std::fs::read(legacy_tmp.path()).unwrap();
+        assert_eq!(upgraded.len(), 64);
+        assert_eq!(&upgraded[0..8], &WAL_MAGIC_V2);
+        assert_eq!(&upgraded[8..40], &prev_hash);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn wal_mmap_recovery_large_payload() {
+        let tmp = NamedTempFile::new().unwrap();
+        let quins: Vec<NQuin> = (0..2000u64).map(|i| make_quin(i, i * 3 + 1)).collect();
+        {
+            let mut wal = WriteAheadLog::open(tmp.path()).unwrap();
+            wal.append_mutations_batch(&quins).unwrap();
+        }
+        let mut wal = WriteAheadLog::open(tmp.path()).unwrap();
+        assert_eq!(wal.header_size(), 64);
+        let recovered = wal.recover().unwrap();
+        assert_eq!(recovered, quins);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn wal_rejects_corrupt_header_fail_closed() {
+        let tmp = NamedTempFile::new().unwrap();
+        std::fs::write(tmp.path(), [0xFFu8; 17]).unwrap();
+        assert!(WriteAheadLog::open(tmp.path()).is_err());
+
+        let tmp2 = NamedTempFile::new().unwrap();
+        std::fs::write(tmp2.path(), [0xEEu8; 64]).unwrap(); // bad magic & (64-32)%48 != 0
+        assert!(WriteAheadLog::open(tmp2.path()).is_err());
     }
 }

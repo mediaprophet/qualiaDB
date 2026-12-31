@@ -1286,16 +1286,15 @@ fn webizen_vm_reasons_over_manifold_ltl_and_asp() {
 
 #[test]
 fn vc9_arena_size_is_exactly_42mb() {
-    // The sentinel requires that the SLG arena is exactly 42MB.
-    // 42 * 1024 * 1024 = 44,040,192 bytes.
-    // MAX_SLOTS = SLG_ARENA_SIZE / QUIN_SIZE = 44,040,192 / 48 = 917,504.
-    assert_eq!(
-        SLG_ARENA_SIZE,
-        42 * 1024 * 1024,
-        "arena must be exactly 42MB"
-    );
-    assert_eq!(QUIN_SIZE, 48, "each Quin must be 48 bytes");
-    assert_eq!(MAX_SLOTS, 917_504, "MAX_SLOTS must be 42MB / 48B");
+    // Sentinel ceiling is exactly 42 MiB (44,040,192 B).
+    // Power-of-two backing uses 524,288 × 64 B cache-line-aligned slots = 32 MiB <= 42 MiB.
+    assert_eq!(SLG_ARENA_SIZE, 42 * 1024 * 1024, "sentinel ceiling must stay 42 MiB");
+    assert_eq!(QUIN_SIZE, 48, "each NQuin ABI record must stay 48 bytes");
+    assert_eq!(SLOT_SIZE, 64, "arena slot stride must stay 64 B cache-line aligned");
+    assert_eq!(MAX_SLOTS, 524_288, "MAX_SLOTS must be power-of-two 1 << 19");
+    assert!(MAX_SLOTS.is_power_of_two(), "MAX_SLOTS must be a power of two");
+    assert_eq!(MAX_SLOTS * SLOT_SIZE, 32 * 1024 * 1024, "backing must be 32 MiB");
+    assert!(MAX_SLOTS * SLOT_SIZE <= SLG_ARENA_SIZE, "arena backing must fit inside 42 MiB Sentinel");
 }
 
 #[test]
@@ -1431,4 +1430,156 @@ fn arena_retains_five_field_metadata_and_rejects_corrupt_or_legacy_parity() {
     let returned = execute_vm_frame(&mut arena, &[SlgOpcode::Return], &mut frame).unwrap();
     assert_eq!(returned.metadata, 1);
     assert!(returned.verify_ecc_parity());
+}
+
+#[test]
+fn slg_arena_lease_reuses_and_resets_facts_and_rules() {
+    use crate::modalities::logic::n3_parser::{Formula, Rule, RuleType, Term, Triple};
+    let s = crate::q_hash("lease:s");
+    let p = crate::q_hash("lease:p");
+    let o = crate::q_hash("lease:o");
+    let mut fact = NQuin {
+        subject: s,
+        predicate: p,
+        object: o,
+        context: 0,
+        metadata: 1,
+        parity: 0,
+    };
+    fact.recalculate_parity();
+    let rule = Rule {
+        id: Some("lease-r1"),
+        rule_type: RuleType::Strict,
+        weight: None,
+        premise: Formula {
+            triples: vec![Triple {
+                subject: Term::Variable("x"),
+                predicate: Term::Uri("lease:p"),
+                object: Term::Uri("lease:o"),
+            }],
+        },
+        conclusion: Formula {
+            triples: vec![Triple {
+                subject: Term::Variable("x"),
+                predicate: Term::Uri("lease:flag"),
+                object: Term::Uri("lease:done"),
+            }],
+        },
+    };
+
+    {
+        let mut lease = lease_slg_arena(0xCAFE, 1, 1).expect("first lease");
+        lease.write_table(fact);
+        lease.register_rule(&rule);
+        assert!(lease.has_quin(s, p, o));
+        assert_eq!(lease.rule_count(), 1);
+    }
+
+    let lease2 = lease_slg_arena(0xBEEF, 2, 3).expect("second lease");
+    assert!(!lease2.has_quin(s, p, o), "dropped lease must reset prior facts");
+    assert_eq!(lease2.rule_count(), 0, "dropped lease must clear prior rules");
+    assert_eq!(lease2.staged_rule_count(), 0, "dropped lease must clear staged rules");
+}
+
+#[test]
+fn fire_guard_rules_and_vm_opcodes_are_zero_alloc_and_indexed() {
+    use crate::modalities::logic::n3_parser::{Formula, Rule, RuleType, Term, Triple};
+    use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
+
+    let mut arena = SlgArena::new();
+    let mk = |s: u64, p: u64, o: u64| {
+        let mut q = NQuin {
+            subject: s,
+            predicate: p,
+            object: o,
+            context: 0,
+            metadata: 1,
+            parity: 0,
+        };
+        q.recalculate_parity();
+        q
+    };
+    let a = crate::q_hash("zh:a");
+    let p_is = crate::q_hash("zh:is");
+    let c_src = crate::q_hash("zh:src");
+    let p_flag = crate::q_hash("zh:flag");
+    let c_dst = crate::q_hash("zh:dst");
+    let stewards = crate::q_hash("q42:stewards");
+    let target = crate::q_hash("zh:target");
+
+    arena.write_table(mk(a, p_is, c_src));
+    arena.write_table(mk(crate::q_hash("zh:st1"), stewards, target));
+    arena.write_table(mk(crate::q_hash("zh:st2"), stewards, target));
+    arena.register_rule(&Rule {
+        id: Some("zh-rule"),
+        rule_type: RuleType::Strict,
+        weight: None,
+        premise: Formula {
+            triples: vec![Triple {
+                subject: Term::Variable("x"),
+                predicate: Term::Uri("zh:is"),
+                object: Term::Uri("zh:src"),
+            }],
+        },
+        conclusion: Formula {
+            triples: vec![Triple {
+                subject: Term::Variable("x"),
+                predicate: Term::Uri("zh:flag"),
+                object: Term::Uri("zh:dst"),
+            }],
+        },
+    });
+    // Warm up rule firing + snapshot once, then verify strict zero-alloc on hot paths.
+    let mut asserted = 0usize;
+    let mut found_mut = false;
+    let mut quorum_ok = false;
+    let mut unified = false;
+    let mut ltl_ok = false;
+    assert_zero_alloc("slg_arena_guard_and_vm_zero_alloc", || {
+        asserted = arena.fire_guard_rules();
+        assert!(arena.has_quin(a, p_flag, c_dst));
+        found_mut = arena.find_mutable_quin(a, p_flag, c_dst).is_some();
+
+        let mut f1 = VmFrame {
+            subject_reg: a,
+            predicate_reg: p_flag,
+            object_reg: 0,
+            context_reg: 0,
+        };
+        unified = execute_vm_frame(&mut arena, &[SlgOpcode::Unify, SlgOpcode::Return], &mut f1)
+            .is_some();
+
+        let mut f2 = VmFrame {
+            subject_reg: 0,
+            predicate_reg: 0,
+            object_reg: target,
+            context_reg: 0,
+        };
+        quorum_ok = execute_vm_frame(
+            &mut arena,
+            &[SlgOpcode::NativeStewardQuorum(2), SlgOpcode::Return],
+            &mut f2,
+        )
+        .is_some();
+
+        let mut f3 = VmFrame {
+            subject_reg: 0,
+            predicate_reg: p_is,
+            object_reg: 0,
+            context_reg: 0,
+        };
+        ltl_ok = execute_vm_frame(
+            &mut arena,
+            &[SlgOpcode::NativeLtlFinally, SlgOpcode::Return],
+            &mut f3,
+        )
+        .is_some();
+    });
+    assert_eq!(asserted, 1);
+    assert!(found_mut);
+    assert!(unified);
+    assert!(quorum_ok);
+    assert!(ltl_ok);
+    // Second round hits fixpoint immediately (0 new assertions).
+    assert_eq!(arena.fire_guard_rules(), 0);
 }

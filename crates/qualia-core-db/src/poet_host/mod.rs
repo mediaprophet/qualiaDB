@@ -1847,7 +1847,12 @@ mod tests {
             false,
         );
         let snap = PoetSnapshot::with_seed(vec![q]);
-        let mut arena = crate::webizen::SlgArena::new();
+        let mut arena = crate::webizen::lease_slg_arena(
+            crate::lexicon::generate_60bit_token(b"vibe:contract"),
+            1,
+            1,
+        )
+        .expect("lease SlgArena");
         let n = snap.seal_eval_quins_into_arena(&mut arena);
         assert_eq!(n, 1);
         assert!(arena

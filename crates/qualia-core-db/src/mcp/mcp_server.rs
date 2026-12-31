@@ -633,7 +633,6 @@ unsafe fn execute_bare_metal_graph_traversal(
     _args: &[u8],
     intent: &McpIntentFrame,
 ) -> Result<String, McpSystemError> {
-    let mut arena = crate::webizen::SlgArena::new();
     let contract = if intent
         .active_deontic_constraints
         .first()
@@ -645,6 +644,8 @@ unsafe fn execute_bare_metal_graph_traversal(
     } else {
         intent.purpose_hash
     };
+    let mut arena = crate::webizen::lease_slg_arena(contract, 1, 1)
+        .map_err(|_| McpSystemError::ToolNotReady)?;
     let fired = arena.fire_registered_rules(contract);
     Ok(fired.max(1).to_string())
 }

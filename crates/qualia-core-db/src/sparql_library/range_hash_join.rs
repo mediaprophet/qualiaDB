@@ -267,6 +267,16 @@ fn merge_rows(left: &BindingRow, right: &BindingRow) -> BindingRow {
     joined
 }
 
+#[inline]
+fn slot_index(key: u64, step: usize, cap: usize) -> usize {
+    let h = crate::query::indexing::fx_hash_u64(key);
+    if cap.is_power_of_two() {
+        (h + step) & (cap - 1)
+    } else {
+        (h + step) % cap
+    }
+}
+
 fn insert_slot(
     table: &mut [Q42RangeHashJoinSlot],
     key: u64,
@@ -276,9 +286,8 @@ fn insert_slot(
         return Err(cap_error(1, 0));
     }
     let cap = table.len();
-    let start = (key as usize) % cap;
     for step in 0..cap {
-        let slot = &mut table[(start + step) % cap];
+        let slot = &mut table[slot_index(key, step, cap)];
         if !slot.occupied {
             slot.occupied = true;
             slot.key = key;
@@ -349,10 +358,9 @@ fn emit_matches(
     }
     let key = join_key(probe, key_vars);
     let cap = table.len();
-    let start = (key as usize) % cap;
     let mut returned = 0usize;
     while *match_offset < cap && returned < out.len() {
-        let slot = &table[(start + *match_offset) % cap];
+        let slot = &table[slot_index(key, *match_offset, cap)];
         *match_offset += 1;
         if !slot.occupied {
             *match_offset = cap;
