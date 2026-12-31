@@ -6,6 +6,7 @@
     <title>Qualia-DB | Transparent Benchmark Harness</title>
     <meta name="description" content="Honest benchmark harness. Real measurements, full source visible, Oxigraph WASM loaded directly from npm CDN.">
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/site-nav.css?v=0.0.41.8" data-site-nav="1">
     <style>
         :root {
             --bg: #050508; --panel: rgba(12,12,18,0.9); --border: rgba(255,255,255,0.07);
@@ -84,9 +85,18 @@
                       border-radius: 6px; padding: 0.9rem 1.2rem; font-size: 0.82rem; color: #aaa; }
         .native-box code { color: var(--green); font-size: 0.8rem; }
     </style>
-    <script src="../js/menu-loader.js"></script></head>
+    <script src="../js/menu-loader.js?v=0.0.41.8"></script></head>
 <body>
 <div class="grid-bg"></div>
+<nav style="position:sticky;top:0;z-index:50;border-bottom:1px solid rgba(255,255,255,0.1);background:rgba(5,5,8,0.92);backdrop-filter:blur(24px);">
+    <div style="max-width:1440px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between;gap:1rem;">
+        <a href="../index.html" style="display:flex;align-items:center;gap:0.65rem;text-decoration:none;color:#f8fafc;flex-shrink:0;">
+            <span style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#00f0ff,#34d399);color:#041016;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">Q</span>
+            <span style="font-weight:700;font-size:1.05rem;">Qualia<span style="color:#00f0ff;">DB</span></span>
+        </a>
+        <div id="dynamic-nav" class="qnav-host"></div>
+    </div>
+</nav>
 <div class="container">
     <a href="../index.html" style="font-size:0.82rem; color:#444; text-decoration:none;">← Back to Homepage</a>
     <h1 style="margin-top:1rem;">TRANSPARENT BENCHMARK HARNESS</h1>
@@ -713,5 +723,9 @@ function setBadge_init() {
         document.querySelector('script[type="module"]').textContent.trim();
 })();
 </script>
+<footer style="border-top:1px solid rgba(255,255,255,0.08);padding:1.5rem 1rem;text-align:center;font-size:0.75rem;color:#64748b;position:relative;z-index:1;">
+    <p style="margin:0;">QualiaDB 0.0.41 · Transparent Benchmark Harness</p>
+    <p style="margin:0.35rem 0 0;">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
+</footer>
 </body>
 </html>

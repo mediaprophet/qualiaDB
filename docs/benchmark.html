@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Qualia-DB • Benchmark Hub v0.0.41</title>
     <link rel="stylesheet" href="css/tailwind-built.css">
-    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="css/site-nav.css?v=0.0.41.8" data-site-nav="1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="js/chart-fallback.js"></script>
     <style>
         body { font-family: 'Inter', system_ui, sans-serif; }
         .glass-strong { background: rgba(255, 255, 255, 0.06); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.12); }
@@ -47,7 +48,7 @@
         .data-table td { padding: 14px 18px; font-size: 14px; border-top: 1px solid rgba(255,255,255,0.06); }
         .engine-row:hover td { background: rgba(255,255,255,0.03); }
     </style>
-    <script src="js/menu-loader.js"></script>
+    <script src="js/menu-loader.js?v=0.0.41.8"></script>
 </head>
 <body class="bg-zinc-950 text-zinc-200">
 
@@ -85,16 +86,16 @@
                     </div>
                     <div><span class="font-semibold tracking-tight text-xl">Qualia</span><span class="text-blue-400 text-xl">DB</span></div>
                 </a>
-                <div id="dynamic-nav" class="relative flex items-center text-sm">
+                <div id="dynamic-nav" class="qnav-host relative flex items-center text-sm">
                     <!-- Navigation loaded dynamically by menu-loader.js -->
                 </div>
             </div>
             <div class="flex items-center gap-3">
-                <div id="wasm-badge" class="flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
+                <div id="wasm-badge" class="hidden xl:flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
                     <div class="w-2 h-2 rounded-full bg-slate-500" id="wasm-dot"></div>
                     <span id="wasm-text">Loading...</span>
                 </div>
-                <div id="daemon-badge" class="flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
+                <div id="daemon-badge" class="hidden xl:flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
                     <div class="w-2 h-2 rounded-full bg-slate-500" id="daemon-dot"></div>
                     <span id="daemon-text">Checking...</span>
                 </div>
@@ -159,12 +160,12 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
             <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-emerald-300">32 B</div><div class="text-white/60">VibeScript <code>Value</code> (from <code>104 B</code>)</div></div>
             <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-300">818 ns</div><div class="text-white/60"><code>#![no_std]</code> RLVR scorer median</div></div>
-            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-violet-300">55,296 → 16,384 B</div><div class="text-white/60"><code>etalon-forge</code> SLM aliasing</div></div>
-            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-amber-300">120 → 37</div><div class="text-white/60">VGPRs (<code>2 → 6</code> waves/SIMD)</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-violet-300">55,296 → 16,384 B</div><div class="text-white/60">SLM aliasing (<code>synth-audit</code> Track 1)</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-amber-300">120 → 37</div><div class="text-white/60">VGPRs (<code>etalon-wgsl-forge</code> unit test)</div></div>
             <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-emerald-400">0 · 31u</div><div class="text-white/60">PSO hitches · TDR step cap</div></div>
-            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-200">1.89× / 2.06×</div><div class="text-white/60">Fused INT4 / INT8 CPU microbench</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-200">1.37× / 2.38×</div><div class="text-white/60">Fused INT4 / INT8 CPU microbench</div></div>
         </div>
-        <p class="text-[11px] text-white/45 mt-3">Source provenance: <code>55,296 → 16,384 B</code> SLM aliasing and <code>1.89× / 2.06×</code> fused INT4/INT8 CPU microbench from <code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code>.</p>
+        <p class="text-[11px] text-white/45 mt-3">Source provenance: Tracks 1–5 live JSON in <a href="#neurosymbolic" onclick="switchTab('neurosymbolic', null); return false;" class="text-cyan-300 underline">Neuro-Symbolic 5-Track</a> (<code>synth-audit neuro-symbolic --json</code>, debug capture on <code>0.0.41.8</code>; Track 4 debug-build speedup varies run-to-run). <code>120 → 37</code> VGPRs is from the separate <code>etalon-wgsl-forge</code> unit test (not called by <code>synth-audit</code>).</p>
     </section>
 
     <!-- Tab bar -->
@@ -196,10 +197,33 @@
         <button class="tab-btn" data-tab="zeroheap" onclick="switchTab('zeroheap',this)" id="tab-zeroheap-btn">
             <i class="fas fa-memory mr-1.5"></i>Zero-Heap Verification
         </button>
+        <button class="tab-btn" data-tab="neurosymbolic" onclick="switchTab('neurosymbolic',this)" id="tab-neurosymbolic-btn">
+            <i class="fas fa-diagram-project mr-1.5 text-violet-400"></i>Neuro-Symbolic 5-Track
+        </button>
         <button class="tab-btn" data-tab="llm" onclick="switchTab('llm',this)" id="tab-llm-btn">
             <i class="fas fa-robot mr-1.5"></i>Browser LLM
         </button>
     </div>
+
+    <!-- Run All Live Browser Probes Strip -->
+    <section class="glass-panel rounded-2xl p-4 mb-8 border border-white/10" aria-label="Run all live browser probes">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <div class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Live Browser Probe Suite</div>
+                <div class="text-xs text-white/55 mt-0.5">Sequentially runs Graph Operations, VibeScript WASM, Geometry &amp; Renderer, Scientific Computing, Spatial Math, and SPARQL Queries using real browser/WASM runners.</div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="btn-run-all-probes" class="spinbtn">
+                    <i class="fas fa-play mr-1.5"></i>Run All Live Browser Probes
+                </button>
+                <button type="button" id="btn-export-bench-json" class="spinbtn" style="background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.35); color: #93c5fd;" disabled>
+                    <i class="fas fa-download mr-1.5"></i>Export JSON
+                </button>
+            </div>
+        </div>
+        <div id="all-probes-status" class="text-xs font-mono text-white/55 mt-2">Idle — click &ldquo;Run All Live Browser Probes&rdquo; to collect measured browser timings.</div>
+        <div id="all-probes-summary" class="overflow-x-auto mt-3 hidden"></div>
+    </section>
 
     <!-- ═══════════════════════════════════════════════════
          TAB 0 — CI PLATFORM SUITE (real JSON from qualia-cli bench)
@@ -887,6 +911,25 @@ LIMIT 100</textarea>
         </div>
     </div>
 
+    <!-- ═══════════════════════════════════════════════════
+         TAB — NEURO-SYMBOLIC 5-TRACK (real JSON from synth-audit)
+    ═══════════════════════════════════════════════════ -->
+    <div id="tab-neurosymbolic" class="tab-pane">
+        <div class="glass-strong rounded-3xl p-6 mb-6 border border-violet-500/25">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-xl font-semibold flex items-center gap-2">
+                        <i class="fas fa-diagram-project text-violet-400"></i>
+                        Neuro-Symbolic v3.0 — 5-Track Telemetry
+                    </h3>
+                    <p class="text-white/60 text-sm mt-1">Genuine measured output from <code class="text-cyan-300">synth-audit neuro-symbolic --json</code> (<code class="text-violet-300">docs/neuro_symbolic_benchmark_results.json</code>). Separate <code>etalon-wgsl-forge</code> unit-test evidence is isolated below.</p>
+                </div>
+                <a href="comparative_benchmarks.html?view=neurosymbolic" class="text-xs text-cyan-300 hover:underline">Open in Comparative View ↗</a>
+            </div>
+            <div id="neurosymbolic-suite-root" class="text-sm text-white/50 font-mono">Open this tab to load 5-track telemetry…</div>
+        </div>
+    </div>
+
     <!-- --- TAB 7 � BROWSER LLM (integrated from benchmarks.html) --- -->
     <div id="tab-llm" class="tab-pane">
         <div class="card rounded-2xl p-6">
@@ -912,6 +955,7 @@ LIMIT 100</textarea>
     import { runVibeScriptVsV8Live } from './js/vibescript-bench.js';
     import { runGeometryLive, GeometryViewer } from './js/geometry-bench.js';
     import { runGeometryWithTopology } from './js/geometry-parallel-bench.js';
+    import { loadNeuroSymbolicBenchmarks, escapeHtml } from './js/neuro-symbolic-bench-view.js';
 
     // ── Live (real-WASM) Spatial & Graph tabs + interactive viewers ──
     let obj3d = null, graphViz = null, sparqlGraphViz = null, geomViewer = null;
@@ -1473,6 +1517,215 @@ ${extra}Boundary:    Browser Canvas model; not a native renderer, GPU, or zero-a
     document.getElementById('btn-retry-wasm')?.addEventListener('click', () => window.retryWasmEngine());
     document.getElementById('btn-dismiss-wasm-error')?.addEventListener('click', () => window.dismissWasmError());
 
+    let neuroSymbolicLoaded = false;
+    window.loadNeuroSymbolicTab = async function loadNeuroSymbolicTab() {
+        const root = document.getElementById('neurosymbolic-suite-root');
+        if (!root || neuroSymbolicLoaded) return;
+        neuroSymbolicLoaded = true;
+        const data = await loadNeuroSymbolicBenchmarks(root, './neuro_symbolic_benchmark_results.json');
+        if (!data) neuroSymbolicLoaded = false;
+    };
+    if (location.hash.slice(1) === 'neurosymbolic') {
+        window.loadNeuroSymbolicTab();
+    }
+
+    function renderAllProbesSummary(report) {
+        const summaryEl = document.getElementById('all-probes-summary');
+        if (!summaryEl) return;
+        const rows = (report.probes || []).map((p) => {
+            const ok = p.status === 'PASS';
+            const badge = ok
+                ? '<span class="result-badge" style="background:rgba(16,185,129,0.14);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35);">PASS</span>'
+                : '<span class="result-badge" style="background:rgba(244,63,94,0.14);color:#fda4af;border:1px solid rgba(244,63,94,0.35);">FAIL</span>';
+            return `<tr class="engine-row">
+                <td class="font-medium text-white">${escapeHtml(p.label)}</td>
+                <td class="text-right font-mono text-cyan-300">${Number.isFinite(p.elapsedMs) ? `${p.elapsedMs.toFixed(1)} ms` : '—'}</td>
+                <td class="text-left text-xs text-white/75 font-mono">${escapeHtml(p.summary)}</td>
+                <td class="text-right">${badge}</td>
+            </tr>`;
+        }).join('');
+        summaryEl.innerHTML = `<table class="data-table"><thead><tr><th>Probe</th><th>Elapsed</th><th style="text-align:left">Primary Result</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+        summaryEl.classList.remove('hidden');
+    }
+
+    async function runAllLiveBrowserProbes() {
+        const runBtn = document.getElementById('btn-run-all-probes');
+        const exportBtn = document.getElementById('btn-export-bench-json');
+        const statusEl = document.getElementById('all-probes-status');
+        if (runBtn) runBtn.disabled = true;
+        if (exportBtn) exportBtn.disabled = true;
+        ensureViewers();
+
+        const report = {
+            schema: 'qualia.browser-benchmark-report/v1',
+            engine_version: '0.0.41',
+            branch: '0.0.41.8',
+            started_at: new Date().toISOString(),
+            wasm_loaded: Boolean(window.qualiaWasm),
+            chart_fallback_active: Boolean(window.Chart && window.Chart.__isFallback),
+            probes: [],
+        };
+
+        const probes = [
+            {
+                id: 'graph',
+                label: 'Graph Operations',
+                run: async () => {
+                    const operation = document.getElementById('graph-operation')?.value || 'all';
+                    const datasetId = document.getElementById('graph-dataset')?.value || 'schemaorg-30';
+                    const output = document.getElementById('graph-output');
+                    const r = await runGraphLive({
+                        wasm: window.qualiaWasm,
+                        charts: window.benchCharts,
+                        output,
+                        viewer: graphViz,
+                        operation,
+                        datasetId,
+                        inspectorTarget: document.getElementById('graph-node-viewer'),
+                    });
+                    if (!r) throw new Error(output?.textContent || 'Graph probe returned no result (WASM unavailable)');
+                    const active = operation === 'all' ? (r.opResults.point || r.opResults.filter || r.opResults.twohop || r.opResults.ingest) : r.opResults[operation];
+                    const p50 = active?.summary?.p50;
+                    return Number.isFinite(p50) ? `${datasetId} · p50 ${p50.toFixed(3)} ms` : `${datasetId} completed`;
+                },
+            },
+            {
+                id: 'vibescript',
+                label: 'VibeScript WASM',
+                run: async () => {
+                    const workload = document.getElementById('vibescript-workload')?.value || 'bytecode';
+                    const iterations = parseInt(document.getElementById('vibescript-iterations')?.value, 10) || 1000;
+                    const execution = document.getElementById('vibescript-execution')?.value || 'single';
+                    const res = await runVibeScriptVsV8Live(workload, iterations, execution);
+                    const chk = res?.purposes?.checked?.p50;
+                    const cmp = res?.purposes?.compile?.p50;
+                    const runP50 = res?.purposes?.run?.p50;
+                    return `checked ${chk != null ? chk.toFixed(3) : '—'} ms · compile ${cmp != null ? cmp.toFixed(3) : '—'} ms · run×2 ${runP50 != null ? runP50.toFixed(3) : '—'} ms`;
+                },
+            },
+            {
+                id: 'geometry',
+                label: 'Geometry & Renderer',
+                run: async () => {
+                    const algorithm = document.getElementById('geometry-algorithm')?.value || 'all';
+                    const count = parseInt(document.getElementById('geometry-count')?.value, 10) || 300;
+                    const topology = document.getElementById('geometry-topology')?.value || 'single';
+                    const res = await runGeometryWithTopology(algorithm, count, topology);
+                    return `${algorithm} (${count} pts) · ${Math.round(res.opsPerSec).toLocaleString()} items/s · mean ${res.meanMs.toFixed(2)} ms`;
+                },
+            },
+            {
+                id: 'scientific',
+                label: 'Scientific Computing',
+                run: async () => {
+                    const domain = document.getElementById('sci-domain')?.value || 'thermo';
+                    const iterations = parseInt(document.getElementById('sci-iterations')?.value, 10) || 1000;
+                    const r = await runSciLive({ wasm: window.qualiaWasm, domain, iterations });
+                    return `${domain} · ${Math.round(r.opsPerSec).toLocaleString()} calls/s (${r.elapsedMs.toFixed(2)} ms)`;
+                },
+            },
+            {
+                id: 'spatial',
+                label: 'Spatial Math',
+                run: async () => {
+                    const count = parseInt(document.getElementById('spatial-count')?.value, 10) || 10000;
+                    const operation = document.getElementById('spatial-operation')?.value || 'all';
+                    const dimension = document.getElementById('spatial-dim')?.value || '3d';
+                    const output = document.getElementById('spatial-output');
+                    const r = runSpatialLive({ wasm: window.qualiaWasm, charts: window.benchCharts, output, count, operation, dimension });
+                    if (!r?.perfByOp) throw new Error('Spatial probe returned no result');
+                    const best = Math.max(...Object.values(r.perfByOp).map((p) => p?.opsPerSec || 0), 0);
+                    return `${dimension} · peak ${Math.round(best).toLocaleString()} ops/s`;
+                },
+            },
+            {
+                id: 'sparql',
+                label: 'SPARQL Queries',
+                run: async () => {
+                    const type = document.getElementById('sparql-type')?.value || 'select';
+                    const complexity = document.getElementById('sparql-complexity')?.value || 'simple';
+                    const query = document.getElementById('sparql-query')?.value || '';
+                    const datasetId = document.getElementById('graph-dataset')?.value || 'schemaorg-30';
+                    const output = document.getElementById('sparql-output');
+                    const res = await runSparqlLive({
+                        wasm: window.qualiaWasm,
+                        charts: window.benchCharts,
+                        output,
+                        viewer: sparqlGraphViz,
+                        inspectorTarget: document.getElementById('sparql-node-viewer'),
+                        query,
+                        queryType: type,
+                        complexity,
+                        datasetId,
+                    });
+                    if (!res?.active) throw new Error(output?.textContent || 'SPARQL probe returned no result (WASM unavailable)');
+                    const p50 = res.active.summary?.p50;
+                    return `${type.toUpperCase()} · ${res.active.resultCount ?? 0} rows · p50 ${Number.isFinite(p50) ? p50.toFixed(3) : '—'} ms`;
+                },
+            },
+        ];
+
+        for (let i = 0; i < probes.length; i++) {
+            const probe = probes[i];
+            if (statusEl) statusEl.textContent = `Running probe ${i + 1}/${probes.length}: ${probe.label}…`;
+            const t0 = performance.now();
+            try {
+                const summary = await probe.run();
+                report.probes.push({
+                    id: probe.id,
+                    label: probe.label,
+                    status: 'PASS',
+                    elapsedMs: performance.now() - t0,
+                    summary: String(summary),
+                });
+            } catch (err) {
+                report.probes.push({
+                    id: probe.id,
+                    label: probe.label,
+                    status: 'FAIL',
+                    elapsedMs: performance.now() - t0,
+                    summary: err?.message || String(err),
+                });
+            }
+            window.__qualiaBrowserBenchReport = report;
+            renderAllProbesSummary(report);
+        }
+
+        report.finished_at = new Date().toISOString();
+        const passCount = report.probes.filter((p) => p.status === 'PASS').length;
+        window.__qualiaBrowserBenchReport = report;
+        if (statusEl) {
+            statusEl.textContent = `Completed ${passCount}/${report.probes.length} live browser probes (${report.probes.reduce((acc, p) => acc + p.elapsedMs, 0).toFixed(1)} ms total).`;
+        }
+        if (exportBtn) exportBtn.disabled = false;
+        if (runBtn) runBtn.disabled = false;
+    }
+
+    function exportBrowserBenchReport() {
+        const report = window.__qualiaBrowserBenchReport;
+        if (!report) return;
+        const blob = new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'qualia-browser-benchmark-report.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('btn-run-all-probes')?.addEventListener('click', () => {
+        runAllLiveBrowserProbes().catch((err) => {
+            const statusEl = document.getElementById('all-probes-status');
+            if (statusEl) statusEl.textContent = `Probe runner error: ${err?.message || err}`;
+            const runBtn = document.getElementById('btn-run-all-probes');
+            if (runBtn) runBtn.disabled = false;
+        });
+    });
+    document.getElementById('btn-export-bench-json')?.addEventListener('click', exportBrowserBenchReport);
+    window.runAllLiveBrowserProbes = runAllLiveBrowserProbes;
+
     loadCiSuite();
     loadWasmEngine().catch(() => {});
 </script>
@@ -1523,6 +1776,9 @@ ${extra}Boundary:    Browser Canvas model; not a native renderer, GPU, or zero-a
         if (e.detail?.tabId === 'llm') {
             const f = document.getElementById('llm-bench-frame');
             if (f && !f.getAttribute('src')) f.setAttribute('src', 'benchmarks.html');
+        }
+        if (e.detail?.tabId === 'neurosymbolic') {
+            window.loadNeuroSymbolicTab?.();
         }
     });
 

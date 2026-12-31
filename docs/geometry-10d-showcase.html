@@ -6,10 +6,11 @@
     <title>Etalon GPU, Holographic 10D v2, EMF v4 &amp; 3D Geometry Benchmark Suite — QualiaDB 0.0.41</title>
     <meta name="description" content="Comprehensive interactive benchmark and architecture observatory for Etalon pure-Rust GPU/compute, Holographic 10D v2 (.10d HOLO 0x0306 &amp; SDFB cutaways), EMF v4 optical field companions, WASM vs JS computational geometry kernels, and 400-morphism 3D content generation.">
     <link rel="stylesheet" href="css/tailwind-built.css">
-    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="css/site-nav.css?v=0.0.41.8" data-site-nav="1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="js/menu-loader.js"></script>
+    <script src="js/chart-fallback.js"></script>
+    <script src="js/menu-loader.js?v=0.0.41.8"></script>
     <script type="module" src="js/geometry-10d-showcase.js"></script>
     <style>
         body { font-family: 'Inter', system-ui, sans-serif; background: #070a12; color: #e2e8f0; }
@@ -36,7 +37,7 @@
                         </div>
                         <div class="hidden sm:block"><span class="font-semibold tracking-tight text-xl">Qualia</span><span class="text-cyan-400 text-xl">DB</span></div>
                     </a>
-                    <div id="dynamic-nav" class="relative flex items-center text-sm"></div>
+                    <div id="dynamic-nav" class="qnav-host relative flex items-center text-sm"></div>
                 </div>
                 <div class="flex items-center gap-3 shrink-0">
                     <div id="wasm-badge" class="flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-900 text-slate-300 border border-white/10">
@@ -619,5 +620,9 @@
             </div>
         </section>
     </main>
+    <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-400">
+        <p>QualiaDB 0.0.41 · Etalon GPU, Holographic 10D v2, EMF v4 &amp; 3D Geometry Benchmark Suite</p>
+        <p class="mt-1">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
+    </footer>
 </body>
 </html>

@@ -216,6 +216,38 @@ for (const tagMatch of indexHtml.matchAll(/<(\/?)a\b[^>]*>/gi)) {
   }
 }
 
+const nsBench = JSON.parse(read('neuro_symbolic_benchmark_results.json'));
+assert.equal(nsBench.schema, 'synth.neuro-symbolic-tracks/v1', 'neuro_symbolic_benchmark_results.json schema mismatch');
+assert.equal(nsBench.passed, true, 'neuro_symbolic_benchmark_results.json passed must be true');
+assert.ok(Array.isArray(nsBench.tracks) && nsBench.tracks.length === 5, 'neuro_symbolic_benchmark_results.json must have 5 tracks');
+for (const track of nsBench.tracks) {
+  assert.equal(track.status, 'pass', `Track ${track.track_id} status must be "pass"`);
+  assert.ok(Array.isArray(track.metrics) && track.metrics.length > 0, `Track ${track.track_id} must expose metrics`);
+  for (const metric of track.metrics) {
+    assert.equal(metric.passed, true, `Track ${track.track_id} metric "${metric.name}" must pass`);
+  }
+}
+assert.equal(
+  nsBench.provenance?.separate_etalon_unit_evidence?.called_by_synth_audit,
+  false,
+  'provenance.separate_etalon_unit_evidence.called_by_synth_audit must be false',
+);
+
+assert.ok(fs.existsSync(path.join(docsRoot, 'js/chart-fallback.js')), 'docs/js/chart-fallback.js must exist');
+assert.ok(fs.existsSync(path.join(docsRoot, 'js/neuro-symbolic-bench-view.js')), 'docs/js/neuro-symbolic-bench-view.js must exist');
+
+const benchmarkHtml = read('benchmark.html');
+assert.ok(benchmarkHtml.includes('js/chart-fallback.js'), 'docs/benchmark.html must load js/chart-fallback.js');
+assert.ok(benchmarkHtml.includes('tab-neurosymbolic'), 'docs/benchmark.html must wire tab-neurosymbolic');
+assert.ok(benchmarkHtml.includes('btn-run-all-probes'), 'docs/benchmark.html must wire btn-run-all-probes');
+
+const comparativeHtml = read('comparative_benchmarks.html');
+assert.ok(comparativeHtml.includes('view-neurosymbolic'), 'docs/comparative_benchmarks.html must wire view-neurosymbolic');
+
+const wasmBenchCompareHtml = read('wasm-bench-compare.html');
+assert.ok(wasmBenchCompareHtml.includes('js/menu-loader.js'), 'docs/wasm-bench-compare.html must load js/menu-loader.js');
+assert.ok(wasmBenchCompareHtml.includes('css/site-nav.css'), 'docs/wasm-bench-compare.html must load css/site-nav.css');
+
 console.log(
-  `Site integrity & WCTS-0001 checks passed (${menu.navigation.length} menu entries across ${observedPillars.size} pillars, ${topLevelHtml.length} top-level HTML pages, ${requiredNewPages.length} new 0.0.41.8 hub pages).`,
+  `Site integrity & WCTS-0001 checks passed (${menu.navigation.length} menu entries across ${observedPillars.size} pillars, ${topLevelHtml.length} top-level HTML pages, ${requiredNewPages.length} new 0.0.41.8 hub pages, 5-track neuro-symbolic telemetry).`,
 );

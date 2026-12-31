@@ -9,7 +9,7 @@
     <!-- Strip removed WebGPU device limits so the Qualia wgpu 0.19 requestDevice succeeds. -->
     <script src="js/webgpu-limits-shim.js"></script>
     <link rel="stylesheet" href="css/tailwind-built.css">
-    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="css/site-nav.css?v=0.0.41.8" data-site-nav="1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
@@ -199,7 +199,7 @@
             line-height: 1.55;
         }
     </style>
-    <script src="js/menu-loader.js"></script>
+    <script src="js/menu-loader.js?v=0.0.41.8"></script>
 </head>
 <body>
     <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(10,14,24,0.88);backdrop-filter:blur(32px)">
@@ -212,14 +212,14 @@
                         </div>
                         <div><span class="font-semibold tracking-tight text-xl">Qualia</span><span class="text-blue-400 text-xl">DB</span></div>
                     </a>
-                    <div id="dynamic-nav" class="relative flex items-center text-sm"></div>
+                    <div id="dynamic-nav" class="qnav-host relative flex items-center text-sm"></div>
                 </div>
                 <div class="flex items-center gap-3">
-                    <div id="coi-badge" class="status-pill status-wait">
+                    <div id="coi-badge" class="hidden xl:inline-flex status-pill status-wait">
                         <span class="w-2 h-2 rounded-full bg-amber-300"></span>
                         <span>COI checking</span>
                     </div>
-                    <div id="gpu-badge" class="status-pill status-wait">
+                    <div id="gpu-badge" class="hidden xl:inline-flex status-pill status-wait">
                         <span class="w-2 h-2 rounded-full bg-amber-300"></span>
                         <span>WebGPU checking</span>
                     </div>
@@ -240,8 +240,14 @@
                 </div>
                 <h1 class="font-display mt-5 text-5xl md:text-7xl font-semibold leading-[0.98]">Comparative Browser LLM Benchmarks</h1>
                 <p class="mt-4 max-w-3xl text-lg text-slate-300/80">
-                    This page benchmarks browser-first LLM runtimes now, while leaving an explicit integration lane for Qualia once the independent WASM work is ready. No Qualia engine wiring is done here yet.
+                    Compare browser-first LLM runtimes side-by-side. Live Qualia WASM/WebGPU inference and Neuro-Symbolic 5-track telemetry run on dedicated companion pages linked below, while this harness preserves the shared <code>BrowserLlmAdapter</code> contract.
                 </p>
+                <div class="mt-5 flex flex-wrap gap-2.5">
+                    <a href="online-llm-demo.html" class="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-4 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25">Online LLM Demo ↗</a>
+                    <a href="wasm-bench-compare.html" class="rounded-full border border-cyan-400/30 bg-cyan-500/15 px-4 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25">Qualia WASM vs wllama ↗</a>
+                    <a href="benchmark.html#neurosymbolic" class="rounded-full border border-violet-400/30 bg-violet-500/15 px-4 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/25">Neuro-Symbolic 5-Track ↗</a>
+                    <a href="comparative_benchmarks.html?view=neurosymbolic" class="rounded-full border border-amber-400/30 bg-amber-500/15 px-4 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25">Comparative View ↗</a>
+                </div>
             </div>
             <div class="glass rounded-[28px] px-5 py-4 max-w-md">
                 <div class="section-label mb-2">Scope</div>
@@ -366,14 +372,14 @@
 
             <div class="glass rounded-[32px] p-6 md:p-8">
                 <div class="section-label mb-2">Qualia Lane</div>
-                <h2 class="text-2xl font-semibold tracking-tight">Reserved integration contract</h2>
+                <h2 class="text-2xl font-semibold tracking-tight">Shared harness interface</h2>
                 <p class="small-note mt-3">
-                    This slot is intentionally a placeholder. The page is ready to accept a Qualia adapter later, but it does not import or mutate the current Qualia WASM work.
+                    <code>BrowserLlmAdapter</code> defines the shared harness interface for comparative browser LLM engines on this page. Live Qualia WASM/WebGPU inference and Neuro-Symbolic 5-track telemetry run on the dedicated companion pages linked below.
                 </p>
-                <div class="mt-5 rounded-[24px] border border-amber-400/20 bg-amber-400/8 p-5">
-                    <div class="status-pill status-wait mb-3">
-                        <span class="w-2 h-2 rounded-full bg-amber-300"></span>
-                        <span>Waiting on independent engine handoff</span>
+                <div class="mt-5 rounded-[24px] border border-cyan-400/25 bg-cyan-400/8 p-5">
+                    <div class="status-pill status-ready mb-3">
+                        <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+                        <span>Live Qualia WASM surfaces active</span>
                     </div>
                     <div class="mono text-sm leading-7 text-amber-100/85">
 interface BrowserLlmAdapter {
@@ -390,11 +396,16 @@ interface BrowserLlmAdapter {
                     </div>
                 </div>
                 <div class="mt-5 small-note">
-                    Planned handoff points: `.q42`/GGUF selection, OPFS cache policy, worker isolation, provenance export, and any Qualia-specific semantic overhead metrics once the runtime is stable.
+                    Run live Qualia `.p64`/GGUF + OPFS browser inference on <a href="online-llm-demo.html" class="text-cyan-300 underline">online-llm-demo.html</a>, compare directly against <code>wllama</code> on <a href="wasm-bench-compare.html" class="text-cyan-300 underline">wasm-bench-compare.html</a>, or inspect standalone 5-track telemetry on <a href="benchmark.html#neurosymbolic" class="text-violet-300 underline">benchmark.html#neurosymbolic</a> and <a href="comparative_benchmarks.html?view=neurosymbolic" class="text-amber-300 underline">comparative_benchmarks.html?view=neurosymbolic</a>.
                 </div>
             </div>
         </section>
     </main>
+
+    <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-400">
+        <p>QualiaDB 0.0.41 · Browser LLM Benchmark Harness</p>
+        <p class="mt-1">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
+    </footer>
 
     <script type="module" src="js/wasm-llm-benchmarks.js"></script>
 </body>
