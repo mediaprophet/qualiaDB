@@ -4,15 +4,13 @@
 // Upholds human rights, human dignity, human agency, and moral and material interests
 // of the author (UDHR Article 27(2) / ICESCR Article 15(1)(c)).
 
-//! Top-down `.hmc` environmental cascade (`RootWorld -> RegionRoom -> NestedObject`)
-//! locking a root `ACEScg` + `AgX` colorimetric contract and peak-nit ceiling, gated by
-//! SHACL Shadow-Boundary Membranes, with signed W3C PROV tie-breaking (`§8.7`).
+//! Core cascade types, root `ACEScg` + `AgX` contract, specificity ladder, and
+//! domain-separated signed W3C PROV timestamp verification (`§8.7`).
 
 use crate::crypto::sha256_bytes;
 use crate::spatial_styling::constant_time_eq;
 use crate::spatial_styling::shadow_membrane::{
-    compose_membranes, evaluate_crossing, filter_inherited_intensity, CrossingPayload,
-    MembraneChannel, MembraneDecision, MembraneError, PortDirection, ShadowMembranePortContract,
+    MembraneChannel, MembraneError, ShadowMembranePortContract,
 };
 use crate::value::TimeScale;
 use std::cmp::Ordering;
@@ -48,7 +46,11 @@ pub struct ColorimetricContract {
 impl ColorimetricContract {
     /// Construct and validate a root `ACEScg` + `AgX` contract.
     pub fn new(peak_nits: f32) -> Result<Self, CascadeError> {
-        let c = Self { working_space: WorkingColorSpace::ACEScg, display_transform: DisplayTransform::AgX, peak_nits };
+        let c = Self {
+            working_space: WorkingColorSpace::ACEScg,
+            display_transform: DisplayTransform::AgX,
+            peak_nits,
+        };
         c.validate()?;
         Ok(c)
     }
@@ -61,11 +63,15 @@ impl ColorimetricContract {
         Ok(())
     }
 
-    /// Reject child attempts to alter working space, tone-mapper, or exceed peak nits.
+    /// Reject child attempts to alter working space, tone-mapper, or exceed enclosing peak nits.
     pub fn verify_child_override(&self, child: &Self, scope_id: &str) -> Result<(), CascadeError> {
         child.validate()?;
-        if child.working_space != self.working_space || child.display_transform != self.display_transform {
-            return Err(CascadeError::ColorimetricOverrideRejected { scope_id: scope_id.to_string() });
+        if child.working_space != self.working_space
+            || child.display_transform != self.display_transform
+        {
+            return Err(CascadeError::ColorimetricOverrideRejected {
+                scope_id: scope_id.to_string(),
+            });
         }
         if child.peak_nits > self.peak_nits {
             return Err(CascadeError::PeakNitsExceeded {
@@ -92,9 +98,9 @@ impl HmcStyleScope {
         self as u8
     }
 
-    /// Prevent child scopes from escalating back to a broader ancestor tier.
+    /// Prevent child scopes from escalating back to `RootWorld` or any broader ancestor tier.
     pub const fn can_be_parent_of(self, child: Self) -> bool {
-        (child as u8) >= (self as u8)
+        !matches!(child, Self::RootWorld) && (child as u8) >= (self as u8)
     }
 }
 
@@ -158,6 +164,24 @@ fn time_scale_tag(scale: &TimeScale) -> u8 {
     }
 }
 
+fn encode_channel(buf: &mut Vec<u8>, ch: Option<MembraneChannel>) {
+    match ch {
+        None => buf.push(0),
+        Some(MembraneChannel::AmbientAcoustics) => buf.push(1),
+        Some(MembraneChannel::Precipitation) => buf.push(2),
+        Some(MembraneChannel::WindField) => buf.push(3),
+        Some(MembraneChannel::SolarRadiance) => buf.push(4),
+        Some(MembraneChannel::ThermalFlux) => buf.push(5),
+        Some(MembraneChannel::DepthBuffer) => buf.push(6),
+        Some(MembraneChannel::ForeignBufferRead) => buf.push(7),
+        Some(MembraneChannel::PostBloom) => buf.push(8),
+        Some(MembraneChannel::Custom(h)) => {
+            buf.push(9);
+            buf.extend_from_slice(&h.to_be_bytes());
+        }
+    }
+}
+
 /// Cryptographically signed W3C PROV timestamp for deterministic specificity tie-breaking.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedProvTimestamp {
@@ -172,16 +196,18 @@ pub struct SignedProvTimestamp {
 }
 
 impl SignedProvTimestamp {
-    /// Canonical domain-separated bytes signed by the authoring principal.
+    /// Canonical domain-separated bytes signed by the authoring principal (binds `public_key`).
     pub fn canonical_signing_bytes(&self) -> Vec<u8> {
-        let mut buf = Vec::with_capacity(96 + self.signer_did.len());
-        buf.extend_from_slice(b"qualia:ns-wp5:prov-ts:v1\0");
+        let mut buf = Vec::with_capacity(100 + self.signer_did.len() + self.public_key.len());
+        buf.extend_from_slice(b"qualia:ns-wp5:prov-ts:v2\0");
         buf.push(time_scale_tag(&self.scale));
         buf.extend_from_slice(&self.secs.to_be_bytes());
         buf.extend_from_slice(&self.nanos.to_be_bytes());
         buf.extend_from_slice(&(self.signer_did.len() as u32).to_be_bytes());
         buf.extend_from_slice(self.signer_did.as_bytes());
         buf.push(self.algorithm.tag());
+        buf.extend_from_slice(&(self.public_key.len() as u32).to_be_bytes());
+        buf.extend_from_slice(&self.public_key);
         buf.extend_from_slice(&self.statement_digest);
         buf
     }
@@ -283,14 +309,21 @@ pub struct StyleDeclaration {
 }
 
 impl StyleDeclaration {
-    /// Deterministic SHA-256 digest binding a signed PROV timestamp to this declaration.
+    /// Deterministic SHA-256 digest binding a signed PROV timestamp to every semantic field.
     pub fn statement_digest(&self) -> [u8; 32] {
-        let mut buf = Vec::with_capacity(96 + self.property.target_entity.len() + self.property.name.len());
-        buf.extend_from_slice(b"qualia:ns-wp5:style-decl:v1\0");
+        let mut buf = Vec::with_capacity(
+            128 + self.property.target_entity.len() + self.property.name.len(),
+        );
+        buf.extend_from_slice(b"qualia:ns-wp5:style-decl:v2\0");
         buf.extend_from_slice(&(self.property.target_entity.len() as u32).to_be_bytes());
         buf.extend_from_slice(self.property.target_entity.as_bytes());
         buf.extend_from_slice(&(self.property.name.len() as u32).to_be_bytes());
         buf.extend_from_slice(self.property.name.as_bytes());
+        encode_channel(&mut buf, self.property.channel);
+        buf.push(u8::from(self.is_outbound_export));
+        buf.extend_from_slice(&self.specificity.explicit_id.to_be_bytes());
+        buf.extend_from_slice(&self.specificity.cohort_class.to_be_bytes());
+        buf.extend_from_slice(&self.specificity.inherited_cascade.to_be_bytes());
         match &self.value {
             StyleValue::Scalar(v) => {
                 buf.push(1);
@@ -298,7 +331,9 @@ impl StyleDeclaration {
             }
             StyleValue::Vec3(vs) => {
                 buf.push(2);
-                for v in vs { buf.extend_from_slice(&v.to_bits().to_be_bytes()); }
+                for v in vs {
+                    buf.extend_from_slice(&v.to_bits().to_be_bytes());
+                }
             }
             StyleValue::Token(s) => {
                 buf.push(3);
@@ -348,6 +383,7 @@ pub enum CascadeError {
     InvalidPeakNits(f32),
     ColorimetricOverrideRejected { scope_id: String },
     PeakNitsExceeded { scope_id: String, requested: f32, ceiling: f32 },
+    InvalidChannelValue { scope_id: String, property: String },
     InvalidProvTimestamp(&'static str),
     UnsignedOrInvalidProvSignature,
     ProvDigestMismatch,
@@ -361,139 +397,4 @@ impl From<MembraneError> for CascadeError {
     fn from(err: MembraneError) -> Self {
         Self::MembraneViolation(err)
     }
-}
-
-fn validate_style_value(scope_id: &str, name: &str, value: &StyleValue) -> Result<(), CascadeError> {
-    let finite = match value {
-        StyleValue::Scalar(v) => v.is_finite(),
-        StyleValue::Vec3(vs) => vs.iter().all(|v| v.is_finite()),
-        StyleValue::Token(_) => true,
-    };
-    if !finite {
-        return Err(CascadeError::NonFiniteStyleValue { scope_id: scope_id.to_string(), property: name.to_string() });
-    }
-    Ok(())
-}
-
-/// Iteratively resolve an `.hmc` cascade tree under an immutable root colorimetric contract.
-pub fn resolve_cascade(
-    root: &CascadeNode,
-    root_contract: &ColorimetricContract,
-    verifier: &dyn ProvSignatureVerifier,
-) -> Result<ResolvedCascade, CascadeError> {
-    root_contract.validate()?;
-    if root.scope != HmcStyleScope::RootWorld {
-        return Err(CascadeError::InvalidRootScope(root.scope));
-    }
-    if let Some(ov) = &root.contract_override {
-        root_contract.verify_child_override(ov, &root.id)?;
-    }
-    let root_membrane = root.membrane.clone().unwrap_or_else(|| ShadowMembranePortContract::open_biome(&root.id));
-    let mut properties: BTreeMap<(String, String), ResolvedProperty> = BTreeMap::new();
-    let mut scope_environment: BTreeMap<String, BTreeMap<MembraneChannel, f32>> = BTreeMap::new();
-    let mut blocked_inherited_channels: BTreeMap<String, BTreeSet<MembraneChannel>> = BTreeMap::new();
-    let mut stack: Vec<(&CascadeNode, ShadowMembranePortContract, BTreeMap<MembraneChannel, f32>, usize)> =
-        vec![(root, root_membrane, BTreeMap::new(), 0)];
-
-    while let Some((node, eff_membrane, mut local_env, depth)) = stack.pop() {
-        if depth > MAX_CASCADE_DEPTH {
-            return Err(CascadeError::MaxDepthExceeded(depth));
-        }
-        for decl in &node.declarations {
-            validate_style_value(&node.id, &decl.property.name, &decl.value)?;
-            if decl.property.name == "colorimetric.peak_nits" {
-                if let StyleValue::Scalar(nits) = decl.value {
-                    if nits > root_contract.peak_nits || nits <= 0.0 {
-                        return Err(CascadeError::PeakNitsExceeded {
-                            scope_id: node.id.clone(),
-                            requested: nits,
-                            ceiling: root_contract.peak_nits,
-                        });
-                    }
-                }
-            }
-            if matches!(decl.property.name.as_str(), "colorimetric.working_space" | "colorimetric.display_transform")
-                && node.scope != HmcStyleScope::RootWorld
-            {
-                return Err(CascadeError::ColorimetricOverrideRejected { scope_id: node.id.clone() });
-            }
-            let mut value = decl.value.clone();
-            if let Some(ch) = decl.property.channel {
-                let raw = match value { StyleValue::Scalar(s) => s.abs(), _ => 1.0 };
-                if ch.is_security_restricted() || decl.is_outbound_export {
-                    let dir = if decl.is_outbound_export { PortDirection::Outbound } else { PortDirection::Inbound };
-                    evaluate_crossing(&eff_membrane, &CrossingPayload { channel: ch, direction: dir, intensity: raw })?;
-                } else {
-                    match filter_inherited_intensity(&eff_membrane, ch, raw)? {
-                        MembraneDecision::Blocked { channel } => {
-                            blocked_inherited_channels.entry(node.id.clone()).or_default().insert(channel);
-                            continue;
-                        }
-                        MembraneDecision::Passed { effective_intensity } => {
-                            if let StyleValue::Scalar(ref mut s) = value {
-                                if raw > 0.0 { *s *= effective_intensity / raw; }
-                            }
-                            local_env.insert(ch, effective_intensity);
-                        }
-                    }
-                }
-            }
-            let key = (decl.property.target_entity.clone(), decl.property.name.clone());
-            let digest = decl.statement_digest();
-            let candidate = ResolvedProperty {
-                value,
-                source_scope: node.id.clone(),
-                specificity: decl.specificity.clone(),
-                statement_digest: digest,
-            };
-            match properties.get(&key) {
-                None => { properties.insert(key, candidate); }
-                Some(existing) => {
-                    let ord = candidate.specificity.compare_with_tiebreak(
-                        &existing.specificity, verifier, &candidate.statement_digest, &existing.statement_digest,
-                    )?;
-                    if ord == Ordering::Greater { properties.insert(key, candidate); }
-                }
-            }
-        }
-        scope_environment.insert(node.id.clone(), local_env.clone());
-        for child in node.children.iter().rev() {
-            if !node.scope.can_be_parent_of(child.scope) {
-                return Err(CascadeError::InvalidScopeTransition { parent: node.scope, child: child.scope });
-            }
-            if let Some(ov) = &child.contract_override {
-                root_contract.verify_child_override(ov, &child.id)?;
-            }
-            let (next_membrane, mut child_env) = match &child.membrane {
-                Some(m) => {
-                    let composed = compose_membranes(&eff_membrane, m)?;
-                    let mut filtered = BTreeMap::new();
-                    for (&ch, &val) in &local_env {
-                        match filter_inherited_intensity(m, ch, val)? {
-                            MembraneDecision::Blocked { channel } => {
-                                blocked_inherited_channels.entry(child.id.clone()).or_default().insert(channel);
-                            }
-                            MembraneDecision::Passed { effective_intensity } => {
-                                filtered.insert(ch, effective_intensity);
-                            }
-                        }
-                    }
-                    (composed, filtered)
-                }
-                None => (eff_membrane.clone(), local_env.clone()),
-            };
-            // Ensure ancestor-blocked channels can never linger in descendant environment maps.
-            child_env.retain(|&ch, _| {
-                !matches!(next_membrane.rule_for(PortDirection::Inbound, ch), None | Some(crate::spatial_styling::PortRule::Block))
-            });
-            stack.push((child, next_membrane, child_env, depth + 1));
-        }
-    }
-
-    Ok(ResolvedCascade {
-        root_contract: *root_contract,
-        properties,
-        scope_environment,
-        blocked_inherited_channels,
-    })
 }

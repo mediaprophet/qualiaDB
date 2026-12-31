@@ -27,7 +27,7 @@ impl RgbLinear {
             if c < 0.0 {
                 return Err(OpenPbrError::NegativeParameter(field));
             }
-            if c > 1.0 + ENERGY_EPS {
+            if c > 1.0 {
                 return Err(OpenPbrError::AlbedoOutOfRange { field, value: c });
             }
         }
@@ -168,7 +168,7 @@ fn check_unit(val: f32, field: &'static str) -> Result<(), OpenPbrError> {
     if val < 0.0 {
         return Err(OpenPbrError::NegativeParameter(field));
     }
-    if val > 1.0 + ENERGY_EPS {
+    if val > 1.0 {
         return Err(OpenPbrError::UnitParamOutOfRange { field, value: val });
     }
     Ok(())
@@ -303,13 +303,20 @@ impl OpenPbrSlabStack {
     }
 
     /// Symmetric microfacet reciprocity probe `f(wi, wo)` over `n·i` and `n·o`.
-    pub fn eval_symmetric_lobe(&self, n_dot_i: f32, n_dot_o: f32) -> f32 {
+    pub fn eval_symmetric_lobe(&self, n_dot_i: f32, n_dot_o: f32) -> Result<f32, OpenPbrError> {
+        if !n_dot_i.is_finite() || !n_dot_o.is_finite() {
+            return Err(OpenPbrError::NonFiniteParameter("eval_symmetric_lobe"));
+        }
+        if n_dot_i <= 0.0 || n_dot_o <= 0.0 {
+            return Ok(0.0);
+        }
         let r2 = (self.dielectric_base.roughness * self.dielectric_base.roughness).max(1e-4);
         let g1_i = (2.0 * n_dot_i) / (n_dot_i + (r2 + (1.0 - r2) * n_dot_i * n_dot_i).sqrt());
         let g1_o = (2.0 * n_dot_o) / (n_dot_o + (r2 + (1.0 - r2) * n_dot_o * n_dot_o).sqrt());
-        let f_avg = 0.5 * (schlick_fresnel(dielectric_f0(self.dielectric_base.ior), n_dot_i)
-            + schlick_fresnel(dielectric_f0(self.dielectric_base.ior), n_dot_o));
-        f_avg * g1_i * g1_o
+        let f_avg = 0.5
+            * (schlick_fresnel(dielectric_f0(self.dielectric_base.ior), n_dot_i)
+                + schlick_fresnel(dielectric_f0(self.dielectric_base.ior), n_dot_o));
+        Ok(f_avg * g1_i * g1_o)
     }
 
     /// Validate all parameter domains, layered energy conservation, and reciprocity.
@@ -373,10 +380,12 @@ impl OpenPbrSlabStack {
         let mut max_dir_albedo = 0.0f32;
         let mut total_normal = [0.0f32; 3];
 
-        for &ct in &[0.1_f32, 0.25, 0.5, 0.75, 1.0] {
+        for &ct in &[0.0_f32, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1.0] {
             let f_coat = self.specular_coat.weight * schlick_fresnel(coat_f0, ct);
             let f_base = self.dielectric_base.weight * schlick_fresnel(base_f0, ct);
             let f_fuzz = self.fuzz.weight * (0.25 + 0.75 * (1.0 - ct).powi(3));
+            let mu_max = 1.0_f32 / 7.0;
+            let f82_denom = mu_max * (1.0 - mu_max).powi(6);
             for (c, normal_slot) in total_normal.iter_mut().enumerate() {
                 let r_fuzz = f_fuzz * self.fuzz.color.0[c];
                 let t_fuzz = (1.0 - r_fuzz).max(0.0);
@@ -388,10 +397,14 @@ impl OpenPbrSlabStack {
                     + (1.0 - self.transmission.weight) * diff_sss;
                 let r_diel = (f_base * self.dielectric_base.tint.0[c] + (1.0 - f_base) * dielectric_body)
                     .max(0.0);
-                let r_metal = self.conductor.f0.0[c].max(0.0);
+                let f0 = self.conductor.f0.0[c];
+                let f_schlick = schlick_fresnel(f0, ct);
+                let f_max = schlick_fresnel(f0, mu_max);
+                let f82_drop = (ct * (1.0 - ct).powi(6) / f82_denom) * f_max * (1.0 - self.conductor.f82_tint.0[c]);
+                let r_metal = (f_schlick - f82_drop).max(0.0);
                 let r_base = ((1.0 - self.conductor.weight) * r_diel + self.conductor.weight * r_metal) * darken;
                 let r_total = r_fuzz + t_fuzz * (f_coat + (1.0 - f_coat) * coat_tint * r_base);
-                if r_total > 1.0 + ENERGY_EPS {
+                if !r_total.is_finite() || r_total > 1.0 + ENERGY_EPS {
                     return Err(OpenPbrError::EnergyConservationViolated {
                         channel: c,
                         reflectance: r_total,
@@ -407,8 +420,8 @@ impl OpenPbrSlabStack {
             }
         }
 
-        let r_ab = self.eval_symmetric_lobe(0.35, 0.82);
-        let r_ba = self.eval_symmetric_lobe(0.82, 0.35);
+        let r_ab = self.eval_symmetric_lobe(0.35, 0.82)?;
+        let r_ba = self.eval_symmetric_lobe(0.82, 0.35)?;
         let reciprocity_residual = (r_ab - r_ba).abs();
         if reciprocity_residual > 1e-6 {
             return Err(OpenPbrError::ReciprocityViolated {
@@ -461,5 +474,21 @@ mod tests {
         s.diffuse = DiffuseSlab { weight: 0.9, color: RgbLinear([0.9, 0.9, 0.9]), roughness: 0.5 };
         s.conductor = ConductorSlab { weight: 0.9, f0: RgbLinear([0.9, 0.9, 0.9]), f82_tint: RgbLinear::WHITE, roughness: 0.2 };
         assert!(matches!(s.validate_energy_conservation(), Err(OpenPbrError::EnergyConservationViolated { .. })));
+        let mut s = OpenPbrSlabStack::matte_stone();
+        s.fuzz.weight = 1.0 + 1e-5;
+        assert!(matches!(s.validate_energy_conservation(), Err(OpenPbrError::UnitParamOutOfRange { field: "fuzz.weight", .. })));
+
+        let mut metal = OpenPbrSlabStack::matte_stone();
+        metal.diffuse.weight = 0.0;
+        metal.conductor = ConductorSlab { weight: 1.0, f0: RgbLinear([0.9, 0.7, 0.4]), f82_tint: RgbLinear([0.5, 0.4, 0.3]), roughness: 0.2 };
+        let r_metal = metal.validate_energy_conservation().unwrap();
+        assert!(r_metal.max_directional_albedo <= 1.0 + ENERGY_EPS);
+        metal.conductor.f82_tint = RgbLinear([1.0 + 1e-5, 1.0, 1.0]);
+        assert!(matches!(metal.validate_energy_conservation(), Err(OpenPbrError::AlbedoOutOfRange { field: "conductor.f82_tint", .. })));
+
+        let probe = OpenPbrSlabStack::matte_stone();
+        assert_eq!(probe.eval_symmetric_lobe(-0.5, 0.5), Ok(0.0));
+        assert_eq!(probe.eval_symmetric_lobe(-1.0, 0.5), Ok(0.0));
+        assert!(matches!(probe.eval_symmetric_lobe(f32::NAN, 0.5), Err(OpenPbrError::NonFiniteParameter(_))));
     }
 }

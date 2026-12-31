@@ -43,15 +43,16 @@ impl SurfacePlane {
         if !origin.iter().all(|v| v.is_finite()) || !normal.iter().all(|v| v.is_finite()) {
             return Err(SpatialQueryError::NonFiniteCoordinate);
         }
-        let len_sq = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
-        if len_sq <= 1e-12 {
+        let (nx, ny, nz) = (normal[0] as f64, normal[1] as f64, normal[2] as f64);
+        let len_sq = nx * nx + ny * ny + nz * nz;
+        if !len_sq.is_finite() || len_sq <= 1e-24 {
             return Err(SpatialQueryError::DegenerateNormal);
         }
         let inv_len = 1.0 / len_sq.sqrt();
         Ok(Self {
             tag: tag.into(),
             origin,
-            normal: [normal[0] * inv_len, normal[1] * inv_len, normal[2] * inv_len],
+            normal: [(nx * inv_len) as f32, (ny * inv_len) as f32, (nz * inv_len) as f32],
         })
     }
 
@@ -195,10 +196,14 @@ impl SpatialIndex {
             if cand.id == entity_id || !cand.class_tags.contains(target_class) {
                 continue;
             }
-            let dx = cand.position[0] - src.position[0];
-            let dy = cand.position[1] - src.position[1];
-            let dz = cand.position[2] - src.position[2];
-            let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+            let dx = (cand.position[0] as f64) - (src.position[0] as f64);
+            let dy = (cand.position[1] as f64) - (src.position[1] as f64);
+            let dz = (cand.position[2] as f64) - (src.position[2] as f64);
+            let dist_f64 = (dx * dx + dy * dy + dz * dz).sqrt();
+            let dist = dist_f64 as f32;
+            if !dist_f64.is_finite() || !dist.is_finite() {
+                return Err(SpatialQueryError::NonFiniteCoordinate);
+            }
             let replace = match best {
                 None => true,
                 Some(b) => dist < b.distance_m, // ascending BTreeMap order guarantees lowest ID wins ties
@@ -268,6 +273,14 @@ mod tests {
         assert!(matches!(
             SurfacePlane::normalized("bad", [0.0; 3], [0.0; 3]),
             Err(SpatialQueryError::DegenerateNormal)
+        ));
+        let large = SurfacePlane::normalized("large", [0.0; 3], [1e20, 0.0, 0.0]).unwrap();
+        assert_eq!(large.normal, [1.0, 0.0, 0.0]);
+        idx.insert_entity(make(99, [f32::MAX, 0.0, 0.0], "env:WaterSurface", 0.0)).unwrap();
+        idx.insert_entity(make(100, [-f32::MAX, 0.0, 0.0], "env:Rock", 0.0)).unwrap();
+        assert!(matches!(
+            idx.distance_to_class(100, "env:WaterSurface"),
+            Err(SpatialQueryError::NonFiniteCoordinate)
         ));
     }
 }

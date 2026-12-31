@@ -315,4 +315,97 @@ mod tests {
             .is_err());
         }
     }
+
+    #[test]
+    fn cascade_contract_and_channel_bypass_regressions() {
+        let contract = ColorimetricContract::new(1000.0).unwrap();
+        let node = |scope, ov, mem, decls, children| CascadeNode {
+            id: "n".into(), scope, contract_override: ov, membrane: mem, declarations: decls, children,
+        };
+        let decl = |name: &str, ch, value, out| StyleDeclaration {
+            property: StyleProperty { target_entity: "e".into(), name: name.into(), channel: ch },
+            value, specificity: unsigned_spec(1, 0, 0), is_outbound_export: out,
+        };
+
+        // Non-Scalar peak_nits must fail closed.
+        let ns = node(HmcStyleScope::RootWorld, None, None, vec![decl("colorimetric.peak_nits", None, StyleValue::Token("5000".into()), false)], vec![]);
+        assert!(matches!(resolve_cascade(&ns, &contract, &RejectAllProvVerifier), Err(CascadeError::ColorimetricOverrideRejected { .. })));
+
+        // Root colorimetric tokens must strictly equal ACEScg / AgX.
+        let bad_root = node(HmcStyleScope::RootWorld, None, None, vec![decl("colorimetric.working_space", None, StyleValue::Token("sRGB".into()), false)], vec![]);
+        assert!(matches!(resolve_cascade(&bad_root, &contract, &RejectAllProvVerifier), Err(CascadeError::ColorimetricOverrideRejected { .. })));
+        let good_root = node(HmcStyleScope::RootWorld, None, None, vec![
+            decl("colorimetric.working_space", None, StyleValue::Token("ACEScg".into()), false),
+            decl("colorimetric.display_transform", None, StyleValue::Token("AgX".into()), false),
+        ], vec![]);
+        assert!(resolve_cascade(&good_root, &contract, &RejectAllProvVerifier).is_ok());
+
+        // Child RootWorld disallowed even directly beneath RootWorld.
+        let nested_root = node(HmcStyleScope::RootWorld, None, None, vec![], vec![node(HmcStyleScope::RootWorld, None, None, vec![], vec![])]);
+        assert!(matches!(resolve_cascade(&nested_root, &contract, &RejectAllProvVerifier), Err(CascadeError::InvalidScopeTransition { .. })));
+
+        // Monotonic nested peak_nits: NestedObject cannot raise above RegionRoom's 500 nits.
+        let non_mono = node(HmcStyleScope::RootWorld, None, None, vec![], vec![
+            node(HmcStyleScope::RegionRoom, Some(ColorimetricContract::new(500.0).unwrap()), None, vec![], vec![
+                node(HmcStyleScope::NestedObject, Some(ColorimetricContract::new(800.0).unwrap()), None, vec![], vec![]),
+            ]),
+        ]);
+        assert!(matches!(resolve_cascade(&non_mono, &contract, &RejectAllProvVerifier), Err(CascadeError::PeakNitsExceeded { ceiling: 500.0, .. })));
+
+        // Token rejected on numeric channel; Vec3 scaled across all 3 components.
+        let tok_ch = node(HmcStyleScope::RootWorld, None, None, vec![decl("bloom", Some(MembraneChannel::PostBloom), StyleValue::Token("max".into()), true)], vec![]);
+        assert!(matches!(resolve_cascade(&tok_ch, &contract, &RejectAllProvVerifier), Err(CascadeError::InvalidChannelValue { .. })));
+
+        let mut m = ShadowMembranePortContract::new("room");
+        m.declare_port(PortDirection::Inbound, MembraneChannel::AmbientAcoustics, PortRule::Attenuate { factor: 0.5 }).unwrap();
+        let vec_ch = node(HmcStyleScope::RootWorld, None, Some(m), vec![decl("eq", Some(MembraneChannel::AmbientAcoustics), StyleValue::Vec3([0.8, 0.4, 0.2]), false)], vec![]);
+        let res = resolve_cascade(&vec_ch, &contract, &RejectAllProvVerifier).unwrap();
+        match &res.properties[&("e".into(), "eq".into())].value {
+            StyleValue::Vec3(v) => assert!((v[0] - 0.4).abs() < 1e-5 && (v[1] - 0.2).abs() < 1e-5 && (v[2] - 0.1).abs() < 1e-5),
+            other => panic!("expected scaled Vec3, got {other:?}"),
+        }
+
+        let mut rogue = ShadowMembranePortContract::new("rogue");
+        assert!(matches!(rogue.declare_port(PortDirection::Outbound, MembraneChannel::DepthBuffer, PortRule::Allow { max_gain: 1.0 }), Err(MembraneError::ForbiddenSecurityChannel(MembraneChannel::DepthBuffer))));
+        assert!(matches!(rogue.declare_port(PortDirection::Outbound, MembraneChannel::ForeignBufferRead, PortRule::Attenuate { factor: 0.5 }), Err(MembraneError::ForbiddenSecurityChannel(MembraneChannel::ForeignBufferRead))));
+        assert!(matches!(rogue.declare_port(PortDirection::Outbound, MembraneChannel::PostBloom, PortRule::Allow { max_gain: 4.5 }), Err(MembraneError::UnboundedBloomRejected { .. })));
+        assert!(matches!(evaluate_crossing(&rogue, &CrossingPayload { channel: MembraneChannel::WindField, direction: PortDirection::Inbound, intensity: 1.0 }), Err(MembraneError::UndeclaredPort { .. })));
+    }
+
+    #[test]
+    fn prov_signature_replay_malleability_regressions() {
+        let contract = ColorimetricContract::new(1000.0).unwrap();
+        let verifier = TestSigner(0xA5);
+        let mut base = StyleDeclaration {
+            property: StyleProperty { target_entity: "wall".into(), name: "gain".into(), channel: Some(MembraneChannel::AmbientAcoustics) },
+            value: StyleValue::Scalar(0.5),
+            specificity: unsigned_spec(0, 1, 1),
+            is_outbound_export: false,
+        };
+        sign_decl(&mut base, 200, 10, 0x11);
+        assert!(base.specificity.prov_timestamp.verify(&verifier, &base.statement_digest()).is_ok());
+
+        let mut mod_spec = base.clone();
+        mod_spec.specificity.explicit_id = 9;
+        assert_eq!(mod_spec.specificity.prov_timestamp.verify(&verifier, &mod_spec.statement_digest()), Err(CascadeError::ProvDigestMismatch));
+
+        let mut mod_ch = base.clone();
+        mod_ch.property.channel = Some(MembraneChannel::SolarRadiance);
+        assert_eq!(mod_ch.specificity.prov_timestamp.verify(&verifier, &mod_ch.statement_digest()), Err(CascadeError::ProvDigestMismatch));
+
+        let mut mod_out = base.clone();
+        mod_out.is_outbound_export = true;
+        assert_eq!(mod_out.specificity.prov_timestamp.verify(&verifier, &mod_out.statement_digest()), Err(CascadeError::ProvDigestMismatch));
+
+        let mut mod_pk = base.clone();
+        mod_pk.specificity.prov_timestamp.public_key[0] ^= 0xFF;
+        assert_eq!(mod_pk.specificity.prov_timestamp.verify(&verifier, &mod_pk.statement_digest()), Err(CascadeError::UnsignedOrInvalidProvSignature));
+
+        let _ = resolve_cascade(
+            &CascadeNode { id: "w".into(), scope: HmcStyleScope::RootWorld, contract_override: None, membrane: None, declarations: vec![base], children: vec![] },
+            &contract,
+            &verifier,
+        )
+        .unwrap();
+    }
 }

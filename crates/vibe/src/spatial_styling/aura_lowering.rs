@@ -179,9 +179,12 @@ pub fn lower_moisture_coupling(
     // (c) Micro-normal damping as thin water film smooths surface micro-relief.
     let micro_normal_damping = (1.0 - 0.65 * moisture).clamp(0.15, 1.0);
     // (d) Volumetric heat-capacity increase and latent evaporative cooling flux.
-    let effective_c = base_heat_capacity_j_kg_k
-        + porosity * moisture * WATER_SPECIFIC_HEAT_J_KG_K;
-    let heat_capacity_multiplier = effective_c / base_heat_capacity_j_kg_k;
+    let effective_c = (base_heat_capacity_j_kg_k as f64)
+        + (porosity as f64) * (moisture as f64) * (WATER_SPECIFIC_HEAT_J_KG_K as f64);
+    let heat_capacity_multiplier = (effective_c / (base_heat_capacity_j_kg_k as f64)) as f32;
+    if !heat_capacity_multiplier.is_finite() || heat_capacity_multiplier <= 0.0 {
+        return Err(AuraLoweringError::NonFiniteInput("heat_capacity_multiplier"));
+    }
     let evaporative_cooling_w_m2 =
         moisture * (1.0 - relative_humidity).max(0.0) * EVAPORATIVE_COOLING_COEFF_W_M2;
 
@@ -191,11 +194,13 @@ pub fn lower_moisture_coupling(
         updated.diffuse.color.0[1] * pore_darkening_factor,
         updated.diffuse.color.0[2] * pore_darkening_factor,
     ]);
-    updated.specular_coat.weight = updated.specular_coat.weight.max(liquid_coat_weight);
-    updated.specular_coat.ior = liquid_coat_ior;
-    updated.specular_coat.roughness = (updated.specular_coat.roughness * (1.0 - 0.85 * moisture))
-        .clamp(0.02, 1.0);
-    updated.specular_coat.darkening = (porosity * moisture).clamp(0.0, 1.0);
+    if moisture > 0.0 {
+        updated.specular_coat.weight = updated.specular_coat.weight.max(liquid_coat_weight);
+        updated.specular_coat.ior = liquid_coat_ior;
+        updated.specular_coat.roughness =
+            (updated.specular_coat.roughness * (1.0 - 0.85 * moisture)).clamp(0.02, 1.0);
+        updated.specular_coat.darkening = (porosity * moisture).clamp(0.0, 1.0);
+    }
     updated.micro_normal_scale = (updated.micro_normal_scale * micro_normal_damping).clamp(0.0, 1.0);
     updated.validate_energy_conservation()?;
 
@@ -347,7 +352,11 @@ pub fn lower_aura_directives(
             } => {
                 check_non_neg(*intensity, "pulse.intensity")?;
                 check_non_neg(*duration_s, "pulse.duration_s")?;
-                pulse_energy += *intensity;
+                let next_pulse = pulse_energy + *intensity;
+                if !next_pulse.is_finite() {
+                    return Err(AuraLoweringError::NonFiniteInput("pulse.intensity_sum"));
+                }
+                pulse_energy = next_pulse;
                 frozen.insert(format!("pulse.{topic}.intensity"), *intensity);
                 frozen.insert(format!("pulse.{topic}.duration_s"), *duration_s);
             }
@@ -460,6 +469,26 @@ mod tests {
         assert!(matches!(
             lower_aura_directives(&OpenPbrSlabStack::matte_stone(), &dirs, PolishSpeed::Speed2SealedCompaction).unwrap(),
             LoweredAuraOutput::Speed2(s) if s.egraph_compaction_ready
+        ));
+    }
+
+    #[test]
+    fn overflow_and_zero_moisture_regressions() {
+        let mut coated = OpenPbrSlabStack::matte_stone();
+        coated.specular_coat.ior = 1.56;
+        let zero = lower_moisture_coupling(&coated, 0.0, 0.5, 0.5, 840.0).unwrap();
+        assert!((zero.updated_slab.specular_coat.ior - 1.56).abs() < 1e-6);
+        assert!(matches!(
+            lower_moisture_coupling(&coated, 0.5, 0.5, 0.5, 1e-38),
+            Err(AuraLoweringError::NonFiniteInput("heat_capacity_multiplier"))
+        ));
+        let overflow_pulses = vec![
+            AuraDirective::PulseExcitation { topic: "a".into(), intensity: f32::MAX, duration_s: 1.0 },
+            AuraDirective::PulseExcitation { topic: "b".into(), intensity: f32::MAX, duration_s: 1.0 },
+        ];
+        assert!(matches!(
+            lower_aura_directives(&coated, &overflow_pulses, PolishSpeed::Speed1LiveUniform),
+            Err(AuraLoweringError::NonFiniteInput("pulse.intensity_sum"))
         ));
     }
 }

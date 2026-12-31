@@ -125,12 +125,17 @@ fn normalize3(v: [f32; 3], field: &'static str) -> Result<[f32; 3], LensError> {
     if !v.iter().all(|c| c.is_finite()) {
         return Err(LensError::NonFiniteParameter(field));
     }
-    let len_sq = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    if len_sq <= 1e-12 {
+    let (x, y, z) = (v[0] as f64, v[1] as f64, v[2] as f64);
+    let len_sq = x * x + y * y + z * z;
+    if !len_sq.is_finite() || len_sq <= 1e-24 {
         return Err(LensError::DegenerateVector(field));
     }
     let inv = 1.0 / len_sq.sqrt();
-    Ok([v[0] * inv, v[1] * inv, v[2] * inv])
+    let out = [(x * inv) as f32, (y * inv) as f32, (z * inv) as f32];
+    if !out.iter().all(|c| c.is_finite()) {
+        return Err(LensError::DegenerateVector(field));
+    }
+    Ok(out)
 }
 
 /// Apply a `PreScatter` lens to perturb surface normals and recompute incidence cosine.
@@ -295,6 +300,11 @@ impl LensPipeline {
     }
 
     pub fn run_pre_scatter(&self, mut s: PreScatterSample) -> Result<PreScatterSample, LensError> {
+        s.normal = normalize3(s.normal, "sample.normal")?;
+        s.view_dir = normalize3(s.view_dir, "sample.view_dir")?;
+        if !s.incidence_cos.is_finite() || !(0.0..=1.0).contains(&s.incidence_cos) {
+            return Err(LensError::NonFiniteParameter("sample.incidence_cos"));
+        }
         for lens in &self.pre_scatter {
             s = apply_pre_scatter_lens(lens, s)?;
         }
@@ -302,6 +312,25 @@ impl LensPipeline {
     }
 
     pub fn run_post_radiometric(&self, mut s: RadiometricSample) -> Result<RadiometricSample, LensError> {
+        let mut in_sum = 0.0f32;
+        let mut out_sum = 0.0f32;
+        for c in 0..3 {
+            let (inc, out) = (s.incident_flux[c], s.outgoing_flux[c]);
+            if !inc.is_finite() || !out.is_finite() {
+                return Err(LensError::NonFiniteParameter("post_radiometric_flux"));
+            }
+            if inc < 0.0 || out < 0.0 {
+                return Err(LensError::NegativeParameter("post_radiometric_flux"));
+            }
+            if out > inc + FLUX_EPS {
+                return Err(LensError::ShaclFluxCeilingExceeded { channel: c, outgoing: out, incident: inc });
+            }
+            in_sum += inc;
+            out_sum += out;
+        }
+        if out_sum > in_sum + FLUX_EPS {
+            return Err(LensError::ShaclTotalFluxExceeded { outgoing_sum: out_sum, incident_sum: in_sum });
+        }
         for lens in &self.post_radiometric {
             s = apply_post_radiometric_lens(lens, s)?;
         }
@@ -314,6 +343,23 @@ impl LensPipeline {
         mut s: DisplaySample,
     ) -> Result<DisplayLensResult, LensError> {
         contract.validate()?;
+        if !s.exposure_ev.is_finite() {
+            return Err(LensError::NonFiniteParameter("exposure_ev"));
+        }
+        for &ch in &s.agx_rgb_nits {
+            if !ch.is_finite() {
+                return Err(LensError::NonFiniteParameter("agx_rgb_nits"));
+            }
+            if ch < 0.0 {
+                return Err(LensError::NegativeParameter("agx_rgb_nits"));
+            }
+            if ch > contract.peak_nits {
+                return Err(LensError::UnboundedBloomRejected {
+                    requested_nits: ch,
+                    peak_nits: contract.peak_nits,
+                });
+            }
+        }
         let mut clamped = false;
         for lens in &self.display_referred {
             let res = apply_display_referred_lens(lens, contract, s)?;
@@ -393,5 +439,22 @@ mod tests {
         .unwrap();
         assert!(res.was_clamped);
         assert_eq!(res.sample.agx_rgb_nits, [1000.0, 450.0, 250.0]);
+    }
+
+    #[test]
+    fn large_normal_and_empty_pipeline_validation_regressions() {
+        let contract = ColorimetricContract::new(1000.0).unwrap();
+        let pre = StylisticLens::pre_scatter("id", [0.0, 0.0, 0.0]);
+        let p = apply_pre_scatter_lens(
+            &pre,
+            PreScatterSample { normal: [1e20, 0.0, 0.0], view_dir: [1.0, 0.0, 0.0], incidence_cos: 1.0 },
+        )
+        .unwrap();
+        assert_eq!(p.normal, [1.0, 0.0, 0.0]);
+        let empty = LensPipeline::new();
+        assert!(empty.run_pre_scatter(PreScatterSample { normal: [f32::NAN, 1.0, 0.0], view_dir: [0.0, 1.0, 0.0], incidence_cos: 1.0 }).is_err());
+        assert!(empty.run_post_radiometric(RadiometricSample { incident_flux: [1.0; 3], outgoing_flux: [1.5, 0.5, 0.5] }).is_err());
+        assert!(empty.run_display_referred(&contract, DisplaySample { exposure_ev: 0.0, agx_rgb_nits: [1500.0, 0.0, 0.0] }).is_err());
+        assert!(empty.run_display_referred(&contract, DisplaySample { exposure_ev: 0.0, agx_rgb_nits: [-1.0, 0.0, 0.0] }).is_err());
     }
 }

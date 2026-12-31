@@ -123,15 +123,21 @@ impl From<SpatialQueryError> for SelectorError {
     }
 }
 
-/// Standard Hermite `smoothstep(edge0, edge1, x)` rejecting non-finite inputs or degenerate edges.
+/// Standard Hermite `smoothstep(edge0, edge1, x)` rejecting non-finite inputs or invalid edges.
 pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> Result<f32, SelectorError> {
     if !edge0.is_finite() || !edge1.is_finite() || !x.is_finite() {
         return Err(SelectorError::NonFiniteParameter("smoothstep"));
     }
-    if (edge1 - edge0).abs() <= 1e-12 {
+    let diff = (edge1 as f64) - (edge0 as f64);
+    if !diff.is_finite() || diff <= 1e-12 {
         return Err(SelectorError::InvalidEdgeOrder { edge0, edge1 });
     }
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    let num = (x as f64) - (edge0 as f64);
+    let ratio = num / diff;
+    if !ratio.is_finite() {
+        return Err(SelectorError::NonFiniteParameter("smoothstep"));
+    }
+    let t = ratio.clamp(0.0, 1.0) as f32;
     Ok(t * t * (3.0 - 2.0 * t))
 }
 
@@ -392,5 +398,11 @@ mod tests {
         assert!(hits[1].evaluated_fields["sss"] > 0.0 && hits[1].evaluated_fields["sss"] <= 1.0);
         assert_eq!(evaluate_selector(&sel, &idx, 0.25).unwrap(), hits);
         assert!(smoothstep(0.5, 0.5, 0.5).is_err());
+        assert!(matches!(
+            smoothstep(1.0, 0.0, 0.3),
+            Err(SelectorError::InvalidEdgeOrder { .. })
+        ));
+        let huge = smoothstep(-3e38, 3e38, 3e38).unwrap();
+        assert!(huge.is_finite() && (huge - 1.0).abs() < 1e-6);
     }
 }
