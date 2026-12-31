@@ -162,7 +162,7 @@ flowchart LR
 - [ ] Parallelize `h6_master_export` tiles (`OPT-SYN-07`), `svt_cook_slim` channels (`OPT-SYN-08`), `synth-audit` tree-sitter scans (`OPT-SYN-13`), and `qualiaDB` `specialized_libs` (`OPT-QDB-10j`).
 
 ### Phases 4–6 — Neuro-Symbolic Physical & Compute Synthesis v3.0 ([Full Plan](10-neuro-symbolic-shader-synthesis-plan.md))
-- [ ] **`NS-WP1` (Single-Source ABI & Modular `.wesl`):** `AbiStructSchema` generator over `layout_verifier` + consolidated `holographic`, separable `hud_glass_blur` (`OPT-ET-04`), `ddgi_blend` (`OPT-ET-11`), and `qmsh_v2_unpack` (`OPT-ET-16`).
+- [x] **`NS-WP1` (Single-Source ABI & Modular `.wesl`):** `AbiStructSchema` generator over `layout_verifier` + consolidated `holographic`, separable `hud_glass_blur` (`OPT-ET-04`), `ddgi_blend` (`OPT-ET-11`), and `qmsh_v2_unpack` (`OPT-ET-16`) — `ACCEPT` R3 on `0.0.41.8` (`etalon` `ea1aa120`, `qualiaDB` `8afb5e85`, `vibe-script` `e86b61e2`).
 - [ ] **`NS-WP2` (Arena Linker & Native Fast Paths):** Uniformity Lattice auto-lower, barrier-interval SLM aliasing, `@location` packing, zero-parse IR→SPIR-V/MSL/DXIL/PTX, BLAKE3 canonical cache, `ETALPLCH` `PipelineCache` (`OPT-ET-05`/`06`/`07`/`10`), and 4-Tier Specialization Matrix.
 - [ ] **`NS-WP3` (`.q42` SHACL Verifier & E-Graph):** SI unit/frame/membrane SHACL checks, N3Logic narrowband folding, `#![no_std]` `AnvilCapabilityProfile`, and bounded `EGraphArena` over `production_ir::rewrites` (`<= 1.5 MiB` WASM compactor).
 - [ ] **`NS-WP4` (Bidirectional LLM & 4-Rung RLVR):** Cascaded `.q42` decode (10×–30× token compression), microsecond 4-Rung RLVR/GRPO Reward Ladder (`OPT-QDB-10g`), and Anvil-fused INT4/INT8/FP8/O-LoRA `.p64` kernels (`OPT-ET-09`/`12`).

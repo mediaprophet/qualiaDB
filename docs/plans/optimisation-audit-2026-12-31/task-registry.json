@@ -31,13 +31,18 @@
       "title": "Unify 5-Field NQuin XOR Parity Verification (OPT-QDB-01)",
       "wave": 1,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-WAVE0-BASELINE"],
       "blocked_by_external": [],
       "owned_files": [
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\core\\nquin\\**",
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\reasoning\\**"
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\core\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\platform\\jni_bridge.rs",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\storage\\multiscale_strata_section.rs"
       ],
+      "verified_commits": {
+        "qualiaDB": "1839737204d44d6532f248ce985c8629a2fa0379"
+      },
+      "adversarial_verdict": "ACCEPT (Round 2)",
       "verify": "cargo test -p qualia-core-db --lib nquin parity (5-field canonical NQuin never silently dropped)"
     },
     {
@@ -45,14 +50,20 @@
       "title": "Power-of-Two SlgArena, Zero-Stack-Spike fire_guard_rules, CSR QuinIndex & Block/Hash Q42 Join (OPT-QDB-02..05)",
       "wave": 1,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-WAVE0-BASELINE"],
       "blocked_by_external": [],
       "owned_files": [
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\slg\\**",
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\query\\**",
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\sparql\\**"
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\webizen\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\indexing\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\sparql\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\storage\\wal\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\p2p\\protocol.rs"
       ],
+      "verified_commits": {
+        "qualiaDB": "1d48c6c8312578a9216e3465e9cc78c75e9d1978"
+      },
+      "adversarial_verdict": "ACCEPT (Round 2)",
       "verify": "cargo test -p qualia-core-db --lib slg sparql (42 MiB Sentinel zero-heap, power-of-two slots, no stack overflow, hash join beats nested loop)"
     },
     {
@@ -60,12 +71,16 @@
       "title": "Boxed Compact VibeScript Value, Iterative call_user Frame Stack & VerifiedChunk Cache (OPT-VIBE-01..02)",
       "wave": 1,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-WAVE0-BASELINE"],
       "blocked_by_external": [],
       "owned_files": [
         "C:\\github\\qualiaDB\\crates\\vibe\\src\\**"
       ],
+      "verified_commits": {
+        "qualiaDB": "51c7911e87f3cb416601fed3f341ef8f873630a3"
+      },
+      "adversarial_verdict": "ACCEPT (Round 1)",
       "verify": "cargo test -p vibe (compact Value size_of assertion, deep iterative call_user, VerifiedChunk reuse)"
     },
     {
@@ -73,17 +88,30 @@
       "title": "Batched webizen-render, Single-Pass Synth Produce/H6 Parallelism, [HandlerFn; N] Dispatch & Deterministic CBOR-LD (OPT-WR-01, OPT-SYN-03/07, OPT-HM-02, OPT-QAP-01/03)",
       "wave": 1,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-WAVE0-BASELINE"],
       "blocked_by_external": [],
       "owned_files": [
         "C:\\github\\qualiaDB\\crates\\webizen-render\\src\\**",
+        "C:\\github\\synth\\Cargo.toml",
         "C:\\github\\synth\\src\\production\\package.rs",
         "C:\\github\\synth\\src\\h6_master_export\\exr_cmaf.rs",
+        "C:\\github\\synth\\src\\mcp_full\\production\\mod.rs",
+        "C:\\github\\synth\\src\\svt_cook_slim.rs",
         "C:\\github\\hypermedia-production\\crates\\asset-production-vibe\\src\\invoke_dispatch\\**",
+        "C:\\github\\hypermedia-production\\crates\\asset-production-vibe\\src\\qudt_bounds_base\\mod.rs",
+        "C:\\github\\qap-compiler\\Cargo.toml",
         "C:\\github\\qap-compiler\\crates\\qap-format-core\\src\\**",
-        "C:\\github\\qap-compiler\\crates\\qap-compiler-engine\\src\\**"
+        "C:\\github\\qap-compiler\\crates\\qap-compiler-engine\\src\\**",
+        "C:\\github\\qap-compiler\\crates\\qapc-cli\\src\\main.rs"
       ],
+      "verified_commits": {
+        "qualiaDB": "3780b147c027853a1613c155383274588e7efa4c",
+        "synth": "05c8cb5141deee889d5a79254856652ce30b4820",
+        "hypermedia-production": "fc91479d3edc95df312e29eb4bcd4fb68d81be11",
+        "qap-compiler": "dbb1ff55e49aa3b4beece7d11164ef5c198fc85e"
+      },
+      "adversarial_verdict": "ACCEPT (Round 2)",
       "verify": "cargo test in affected crates plus synth-audit preflight and qapc verify round-trip"
     },
     {
@@ -106,14 +134,22 @@
       "title": "Single-Source Rust-WGSL ABI Generator, Consolidated Poet .wesl Leaves, Dual CPU/GPU Parity Tests & vibe-lsp Wiring",
       "wave": 1,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-WAVE0-BASELINE"],
       "blocked_by_external": [],
       "owned_files": [
-        "C:\\github\\etalon\\etalon-wgsl-forge\\**",
+        "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\**",
+        "C:\\github\\etalon\\crates\\etalon-render\\src\\shaders\\**",
         "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\wgsl_forge\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\shaders\\**",
         "C:\\github\\vibe-script\\crates\\vibe-lsp\\**"
       ],
+      "verified_commits": {
+        "etalon": "ea1aa12025fbc0489f24d46bc86a04818b40b805",
+        "qualiaDB": "8afb5e85b0c256c6c74be08d6f01f573d2a84355",
+        "vibe-script": "e86b61e2b07cf98516dadf2c99a340f7cf367f59"
+      },
+      "adversarial_verdict": "ACCEPT (Round 3)",
       "verify": "Dual CPU/GPU parity tests for AbiStructSchema + consolidated holographic, separable hud_glass_blur, ddgi_blend, and qmsh_v2_unpack .wesl leaves"
     },
     {
@@ -125,9 +161,9 @@
       "depends_on": ["NS-WP1"],
       "blocked_by_external": [],
       "owned_files": [
-        "C:\\github\\etalon\\etalon-wgsl-forge\\**",
-        "C:\\github\\etalon\\etalon-core\\src\\**",
-        "C:\\github\\etalon\\prism\\src\\**"
+        "C:\\github\\etalon\\crates\\etalon-forge\\**",
+        "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\**",
+        "C:\\github\\etalon\\etalon-core\\src\\**"
       ],
       "verify": "cargo test -p etalon-forge -p etalon-core (Uniformity Lattice, SLM aliasing, BLAKE3 cache, ETALPLCH PipelineCache, 4-Tier Specialization Matrix)"
     },
