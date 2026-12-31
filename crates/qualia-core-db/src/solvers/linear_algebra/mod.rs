@@ -8,7 +8,7 @@ use crate::solvers::SolversError as ExecutionError;
 use crate::solvers::{SolverConfig, SolverResult, SolverState};
 
 /// Dynamic-size, caller-owned-buffer decompositions (nalgebra-parity, zero-heap).
-pub mod cholesky;
+pub use qualia_specialized_libs::cholesky;
 /// Symmetric eigendecomposition — closed-form 3×3 + general Jacobi (caller-owned).
 pub mod eigen;
 /// Dynamic-size general matrix multiply (caller-owned, zero-heap) — the canonical

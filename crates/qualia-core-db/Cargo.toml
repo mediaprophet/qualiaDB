@@ -73,7 +73,7 @@ nvml = ["dep:nvml-wrapper"]
 # binaries only when explicitly enabled.
 vision-onnx = ["dep:ort"]
 dxc = ["etalon-wgsl-forge/dxc"]
-portal = ["wasm_simd", "gpu-runtime", "wasm-logic", "wasm-scientific"]
+portal = ["wasm_simd", "gpu-runtime", "wasm-logic", "wasm-scientific", "qualia-specialized-libs/portal"]
 portal-slim = ["portal"]
 portal-full = ["portal", "vibe-host-full"]
 device-harness = ["wasm_simd", "gpu-runtime"]
@@ -83,8 +83,8 @@ wasm-ontology = []
 # gpu-runtime (no WebGPU viewport, no GGUF/MoE/LLM). Prefer this over wasm-logic
 # for Node/browser Civics apps — wasm-logic currently pulls scientific→GPU.
 wasm-webcivics = ["wasm_simd"]
-wasm-logic = ["wasm-scientific"]
-wasm-scientific = ["gpu-runtime"]
+wasm-logic = ["wasm-scientific", "qualia-specialized-libs/wasm-logic"]
+wasm-scientific = ["gpu-runtime", "qualia-specialized-libs/wasm-scientific"]
 wasm-llm = ["gpu-runtime", "wasm-logic", "wasm-scientific"]
 # Optional browser GPU differential probes and legacy readback experiments.
 # Kept out of release bundles; enable explicitly while developing MC8 kernels.
@@ -169,9 +169,15 @@ qpu_internal = []
 alloc_buffers = []
 neon_simd_unroll = []
 vm_tracing = []
-minimal-fast-build = []
+minimal-fast-build = ["qualia-specialized-libs/minimal-fast-build"]
 
 [dependencies]
+qualia-core-types = { workspace = true }
+qualia-hypermedia-authoring = { workspace = true }
+qualia-research = { workspace = true }
+qualia-domain-licence = { workspace = true }
+qualia-science-validation = { workspace = true }
+qualia-specialized-libs = { workspace = true }
 vibescript-abi = { workspace = true }
 vibe = { workspace = true }
 qualia-cooperative-core = { workspace = true }
@@ -388,6 +394,8 @@ etalon-model-io = { workspace = true }
 etalon-inference = { workspace = true, features = ["cpu-inference", "gguf-cpu", "qwen-native"] }
 etalon-inference-lab = { workspace = true, features = ["operator-lab"] }
 libc = "0.2"
+qualia-acoustic-ble-mesh = { workspace = true }
+qualia-storage-primitives = { workspace = true }
 qualia-audio = { path = "../qualia-audio" }
 keyring = "4"
 memmap2 = "0.9.11"

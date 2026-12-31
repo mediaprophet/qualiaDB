@@ -5,7 +5,7 @@ pub mod peer;
 pub mod qdnf;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub mod acoustic_ble_mesh;
+pub use qualia_acoustic_ble_mesh as acoustic_ble_mesh;
 pub mod disclosure;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ebpf_filter;

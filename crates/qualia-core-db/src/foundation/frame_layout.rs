@@ -148,8 +148,7 @@ pub const fn timestamp(metadata: u64) -> u64 {
 /// reused as the permissive-routing lane on routed quins — typed vs routed are
 /// exclusive roles. NOT relocated lower: every lower slot collides with the
 /// `[32..59]` tensor-bake clock (a worse, cross-role collision).
-pub const QUIN_TYPE_SHIFT: u32 = 60;
-pub const QUIN_TYPE_MASK: u64 = 0xFu64 << QUIN_TYPE_SHIFT;
+pub use qualia_core_types::{quin_type, with_quin_type, QUIN_TYPE_MASK, QUIN_TYPE_SHIFT};
 /// ODRL sensitivity tier `[56..59]` (only on access-controlled quins).
 pub const SENSITIVITY_SHIFT: u32 = 56;
 pub const SENSITIVITY_MASK: u64 = 0xFu64 << SENSITIVITY_SHIFT;
@@ -163,16 +162,7 @@ pub const ROUTING_LANE_MASK: u64 = 0b11u64 << ROUTING_LANE_SHIFT;
 /// only; never asserted disjoint (its role excludes the others).
 pub const BAKE_CLOCK_MASK: u64 = 0x1FFF_FFFFu64 << 32;
 
-#[inline]
-/// Extracts the quin type tag.
-pub const fn quin_type(metadata: u64) -> u8 {
-    ((metadata >> QUIN_TYPE_SHIFT) & 0xF) as u8
-}
-#[inline]
-/// Sets the quin type tag.
-pub const fn with_quin_type(metadata: u64, ty: u8) -> u64 {
-    (metadata & !QUIN_TYPE_MASK) | (((ty as u64) & 0xF) << QUIN_TYPE_SHIFT)
-}
+// quin_type and with_quin_type are re-exported from qualia_core_types above.
 
 // ── per-modality flag bits [50..59] (each set only on its OWN modality's quins) ──
 // These are mutually exclusive by quin type (a dialectical-synthesis quin is never

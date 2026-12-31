@@ -17,9 +17,7 @@
 pub mod anomaly;
 pub mod cohort_estimator;
 pub mod correlation;
-pub mod descriptive;
-pub mod distributions;
-pub mod histogram;
+pub use qualia_specialized_libs::statistics::{descriptive, distributions, histogram};
 pub mod hypothesis;
 pub mod information;
 pub mod regression;
