@@ -66,9 +66,12 @@ function ensureSiteNavCss() {
 
 function resolveHref(href) {
     const raw = String(href ?? '').trim();
-    if (!raw) return '#';
-    if (/^(javascript|data|vbscript):/i.test(raw)) return '#';
-    if (/^https?:\/\//i.test(raw) || raw.startsWith('#')) return raw;
+    if (!raw || /[\u0000-\u001f]/.test(raw)) return '#';
+    const probe = raw.replace(/[\u0000-\u0020]+/g, '');
+    if (!probe || probe.startsWith('//') || raw.startsWith('\\\\') || probe.startsWith('\\') || probe.startsWith('/\\')) return '#';
+    if (probe.startsWith('#')) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(probe)) return '#';
     const root = docsRootFromScript();
     return root + raw;
 }
@@ -261,7 +264,7 @@ function renderMenu(menu) {
     }
 
     navHost.innerHTML = `
-        <div id="desktop-nav" class="qnav-desktop" role="menubar" aria-label="Primary site sections">
+        <div id="desktop-nav" class="qnav-desktop" aria-label="Primary site sections">
             ${desktopGroupsHtml}
         </div>
         <div class="qnav-actions">
