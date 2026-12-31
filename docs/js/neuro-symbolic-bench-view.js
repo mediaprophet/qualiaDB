@@ -105,8 +105,10 @@ function findMetric(tracks, trackId, name) {
     return track.metrics.find((m) => m && m.name === name) || null;
 }
 
+const isFinNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
 function formatDuration(us) {
-    if (!Number.isFinite(us) || us < 0) return '—';
+    if (!isFinNum(us) || us < 0) return '—';
     if (us >= 1000) return `${(us / 1000).toFixed(us >= 10000 ? 1 : 2)} ms`;
     return `${Math.round(us)} µs`;
 }
@@ -137,39 +139,33 @@ function renderSlmPlacements(track1) {
     const placements = details && Array.isArray(details.slm_placements) ? details.slm_placements : [];
     if (placements.length === 0) return '';
 
-    const rawPost = Number(findMetric([track1], 1, 'slm_post_alias_bytes')?.value);
+    const rawPre = findMetric([track1], 1, 'slm_pre_alias_bytes')?.value;
+    const rawPost = findMetric([track1], 1, 'slm_post_alias_bytes')?.value;
+    const preValid = isFinNum(rawPre) && rawPre > 0;
+    const postValid = isFinNum(rawPost) && rawPost >= 0;
+
     const maxEnd = placements.reduce((acc, p) => {
-        const off = Number(p?.offset);
-        const sz = Number(p?.bytes);
-        const safeOff = Number.isFinite(off) ? Math.max(0, off) : 0;
-        const safeSz = Number.isFinite(sz) ? Math.max(0, sz) : 0;
-        return Math.max(acc, safeOff + safeSz);
+        const safeOff = isFinNum(p?.offset) && p.offset >= 0 ? p.offset : 0;
+        const safeSz = isFinNum(p?.bytes) && p.bytes >= 0 ? p.bytes : 0;
+        const end = safeOff + safeSz;
+        return Number.isFinite(end) && end > acc ? end : acc;
     }, 0);
     const capacity = Math.max(
         1,
-        Number.isFinite(rawPost) ? Math.max(0, rawPost) : 0,
-        maxEnd,
+        postValid ? rawPost : 0,
+        Number.isFinite(maxEnd) ? maxEnd : 0,
     );
-    const preBytes = Number(findMetric([track1], 1, 'slm_pre_alias_bytes')?.value);
-    const postBytes = rawPost;
     const rawOverlaps = details.slm_overlap_violations;
-    const hasFiniteOverlaps = rawOverlaps === undefined || rawOverlaps === null
-        ? true
-        : (typeof rawOverlaps !== 'boolean' && rawOverlaps !== '' && Number.isFinite(Number(rawOverlaps)));
-    const overlaps = rawOverlaps === undefined || rawOverlaps === null
-        ? 0
-        : (hasFiniteOverlaps ? Number(rawOverlaps) : NaN);
-    const overlapsLabel = hasFiniteOverlaps ? `${overlaps} overlap violations` : 'invalid overlap violations';
-    const overlapsPass = hasFiniteOverlaps && overlaps === 0;
-    const savingsPct = (Number.isFinite(preBytes) && preBytes > 0 && Number.isFinite(postBytes) && postBytes >= 0)
-        ? (((preBytes - postBytes) / preBytes) * 100).toFixed(1)
+    const hasValidOverlaps = Number.isInteger(rawOverlaps) && rawOverlaps >= 0;
+    const overlapsLabel = hasValidOverlaps ? `${rawOverlaps} overlap violations` : 'invalid overlap violations';
+    const overlapsPass = hasValidOverlaps && rawOverlaps === 0;
+    const savingsPct = (preValid && postValid)
+        ? (((rawPre - rawPost) / rawPre) * 100).toFixed(1)
         : null;
 
     const rows = placements.map((p, idx) => {
-        const rawOffset = Number(p?.offset);
-        const rawBytes = Number(p?.bytes);
-        const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
-        const bytes = Number.isFinite(rawBytes) ? Math.max(0, rawBytes) : 0;
+        const offset = isFinNum(p?.offset) && p.offset >= 0 ? p.offset : 0;
+        const bytes = isFinNum(p?.bytes) && p.bytes >= 0 ? p.bytes : 0;
         const leftPct = capacity > 0 ? Math.min(100, Math.max(0, (offset / capacity) * 100)) : 0;
         const rawWidth = capacity > 0 ? (bytes / capacity) * 100 : 0;
         const widthPct = Math.max(0, Math.min(100 - leftPct, bytes > 0 ? Math.max(1.5, rawWidth) : 0));
@@ -210,16 +206,22 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
 
     const tracks = data.tracks;
     const passedCount = tracks.filter(trackPassed).length;
-    const totalUs = Number(data.total_duration_us);
+    const totalUs = isFinNum(data.total_duration_us) ? data.total_duration_us : NaN;
     const overallPass = data.passed === true && passedCount === tracks.length;
 
     const slmPre = findMetric(tracks, 1, 'slm_pre_alias_bytes')?.value;
     const slmPost = findMetric(tracks, 1, 'slm_post_alias_bytes')?.value;
-    const slmSavedPct = (Number.isFinite(slmPre) && slmPre > 0 && Number.isFinite(slmPost))
+    const slmPreValid = isFinNum(slmPre) && slmPre > 0;
+    const slmPostValid = isFinNum(slmPost) && slmPost >= 0;
+    const slmSavedPct = (slmPreValid && slmPostValid)
         ? (((slmPre - slmPost) / slmPre) * 100).toFixed(1)
         : null;
+    const slmRangeText = (isFinNum(slmPre) && slmPre >= 0 && slmPostValid)
+        ? `${Math.round(slmPre).toLocaleString('en-US')} → ${Math.round(slmPost).toLocaleString('en-US')} B`
+        : '—';
     const tdrCap = findMetric(tracks, 1, 'max_raymarch_steps')?.value;
     const rungsUs = findMetric(tracks, 3, 'rungs_1_to_3_mean_latency')?.value;
+    const rungsNs = isFinNum(rungsUs) && rungsUs >= 0 ? rungsUs * 1000 : NaN;
     const compRatio = findMetric(tracks, 3, 'q42_token_compression_ratio')?.value;
     const int4Spd = findMetric(tracks, 4, 'int4_fused_speedup')?.value;
     const int8Spd = findMetric(tracks, 4, 'int8_fused_speedup')?.value;
@@ -228,6 +230,13 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
     const psoHitches = findMetric(tracks, 5, 'tier1_2_pso_hitches')?.value;
     const t1VgprsChk = findMetric(tracks, 1, 'vgprs_checkpointed')?.value;
     const t1WavesChk = findMetric(tracks, 1, 'waves_per_simd_checkpointed')?.value;
+    const t1SubParts = [slmSavedPct !== null ? `${slmSavedPct}% saved` : '—'];
+    if (isFinNum(t1VgprsChk) && t1VgprsChk >= 0) {
+        const wavesLabel = isFinNum(t1WavesChk) && t1WavesChk >= 0 ? `${Math.round(t1WavesChk)}w` : '—';
+        t1SubParts.push(`${Math.round(t1VgprsChk)} VGPRs / ${wavesLabel}`);
+    } else if (isFinNum(t1WavesChk) && t1WavesChk >= 0) {
+        t1SubParts.push(`${Math.round(t1WavesChk)}w`);
+    }
 
     const prov = (data.provenance && typeof data.provenance === 'object') ? data.provenance : {};
     const etalonEv = (prov.separate_etalon_unit_evidence && typeof prov.separate_etalon_unit_evidence === 'object')
@@ -248,29 +257,29 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">Track 1 SLM Aliasing</div>
-                <div class="nsb-kpi-val" style="color:#c4b5fd;font-size:1.05rem;">${Number.isFinite(slmPre) && Number.isFinite(slmPost) ? `${Math.round(slmPre).toLocaleString('en-US')} → ${Math.round(slmPost).toLocaleString('en-US')} B` : '—'}</div>
-                <div class="nsb-kpi-sub">${slmSavedPct !== null ? `${slmSavedPct}% saved` : '—'}${Number.isFinite(t1VgprsChk) ? ` · ${Math.round(t1VgprsChk)} VGPRs / ${Math.round(t1WavesChk || 0)}w` : ''}</div>
+                <div class="nsb-kpi-val" style="color:#c4b5fd;font-size:1.05rem;">${slmRangeText}</div>
+                <div class="nsb-kpi-sub">${escapeHtml(t1SubParts.join(' · '))}</div>
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">Track 3 RLVR Check</div>
-                <div class="nsb-kpi-val" style="color:#67e8f9;">${Number.isFinite(rungsUs) ? `${Math.round(rungsUs * 1000).toLocaleString('en-US')} ns` : '—'}</div>
-                <div class="nsb-kpi-sub">Rungs 1–3 mean/iter${Number.isFinite(compRatio) ? ` · ${compRatio.toFixed(1)}× tok comp.` : ''}</div>
+                <div class="nsb-kpi-val" style="color:#67e8f9;">${isFinNum(rungsNs) ? `${Math.round(rungsNs).toLocaleString('en-US')} ns` : '—'}</div>
+                <div class="nsb-kpi-sub">Rungs 1–3 mean/iter${isFinNum(compRatio) ? ` · ${compRatio.toFixed(1)}× tok comp.` : ''}</div>
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">Track 4 Fused INT4 / INT8</div>
-                <div class="nsb-kpi-val" style="color:#fcd34d;">${Number.isFinite(int4Spd) && Number.isFinite(int8Spd) ? `${int4Spd.toFixed(2)}× / ${int8Spd.toFixed(2)}×` : '—'}</div>
-                <div class="nsb-kpi-sub">${Number.isFinite(int4TokS) ? `${int4TokS.toFixed(2)} tok/s eq` : '—'}${Number.isFinite(jReduction) ? ` · ${jReduction.toFixed(1)}× J/tok` : ''}</div>
+                <div class="nsb-kpi-val" style="color:#fcd34d;">${isFinNum(int4Spd) && isFinNum(int8Spd) ? `${int4Spd.toFixed(2)}× / ${int8Spd.toFixed(2)}×` : '—'}</div>
+                <div class="nsb-kpi-sub">${isFinNum(int4TokS) ? `${int4TokS.toFixed(2)} tok/s eq` : '—'}${isFinNum(jReduction) ? ` · ${jReduction.toFixed(1)}× J/tok` : ''}</div>
             </div>
             <div class="nsb-kpi">
                 <div class="nsb-kpi-label">TDR Cap / PSO Hitches</div>
-                <div class="nsb-kpi-val" style="color:#6ee7b7;">${Number.isFinite(tdrCap) ? `${Math.round(tdrCap)}u` : '—'} · ${Number.isFinite(psoHitches) ? Math.round(psoHitches) : '—'}</div>
+                <div class="nsb-kpi-val" style="color:#6ee7b7;">${isFinNum(tdrCap) && tdrCap >= 0 ? `${Math.round(tdrCap)}u` : '—'} · ${isFinNum(psoHitches) && psoHitches >= 0 ? Math.round(psoHitches) : '—'}</div>
                 <div class="nsb-kpi-sub">Track 1 raymarch cap · Track 5 hitches</div>
             </div>
         </div>
     `;
 
     const tracksHtml = tracks.map((track) => {
-        const id = Number(track?.track_id) || 0;
+        const id = Number.isInteger(track?.track_id) ? track.track_id : 0;
         const accent = TRACK_ACCENTS[id] || TRACK_ACCENTS[1];
         const ok = trackPassed(track);
         const wps = Array.isArray(track?.owning_wps) ? track.owning_wps : [];
@@ -301,7 +310,7 @@ export function renderNeuroSymbolicBenchmarks(rootEl, data) {
                         ${wps.map((wp) => `<span class="nsb-wp">${escapeHtml(wp)}</span>`).join('')}
                     </div>
                     <div style="display:flex;align-items:center;gap:0.65rem;">
-                        <span class="nsb-dur">${escapeHtml(formatDuration(Number(track?.duration_us)))}</span>
+                        <span class="nsb-dur">${escapeHtml(formatDuration(isFinNum(track?.duration_us) ? track.duration_us : NaN))}</span>
                         <span class="nsb-pill ${ok ? 'nsb-pill-pass' : 'nsb-pill-fail'}">${ok ? 'PASS' : 'FAIL'}</span>
                     </div>
                 </div>
