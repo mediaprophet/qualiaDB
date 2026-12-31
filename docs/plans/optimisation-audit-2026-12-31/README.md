@@ -154,17 +154,17 @@ flowchart LR
 - [ ] Replace `invoke_dispatch/part_01..08.rs` `if`-chains with `[HandlerFn; N]` (`OPT-HM-02`); pad WAL header to 64 B / 4 KiB (`OPT-QDB-06`).
 
 ### Phase 3 — Structural Crate, GPU Pipeline & Index Architecture
-- [ ] Execute 9-crate extraction of `qualia-core-db` (`OPT-BLD-04`) to restore `opt-level = 3`, `codegen-units = 1`, ThinLTO on lean kernel.
-- [ ] Convert `SlgArena` to power-of-two cache-line-aligned slots + SoA SIMD slabs (`OPT-QDB-02`, `OPT-QDB-09`).
-- [ ] Replace `QuinIndex` with CSR + FxHash and wire into `QueryExecutor` (`OPT-QDB-04`, `OPT-QDB-05`).
+- [x] Execute Wave 1 acyclic extraction of `qualia-core-db` (8 crates: `qualia-core-types`, `qualia-storage-primitives`, `qualia-hypermedia-authoring`, `qualia-research`, `qualia-domain-licence`, `qualia-acoustic-ble-mesh`, `qualia-science-validation`, `qualia-specialized-libs`; `-129+` files, `-55K+` LOC) and restore `opt-level = 3`, `codegen-units = 1`, ThinLTO (`OPT-BLD-04`, `ACCEPT` R1 `02f19c73`; Wave 2–3 SCC extraction tracked for `<= 7 GiB` CI runners).
+- [x] Convert `SlgArena` to power-of-two cache-line-aligned slots + SoA SIMD slabs (`OPT-QDB-02`, `OPT-QDB-09`, `ACCEPT` R2 `1d48c6c8`).
+- [x] Replace `QuinIndex` with CSR + FxHash and wire into `QueryExecutor` (`OPT-QDB-04`, `OPT-QDB-05`, `ACCEPT` R2 `1d48c6c8`).
 - [ ] Add Aether `PaintTextCache` shaped-run LRU + direct `gpu-cpu-fallback` painter + `refract` fast path (`OPT-AE-03`, `OPT-AE-04`, `OPT-AE-05`).
 - [ ] Converge `qap-compiler` crypto deps & true deterministic CBOR-LD (`OPT-QAP-03`).
 - [ ] Parallelize `h6_master_export` tiles (`OPT-SYN-07`), `svt_cook_slim` channels (`OPT-SYN-08`), `synth-audit` tree-sitter scans (`OPT-SYN-13`), and `qualiaDB` `specialized_libs` (`OPT-QDB-10j`).
 
 ### Phases 4–6 — Neuro-Symbolic Physical & Compute Synthesis v3.0 ([Full Plan](10-neuro-symbolic-shader-synthesis-plan.md))
 - [x] **`NS-WP1` (Single-Source ABI & Modular `.wesl`):** `AbiStructSchema` generator over `layout_verifier` + consolidated `holographic`, separable `hud_glass_blur` (`OPT-ET-04`), `ddgi_blend` (`OPT-ET-11`), and `qmsh_v2_unpack` (`OPT-ET-16`) — `ACCEPT` R3 on `0.0.41.8` (`etalon` `ea1aa120`, `qualiaDB` `8afb5e85`, `vibe-script` `e86b61e2`).
-- [ ] **`NS-WP2` (Arena Linker & Native Fast Paths):** Uniformity Lattice auto-lower, barrier-interval SLM aliasing, `@location` packing, zero-parse IR→SPIR-V/MSL/DXIL/PTX, BLAKE3 canonical cache, `ETALPLCH` `PipelineCache` (`OPT-ET-05`/`06`/`07`/`10`), and 4-Tier Specialization Matrix.
-- [ ] **`NS-WP3` (`.q42` SHACL Verifier & E-Graph):** SI unit/frame/membrane SHACL checks, N3Logic narrowband folding, `#![no_std]` `AnvilCapabilityProfile`, and bounded `EGraphArena` over `production_ir::rewrites` (`<= 1.5 MiB` WASM compactor).
+- [x] **`NS-WP2` (Arena Linker & Native Fast Paths):** Uniformity Lattice auto-lower, barrier-interval SLM aliasing, `@location` packing, zero-parse IR→SPIR-V/MSL/DXIL/PTX, BLAKE3 canonical cache, `ETALPLCH` `PipelineCache` (`OPT-ET-05`/`06`/`07`/`10`), and 4-Tier Specialization Matrix — `ACCEPT` R5 on `0.0.41.8` (`etalon` `5c77ca21`).
+- [x] **`NS-WP3` (`.q42` SHACL Verifier & E-Graph):** SI unit/frame/membrane SHACL checks, N3Logic narrowband folding, `#![no_std]` `AnvilCapabilityProfile`, and bounded `EGraphArena` over `production_ir::rewrites` (`<= 1.5 MiB` WASM compactor) — `ACCEPT` R3 on `0.0.41.8` (`qualiaDB` `292ec8ff`, `etalon` `cd8f281c`).
 - [ ] **`NS-WP4` (Bidirectional LLM & 4-Rung RLVR):** Cascaded `.q42` decode (10×–30× token compression), microsecond 4-Rung RLVR/GRPO Reward Ladder (`OPT-QDB-10g`), and Anvil-fused INT4/INT8/FP8/O-LoRA `.p64` kernels (`OPT-ET-09`/`12`).
 - [ ] **`NS-WP5` (`.hmc` Spatial Styling Cascade & Poet Loop):** SHACL Shadow-Boundary Membrane, coupled `aura`/`pulse` lowering, cohort puppeteer selectors, Bounded Stylistic Lenses, and Poet Two-Speed Live Polish (60–120 Hz zero-PSO-hitch).
 - [ ] **`NS-WP6` (Adjoint IR, Inverse Polish & Sandbox):** Register-checkpointed JVP/VJP arena autodiff, natural-language Inverse Semantic Polish (`∂Loss/∂aura`), and compile-time `.hmc` VibeScript quotas + W3C PROV headers.

@@ -119,14 +119,26 @@
       "title": "3-Wave Extraction of qualia-core-db Monolith for opt-level=3, cgu=1, ThinLTO (OPT-BLD-04)",
       "wave": 2,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-P2-QDB-NQUIN", "OPT-P2-QDB-ARENA-INDEX"],
       "blocked_by_external": [],
       "owned_files": [
         "C:\\github\\qualiaDB\\Cargo.toml",
         "C:\\github\\qualiaDB\\crates\\qualia-core-db\\Cargo.toml",
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\lib.rs"
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\lib.rs",
+        "C:\\github\\qualiaDB\\crates\\qualia-core-types\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-storage-primitives\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-hypermedia-authoring\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-research\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-domain-licence\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-acoustic-ble-mesh\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-science-validation\\**",
+        "C:\\github\\qualiaDB\\crates\\qualia-specialized-libs\\**"
       ],
+      "verified_commits": {
+        "qualiaDB": "02f19c73dc8cd932611141c21c419140020018ae"
+      },
+      "adversarial_verdict": "ACCEPT (Round 1)",
       "verify": "cargo check --workspace --all-targets and verify lean qualia-core-db builds with opt-level=3, codegen-units=1, ThinLTO"
     },
     {
@@ -157,7 +169,7 @@
       "title": "etalon-forge Arena Linker Uplift, Uniformity Lattice, SLM Aliasing, Zero-Parse Native Fast Paths & ETALPLCH PipelineCache",
       "wave": 2,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["NS-WP1"],
       "blocked_by_external": [],
       "owned_files": [
@@ -165,6 +177,10 @@
         "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\**",
         "C:\\github\\etalon\\etalon-core\\src\\**"
       ],
+      "verified_commits": {
+        "etalon": "5c77ca21dcfcbe637885dad417f264c5f2ce2621"
+      },
+      "adversarial_verdict": "ACCEPT (Round 5)",
       "verify": "cargo test -p etalon-forge -p etalon-core (Uniformity Lattice, SLM aliasing, BLAKE3 cache, ETALPLCH PipelineCache, 4-Tier Specialization Matrix)"
     },
     {
@@ -172,13 +188,21 @@
       "title": "Q42 3-Stage ShEx -> N3Logic -> SHACL/PROV Physical Verifier, no_std AnvilCapabilityProfile & Bounded EGraphArena Optimizer",
       "wave": 2,
       "model_tier": "pro",
-      "status": "pending",
+      "status": "done",
       "depends_on": ["OPT-P2-QDB-NQUIN", "NS-WP1"],
       "blocked_by_external": [],
       "owned_files": [
         "C:\\github\\qualiaDB\\core-ontologies\\**",
-        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\wgsl_forge\\production_ir\\**"
+        "C:\\github\\qualiaDB\\crates\\qualia-core-db\\src\\wgsl_forge\\ontological_verify\\**",
+        "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\src\\anvil_profile.rs",
+        "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\src\\egraph\\**",
+        "C:\\github\\etalon\\crates\\etalon-wgsl-forge\\src\\production_ir\\**"
       ],
+      "verified_commits": {
+        "qualiaDB": "292ec8ff3642d3a5a92cbbde4155cbab52bd5fd0",
+        "etalon": "cd8f281c32087cd3a5d701011333e5756491ae48"
+      },
+      "adversarial_verdict": "ACCEPT (Round 3)",
       "verify": "synth_compile_q42 + validate_shacl SI unit/frame/membrane negative tests + bounded EGraphArena rewrite convergence tests"
     },
     {
