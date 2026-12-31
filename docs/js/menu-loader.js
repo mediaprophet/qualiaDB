@@ -55,11 +55,11 @@ function docsRootFromScript() {
 }
 
 function ensureSiteNavCss() {
-    if (document.querySelector('link[data-site-nav], link[href$="css/site-nav.css"]')) return;
+    if (document.querySelector('link[data-site-nav], link[href*="css/site-nav.css"]')) return;
     const root = docsRootFromScript();
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = root + 'css/site-nav.css';
+    link.href = root + 'css/site-nav.css?v=0.0.41.8';
     link.setAttribute('data-site-nav', '1');
     document.head.appendChild(link);
 }
@@ -185,7 +185,7 @@ async function loadMenu() {
     ensureSiteNavCss();
     const root = docsRootFromScript();
     try {
-        const response = await fetch(root + 'menu.json');
+        const response = await fetch(root + 'menu.json?v=0.0.41.8');
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         renderMenu(await response.json());
     } catch (error) {

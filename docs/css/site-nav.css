@@ -82,12 +82,15 @@ nav:has(#dynamic-nav) > div:has(> #dynamic-nav) {
     }
 }
 
-@media (min-width: 1024px) and (max-width: 1180px) {
+@media (min-width: 1024px) and (max-width: 1399px) {
     nav:has(#dynamic-nav) .b-impl,
     nav:has(#dynamic-nav) .b-amber,
     nav:has(#dynamic-nav) .ns-badge,
     nav:has(#dynamic-nav) #gpu-badge,
     nav:has(#dynamic-nav) #engine-badge,
+    nav:has(#dynamic-nav) #forge-wasm-badge,
+    nav:has(#dynamic-nav) #wasm-badge,
+    nav:has(#dynamic-nav) #daemon-badge,
     nav:has(#dynamic-nav) a[href*="github.com"] span {
         display: none;
     }
