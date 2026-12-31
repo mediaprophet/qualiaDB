@@ -450,7 +450,7 @@
                 <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
                     <div class="text-[11px] font-mono text-cyan-300 mb-1">SLM ALIASING (NS-WP2)</div>
                     <div class="text-2xl font-bold text-white">70.4% saved</div>
-                    <p class="text-xs text-white/60 mt-1"><code>etalon-forge</code> SLM aliasing pass (<code>etalon 5c77ca21</code>) verified on the <code>synth-audit</code> Track 1 (<code>track1_sol.rs</code>) 8-slab / 4-barrier-epoch stress fixture: <code>55,296 B → 16,384 B</code> (<code>0</code> overlaps) within portable WebGPU / TBDR budgets.</p>
+                    <p class="text-xs text-white/60 mt-1"><code>55,296 B → 16,384 B</code> (<code>0</code> overlaps) is reported by <code>synth-audit</code> Track 1's standalone <code>allocate_slm_aliased()</code> model (<code>track1_sol.rs</code>, 8-slab / 4-barrier-epoch synthetic fixture). Separately, <code>etalon</code>'s WGSL <code>plan_slm_aliasing()</code> pass (<code>slm_aliasing.rs</code>, <code>689efef</code>, NS-WP2 tip <code>5c77ca21</code> / merge <code>c69ea63</code>) is unit-tested inside <code>etalon-wgsl-forge</code> (not called by <code>track1_sol.rs</code>).</p>
                 </div>
                 <div class="bg-black/30 rounded-2xl p-4 border border-white/10">
                     <div class="text-[11px] font-mono text-emerald-300 mb-1">PIPELINE &amp; IR CACHE</div>
@@ -570,13 +570,14 @@ const HOLO_MAX_STEPS: u32 = 31u;
   },
   "abi_layout": "WGSL §14.4.1 (AbiStructSchema)",
   "max_raymarch_steps": "&lt;= 31u (sh:maxInclusive 31)",
-  "slm_aliasing": {
-    "source": "synth-audit track1_sol.rs (8-slab / 4-barrier-epoch fixture; etalon 5c77ca21 pass)",
+  "slm_aliasing_track1_model": {
+    "source": "synth-audit track1_sol.rs standalone allocate_slm_aliased() (8-slab / 4-barrier-epoch synthetic fixture)",
     "before_bytes": 55296,
     "after_bytes": 16384,
     "saved_percent": 70.4,
     "overlaps": 0
   },
+  "etalon_slm_pass": "plan_slm_aliasing() in slm_aliasing.rs (689efef / NS-WP2 tip 5c77ca21 / merge c69ea63; unit-tested in etalon-wgsl-forge)",
   "ontological_gate": "9/9 PASS (ShEx -> N3 -> SHACL/PROV)",
   "diffuse_albedo_ceiling": 0.90,
   "brdf_reciprocity_err": 2.78e-17,

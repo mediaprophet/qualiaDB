@@ -647,11 +647,11 @@
                     <tbody>
                         <tr>
                             <td class="font-semibold text-white whitespace-nowrap">Track 1<br><span class="text-xs text-slate-400 font-normal">ABI &amp; Linker</span></td>
-                            <td class="text-slate-300">Single-source Rust↔WGSL §14.4.1 layout, consolidated <code>.wesl</code> leaves, barrier-interval SLM aliasing, <code>@location</code> packing, BLAKE3 IR &amp; <code>ETALPLCH</code> cache</td>
+                            <td class="text-slate-300">Single-source Rust↔WGSL §14.4.1 layout, consolidated <code>.wesl</code> leaves, standalone <code>allocate_slm_aliased()</code> interval-coloring model &amp; modeled VGPR occupancy (<code>track1_sol.rs</code>)</td>
                             <td class="font-mono text-xs text-cyan-200">
-                                <code>holographic</code> <code>31u</code><br>
-                                SLM: <code>55,296 B → 16,384 B</code> (<strong>70.4% saved</strong>, <code>0</code> overlaps)<br>
-                                <code>StagingRing</code> + 4-Tier Matrix + Anvil NPU
+                                <code>holographic</code> <code>31u</code> (<code>sh:maxInclusive 31</code>)<br>
+                                SLM (<code>track1_sol.rs</code> model): <code>55,296 B → 16,384 B</code> (<strong>70.4% saved</strong>, <code>0</code> overlaps)<br>
+                                Modeled VGPRs (<code>track1_sol.rs</code>): <code>96 → 37</code> (<code>2 → 6</code> waves/SIMD)
                             </td>
                             <td class="font-mono text-xs text-slate-300">NS-WP1<br>NS-WP2</td>
                             <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU/GPU parity</div></td>
@@ -682,34 +682,44 @@
                             <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1"><code>#![no_std]</code> verified</div></td>
                         </tr>
                         <tr>
-                            <td class="font-semibold text-white whitespace-nowrap">Track 4<br><span class="text-xs text-slate-400 font-normal">Live Polish &amp; Fused .p64</span></td>
-                            <td class="text-slate-300">Poet Two-Speed Live Polish (<code>10,000</code> edits), <code>ACEScg</code>/<code>AgX</code> drift, fused INT4/INT8/FP8/O-LoRA <code>.p64</code> kernels</td>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 4<br><span class="text-xs text-slate-400 font-normal">Edge LLM Inference Throughput (.p64)</span></td>
+                            <td class="text-slate-300">Register-fused <code>INT4</code> / <code>INT8</code> / <code>FP8</code> / <code>O-LoRA</code> <code>.p64</code> quantized dequant-matmul kernels (eliminating intermediate <code>f32</code> tensors)</td>
                             <td class="font-mono text-xs text-amber-200">
-                                Live Polish: <code>57.7M / 65.9M FPS</code> equiv (<code>0</code> PSO hitches)<br>
-                                Tier 4: <code>16</code> rebuilds in <code>0.351 ms</code> · max AgX drift <code>0.0216</code><br>
-                                Fused CPU: <code>1.89×</code> INT4 / <code>2.06×</code> INT8 (<code>0 B</code> f32 tmp)<br>
-                                <code>13.49×</code> DRAM · <code>12.75×</code> modeled <code>J/tok</code> reduction
+                                Fused CPU: <code>INT4 1.89×</code> / <code>INT8 2.06×</code><br>
+                                Intermediate <code>f32</code>: <code>0 B</code><br>
+                                <code>13.49×</code> DRAM reduction<br>
+                                <code>12.75×</code> modeled <code>J/tok</code> reduction
                             </td>
-                            <td class="font-mono text-xs text-slate-300">NS-WP4<br>NS-WP5</td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP4</td>
                             <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU measured / J modeled</div></td>
                         </tr>
                         <tr>
-                            <td class="font-semibold text-white whitespace-nowrap">Track 5<br><span class="text-xs text-slate-400 font-normal">Adjoint &amp; Sandbox</span></td>
-                            <td class="text-slate-300">Register-checkpointed JVP/VJP Adjoint IR on <code>thermal-10 + in_grads</code>, Inverse Semantic Polish, <code>.hmc</code> VibeScript quotas &amp; W3C PROV headers</td>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 5<br><span class="text-xs text-slate-400 font-normal">Authoring Velocity &amp; Coherence</span></td>
+                            <td class="text-slate-300">Poet Two-Speed Live Polish (<code>10,000</code> edits), Tier 4 structural rebuilds, capsule compliance, override guards &amp; <code>ACEScg</code>/<code>AgX</code> drift</td>
                             <td class="font-mono text-xs text-rose-200">
-                                VGPRs: <code>120 → 37</code> (<code>spills=false</code>)<br>
-                                RDNA waves/SIMD: <code>2 → 6</code><br>
-                                FD parity: <code>≤ 1e-12</code><br>
-                                Quotas + W3C PROV headers fail-closed
+                                Live Polish: <code>57.7M / 65.9M FPS eq</code> (<code>0</code> PSO hitches)<br>
+                                Tier 4: <code>16</code> rebuilds in <code>0.351 ms</code><br>
+                                <code>3/3</code> compliant capsules · <code>2/2</code> rogue overrides blocked<br>
+                                Max AgX drift: <code>0.0216</code>
                             </td>
-                            <td class="font-mono text-xs text-slate-300">NS-WP6</td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP5<br>NS-WP6</td>
                             <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU / LavaPipe parity</div></td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
-            <div class="mt-5 p-4 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
+            <div class="mt-4 p-4 rounded-xl bg-black/35 border border-violet-500/25 text-xs text-slate-300 space-y-1.5">
+                <div class="font-semibold text-violet-300"><i class="fas fa-microchip mr-1.5"></i>Separate Unit-Tested <code>etalon</code> Crate Evidence (Not Called by <code>synth-audit</code>)</div>
+                <p class="leading-relaxed">
+                    <strong><code>etalon e085861f</code> (Adjoint IR, NS-WP6):</strong> Register-checkpointed JVP/VJP autodiff on <code>thermal-10 + in_grads</code> reduces peak VGPRs <code>120 → 37</code> (<code>2 → 6</code> waves/SIMD, <code>spills=false</code>) with finite-difference parity <code>≤ 1e-12</code>. By contrast, <code>synth-audit</code> Track 1 (<code>track1_sol.rs</code>) models a simplified <code>96 → 37</code> VGPR fixture (<code>2 → 6</code> waves/SIMD).
+                </p>
+                <p class="leading-relaxed">
+                    <strong><code>etalon</code> SLM Aliasing Pass (<code>slm_aliasing.rs</code>):</strong> <code>plan_slm_aliasing()</code> (introduced in <code>689efef</code>, NS-WP2 packet tip <code>5c77ca21</code> / merge <code>c69ea63</code>) is unit-tested inside <code>etalon-wgsl-forge</code>; <code>synth-audit</code> does not depend on <code>etalon-forge</code>/<code>etalon-wgsl-forge</code> and executes its own standalone <code>allocate_slm_aliased()</code> interval-coloring model for the <code>55,296 B → 16,384 B</code> result.
+                </p>
+            </div>
+
+            <div class="mt-4 p-4 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
                 <span><i class="fas fa-circle-info text-cyan-400 mr-1.5"></i>All benchmark figures above are measured on branch <code>0.0.41.8</code>. Power energy figures (<code>12.75× J/tok</code>) are explicitly labeled as modeled reductions derived from memory traffic. Client-side studios above run purely in-browser with zero remote egress.</span>
                 <span class="font-mono text-emerald-300">Suite total: 0.22s</span>
             </div>
@@ -778,14 +788,14 @@
                 crates: ['etalon-forge', 'etalon-wgsl-forge', 'etalon-core'],
                 invariants: [
                     'Uniformity Lattice static divergence tracking and safe auto-lowering',
-                    'Barrier-interval SLM aliasing reducing peak workgroup memory with 0 live-range overlaps',
+                    'plan_slm_aliasing() (slm_aliasing.rs, 689efef / NS-WP2 tip 5c77ca21 / merge c69ea63) unit-tested inside etalon-wgsl-forge with 0 live-range overlaps',
                     '@location interpolator packing and BLAKE3(CanonicalIR || Hash(AnvilCapabilityProfile)) cache keys',
                     'ETALPLCH PipelineCache (OPT-ET-07), validated prism::Module LRU (OPT-ET-05), fence-tracked StagingRing (OPT-ET-06/10)',
                     '4-Tier Specialization Matrix with async Tier 3 fallback & zero-parse SPIR-V / MSL / DXIL / PTX / Anvil NPU'
                 ],
                 metrics: [
-                    { k: 'SLM Footprint', v: '55,296 → 16,384 B' },
-                    { k: 'SLM Saved', v: '70.4% (0 overlaps)' },
+                    { k: 'SLM Footprint (track1_sol.rs synthetic 8-slab fixture)', v: '55,296 → 16,384 B' },
+                    { k: 'SLM Saved (track1_sol.rs model)', v: '70.4% (0 overlaps)' },
                     { k: 'Pipeline Cache', v: 'ETALPLCH' }
                 ]
             },
@@ -1150,7 +1160,7 @@
                 <div class="ns-kpi-card"><div class="text-xs text-slate-400">Live-Range Overlaps</div><div class="ns-kpi-val text-emerald-300">0</div><div class="text-xs text-slate-400">Verified across B0–B5</div></div>
             `;
             document.getElementById('viz-honesty-note').innerHTML =
-                'Honest label: Buffer labels above illustrate a 5-barrier interference graph totaling <code>55,296 B</code> unaliased and <code>16,384 B</code> aliased (<code>70.4%</code> reduction, <code>0</code> overlaps). The authoritative <code>55,296 B → 16,384 B</code> benchmark comes from <code>synth-audit</code> Track 1 (<code>track1_sol.rs</code>, 8-slab / 4-barrier-epoch synthetic stress fixture); <code>etalon 5c77ca21</code> landed the <code>etalon-forge</code> SLM aliasing pass verified against it.';
+                'Honest label: Buffer labels above illustrate a 5-barrier interference graph totaling <code>55,296 B</code> unaliased and <code>16,384 B</code> aliased (<code>70.4%</code> reduction, <code>0</code> overlaps). The <code>55,296 B → 16,384 B</code> figure comes from <code>synth-audit</code> Track 1\'s standalone <code>allocate_slm_aliased()</code> interval-coloring model (<code>track1_sol.rs</code>, 8-slab / 4-barrier-epoch synthetic stress fixture). Separately, <code>etalon</code>\'s WGSL <code>plan_slm_aliasing()</code> pass (<code>slm_aliasing.rs</code>, <code>689efef</code>, NS-WP2 packet tip <code>5c77ca21</code> / merge <code>c69ea63</code>) is unit-tested inside <code>etalon-wgsl-forge</code> and is not called by <code>track1_sol.rs</code>.';
         }
 
         function drawAdjointVgpr() {
