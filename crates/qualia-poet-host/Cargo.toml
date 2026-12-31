@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 default = ["vibe-host-full", "gpu-runtime", "gpu-native-dx12", "wgsl-forge", "zk-culling", "privacy-he", "pqc-full"]
 vibe-host-full = []
 device-harness = ["gpu-runtime", "qualia-core-db/device-harness"]
-gpu-runtime = ["qualia-core-db/gpu-runtime", "dep:etalon", "dep:etalon-render", "dep:etalon-wasm", "dep:prism"]
+gpu-runtime = ["qualia-core-db/gpu-runtime", "dep:etalon", "etalon-render/gpu", "dep:etalon-wasm", "dep:prism"]
 gpu-native-dx12 = ["qualia-core-db/gpu-native-dx12"]
 gpu-native-portable = ["qualia-core-db/gpu-native-portable"]
 wgsl-forge = ["gpu-runtime", "qualia-core-db/wgsl-forge"]
@@ -64,7 +64,7 @@ bytemuck = { workspace = true, features = ["derive"] }
 quick-xml = "0.41"
 log = { workspace = true }
 etalon = { workspace = true, default-features = false, features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu", "webgl", "fragile-send-sync-non-atomic-wasm"], optional = true }
-etalon-render = { workspace = true, optional = true }
+etalon-render = { workspace = true }
 etalon-wasm = { workspace = true, optional = true }
 etalon-wgsl-forge = { workspace = true }
 prism = { workspace = true, features = ["wgsl-in", "glsl-out"], optional = true }

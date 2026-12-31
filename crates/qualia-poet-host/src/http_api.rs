@@ -4,7 +4,9 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{bridge, format_value};
+#[cfg(any(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
 use crate::PoetSnapshot;
+#[cfg(feature = "gpu-runtime")]
 use qualia_core_db::render::rdf_holograph_vibe::{
     register_theatre_vibe_evaluator, TheatreVibeEvaluator,
 };
@@ -12,11 +14,13 @@ use qualia_core_db::render::rdf_holograph_vibe::{
 use qualia_core_db::services::poet_api::{
     register_vibe_api_provider, NativeEvalResponse, VibeApiProvider,
 };
+#[cfg(any(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Mutex, OnceLock};
 #[cfg(not(target_arch = "wasm32"))]
 use vibe::Diagnostic;
+#[cfg(any(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
 use vibe::Value;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -86,8 +90,10 @@ impl VibeApiProvider for StickyPoetApiProvider {
 }
 
 /// `TheatreVibeEvaluator` backed by an isolated default `PoetSnapshot`.
+#[cfg(feature = "gpu-runtime")]
 pub struct PoetTheatreVibeEvaluator;
 
+#[cfg(feature = "gpu-runtime")]
 impl TheatreVibeEvaluator for PoetTheatreVibeEvaluator {
     fn eval_fn(&self, src: &str, name: &str, args: Vec<Value>) -> Result<Value, String> {
         let mut host = PoetSnapshot::default();
@@ -100,6 +106,7 @@ impl TheatreVibeEvaluator for PoetTheatreVibeEvaluator {
 pub fn register_default_providers() -> Result<(), &'static str> {
     #[cfg(not(target_arch = "wasm32"))]
     register_vibe_api_provider(Arc::new(StickyPoetApiProvider))?;
+    #[cfg(feature = "gpu-runtime")]
     register_theatre_vibe_evaluator(Arc::new(PoetTheatreVibeEvaluator))?;
     Ok(())
 }
