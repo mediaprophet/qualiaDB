@@ -1,0 +1,132 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix ns3:     <https://ns.civics.au/qualiadb/neuro-symbolic-shader-synthesis#> .
+
+# ===========================================================================
+# QualiaDB Neuro-Symbolic Shader Synthesis SHACL Shapes (.shacl.ttl)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# All sh:PropertyShape and sh:NodeShape guards are named resources (zero
+# nested blank nodes) matching QualiaDB's turtle_shapes compiler conventions.
+# ===========================================================================
+
+ns3:ShaclShapesOntology
+    dcterms:title "QualiaDB NS-WP3 SHACL Validation Shapes (SI, Frames, PROV, Isolation)"@en ;
+    dcterms:creator "Timothy Charles Holborn"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# --- Provenance & Dublin Core Envelope Shape -------------------------------
+
+ns3:HmcProvenanceShape a sh:NodeShape ;
+    sh:targetClass ns3:HmcCapsule ;
+    sh:property ns3:Prov-dctermsCreator ;
+    sh:property ns3:Prov-dctermsLicense ;
+    sh:property ns3:Prov-dctermsSource ;
+    sh:property ns3:Prov-wasGeneratedBy ;
+    sh:property ns3:Prov-wasAttributedTo ;
+    sh:property ns3:Prov-wasDerivedFrom ;
+    sh:property ns3:Prov-generatedAtTime ;
+    sh:message "Every composite .hmc capsule requires complete Dublin Core (dcterms:*) and W3C PROV (prov:*) lineage metadata."@en .
+
+ns3:Prov-dctermsCreator a sh:PropertyShape ;
+    sh:path dcterms:creator ;
+    sh:minCount 1 .
+
+ns3:Prov-dctermsLicense a sh:PropertyShape ;
+    sh:path dcterms:license ;
+    sh:minCount 1 .
+
+ns3:Prov-dctermsSource a sh:PropertyShape ;
+    sh:path dcterms:source ;
+    sh:minCount 1 .
+
+ns3:Prov-wasGeneratedBy a sh:PropertyShape ;
+    sh:path prov:wasGeneratedBy ;
+    sh:minCount 1 .
+
+ns3:Prov-wasAttributedTo a sh:PropertyShape ;
+    sh:path prov:wasAttributedTo ;
+    sh:minCount 1 .
+
+ns3:Prov-wasDerivedFrom a sh:PropertyShape ;
+    sh:path prov:wasDerivedFrom ;
+    sh:minCount 1 .
+
+ns3:Prov-generatedAtTime a sh:PropertyShape ;
+    sh:path prov:generatedAtTime ;
+    sh:minCount 1 .
+
+# --- Isolation & TDR Raymarch Guard Shape ----------------------------------
+
+ns3:HmcIsolationShape a sh:NodeShape ;
+    sh:targetClass ns3:HmcCapsule ;
+    sh:property ns3:Iso-maxRaymarchSteps ;
+    sh:not ns3:SceneDepthRequestGuard ;
+    sh:not ns3:UnboundedLoopGuard ;
+    sh:not ns3:ColorimetricOverrideGuard ;
+    sh:message "Untrusted .hmc capsules must stay below 32 raymarch steps, avoid scene-depth reads, avoid unbounded loops, and preserve ACEScg/AgX colorimetric contracts."@en .
+
+ns3:Iso-maxRaymarchSteps a sh:PropertyShape ;
+    sh:path ns3:maxRaymarchSteps ;
+    sh:maxInclusive 31 .
+
+ns3:SceneDepthRequestGuard a sh:NodeShape ;
+    sh:property ns3:SceneDepthRequest-prop .
+
+ns3:SceneDepthRequest-prop a sh:PropertyShape ;
+    sh:path ns3:requestsSceneDepth ;
+    sh:hasValue true .
+
+ns3:UnboundedLoopGuard a sh:NodeShape ;
+    sh:property ns3:UnboundedLoop-prop .
+
+ns3:UnboundedLoop-prop a sh:PropertyShape ;
+    sh:path ns3:hasUnboundedLoop ;
+    sh:hasValue true .
+
+ns3:ColorimetricOverrideGuard a sh:NodeShape ;
+    sh:property ns3:ColorimetricOverride-prop .
+
+ns3:ColorimetricOverride-prop a sh:PropertyShape ;
+    sh:path ns3:overridesColorimetric ;
+    sh:hasValue true .
+
+# --- .p64 Tier-4 Neural Surrogate Budget Shape -----------------------------
+
+ns3:P64SurrogateShape a sh:NodeShape ;
+    sh:targetClass ns3:P64SurrogateBinding ;
+    sh:property ns3:P64-checkpointDigest ;
+    sh:property ns3:P64-weightBytes ;
+    sh:property ns3:P64-instructionUnits ;
+    sh:message "Tier-4 .p64 neural surrogates require a model checkpoint digest and must respect L1 I-cache weight/instruction budgets (≤ 64 KiB / ≤ 2048 units)."@en .
+
+ns3:P64-checkpointDigest a sh:PropertyShape ;
+    sh:path ns3:modelCheckpointDigest ;
+    sh:minCount 1 .
+
+ns3:P64-weightBytes a sh:PropertyShape ;
+    sh:path ns3:p64WeightBytes ;
+    sh:maxInclusive 65536 .
+
+ns3:P64-instructionUnits a sh:PropertyShape ;
+    sh:path ns3:p64InstructionUnits ;
+    sh:maxInclusive 2048 .
+
+# --- .10d HOLO 0x0306 Section Shape ----------------------------------------
+
+ns3:Holo10dShape a sh:NodeShape ;
+    sh:targetClass ns3:Holo10dStreamBinding ;
+    sh:property ns3:Holo10d-sectionKind ;
+    sh:message "Kinematic .10d bindings must reference Holographic 10D v2 section kind HOLO (0x0306 = 774)."@en .
+
+ns3:Holo10d-sectionKind a sh:PropertyShape ;
+    sh:path ns3:holoSectionKind ;
+    sh:hasValue 774 .

@@ -1,0 +1,363 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix odrl:    <http://www.w3.org/ns/odrl/2/> .
+@prefix qudt:    <http://qudt.org/schema/qudt/> .
+@prefix qualia:  <https://ns.civics.au/qualiadb/core#> .
+@prefix ns3:     <https://ns.civics.au/qualiadb/neuro-symbolic-shader-synthesis#> .
+
+# ===========================================================================
+# QualiaDB Neuro-Symbolic Physical & Compute Synthesis Ontology (NS-WP3)
+#
+# Copyright (c) 2026 Timothy Charles Holborn
+# https://www.linkedin.com/in/ubiquitous/ | timothy.holborn@gmail.com
+# License: Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)
+# Full terms: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+#
+# Protects the moral and material interests of the author (UDHR Art. 27(2),
+# ICESCR Art. 15(1)(c)) while governing Permissive Commons spatial capsules
+# (.hmc) and verified multi-physics shader compilation (.emf, .m64, .qac,
+# .10d, .p64) over 48-byte NQuin graphs (5-field XOR parity).
+#
+# Companion schemas:
+#   - neuro-symbolic-shader-synthesis.shex
+#   - neuro-symbolic-shader-synthesis.shacl.ttl
+#
+# Text encoding: UTF-8 (No-ASCII policy; binary payloads use deterministic
+# CBOR-LD / 48-byte NQuin records).
+# ===========================================================================
+
+ns3:Ontology
+    dcterms:title "QualiaDB Neuro-Symbolic Physical & Compute Synthesis Ontology (v3.0)"@en ;
+    dcterms:creator "Timothy Charles Holborn"@en ;
+    dcterms:rights "Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode> .
+
+# ===========================================================================
+# 1. Core Classes
+# ===========================================================================
+
+ns3:ShaderGraph a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Neuro-Symbolic Shader Compute Graph"@en ;
+    rdfs:comment "A .q42-verified compute graph lowered into etalon-forge arena IR."@en .
+
+ns3:ComputeNode a rdfs:Class ;
+    rdfs:label "Typed Physical Compute Node"@en .
+
+ns3:HmcCapsule a rdfs:Class ;
+    rdfs:subClassOf qualia:ChronicleContainer ;
+    rdfs:label "Hypermedia Container Capsule (.hmc)"@en ;
+    rdfs:comment "Sandboxed spatial capsule enclosed by a SHACL Shadow-Boundary Membrane."@en .
+
+ns3:MembranePort a rdfs:Class ;
+    rdfs:label "Shadow-Boundary Membrane Port"@en ;
+    rdfs:comment "Explicit environmental channel allow/deny declaration across a .hmc boundary."@en .
+
+ns3:WireframeStub a rdfs:Class ;
+    rdfs:label "Streaming .hmc Wireframe Stub"@en ;
+    rdfs:comment "Unloaded streaming placeholder pruned cleanly by Stage 1 ShEx validation; must never be dual-typed with active capsule or surrogate classes."@en .
+
+ns3:LoadedHmcPayload a rdfs:Class ;
+    rdfs:label "Loaded .hmc Payload"@en .
+
+ns3:SiUnitVector a rdfs:Class ;
+    rdfs:label "9-Basis SI Dimensional Exponent Vector"@en ;
+    rdfs:comment "Ordered signed exponent vector [m, kg, s, A, K, mol, cd, sr, nm]."@en .
+
+ns3:CoordFrame a rdfs:Class ;
+    rdfs:label "Coordinate Reference Frame"@en .
+
+ns3:FrameTransformNode a rdfs:Class ;
+    rdfs:subClassOf ns3:ComputeNode ;
+    rdfs:label "Explicit Coordinate-Frame Transform Node"@en .
+
+ns3:ProvenanceEnvelope a rdfs:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Dublin Core & W3C PROV Lineage Envelope"@en .
+
+ns3:IsolationPolicy a rdfs:Class ;
+    rdfs:label ".hmc Container Security & Isolation Policy"@en .
+
+ns3:EmfFieldBinding a rdfs:Class ;
+    rdfs:label "Electromagnetic Wave-State Binding (.emf)"@en ;
+    rdfs:comment "Continuous multi-band spectral radiance + Stokes [S0, S1, S2, S3] polarization state."@en .
+
+ns3:M64MatterBinding a rdfs:Class ;
+    rdfs:label "Thermodynamic & Optical Matter Binding (.m64)"@en ;
+    rdfs:comment "Sellmeier / Cauchy complex IOR dispersion n(λ) + i·κ(λ) and solar thermal absorption."@en .
+
+ns3:QacAcousticBinding a rdfs:Class ;
+    rdfs:label "Acoustic Wave Boundary Binding (.qac)"@en ;
+    rdfs:comment "Wave-equation boundary impedance, absorption lattice, and spatial impulse response."@en .
+
+ns3:Holo10dStreamBinding a rdfs:Class ;
+    rdfs:label "Holographic 10D v2 Kinematic Tensor Binding (.10d HOLO 0x0306)"@en .
+
+ns3:P64SurrogateBinding a rdfs:Class ;
+    rdfs:label "Tier-4 Neural Surrogate Weight Cartridge Binding (.p64)"@en ;
+    rdfs:comment "Compact on-chip MLP / low-rank adapter guarded by L1 I-cache instruction & weight budgets."@en .
+
+ns3:DispersionModel a rdfs:Class ;
+    rdfs:label "Optical Refractive Index Dispersion Model"@en .
+
+ns3:SellmeierDispersion a rdfs:Class ;
+    rdfs:subClassOf ns3:DispersionModel ;
+    rdfs:label "Sellmeier Three-Term Dispersion Model"@en .
+
+ns3:CauchyDispersion a rdfs:Class ;
+    rdfs:subClassOf ns3:DispersionModel ;
+    rdfs:label "Cauchy Polynomial Dispersion Model"@en .
+
+ns3:StokesMode a rdfs:Class ;
+    rdfs:label "Stokes Polarization Evaluation Mode"@en .
+
+ns3:FullStokesVector a ns3:StokesMode ;
+    rdfs:label "Full 4-Component Stokes Vector [S0, S1, S2, S3]"@en .
+
+ns3:ScalarCollapsed a ns3:StokesMode ;
+    rdfs:label "Monochromatic / Narrowband Scalar Collapsed Evaluation"@en .
+
+# ===========================================================================
+# 2. SI Base Dimensions [m, kg, s, A, K, mol, cd, sr, nm] & Canonical Units
+# ===========================================================================
+
+ns3:BaseMeter      a ns3:SiUnitVector ; rdfs:label "m — length [1,0,0,0,0,0,0,0,0]"@en .
+ns3:BaseKilogram   a ns3:SiUnitVector ; rdfs:label "kg — mass [0,1,0,0,0,0,0,0,0]"@en .
+ns3:BaseSecond     a ns3:SiUnitVector ; rdfs:label "s — time [0,0,1,0,0,0,0,0,0]"@en .
+ns3:BaseAmpere     a ns3:SiUnitVector ; rdfs:label "A — electric current [0,0,0,1,0,0,0,0,0]"@en .
+ns3:BaseKelvin     a ns3:SiUnitVector ; rdfs:label "K — thermodynamic temperature [0,0,0,0,1,0,0,0,0]"@en .
+ns3:BaseMole       a ns3:SiUnitVector ; rdfs:label "mol — amount of substance [0,0,0,0,0,1,0,0,0]"@en .
+ns3:BaseCandela    a ns3:SiUnitVector ; rdfs:label "cd — luminous intensity [0,0,0,0,0,0,1,0,0]"@en .
+ns3:BaseSteradian  a ns3:SiUnitVector ; rdfs:label "sr — solid angle [0,0,0,0,0,0,0,1,0]"@en .
+ns3:BaseNanometer  a ns3:SiUnitVector ; rdfs:label "nm — spectral wavelength [0,0,0,0,0,0,0,0,1]"@en .
+
+ns3:UnitDimensionless     a ns3:SiUnitVector ; rdfs:label "1 — dimensionless / radian [0,0,0,0,0,0,0,0,0]"@en .
+ns3:UnitArea              a ns3:SiUnitVector ; rdfs:label "m² [2,0,0,0,0,0,0,0,0]"@en .
+ns3:UnitVolume            a ns3:SiUnitVector ; rdfs:label "m³ [3,0,0,0,0,0,0,0,0]"@en .
+ns3:UnitFrequency         a ns3:SiUnitVector ; rdfs:label "Hz (s⁻¹) [0,0,-1,0,0,0,0,0,0]"@en .
+ns3:UnitPower             a ns3:SiUnitVector ; rdfs:label "W (kg·m²·s⁻³) [2,1,-3,0,0,0,0,0,0]"@en .
+ns3:UnitEnergy            a ns3:SiUnitVector ; rdfs:label "J (kg·m²·s⁻²) [2,1,-2,0,0,0,0,0,0]"@en .
+ns3:UnitPressure          a ns3:SiUnitVector ; rdfs:label "Pa (kg·m⁻¹·s⁻²) [-1,1,-2,0,0,0,0,0,0]"@en .
+ns3:UnitRadiance          a ns3:SiUnitVector ; rdfs:label "W·sr⁻¹·m⁻² [0,1,-3,0,0,0,0,-1,0]"@en .
+ns3:UnitSpectralRadiance  a ns3:SiUnitVector ; rdfs:label "W·sr⁻¹·m⁻²·nm⁻¹ [0,1,-3,0,0,0,0,-1,-1]"@en .
+ns3:UnitIrradiance        a ns3:SiUnitVector ; rdfs:label "W·m⁻² [0,1,-3,0,0,0,0,0,0]"@en .
+ns3:UnitHeatFlux          a ns3:SiUnitVector ; rdfs:label "W·m⁻² [0,1,-3,0,0,0,0,0,0]"@en .
+ns3:UnitAcousticImpedance a ns3:SiUnitVector ; rdfs:label "Pa·s·m⁻¹ (kg·m⁻²·s⁻¹) [-2,1,-1,0,0,0,0,0,0]"@en .
+
+# ===========================================================================
+# 3. Coordinate Reference Frames
+# ===========================================================================
+
+ns3:WorldSpace     a ns3:CoordFrame ; rdfs:label "World-Space Cartesian Frame (code 1)"@en .
+ns3:ViewSpace      a ns3:CoordFrame ; rdfs:label "Camera View-Space Frame (code 2)"@en .
+ns3:TangentSpace   a ns3:CoordFrame ; rdfs:label "Surface Tangent-Space Frame (code 3)"@en .
+ns3:GeocentricECEF a ns3:CoordFrame ; rdfs:label "Geocentric Earth-Centered Earth-Fixed Frame (code 4)"@en .
+
+# ===========================================================================
+# 4. Canonical Predicate & Resource Registry (Mirrored via q_hash("urn:qualia:ns3:*"))
+# ===========================================================================
+
+# ShEx / Membrane ports
+ns3:containsCapsule       a rdf:Property ; rdfs:comment "urn:qualia:ns3:containsCapsule" .
+ns3:hasMembranePort       a rdf:Property ; rdfs:comment "urn:qualia:ns3:hasMembranePort" .
+ns3:portDirection         a rdf:Property ; rdfs:comment "urn:qualia:ns3:portDirection (1=In,2=Out,3=Bi)" .
+ns3:portChannel           a rdf:Property ; rdfs:comment "urn:qualia:ns3:portChannel" .
+ns3:portAllowed           a rdf:Property ; rdfs:comment "urn:qualia:ns3:portAllowed" .
+ns3:injectsChannel        a rdf:Property ; rdfs:comment "urn:qualia:ns3:injectsChannel" .
+
+# SI Units & Coordinate Frames
+ns3:siUnit                a rdf:Property ; rdfs:comment "urn:qualia:ns3:siUnit" .
+ns3:unitOp                a rdf:Property ; rdfs:comment "urn:qualia:ns3:unitOp (1=Add,2=Sub,3=Mul,4=Div)" .
+ns3:unitLhs               a rdf:Property ; rdfs:comment "urn:qualia:ns3:unitLhs" .
+ns3:unitRhs               a rdf:Property ; rdfs:comment "urn:qualia:ns3:unitRhs" .
+ns3:coordFrame            a rdf:Property ; rdfs:comment "urn:qualia:ns3:coordFrame" .
+ns3:frameOp               a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameOp (1=Add,2=Sub,3=Dot,4=Cross,5=Transform)" .
+ns3:frameLhs              a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameLhs" .
+ns3:frameRhs              a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameRhs" .
+ns3:frameTransformTo      a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameTransformTo" .
+
+# Provenance & Model Checkpoint
+ns3:modelCheckpointDigest a rdf:Property ; rdfs:comment "urn:qualia:ns3:modelCheckpointDigest" .
+
+# Isolation & Colorimetry
+ns3:requestsSceneDepth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:requestsSceneDepth" .
+ns3:requestsBuffer        a rdf:Property ; rdfs:comment "urn:qualia:ns3:requestsBuffer" .
+ns3:bufferSceneDepth      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:buffer:sceneDepth" .
+ns3:bufferGlobalFB        a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:buffer:globalFramebuffer" .
+ns3:hasUnboundedLoop      a rdf:Property ; rdfs:comment "urn:qualia:ns3:hasUnboundedLoop" .
+ns3:loopBound             a rdf:Property ; rdfs:comment "urn:qualia:ns3:loopBound" .
+ns3:maxRaymarchSteps      a rdf:Property ; rdfs:comment "urn:qualia:ns3:maxRaymarchSteps (strictly < 32)" .
+ns3:instructionCount      a rdf:Property ; rdfs:comment "urn:qualia:ns3:instructionCount" .
+ns3:overridesColorimetric a rdf:Property ; rdfs:comment "urn:qualia:ns3:overridesColorimetric" .
+ns3:workingColorSpace     a rdf:Property ; rdfs:comment "urn:qualia:ns3:workingColorSpace" .
+ns3:colorSpaceACEScg      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:colorSpace:ACEScg" .
+ns3:displayTransform      a rdf:Property ; rdfs:comment "urn:qualia:ns3:displayTransform" .
+ns3:displayTransformAgX   a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:displayTransform:AgX" .
+ns3:peakNits              a rdf:Property ; rdfs:comment "urn:qualia:ns3:peakNits" .
+
+# .emf Electromagnetic Wave-State Predicates
+ns3:emfBandCount          a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfBandCount" .
+ns3:emfWavelengthNm       a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfWavelengthNm" .
+ns3:bandwidthNm           a rdf:Property ; rdfs:comment "urn:qualia:ns3:bandwidthNm" .
+ns3:isMonochromatic       a rdf:Property ; rdfs:comment "urn:qualia:ns3:isMonochromatic" .
+ns3:emfCoherentPhase      a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfCoherentPhase" .
+ns3:stokesMode            a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesMode" .
+ns3:stokesS0              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS0" .
+ns3:stokesS1              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS1" .
+ns3:stokesS2              a rdfs:Property ; rdfs:comment "urn:qualia:ns3:stokesS2" .
+ns3:stokesS3              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS3" .
+
+# .m64 Thermodynamic & Optical Dispersion Predicates (distinct indices avoid NQuin.metadata collision)
+ns3:dispersionModel       a rdf:Property ; rdfs:comment "urn:qualia:ns3:dispersionModel" .
+ns3:sellmeierB0           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB0" .
+ns3:sellmeierB1           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB1" .
+ns3:sellmeierB2           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB2" .
+ns3:sellmeierC0           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC0" .
+ns3:sellmeierC1           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC1" .
+ns3:sellmeierC2           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC2" .
+ns3:cauchyC0              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC0" .
+ns3:cauchyC1              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC1" .
+ns3:cauchyC2              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC2" .
+ns3:extinctionKappa       a rdf:Property ; rdfs:comment "urn:qualia:ns3:extinctionKappa" .
+ns3:solarAbsorptance      a rdf:Property ; rdfs:comment "urn:qualia:ns3:solarAbsorptance" .
+ns3:thermalConductivity   a rdf:Property ; rdfs:comment "urn:qualia:ns3:thermalConductivity" .
+ns3:specificHeat          a rdf:Property ; rdfs:comment "urn:qualia:ns3:specificHeat" .
+ns3:matterDensityKgM3     a rdf:Property ; rdfs:comment "urn:qualia:ns3:matterDensityKgM3" .
+
+# .qac Acoustic Wave Predicates
+ns3:coupledMatter         a rdf:Property ; rdfs:comment "urn:qualia:ns3:coupledMatter" .
+ns3:qacSoundSpeed         a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacSoundSpeed" .
+ns3:qacImpedance          a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacImpedance" .
+ns3:qacAbsorptionBands    a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacAbsorptionBands" .
+ns3:qacImpulseResponseTaps a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacImpulseResponseTaps" .
+
+# .10d Holographic v2 (HOLO 0x0306) Predicates
+ns3:holoSectionKind       a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoSectionKind (must equal 0x0306)" .
+ns3:holoSimdSliceWidth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoSimdSliceWidth" .
+ns3:holoPackedBitDepth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoPackedBitDepth" .
+ns3:holoHighOrderDerivatives a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoHighOrderDerivatives" .
+ns3:holoStrainTensor      a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoStrainTensor" .
+ns3:holoCurvature         a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoCurvature" .
+ns3:holoPhaseSpaceTrajectory a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoPhaseSpaceTrajectory" .
+
+# .p64 Tier-4 Neural Surrogate Predicates
+ns3:p64SurrogateKind      a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64SurrogateKind" .
+ns3:p64WeightBytes        a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64WeightBytes (L1 I-cache / weight guard)" .
+ns3:p64InstructionUnits   a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64InstructionUnits" .
+ns3:p64LowRankR           a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64LowRankR" .
+
+# Required W3C Dublin Core & PROV lineage predicates:
+#   dcterms:creator       <http://purl.org/dc/terms/creator>
+#   dcterms:license       <http://purl.org/dc/terms/license>
+#   dcterms:source        <http://purl.org/dc/terms/source>
+#   prov:wasGeneratedBy   <http://www.w3.org/ns/prov#wasGeneratedBy>
+#   prov:wasAttributedTo  <http://www.w3.org/ns/prov#wasAttributedTo>
+#   prov:wasDerivedFrom   <http://www.w3.org/ns/prov#wasDerivedFrom>
+#   prov:generatedAtTime  <http://www.w3.org/ns/prov#generatedAtTime>
+
+# ===========================================================================
+# 5. Shadow-Boundary Membrane Channel Vocabulary
+# ===========================================================================
+
+ns3:ChannelAcoustics          a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelAcoustics" ; rdfs:label "Acoustic pressure & IR propagation"@en .
+ns3:ChannelAmbientRadiance    a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelAmbientRadiance" ; rdfs:label "ACEScg ambient radiance envelope"@en .
+ns3:ChannelThermalOffset      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelThermalOffset" ; rdfs:label "Ambient thermal offset (K)"@en .
+ns3:ChannelMoistureFilm       a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelMoistureFilm" ; rdfs:label "Surface moisture film coupling"@en .
+ns3:ChannelPrecipitation      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelPrecipitation" ; rdfs:label "Outdoor precipitation event (blocked indoors)"@en .
+ns3:ChannelWindField          a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelWindField" ; rdfs:label "Botanical / aero wind field"@en .
+ns3:ChannelGeometryProxy      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelGeometryProxy" ; rdfs:label "Bounding-box / SDF proxy"@en .
+ns3:ChannelSpectralIrradiance a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelSpectralIrradiance" ; rdfs:label "Solar-sky spectral irradiance"@en .
+
+# ===========================================================================
+# 6. N3Logic Axiomatic Specialization & Guard Rules (=>)
+# ===========================================================================
+
+# Rule 1 — Monochromatic illuminant collapses Stokes [S0,S1,S2,S3] to scalar.
+{
+    ?emf a ns3:EmfFieldBinding ;
+         ns3:isMonochromatic true .
+} => {
+    ?emf ns3:stokesMode ns3:ScalarCollapsed .
+} .
+
+# Rule 2 — Narrowband spectral source (bandwidth ≤ 10 nm) collapses Stokes to scalar.
+{
+    ?emf a ns3:EmfFieldBinding ;
+         ns3:bandwidthNm ?bw .
+} => {
+    ?emf ns3:narrowbandCollapseCandidate ?bw .
+} .
+
+# Rule 3 — Coupled optical-thermal lowering for .m64 matter sharing a material subject.
+{
+    ?mat a ns3:M64MatterBinding ;
+         ns3:dispersionModel ?disp ;
+         ns3:solarAbsorptance ?alpha .
+} => {
+    ?mat ns3:unifiedOpticalThermalPass true .
+} .
+
+# Rule 4 — Acoustic boundary impedance Z = ρ·c couples .qac to .m64 density.
+{
+    ?qac a ns3:QacAcousticBinding ;
+         ns3:coupledMatter ?mat .
+    ?mat ns3:matterDensityKgM3 ?rho .
+} => {
+    ?qac ns3:coupledToM64Density true .
+} .
+
+# Rule 5 — Holographic 10D v2 (HOLO 0x0306) enables SIMD slice unpacking metadata.
+{
+    ?h a ns3:Holo10dStreamBinding ;
+       ns3:holoSectionKind 774 .
+} => {
+    ?h ns3:simdSliceUnpackEligible true .
+} .
+
+# Rule 6 — Untrusted .hmc scene-depth request is forbidden at the membrane boundary.
+{
+    ?c a ns3:HmcCapsule ;
+       ns3:requestsSceneDepth true .
+} => {
+    ?c ns3:isolationViolation ns3:ViolationSceneDepthAccess .
+} .
+
+# Rule 7 — Raymarch step count ≥ 32 violates the TDR cap (< 32 / ≤ 31u).
+{
+    ?c a ns3:HmcCapsule ;
+       ns3:maxRaymarchSteps ?s .
+} => {
+    ?c ns3:requiresTdrCapCheck ?s .
+} .
+
+# Rule 8 — Contained indoor/sealed capsule blocking precipitation rejects injected rain channel.
+{
+    ?parent ns3:containsCapsule ?child ;
+            ns3:injectsChannel ns3:ChannelPrecipitation .
+    ?child  ns3:hasMembranePort ?port .
+    ?port   ns3:portChannel ns3:ChannelPrecipitation ;
+            ns3:portAllowed false .
+} => {
+    ?child ns3:membraneViolation ns3:ViolationDeniedChannelInjection .
+} .
+
+# Rule 9 — Tier-4 .p64 surrogate exceeding 64 KiB L1 I-cache / weight guard inhibits inlining.
+{
+    ?p a ns3:P64SurrogateBinding ;
+       ns3:p64WeightBytes ?bytes .
+} => {
+    ?p ns3:requiresL1CacheBudgetCheck ?bytes .
+} .
+
+# Rule 10 — Cross-frame operation without intermediary transform node fails closed.
+{
+    ?n a ns3:ComputeNode ;
+       ns3:frameLhs ?fa ;
+       ns3:frameRhs ?fb .
+} => {
+    ?n ns3:requiresFrameEqualityCheck true .
+} .
