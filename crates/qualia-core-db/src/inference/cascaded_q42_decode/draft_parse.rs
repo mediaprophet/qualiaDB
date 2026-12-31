@@ -394,27 +394,29 @@ fn parse_bind_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, part
 }
 
 fn parse_set_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, parts: impl Iterator<Item = &'a str>) {
-    let mut params = Vec::new();
+    let (mut params, mut seen) = (Vec::new(), Vec::new());
     for kv in parts {
-        match kv.split_once('=').and_then(|(k, v)| v.parse::<f32>().ok().map(|f| (k.to_string(), f))) {
-            Some(pair) => params.push(pair),
-            None => push_err(batch, id, ln, format!("bad @set token '{kv}'")),
-        }
+        let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("bad @set token '{kv}'")); continue; };
+        if k.is_empty() { push_err(batch, id, ln, format!("empty @set key '{kv}'")); continue; }
+        if seen.contains(&k) { push_err(batch, id, ln, format!("duplicate @set param '{k}'")); continue; }
+        seen.push(k);
+        match v.parse::<f32>() { Ok(f) => params.push((k.to_string(), f)), Err(_) => push_err(batch, id, ln, format!("bad @set token '{kv}'")) }
     }
     if params.is_empty() { push_err(batch, id, ln, "@set requires key=value".to_string()); return; }
     push_stmt(batch, id, ln, MutationStmt::SetParam { id: id.to_string(), params });
 }
 
 fn parse_nquin_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, mut parts: impl Iterator<Item = &'a str>) {
-    let (Some(s), Some(p), Some(o)) = (parts.next(), parts.next(), parts.next()) else {
-        push_err(batch, id, ln, "@nquin requires <s> <p> <o>".to_string()); return;
+    let (Some(s), Some(p), Some(o)) = (parts.next(), parts.next(), parts.next()) else { push_err(batch, id, ln, "@nquin requires <s> <p> <o>".to_string()); return; };
+    let (Some(subject), Some(predicate), Some(object)) = (parse_u64_token_bytes(s.as_bytes()), parse_u64_token_bytes(p.as_bytes()), parse_object_token_bytes(o.as_bytes())) else {
+        push_err(batch, id, ln, "invalid @nquin token".to_string()); return;
     };
-    let (Some(subject), Some(predicate), Some(object)) = (
-        parse_u64_token_bytes(s.as_bytes()), parse_u64_token_bytes(p.as_bytes()), parse_object_token_bytes(o.as_bytes()),
-    ) else { push_err(batch, id, ln, "invalid @nquin token".to_string()); return; };
-    let (mut context, mut metadata, mut declared_parity) = (C_Q42_MUTATION_PLANE, 0u64, None);
+    let (mut context, mut metadata, mut declared_parity, mut seen) = (C_Q42_MUTATION_PLANE, 0u64, None, 0u8);
     for kv in parts {
         let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("bad modifier '{kv}'")); continue; };
+        let bit = match k { "ctx" => 1, "clock" | "meta" => 2, "parity" => 4, _ => 0 };
+        if bit != 0 && (seen & bit) != 0 { push_err(batch, id, ln, format!("duplicate @nquin modifier '{k}'")); continue; }
+        seen |= bit;
         match k {
             "ctx" => match parse_u64_token_bytes(v.as_bytes()) { Some(c) => context = c, None => push_err(batch, id, ln, format!("bad ctx '{v}'")) },
             "clock" | "meta" => match parse_u64_token_bytes(v.as_bytes()) { Some(m) => metadata = m, None => push_err(batch, id, ln, format!("bad meta '{v}'")) },
@@ -439,10 +441,13 @@ pub fn scan_draft_nquins(draft: &str, out: &mut [NQuin]) -> Result<usize, DraftS
         let subject = parse_u64_token_bytes(s).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
         let predicate = parse_u64_token_bytes(p).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
         let object = parse_object_token_bytes(o).ok_or(DraftScanError::InvalidNumber { line: line_no })?;
-        let (mut context, mut metadata, mut declared) = (C_Q42_MUTATION_PLANE, 0u64, None);
+        let (mut context, mut metadata, mut declared, mut seen) = (C_Q42_MUTATION_PLANE, 0u64, None, 0u8);
         for kv in toks {
             let eq = kv.iter().position(|&b| b == b'=').ok_or(DraftScanError::InvalidDirective { line: line_no })?;
             let (k, v) = (&kv[..eq], &kv[eq + 1..]);
+            let bit = match k { b"ctx" => 1, b"meta" | b"clock" => 2, b"parity" => 4, _ => 0 };
+            if bit != 0 && (seen & bit) != 0 { return Err(DraftScanError::InvalidDirective { line: line_no }); }
+            seen |= bit;
             match k {
                 b"ctx" => context = parse_u64_token_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,
                 b"meta" | b"clock" => metadata = parse_u64_token_bytes(v).ok_or(DraftScanError::InvalidNumber { line: line_no })?,

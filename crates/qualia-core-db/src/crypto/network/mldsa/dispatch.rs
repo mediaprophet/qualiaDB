@@ -5,13 +5,17 @@
 //! variants simultaneously in a caller's frame (avoiding 1 MiB Windows stack overflows).
 
 use fips204::traits::{KeyGen, SerDes, Signer, Verifier};
-use fips204::{Ph, ml_dsa_44, ml_dsa_65, ml_dsa_87};
+#[cfg(feature = "pqc-ml-dsa-44")]
+use fips204::ml_dsa_44;
+use fips204::{Ph, ml_dsa_65, ml_dsa_87};
 use zeroize::Zeroizing;
 
 use crate::crypto::network::errors::CryptoError;
+#[cfg(feature = "pqc-ml-dsa-44")]
+use crate::crypto::network::types::{ML_DSA_44_PK_LEN, ML_DSA_44_SIG_LEN, ML_DSA_44_SK_LEN};
 use crate::crypto::network::types::{
-    ML_DSA_44_PK_LEN, ML_DSA_44_SIG_LEN, ML_DSA_44_SK_LEN, ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN,
-    ML_DSA_65_SK_LEN, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, ML_DSA_87_SK_LEN,
+    ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN, ML_DSA_65_SK_LEN, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN,
+    ML_DSA_87_SK_LEN,
 };
 
 #[inline(never)]
@@ -183,6 +187,7 @@ where
     Ok(parsed.hash_verify(message, &sig_arr, ctx, ph))
 }
 
+#[cfg(feature = "pqc-ml-dsa-44")]
 #[inline(never)]
 pub(super) fn sign_shake256_44(
     sk_bytes: &[u8],
@@ -231,6 +236,7 @@ pub(super) fn sign_shake256_87(
     Ok(())
 }
 
+#[cfg(feature = "pqc-ml-dsa-44")]
 #[inline(never)]
 pub(super) fn verify_shake256_44(
     pk_bytes: &[u8],

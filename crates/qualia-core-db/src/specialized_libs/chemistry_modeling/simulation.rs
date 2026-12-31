@@ -60,16 +60,6 @@ pub enum Ensemble {
     MuVT, // Grand canonical
 }
 
-/// Boundary types
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum BoundaryType {
-    Periodic,
-    NonPeriodic,
-    SemiPeriodic,
-    Ewald,
-    Boiling,
-}
-
 /// Time step control
 pub struct TimeStepControl {
     control_type: TimeStepControlType,

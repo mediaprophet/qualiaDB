@@ -17,9 +17,14 @@ use crate::crypto::network::types::{
 macro_rules! with_mldsa_variant {
     ($variant:expr, $m:ident => $body:expr) => {
         match $variant {
+            #[cfg(feature = "pqc-ml-dsa-44")]
             MlDsaVariant::MlDsa44 => {
                 use fips204::ml_dsa_44 as $m;
                 $body
+            }
+            #[cfg(not(feature = "pqc-ml-dsa-44"))]
+            MlDsaVariant::MlDsa44 => {
+                return Err(CryptoError::Unsupported);
             }
             MlDsaVariant::MlDsa65 => {
                 use fips204::ml_dsa_65 as $m;
@@ -312,7 +317,7 @@ fn keygen_from_seed_into(
     xi: &[u8; 32],
     sk: &mut MlDsaSecretKey,
     pk: &mut MlDsaPublicKey,
-) {
+) -> Result<(), CryptoError> {
     with_mldsa_variant!(variant, m => {
         dispatch::keygen_seed::<m::KG, m::PublicKey, m::PrivateKey, { m::PK_LEN }, { m::SK_LEN }>(
             xi,
@@ -320,23 +325,35 @@ fn keygen_from_seed_into(
             pk.as_bytes_mut(),
         );
     });
+    Ok(())
 }
 
 /// Generate a fresh ML-DSA keypair using the OS CSPRNG.
 pub fn keygen(variant: MlDsaVariant) -> Result<(MlDsaSecretKey, MlDsaPublicKey), CryptoError> {
+    #[cfg(not(feature = "pqc-ml-dsa-44"))]
+    if variant == MlDsaVariant::MlDsa44 {
+        return Err(CryptoError::Unsupported);
+    }
     let mut xi = Zeroizing::new([0u8; 32]);
     fill_os(&mut *xi)?;
     let mut sk = MlDsaSecretKey::zeroed(variant);
     let mut pk = MlDsaPublicKey::zeroed(variant);
-    keygen_from_seed_into(variant, &*xi, &mut sk, &mut pk);
+    keygen_from_seed_into(variant, &*xi, &mut sk, &mut pk)?;
     Ok((sk, pk))
 }
 
 /// Deterministically derive an ML-DSA keypair from a 32-byte FIPS 204 `xi` seed.
+///
+/// # Panics
+///
+/// Panics if `variant == MlDsaVariant::MlDsa44` and the `pqc-ml-dsa-44` Cargo feature is disabled.
+/// Prefer [`crate::crypto::network::mldsa::keygen_from_seed_variant`] for fail-closed handling.
+#[deprecated(note = "use fallible keygen_from_seed_variant")]
 pub fn keygen_from_seed(variant: MlDsaVariant, xi: &[u8; 32]) -> (MlDsaSecretKey, MlDsaPublicKey) {
     let mut sk = MlDsaSecretKey::zeroed(variant);
     let mut pk = MlDsaPublicKey::zeroed(variant);
-    keygen_from_seed_into(variant, xi, &mut sk, &mut pk);
+    keygen_from_seed_into(variant, xi, &mut sk, &mut pk)
+        .expect("ML-DSA-44 requires the `pqc-ml-dsa-44` Cargo feature");
     (sk, pk)
 }
 

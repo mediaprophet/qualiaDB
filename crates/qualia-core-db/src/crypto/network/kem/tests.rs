@@ -27,6 +27,7 @@ fn legacy_ml_kem_768_encapsulate_decapsulate() {
 #[test]
 fn all_variants_roundtrip_and_public_key_extraction() {
     for (variant, exp_pk, exp_sk, exp_ct, exp_spec) in [
+        #[cfg(feature = "pqc-ml-kem-512")]
         (
             MlKemVariant::MlKem512,
             ML_KEM_512_PK_LEN,
@@ -78,6 +79,7 @@ fn deterministic_keygen_and_encaps_are_reproducible() {
     let m = [0x33u8; 32];
 
     for variant in [
+        #[cfg(feature = "pqc-ml-kem-512")]
         MlKemVariant::MlKem512,
         MlKemVariant::MlKem768,
         MlKemVariant::MlKem1024,
@@ -97,31 +99,36 @@ fn deterministic_keygen_and_encaps_are_reproducible() {
 
 #[test]
 fn cross_variant_mismatch_fails_closed() {
-    let (sk512, pk512) = keygen_from_seed(MlKemVariant::MlKem512, &[1u8; 32], &[2u8; 32]).unwrap();
     let (sk768, pk768) = keygen_from_seed(MlKemVariant::MlKem768, &[3u8; 32], &[4u8; 32]).unwrap();
     let (sk1024, pk1024) =
         keygen_from_seed(MlKemVariant::MlKem1024, &[5u8; 32], &[6u8; 32]).unwrap();
 
-    let (_ss512, ct512) = encapsulate_for(&pk512).unwrap();
     let (_ss768, ct768) = encapsulate_for(&pk768).unwrap();
     let (_ss1024, ct1024) = encapsulate_for(&pk1024).unwrap();
 
-    assert_eq!(decapsulate_for(&sk512, &ct768), Err(CryptoError::Malformed));
-    assert_eq!(decapsulate_for(&sk512, &ct1024), Err(CryptoError::Malformed));
-    assert_eq!(decapsulate_for(&sk768, &ct512), Err(CryptoError::Malformed));
     assert_eq!(decapsulate_for(&sk768, &ct1024), Err(CryptoError::Malformed));
-    assert_eq!(decapsulate_for(&sk1024, &ct512), Err(CryptoError::Malformed));
     assert_eq!(decapsulate_for(&sk1024, &ct768), Err(CryptoError::Malformed));
-
     assert_eq!(
         encapsulate_deterministic(MlKemVariant::MlKem512, &pk768, &[9u8; 32]),
         Err(CryptoError::Malformed)
     );
+
+    #[cfg(feature = "pqc-ml-kem-512")]
+    {
+        let (sk512, pk512) =
+            keygen_from_seed(MlKemVariant::MlKem512, &[1u8; 32], &[2u8; 32]).unwrap();
+        let (_ss512, ct512) = encapsulate_for(&pk512).unwrap();
+        assert_eq!(decapsulate_for(&sk512, &ct768), Err(CryptoError::Malformed));
+        assert_eq!(decapsulate_for(&sk512, &ct1024), Err(CryptoError::Malformed));
+        assert_eq!(decapsulate_for(&sk768, &ct512), Err(CryptoError::Malformed));
+        assert_eq!(decapsulate_for(&sk1024, &ct512), Err(CryptoError::Malformed));
+    }
 }
 
 #[test]
 fn invalid_modulus_and_corrupted_dk_hash_fail_closed() {
     for variant in [
+        #[cfg(feature = "pqc-ml-kem-512")]
         MlKemVariant::MlKem512,
         MlKemVariant::MlKem768,
         MlKemVariant::MlKem1024,
@@ -224,4 +231,55 @@ fn redacted_debug_constant_time_eq_and_zeroize() {
     ss1.zeroize();
     assert!(sk.as_bytes().iter().all(|&b| b == 0));
     assert_eq!(ss1.as_bytes(), &[0u8; ML_KEM_SS_LEN]);
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+#[test]
+fn ml_kem_512_fails_closed_when_feature_disabled() {
+    assert_eq!(MlKemVariant::MlKem512.pk_len(), ML_KEM_512_PK_LEN);
+    assert_eq!(MlKemVariant::MlKem512.sk_len(), ML_KEM_512_SK_LEN);
+    assert_eq!(MlKemVariant::MlKem512.ct_len(), ML_KEM_512_CT_LEN);
+    assert_eq!(MlKemVariant::MlKem512.algorithm_spec(), AlgorithmSpec::ML_KEM_512);
+    assert_eq!(
+        generate_keypair(MlKemVariant::MlKem512),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        keygen_from_seed(MlKemVariant::MlKem512, &[1u8; 32], &[2u8; 32]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(MlKem512Secret::generate(), Err(CryptoError::Unsupported));
+    assert_eq!(
+        MlKem512Secret::try_from_slice(&[0u8; ML_KEM_512_SK_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        MlKemSecretKey::try_from_slice(MlKemVariant::MlKem512, &[0u8; ML_KEM_512_SK_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        MlKemPublicKey::from_slice(MlKemVariant::MlKem512, &[0u8; ML_KEM_512_PK_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        MlKemCiphertext::from_slice(MlKemVariant::MlKem512, &[0u8; ML_KEM_512_CT_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    let pk512 = MlKemPublicKey::MlKem512([0u8; ML_KEM_512_PK_LEN]);
+    let ct512 = MlKemCiphertext::MlKem512([0u8; ML_KEM_512_CT_LEN]);
+    let sk512 = MlKem512Secret::from_bytes([0u8; ML_KEM_512_SK_LEN]);
+    assert_eq!(sk512.public_key(), Err(CryptoError::Unsupported));
+    assert_eq!(
+        sk512.decapsulate(&[0u8; ML_KEM_512_CT_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(encapsulate_for(&pk512), Err(CryptoError::Unsupported));
+    assert_eq!(
+        encapsulate_deterministic_for(&pk512, &[3u8; 32]),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        decapsulate_for(&MlKemSecretKey::MlKem512(sk512), &ct512),
+        Err(CryptoError::Unsupported)
+    );
 }

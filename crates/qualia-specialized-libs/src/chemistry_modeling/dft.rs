@@ -6,7 +6,7 @@
 //! a Rust-native forward-mode automatic differentiation (autodiff) Dual number struct.
 //! NO libxc C-bindings are used.
 
-use crate::specialized_libs::shared::zero_heap_algebra::ZeroHeapMatrix;
+use crate::shared::zero_heap_algebra::ZeroHeapMatrix;
 
 /// A Dual number for forward-mode automatic differentiation.
 /// Evaluates f(x) and f'(x) simultaneously.

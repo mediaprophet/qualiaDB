@@ -199,37 +199,47 @@ fn bioseal_archival_and_pq_sd_bindings_fail_closed() {
 
     // 2. SlhDsaArchivalRootSealer (fast 128s for quick unit check + 256s in E2E)
     let sealer = SlhDsaArchivalRootSealer::new_fast_verification_128s();
-    let (slh_sk, slh_pk) = sealer.keygen_from_seed(&[0x71u8; 32]).unwrap();
-    let (_, peer_did, _) = canonical_test_did(0x5B, b"peer");
-    let ts = BitemporalTimestamps {
-        original_created_at_unix: 1_765_000_000,
-        original_modified_at_unix: 1_765_000_100,
-        sanctuary_ingested_at_unix: 1_765_000_200,
-        archived_superseded_at_unix: 1_765_000_300,
-    };
-    let witness_in = QarLiveCallWitnessInput {
-        local_did_qi: &did,
-        remote_did_qi: &peer_did,
-        call_session_id: "CALL-001",
-        statement_sha256: [0x88u8; 32],
-        photon_loop_latency_ms: 14.5,
-        rppg_liveness_pad_score: 0.94,
-        raw_video_archived: false,
-        raw_audio_archived: false,
-        timestamps: ts,
-        epoch: 1,
-    };
-    let seal = sealer
-        .seal_live_call_witness_root(&slh_sk, &witness_in)
-        .unwrap();
-    assert!(sealer
-        .verify_live_call_witness_root(&seal, &witness_in, Some(&slh_pk))
-        .is_ok());
-    let mut bad_witness = witness_in;
-    bad_witness.statement_sha256[0] ^= 0x01;
-    assert!(sealer
-        .verify_live_call_witness_root(&seal, &bad_witness, Some(&slh_pk))
-        .is_err());
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let (slh_sk, slh_pk) = sealer.keygen_from_seed(&[0x71u8; 32]).unwrap();
+        let (_, peer_did, _) = canonical_test_did(0x5B, b"peer");
+        let ts = BitemporalTimestamps {
+            original_created_at_unix: 1_765_000_000,
+            original_modified_at_unix: 1_765_000_100,
+            sanctuary_ingested_at_unix: 1_765_000_200,
+            archived_superseded_at_unix: 1_765_000_300,
+        };
+        let witness_in = QarLiveCallWitnessInput {
+            local_did_qi: &did,
+            remote_did_qi: &peer_did,
+            call_session_id: "CALL-001",
+            statement_sha256: [0x88u8; 32],
+            photon_loop_latency_ms: 14.5,
+            rppg_liveness_pad_score: 0.94,
+            raw_video_archived: false,
+            raw_audio_archived: false,
+            timestamps: ts,
+            epoch: 1,
+        };
+        let seal = sealer
+            .seal_live_call_witness_root(&slh_sk, &witness_in)
+            .unwrap();
+        assert!(sealer
+            .verify_live_call_witness_root(&seal, &witness_in, Some(&slh_pk))
+            .is_ok());
+        let mut bad_witness = witness_in;
+        bad_witness.statement_sha256[0] ^= 0x01;
+        assert!(sealer
+            .verify_live_call_witness_root(&seal, &bad_witness, Some(&slh_pk))
+            .is_err());
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        assert!(matches!(
+            sealer.keygen_from_seed(&[0x71u8; 32]),
+            Err(AnchorBindingError::Crypto(crate::crypto::network::errors::CryptoError::Unsupported))
+        ));
+    }
 
     // 3. PqSdAclWarrantyDiscloser
     let discloser = PqSdAclWarrantyDiscloser::default();

@@ -2,9 +2,12 @@
 
 use core::fmt;
 
+#[cfg(feature = "pqc-slh-dsa")]
 use fips205::traits::{KeyGen, SerDes};
 use subtle::{Choice, ConstantTimeEq};
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop};
+#[cfg(feature = "pqc-slh-dsa")]
+use zeroize::Zeroizing;
 
 use super::super::errors::CryptoError;
 use super::super::types::{SLH_DSA_256_PK_LEN, SLH_DSA_256_SK_LEN};
@@ -14,6 +17,7 @@ pub const SLH_DSA_MAX_PK_LEN: usize = SLH_DSA_256_PK_LEN;
 pub const SLH_DSA_MAX_SK_LEN: usize = SLH_DSA_256_SK_LEN;
 pub const SLH_DSA_MAX_CTX_LEN: usize = 255;
 
+#[cfg(feature = "pqc-slh-dsa")]
 macro_rules! with_slh_variant {
     ($variant:expr, $m:ident => $body:expr) => {
         match $variant {
@@ -111,15 +115,22 @@ impl SlhDsaSecretKey {
         if bytes.len() > expected {
             return Err(CryptoError::Malformed);
         }
-        with_slh_variant!(variant, m => {
-            let mut arr = Zeroizing::new([0u8; m::SK_LEN]);
-            arr.copy_from_slice(bytes);
-            let _validated = m::PrivateKey::try_from_bytes(&*arr)
-                .map_err(|_| CryptoError::CryptoFailure)?;
-        });
-        let mut buf = [0u8; SLH_DSA_MAX_SK_LEN];
-        buf[..expected].copy_from_slice(bytes);
-        Ok(Self { variant, bytes: buf })
+        #[cfg(feature = "pqc-slh-dsa")]
+        {
+            with_slh_variant!(variant, m => {
+                let mut arr = Zeroizing::new([0u8; m::SK_LEN]);
+                arr.copy_from_slice(bytes);
+                let _validated = m::PrivateKey::try_from_bytes(&*arr)
+                    .map_err(|_| CryptoError::CryptoFailure)?;
+            });
+            let mut buf = [0u8; SLH_DSA_MAX_SK_LEN];
+            buf[..expected].copy_from_slice(bytes);
+            Ok(Self { variant, bytes: buf })
+        }
+        #[cfg(not(feature = "pqc-slh-dsa"))]
+        {
+            Err(CryptoError::Unsupported)
+        }
     }
 
     /// Alias for [`Self::try_from_slice`].
@@ -147,6 +158,13 @@ impl SlhDsaSecretKey {
             variant: self.variant,
             bytes: buf,
         }
+    }
+
+    #[cfg(all(test, not(feature = "pqc-slh-dsa")))]
+    pub(super) fn non_zero_for_disabled_test(variant: SlhDsaVariant) -> Self {
+        let mut bytes = [0u8; SLH_DSA_MAX_SK_LEN];
+        bytes[..variant.sk_len()].fill(0x11);
+        Self { variant, bytes }
     }
 }
 
@@ -194,15 +212,22 @@ impl SlhDsaPublicKey {
         if bytes.len() > expected {
             return Err(CryptoError::Malformed);
         }
-        with_slh_variant!(variant, m => {
-            let mut arr = [0u8; m::PK_LEN];
-            arr.copy_from_slice(bytes);
-            let _validated = m::PublicKey::try_from_bytes(&arr)
-                .map_err(|_| CryptoError::CryptoFailure)?;
-        });
-        let mut buf = [0u8; SLH_DSA_MAX_PK_LEN];
-        buf[..expected].copy_from_slice(bytes);
-        Ok(Self { variant, bytes: buf })
+        #[cfg(feature = "pqc-slh-dsa")]
+        {
+            with_slh_variant!(variant, m => {
+                let mut arr = [0u8; m::PK_LEN];
+                arr.copy_from_slice(bytes);
+                let _validated = m::PublicKey::try_from_bytes(&arr)
+                    .map_err(|_| CryptoError::CryptoFailure)?;
+            });
+            let mut buf = [0u8; SLH_DSA_MAX_PK_LEN];
+            buf[..expected].copy_from_slice(bytes);
+            Ok(Self { variant, bytes: buf })
+        }
+        #[cfg(not(feature = "pqc-slh-dsa"))]
+        {
+            Err(CryptoError::Unsupported)
+        }
     }
 
     /// Alias for [`Self::try_from_slice`].
@@ -276,19 +301,27 @@ impl SlhDsaSignature {
 
 /// Generates a fresh SLH-DSA keypair using the OS CSPRNG.
 pub fn keygen(variant: SlhDsaVariant) -> Result<(SlhDsaSecretKey, SlhDsaPublicKey), CryptoError> {
-    let mut sk_buf = [0u8; SLH_DSA_MAX_SK_LEN];
-    let mut pk_buf = [0u8; SLH_DSA_MAX_PK_LEN];
-    with_slh_variant!(variant, m => {
-        let (pk, sk) = m::try_keygen().map_err(|_| CryptoError::EntropyFailure)?;
-        let pk_raw = pk.into_bytes();
-        let sk_raw = Zeroizing::new(sk.into_bytes());
-        pk_buf[..m::PK_LEN].copy_from_slice(&pk_raw);
-        sk_buf[..m::SK_LEN].copy_from_slice(&*sk_raw);
-    });
-    Ok((
-        SlhDsaSecretKey { variant, bytes: sk_buf },
-        SlhDsaPublicKey { variant, bytes: pk_buf },
-    ))
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let mut sk_buf = [0u8; SLH_DSA_MAX_SK_LEN];
+        let mut pk_buf = [0u8; SLH_DSA_MAX_PK_LEN];
+        with_slh_variant!(variant, m => {
+            let (pk, sk) = m::try_keygen().map_err(|_| CryptoError::EntropyFailure)?;
+            let pk_raw = pk.into_bytes();
+            let sk_raw = Zeroizing::new(sk.into_bytes());
+            pk_buf[..m::PK_LEN].copy_from_slice(&pk_raw);
+            sk_buf[..m::SK_LEN].copy_from_slice(&*sk_raw);
+        });
+        Ok((
+            SlhDsaSecretKey { variant, bytes: sk_buf },
+            SlhDsaPublicKey { variant, bytes: pk_buf },
+        ))
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = variant;
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Alias for [`keygen`].
@@ -309,22 +342,29 @@ pub fn keygen_with_seeds(
     if sk_seed.len() != n || sk_prf.len() != n || pk_seed.len() != n {
         return Err(CryptoError::Range);
     }
-    let mut sk_buf = [0u8; SLH_DSA_MAX_SK_LEN];
-    let mut pk_buf = [0u8; SLH_DSA_MAX_PK_LEN];
-    with_slh_variant!(variant, m => {
-        let s_seed: &[u8; m::N] = sk_seed.try_into().map_err(|_| CryptoError::Range)?;
-        let s_prf: &[u8; m::N] = sk_prf.try_into().map_err(|_| CryptoError::Range)?;
-        let p_seed: &[u8; m::N] = pk_seed.try_into().map_err(|_| CryptoError::Range)?;
-        let (pk, sk) = m::KG::keygen_with_seeds(s_seed, s_prf, p_seed);
-        let pk_raw = pk.into_bytes();
-        let sk_raw = Zeroizing::new(sk.into_bytes());
-        pk_buf[..m::PK_LEN].copy_from_slice(&pk_raw);
-        sk_buf[..m::SK_LEN].copy_from_slice(&*sk_raw);
-    });
-    Ok((
-        SlhDsaSecretKey { variant, bytes: sk_buf },
-        SlhDsaPublicKey { variant, bytes: pk_buf },
-    ))
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let mut sk_buf = [0u8; SLH_DSA_MAX_SK_LEN];
+        let mut pk_buf = [0u8; SLH_DSA_MAX_PK_LEN];
+        with_slh_variant!(variant, m => {
+            let s_seed: &[u8; m::N] = sk_seed.try_into().map_err(|_| CryptoError::Range)?;
+            let s_prf: &[u8; m::N] = sk_prf.try_into().map_err(|_| CryptoError::Range)?;
+            let p_seed: &[u8; m::N] = pk_seed.try_into().map_err(|_| CryptoError::Range)?;
+            let (pk, sk) = m::KG::keygen_with_seeds(s_seed, s_prf, p_seed);
+            let pk_raw = pk.into_bytes();
+            let sk_raw = Zeroizing::new(sk.into_bytes());
+            pk_buf[..m::PK_LEN].copy_from_slice(&pk_raw);
+            sk_buf[..m::SK_LEN].copy_from_slice(&*sk_raw);
+        });
+        Ok((
+            SlhDsaSecretKey { variant, bytes: sk_buf },
+            SlhDsaPublicKey { variant, bytes: pk_buf },
+        ))
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Alias for [`keygen_with_seeds`].
@@ -362,16 +402,24 @@ pub fn keygen_from_master_seed(
     variant: SlhDsaVariant,
     seed: &[u8; 32],
 ) -> Result<(SlhDsaSecretKey, SlhDsaPublicKey), CryptoError> {
-    let n = variant.n();
-    let mut expanded = Zeroizing::new([0u8; 96]); // max 3 * 32 = 96 bytes
-    let mut hasher = blake3::Hasher::new_derive_key("qualia:slh-dsa:master-seed-v1");
-    hasher.update(&[variant as u8]);
-    hasher.update(seed);
-    hasher.finalize_xof().fill(&mut expanded[..3 * n]);
-    keygen_with_seeds(
-        variant,
-        &expanded[..n],
-        &expanded[n..2 * n],
-        &expanded[2 * n..3 * n],
-    )
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let n = variant.n();
+        let mut expanded = Zeroizing::new([0u8; 96]); // max 3 * 32 = 96 bytes
+        let mut hasher = blake3::Hasher::new_derive_key("qualia:slh-dsa:master-seed-v1");
+        hasher.update(&[variant as u8]);
+        hasher.update(seed);
+        hasher.finalize_xof().fill(&mut expanded[..3 * n]);
+        keygen_with_seeds(
+            variant,
+            &expanded[..n],
+            &expanded[n..2 * n],
+            &expanded[2 * n..3 * n],
+        )
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = (variant, seed);
+        Err(CryptoError::Unsupported)
+    }
 }

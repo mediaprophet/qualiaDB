@@ -2,7 +2,7 @@ use super::dft::DftIntegrator;
 use super::integrals::{GtoPrimitive, IntegralEngine};
 use super::scf::{solve_ks_dft_scf_4index, solve_rhf_scf_4index};
 use super::*;
-use crate::specialized_libs::shared::zero_heap_algebra::ZeroHeapMatrix;
+use crate::shared::zero_heap_algebra::ZeroHeapMatrix;
 use core::f64::consts::PI;
 
 /// A contracted s-type Gaussian basis function (STO-3G): three primitives sharing

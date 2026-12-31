@@ -205,6 +205,7 @@ pub enum HashSlhDsaAlg {
 
 impl HashSlhDsaAlg {
     /// Converts to `fips205::Ph`.
+    #[cfg(feature = "pqc-slh-dsa")]
     pub const fn to_fips205(self) -> fips205::Ph {
         match self {
             Self::Sha256 => fips205::Ph::SHA256,

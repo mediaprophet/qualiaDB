@@ -8,34 +8,57 @@
 //! deduplication, tile-based material cohort compute binning, and `vibe::spatial_styling`
 //! contract binding (`NS-WP5-render`).
 //!
-//! ABI and WGSL layout match `etalon-render::visibility_cohorts` byte-for-byte.
+//! Core ABI, binning logic, and WGSL validation are re-exported directly from
+//! `etalon_render::visibility_cohorts` (single source of truth).
 
-pub mod core;
 pub mod styling_bridge;
-pub mod wgsl_abi;
 
 #[cfg(test)]
 mod tests;
 
 use std::fmt;
 
-pub use self::core::{
-    bin_visibility_tile, match_cohort_descriptors, CohortDispatchBatch, GeometryPsoHandle,
-    GeometryPsoRegistry, TileMaterialBin, VertexFormatId, VisibilityBinConfig,
-    VisibilityBinParams, VisibilityBinResult, VisibilityPayload,
+pub use etalon_render::visibility_cohorts::{
+    CohortDispatchBatch, GeometryPsoHandle, GeometryPsoRegistry, TileMaterialBin, VertexFormatId,
+    VisibilityBinConfig, VisibilityBinParams, VisibilityBinResult,
+    VisibilityCohortError as CoreVisibilityCohortError, VisibilityPayload,
+    DEFAULT_COHORT_WORKGROUP_THREADS, DEFAULT_TILE_DIM, EMPTY_MATERIAL_ID,
+    MAX_PACKED_INSTANCE_ID, MAX_PACKED_MATERIAL_ID, MAX_PACKED_PRIMITIVE_ID, VISIBILITY_BIN_WGSL,
 };
 pub use self::styling_bridge::{
     parse_locked_colorimetric_contract, BoundCohortDispatch, CohortMaterialBinding,
     CohortMaterialEntry,
 };
-pub use self::wgsl_abi::{validate_visibility_bin_wgsl, VISIBILITY_BIN_WGSL};
 
-pub const EMPTY_MATERIAL_ID: u32 = u32::MAX;
-pub const MAX_PACKED_INSTANCE_ID: u32 = (1 << 24) - 1;
-pub const MAX_PACKED_PRIMITIVE_ID: u32 = (1 << 24) - 1;
-pub const MAX_PACKED_MATERIAL_ID: u32 = u16::MAX as u32;
-pub const DEFAULT_COHORT_WORKGROUP_THREADS: u32 = 64;
-pub const DEFAULT_TILE_DIM: u32 = 16;
+use crate::render::gpu::CohortDescriptor;
+
+/// Group active pixels inside a single visibility tile into deterministic material-ID
+/// cohort dispatch batches (delegating directly to `etalon_render::visibility_cohorts`).
+pub fn bin_visibility_tile(
+    tile_x: u32,
+    tile_y: u32,
+    pixels: &[VisibilityPayload],
+    config: &VisibilityBinConfig,
+) -> Result<VisibilityBinResult, VisibilityCohortError> {
+    etalon_render::visibility_cohorts::bin_visibility_tile(tile_x, tile_y, pixels, config)
+        .map_err(Into::into)
+}
+
+/// Match binned cohort dispatch batches to validated GPU [`CohortDescriptor`] records
+/// (delegating directly to `etalon_render::visibility_cohorts`).
+pub fn match_cohort_descriptors<'a>(
+    batches: &[CohortDispatchBatch],
+    cohorts: &'a [CohortDescriptor],
+) -> Result<Vec<(CohortDispatchBatch, &'a CohortDescriptor)>, VisibilityCohortError> {
+    etalon_render::visibility_cohorts::match_cohort_descriptors(batches, cohorts)
+        .map_err(Into::into)
+}
+
+/// Validate [`VISIBILITY_BIN_WGSL`] through `prism` and verify all 3 struct layouts
+/// against host Rust ABI (delegating directly to `etalon_render::visibility_cohorts`).
+pub fn validate_visibility_bin_wgsl() -> Result<(), VisibilityCohortError> {
+    etalon_render::visibility_cohorts::validate_visibility_bin_wgsl().map_err(Into::into)
+}
 
 /// Fail-closed errors for visibility-buffer packing, binning, WGSL ABI validation,
 /// and spatial-styling material cohort binding.
@@ -90,6 +113,51 @@ pub enum VisibilityCohortError {
         struct_name: &'static str,
         detail: String,
     },
+}
+
+impl From<CoreVisibilityCohortError> for VisibilityCohortError {
+    fn from(err: CoreVisibilityCohortError) -> Self {
+        match err {
+            CoreVisibilityCohortError::PackOverflow { field, value, max } => {
+                Self::PackOverflow { field, value, max }
+            }
+            CoreVisibilityCohortError::InvalidMaterialId {
+                material_id,
+                max_material_id,
+            } => Self::InvalidMaterialId {
+                material_id,
+                max_material_id,
+            },
+            CoreVisibilityCohortError::EmptyMaterialDraw => Self::EmptyMaterialDraw,
+            CoreVisibilityCohortError::InvalidConfig { reason } => Self::InvalidConfig { reason },
+            CoreVisibilityCohortError::TilePixelOverflow { actual, max } => {
+                Self::TilePixelOverflow { actual, max }
+            }
+            CoreVisibilityCohortError::ArithmeticOverflow { context } => {
+                Self::ArithmeticOverflow { context }
+            }
+            CoreVisibilityCohortError::MissingCohortDescriptor { material_id } => {
+                Self::MissingCohortDescriptor { material_id }
+            }
+            CoreVisibilityCohortError::DuplicateCohortMaterial { material_id } => {
+                Self::DuplicateCohortMaterial { material_id }
+            }
+            CoreVisibilityCohortError::InvalidCohortDescriptor { material_id } => {
+                Self::InvalidCohortDescriptor { material_id }
+            }
+            CoreVisibilityCohortError::PrismValidation(detail) => Self::PrismValidation(detail),
+            CoreVisibilityCohortError::MissingShaderStruct { struct_name } => {
+                Self::MissingShaderStruct { struct_name }
+            }
+            CoreVisibilityCohortError::LayoutMismatch {
+                struct_name,
+                detail,
+            } => Self::LayoutMismatch {
+                struct_name,
+                detail,
+            },
+        }
+    }
 }
 
 impl fmt::Display for VisibilityCohortError {

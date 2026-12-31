@@ -85,6 +85,7 @@ macro_rules! define_kem_secret {
         $val_dk_fn:ident,
         $extract_ek_fn:ident,
         $dec_fn:ident
+        $(, $(#[$seed_meta:meta])+ )?
     ) => {
         /// Fixed-size ML-KEM decapsulation key with automatic zeroization on drop.
         #[derive(Zeroize, ZeroizeOnDrop)]
@@ -120,6 +121,7 @@ macro_rules! define_kem_secret {
             }
 
             /// Deterministic FIPS 203 `ML-KEM.KeyGen_internal(d, z)`.
+            $($(#[$seed_meta])+)?
             pub fn from_seed(d: &[u8; 32], z: &[u8; 32]) -> (Self, [u8; $pk_len]) {
                 let (sk_bytes, pk_bytes) = variants::$seed_fn(d, z);
                 (Self { bytes: sk_bytes }, pk_bytes)
@@ -178,7 +180,8 @@ define_kem_secret!(
     from_seed_512,
     validate_dk_512,
     extract_ek_512,
-    decaps_512
+    decaps_512,
+    #[cfg(feature = "pqc-ml-kem-512")]
 );
 
 define_kem_secret!(

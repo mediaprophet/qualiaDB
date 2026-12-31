@@ -17,3 +17,6 @@ minimal-fast-build = []
 [dependencies]
 qualia-core-types = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+serde_json = { workspace = true }

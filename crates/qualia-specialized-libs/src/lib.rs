@@ -22,6 +22,8 @@ pub mod symbolic_algebra;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod category_theory;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod chemistry_modeling;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod financial_modeling;
 #[cfg(all(not(target_arch = "wasm32"), not(feature = "minimal-fast-build")))]
 pub mod quantum_biology;
