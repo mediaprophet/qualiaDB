@@ -63,6 +63,7 @@ pub mod reactive_cell;
 pub mod reflection;
 pub mod replay_clock;
 pub mod sheaf;
+pub mod spatial_styling;
 pub mod stdlib_v2;
 pub mod task_scheduler;
 pub mod tick_policy;
