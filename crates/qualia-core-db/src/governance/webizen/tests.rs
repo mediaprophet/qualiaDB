@@ -1583,3 +1583,62 @@ fn fire_guard_rules_and_vm_opcodes_are_zero_alloc_and_indexed() {
     // Second round hits fixpoint immediately (0 new assertions).
     assert_eq!(arena.fire_guard_rules(), 0);
 }
+
+#[test]
+fn slg_arena_lease_isolates_evicted_facts_beyond_recent_ring() {
+    let make_fact = |i: u64| {
+        let mut q = NQuin {
+            subject: 0x10_0000 + i,
+            predicate: 0x20_0000,
+            object: 0x30_0000 + i,
+            context: 0,
+            metadata: 1,
+            parity: 0,
+        };
+        q.recalculate_parity();
+        q
+    };
+
+    let count = 600usize;
+    assert!(count > RECENT_SLOT_RING, "must exceed 512-entry recent ring");
+
+    // Scope 0xAAAA writes 600 distinct facts so the first 88 are evicted from recent_slots.
+    let mut facts = Vec::with_capacity(count);
+    {
+        let mut lease_a = lease_slg_arena(0xAAAA, 1, 1).expect("lease A");
+        for i in 0..count {
+            let q = make_fact(i as u64);
+            lease_a.write_table(q);
+            facts.push(q);
+        }
+        assert!(lease_a.has_quin(facts[0].subject, facts[0].predicate, facts[0].object));
+        assert!(lease_a.has_quin(facts[599].subject, facts[599].predicate, facts[599].object));
+    }
+
+    // Scope 0xBBBB must see ZERO facts from scope 0xAAAA — including evicted q_0..q_87 and q_599.
+    {
+        let mut lease_b = lease_slg_arena(0xBBBB, 2, 2).expect("lease B");
+        for (i, q) in facts.iter().enumerate() {
+            assert!(
+                !lease_b.has_quin(q.subject, q.predicate, q.object),
+                "stale fact {i} leaked across pooled lease via has_quin"
+            );
+            assert!(
+                lease_b.check_table(q.subject, q.predicate, q.object).is_none(),
+                "stale fact {i} leaked across pooled lease via check_table"
+            );
+        }
+        let mut snap = [NQuin::default(); 8];
+        assert_eq!(lease_b.collect_active_quins(&mut snap), 0);
+
+        // Fresh writes inside lease B behave normally.
+        let fresh = make_fact(9_999);
+        lease_b.write_table(fresh);
+        assert!(lease_b.has_quin(fresh.subject, fresh.predicate, fresh.object));
+        assert_eq!(
+            lease_b.check_table(fresh.subject, fresh.predicate, fresh.object),
+            Some(fresh)
+        );
+        assert_eq!(lease_b.collect_active_quins(&mut snap), 1);
+    }
+}

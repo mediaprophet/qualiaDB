@@ -342,14 +342,21 @@ pub fn lease_slg_arena(
         source_generation,
         SENTINEL_PASS_BYTES as u64,
     )?;
-    let mut arena = pool.arenas.pop().unwrap_or_else(super::SlgArena::new);
+    let arena = pool.arenas.pop().unwrap_or_else(super::SlgArena::new);
     drop(pool);
-    rec.reset_slg_arena(&mut arena)?;
-    arena.clear_rules();
-    Ok(SlgArenaLease {
+    // Construct the RAII guard before resetting so any error or unwind still revokes
+    // the LeaseTable entry and returns the arena to the pool.
+    let mut lease = SlgArenaLease {
         arena: Some(arena),
         admit: Some(rec),
-    })
+    };
+    let (arena_ref, rec_ref) = (
+        lease.arena.as_mut().expect("SlgArenaLease live"),
+        lease.admit.as_mut().expect("SlgArenaLease live"),
+    );
+    rec_ref.reset_slg_arena(arena_ref)?;
+    arena_ref.clear_rules();
+    Ok(lease)
 }
 
 #[cfg(test)]

@@ -271,9 +271,9 @@ fn merge_rows(left: &BindingRow, right: &BindingRow) -> BindingRow {
 fn slot_index(key: u64, step: usize, cap: usize) -> usize {
     let h = crate::query::indexing::fx_hash_u64(key);
     if cap.is_power_of_two() {
-        (h + step) & (cap - 1)
+        h.wrapping_add(step) & (cap - 1)
     } else {
-        (h + step) % cap
+        h.wrapping_add(step) % cap
     }
 }
 

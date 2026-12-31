@@ -12,12 +12,14 @@ const _: () = assert!(ACTIVE_SNAP_CAP <= u16::MAX as usize);
 const _: () = assert!(ACTIVE_SNAP_CAP * 2 <= INDEX_CAP);
 
 /// Cache-line-aligned (64 B) slot wrapping a canonical 48-byte [`NQuin`].
-/// Inner `NQuin` ABI remains 48 bytes; outer 64 B stride eliminates cache-line straddling.
+/// Inner `NQuin` ABI remains 48 bytes; `epoch` occupies 8 B of the 16 B pad so
+/// `reset_pass()` invalidates all 524,288 slots in O(1) without leaving evicted facts live.
 #[repr(C, align(64))]
 #[derive(Clone, Copy, Default, bytemuck::Zeroable)]
 struct ArenaSlot {
     quin: NQuin,
-    _pad: [u8; 16],
+    epoch: u64,
+    _pad: u64,
 }
 const _: () = assert!(core::mem::size_of::<ArenaSlot>() == SLOT_SIZE);
 const _: () = assert!(core::mem::align_of::<ArenaSlot>() == SLOT_SIZE);
@@ -36,6 +38,16 @@ struct ArenaScratch {
     p_heads: [u16; INDEX_CAP],
     p_keys: [u64; INDEX_CAP],
     p_next: [u16; ACTIVE_SNAP_CAP],
+}
+
+impl ArenaScratch {
+    #[inline]
+    fn clear_indices(&mut self) {
+        self.active_len = 0;
+        self.active_dirty = true;
+        self.sp_heads.fill(EMPTY_IDX);
+        self.p_heads.fill(EMPTY_IDX);
+    }
 }
 
 #[cfg(feature = "alloc_buffers")]
@@ -320,6 +332,7 @@ pub struct SlgArena {
     #[cfg(not(feature = "alloc_buffers"))]
     scratch: std::boxed::Box<ArenaScratch>,
     head_pointer: usize,
+    pass_epoch: u64,
     recent_slots: [usize; RECENT_SLOT_RING],
     recent_slot_head: usize,
     #[cfg(feature = "alloc_buffers")]
@@ -345,6 +358,7 @@ impl SlgArena {
             buffer: alloc_zeroed_slots(MAX_SLOTS),
             scratch: alloc_scratch(),
             head_pointer: 0,
+            pass_epoch: 1,
             recent_slots: [0; RECENT_SLOT_RING],
             recent_slot_head: 0,
             rule_registry,
@@ -391,22 +405,19 @@ impl SlgArena {
         self.staged_rules.len()
     }
 
-    /// Reset the live pass working set (head + recent ring slots + scratch state).
+    /// Reset the live pass working set in O(1) via `pass_epoch` bump.
+    /// Guarantees zero cross-scope stale-fact leaks even when more than
+    /// `RECENT_SLOT_RING` (512) facts were written. Only on `u64` wraparound
+    /// (after 2^64 - 1 resets) is the backing buffer scrubbed.
     pub fn reset_pass(&mut self) {
-        let empty = ArenaSlot::default();
-        let mut i = 0usize;
-        while i < RECENT_SLOT_RING {
-            let idx = self.recent_slots[i];
-            if idx < self.buffer.len() {
-                self.buffer[idx] = empty;
-            }
-            self.recent_slots[i] = 0;
-            i += 1;
-        }
         self.head_pointer = 0;
         self.recent_slot_head = 0;
-        self.scratch.active_len = 0;
-        self.scratch.active_dirty = true;
+        self.scratch.clear_indices();
+        self.pass_epoch = self.pass_epoch.wrapping_add(1);
+        if self.pass_epoch == 0 {
+            self.buffer.fill(ArenaSlot::default());
+            self.pass_epoch = 1;
+        }
     }
 
     #[inline]
@@ -424,10 +435,15 @@ impl SlgArena {
         sc.p_heads.fill(EMPTY_IDX);
         let mut n = 0usize;
         let scan = RECENT_SLOT_RING.min(self.recent_slot_head);
+        let epoch = self.pass_epoch;
         for off in 0..scan {
             let ring_idx = (self.recent_slot_head + RECENT_SLOT_RING - 1 - off) & RECENT_RING_MASK;
             let idx = self.recent_slots[ring_idx];
-            let q = self.buffer[idx].quin;
+            let entry = self.buffer[idx];
+            if entry.epoch != epoch {
+                continue;
+            }
+            let q = entry.quin;
             if q.subject == 0 || !q.verify_ecc_parity() {
                 continue;
             }
@@ -481,13 +497,33 @@ impl SlgArena {
     }
 
     /// Temporarily reverse the snapshot into chronological order, run `f`, then restore
-    /// reverse-recency order so `sp_next`/`p_next` chains stay valid with zero extra storage.
+    /// reverse-recency order via a drop guard so `sp_next`/`p_next` chains stay valid even
+    /// if `f` unwinds (marking `active_dirty = true` defensively on unwind).
     pub(crate) fn with_chrono_snapshot<R>(&mut self, f: impl FnOnce(&[NQuin]) -> R) -> R {
         self.ensure_active_snapshot();
         let len = self.scratch.active_len;
-        self.scratch.active_quins[..len].reverse();
-        let out = f(&self.scratch.active_quins[..len]);
-        self.scratch.active_quins[..len].reverse();
+        let sc = &mut *self.scratch;
+        sc.active_quins[..len].reverse();
+        struct UnwindGuard<'a> {
+            slice: &'a mut [NQuin],
+            dirty: &'a mut bool,
+            armed: bool,
+        }
+        impl Drop for UnwindGuard<'_> {
+            fn drop(&mut self) {
+                self.slice.reverse();
+                if self.armed {
+                    *self.dirty = true;
+                }
+            }
+        }
+        let mut guard = UnwindGuard {
+            slice: &mut sc.active_quins[..len],
+            dirty: &mut sc.active_dirty,
+            armed: true,
+        };
+        let out = f(guard.slice);
+        guard.armed = false;
         out
     }
 
@@ -558,10 +594,15 @@ impl SlgArena {
     pub fn collect_active_quins(&self, out: &mut [NQuin]) -> usize {
         let mut n = 0usize;
         let scan = RECENT_SLOT_RING.min(self.recent_slot_head);
+        let epoch = self.pass_epoch;
         for off in 0..scan {
             let ring_idx = (self.recent_slot_head + RECENT_SLOT_RING - 1 - off) & RECENT_RING_MASK;
             let idx = self.recent_slots[ring_idx];
-            let q = self.buffer[idx].quin;
+            let entry = self.buffer[idx];
+            if entry.epoch != epoch {
+                continue;
+            }
+            let q = entry.quin;
             if q.subject == 0 || !q.verify_ecc_parity() {
                 continue;
             }
@@ -666,46 +707,55 @@ impl SlgArena {
         total
     }
 
-    /// True when a fact `(subject, predicate, object)` is live in the arena with
-    /// valid ECC parity. O(1) direct slot probe with zero stack copy.
+    /// True when a fact `(subject, predicate, object)` is live in the current pass epoch
+    /// with valid ECC parity. O(1) direct slot probe with zero stack copy.
     #[inline]
     pub fn has_quin(&self, subject: u64, predicate: u64, object: u64) -> bool {
         if subject == 0 {
             return false;
         }
         let slot = fast_hash_goal(subject, predicate, object) & SLOT_MASK;
-        let q = self.buffer[slot].quin;
-        q.subject == subject
+        let entry = self.buffer[slot];
+        let q = entry.quin;
+        entry.epoch == self.pass_epoch
+            && q.subject == subject
             && q.predicate == predicate
             && q.object == object
             && q.verify_ecc_parity()
     }
 
-    /// Checks the SLG Arena for a previously proven sub-goal.
+    /// Checks the SLG Arena for a previously proven sub-goal in the current pass epoch.
     #[inline]
     pub fn check_table(&self, subject: u64, predicate: u64, object: u64) -> Option<NQuin> {
         let slot = fast_hash_goal(subject, predicate, object) & SLOT_MASK;
-        let cached = self.buffer[slot].quin;
-        if cached.subject == subject && cached.predicate == predicate && cached.object == object {
+        let entry = self.buffer[slot];
+        let cached = entry.quin;
+        if entry.epoch == self.pass_epoch
+            && cached.subject == subject
+            && cached.predicate == predicate
+            && cached.object == object
+        {
             Some(cached)
         } else {
             None
         }
     }
 
-    /// Writes a proven sub-goal into the SLG Arena using power-of-two mask indexing.
+    /// Writes a proven sub-goal into the SLG Arena tagged with `self.pass_epoch`.
     #[inline]
     pub fn write_table(&mut self, result: NQuin) {
         let slot = fast_hash_goal(result.subject, result.predicate, result.object) & SLOT_MASK;
         self.buffer[slot].quin = result;
+        self.buffer[slot].epoch = self.pass_epoch;
         self.recent_slots[self.recent_slot_head & RECENT_RING_MASK] = slot;
         self.recent_slot_head = self.recent_slot_head.saturating_add(1);
         self.head_pointer = (self.head_pointer + 1) & SLOT_MASK;
         self.scratch.active_dirty = true;
     }
 
-    /// Mutable quin slot for a key. Probes `fast_hash_goal` directly in O(1) when
-    /// `object != 0`; falls back to bounded recent-ring scan only for wildcard `object == 0`.
+    /// Mutable quin slot for a key in the current pass epoch. Probes `fast_hash_goal`
+    /// directly in O(1) when `object != 0`; falls back to bounded recent-ring scan only
+    /// for wildcard `object == 0`.
     pub(crate) fn find_mutable_quin(
         &mut self,
         subject: u64,
@@ -713,11 +763,16 @@ impl SlgArena {
         object: u64,
     ) -> Option<&mut NQuin> {
         self.scratch.active_dirty = true;
+        let epoch = self.pass_epoch;
         if object != 0 {
             let slot = fast_hash_goal(subject, predicate, object) & SLOT_MASK;
-            let q = &mut self.buffer[slot].quin;
-            return if q.subject == subject && q.predicate == predicate && q.object == object {
-                Some(q)
+            let entry = &mut self.buffer[slot];
+            return if entry.epoch == epoch
+                && entry.quin.subject == subject
+                && entry.quin.predicate == predicate
+                && entry.quin.object == object
+            {
+                Some(&mut entry.quin)
             } else {
                 None
             };
@@ -726,7 +781,8 @@ impl SlgArena {
         for off in 0..scan {
             let ring_idx = (self.recent_slot_head + RECENT_SLOT_RING - 1 - off) & RECENT_RING_MASK;
             let idx = self.recent_slots[ring_idx];
-            if self.buffer[idx].quin.subject == subject
+            if self.buffer[idx].epoch == epoch
+                && self.buffer[idx].quin.subject == subject
                 && self.buffer[idx].quin.predicate == predicate
             {
                 return Some(&mut self.buffer[idx].quin);
