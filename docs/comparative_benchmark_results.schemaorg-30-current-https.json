@@ -7,39 +7,39 @@
       "dataset_format": "ntriples",
       "engine": "qualia_nt",
       "filter": {
-        "max": 0.036095,
-        "mean": 0.011595466666666665,
-        "min": 0.009524000000000001,
-        "p50": 0.009704,
-        "p95": 0.02027,
-        "p99": 0.036095,
+        "max": 0.045209,
+        "mean": 0.0113676,
+        "min": 0.009074,
+        "p50": 0.009144,
+        "p95": 0.029254000000000002,
+        "p99": 0.045209,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
       },
-      "ingestion_ms": 4.417,
+      "ingestion_ms": 4.289,
       "measurement_path": "in_process_ntriples_parse",
       "n_triples": 17949,
       "note": "Parses N-Triples text (same RDF source as Oxigraph/Comunica) into quins and queries an in-memory subject index.",
-      "peak_rss_mb": 4.75,
+      "peak_rss_mb": 4.7,
       "point": {
-        "max": 8.999999999999999e-05,
-        "mean": 2.3699999999999997e-05,
+        "max": 5.9999999999999995e-05,
+        "mean": 2.2366666666666664e-05,
         "min": 2e-05,
         "p50": 2e-05,
         "p95": 2.9999999999999997e-05,
-        "p99": 8.999999999999999e-05,
+        "p99": 5.9999999999999995e-05,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
       },
       "twohop": {
-        "max": 8.1e-05,
-        "mean": 6.349999999999998e-05,
+        "max": 8e-05,
+        "mean": 6.209999999999998e-05,
         "min": 5.9999999999999995e-05,
         "p50": 5.9999999999999995e-05,
-        "p95": 7.000000000000001e-05,
-        "p99": 8.1e-05,
+        "p95": 7.1e-05,
+        "p99": 8e-05,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
@@ -49,7 +49,7 @@
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:11.214115Z",
+      "timestamp": "2026-12-31T23:47:47.131225Z",
       "meta": {
         "label": "Qualia (N-Triples parse)",
         "focus": "Same RDF .nt source as Oxigraph/Comunica \u2014 parse text into quins in-process",
@@ -73,50 +73,50 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "engine_version": "0.0.41"
     },
     "qualia_q42": {
-      "dataset_file_bytes": 1087560,
+      "dataset_file_bytes": 1087559,
       "dataset_file_mb": 1.037,
       "dataset_file_path": "/home/runner/work/qualiaDB/qualiaDB/data/schemaorg/30.0/schemaorg-current-https.q42",
       "dataset_format": "q42",
       "engine": "qualia_q42",
       "filter": {
-        "max": 0.070616,
-        "mean": 0.048976200000000004,
-        "min": 0.045609000000000004,
-        "p50": 0.046419999999999996,
-        "p95": 0.062394,
-        "p99": 0.070616,
+        "max": 0.089014,
+        "mean": 0.06393596666666665,
+        "min": 0.057827,
+        "p50": 0.061082,
+        "p95": 0.081363,
+        "p99": 0.089014,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
       },
-      "ingestion_ms": 3.042,
+      "ingestion_ms": 3.106,
       "measurement_path": "in_process_q42_superblock",
       "n_triples": 22100,
       "note": "Loads qualia-cli SuperBlock .q42 and queries an in-memory subject index.",
-      "peak_rss_mb": 7.08,
+      "peak_rss_mb": 7.02,
       "point": {
-        "max": 8.999999999999999e-05,
-        "mean": 2.4699999999999997e-05,
+        "max": 4.9999999999999996e-05,
+        "mean": 2.4366666666666658e-05,
         "min": 2e-05,
         "p50": 2e-05,
         "p95": 2.9999999999999997e-05,
-        "p99": 8.999999999999999e-05,
+        "p99": 4.9999999999999996e-05,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
       },
       "twohop": {
-        "max": 2.9999999999999997e-05,
-        "mean": 2.4666666666666655e-05,
+        "max": 4e-05,
+        "mean": 2.8666666666666647e-05,
         "min": 2e-05,
-        "p50": 2e-05,
+        "p50": 2.9999999999999997e-05,
         "p95": 2.9999999999999997e-05,
-        "p99": 2.9999999999999997e-05,
+        "p99": 4e-05,
         "samples": 30,
         "unit": "milliseconds",
         "warmup_samples": 10
@@ -126,7 +126,7 @@
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:11.251871Z",
+      "timestamp": "2026-12-31T23:47:47.165135Z",
       "meta": {
         "label": "Qualia (.q42 artifact)",
         "focus": "Pre-compiled SuperBlock load \u2014 same graph, no RDF text parse",
@@ -150,50 +150,50 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "engine_version": "0.0.41"
     },
     "oxigraph": {
       "engine": "oxigraph",
       "n_triples": 17949,
-      "ingestion_ms": 28.712,
-      "rss_before_load_mb": 47.04,
-      "rss_after_load_mb": 56.05,
+      "ingestion_ms": 23.96,
+      "rss_before_load_mb": 46.74,
+      "rss_after_load_mb": 55.75,
       "point": {
-        "min": 0.0175,
-        "max": 0.0206,
-        "mean": 0.018,
-        "p50": 0.0178,
-        "p95": 0.0192,
-        "p99": 0.0206,
+        "min": 0.0137,
+        "max": 0.0236,
+        "mean": 0.0144,
+        "p50": 0.0139,
+        "p95": 0.0156,
+        "p99": 0.0236,
         "samples": 30,
         "warmup_samples": 10,
         "unit": "milliseconds"
       },
       "twohop": {
-        "min": 0.0182,
-        "max": 0.02,
-        "mean": 0.0188,
-        "p50": 0.0187,
-        "p95": 0.0199,
-        "p99": 0.02,
+        "min": 0.0141,
+        "max": 0.0151,
+        "mean": 0.0145,
+        "p50": 0.0144,
+        "p95": 0.015,
+        "p99": 0.0151,
         "samples": 30,
         "warmup_samples": 10,
         "unit": "milliseconds"
       },
       "filter": {
-        "min": 0.045,
-        "max": 0.0663,
-        "mean": 0.047,
-        "p50": 0.0462,
-        "p95": 0.0494,
-        "p99": 0.0663,
+        "min": 0.0417,
+        "max": 0.0497,
+        "mean": 0.0426,
+        "p50": 0.0422,
+        "p95": 0.045,
+        "p99": 0.0497,
         "samples": 30,
         "warmup_samples": 10,
         "unit": "milliseconds"
       },
-      "peak_rss_mb": 56.81,
+      "peak_rss_mb": 56.5,
       "dataset_file_bytes": 2354659,
       "dataset_file_mb": 2.246,
       "dataset_format": "ntriples",
@@ -202,7 +202,7 @@
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:23:55.502948Z",
+      "timestamp": "2026-12-31T23:47:30.795908Z",
       "meta": {
         "label": "Oxigraph",
         "focus": "Memory bloat & native Rust SPARQL speed",
@@ -226,7 +226,7 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "measurement_path": "in_process_subprocess"
     },
@@ -238,7 +238,7 @@
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:10.526417Z",
+      "timestamp": "2026-12-31T23:47:45.810614Z",
       "meta": {
         "label": "SurrealDB",
         "focus": "Relational-vs-graph overhead (SQL-like document/graph parsing)",
@@ -262,7 +262,7 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "measurement_path": "in_process_subprocess",
       "point": null,
@@ -277,12 +277,12 @@
       "engine": "comunica",
       "n_triples": 17949,
       "ingestion_ms": "ERROR",
-      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7f216822a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7f216822a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
+      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7f24f822a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7f24f822a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
       "schema_version": 2,
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:10.785407Z",
+      "timestamp": "2026-12-31T23:47:46.733289Z",
       "meta": {
         "label": "Comunica",
         "focus": "WASM/JS execution penalty (high-level runtime overhead)",
@@ -306,7 +306,7 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "measurement_path": "wasm_js_subprocess",
       "point": null,
@@ -321,12 +321,12 @@
       "engine": "wasm_prolog",
       "n_triples": 17949,
       "ingestion_ms": "ERROR",
-      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7fee8182a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7fee8182a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
+      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7f2958c2a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7f2958c2a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
       "schema_version": 2,
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:10.981798Z",
+      "timestamp": "2026-12-31T23:47:46.920096Z",
       "meta": {
         "label": "WASM-Prolog",
         "focus": "Logical inference throughput (backtracking vs. O(1) FNV lookup)",
@@ -350,7 +350,7 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "measurement_path": "wasm_js_subprocess",
       "point": null,
@@ -365,12 +365,12 @@
       "engine": "qualia_wasm",
       "n_triples": 17949,
       "ingestion_ms": "ERROR",
-      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7f56a662a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7f56a662a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
+      "error": "node exit -5: :InitializeTable (subspace allocation)\n#\n----- Native stack trace -----\n\n 1: 0x9e98f1  [node]\n 2: 0x2838035 v8::base::FatalOOM(v8::base::OOMType, char const*) [node]\n 3: 0xc9b9c6  [node]\n 4: 0x190ad50  [node]\n 5: 0x106833e  [node]\n 6: 0xcb46ae v8::V8::Initialize(int) [node]\n 7: 0x8d2f0e  [node]\n 8: 0x8d337c node::Start(int, char**) [node]\n 9: 0x7f34e1e2a8c1  [/usr/lib/x86_64-linux-gnu/libc.so.6]\n10: 0x7f34e1e2a9d8 __libc_start_main [/usr/lib/x86_64-linux-gnu/libc.so.6]\n11: 0x7f70de _start [node]",
       "schema_version": 2,
       "dataset": "schemaorg-30-current-https",
       "dataset_profile": "schemaorg-30-current-https",
       "dataset_label": "Schema.org 30.0 current HTTPS",
-      "timestamp": "2026-12-31T21:24:11.173575Z",
+      "timestamp": "2026-12-31T23:47:47.095993Z",
       "meta": {
         "label": "Qualia (WASM)",
         "focus": "Node WASM pipeline \u2014 flat quins + Webizen VM execute_ntriples_query",
@@ -394,7 +394,7 @@
         "source_file_mb": 2.246,
         "source_file_bytes": 2354659,
         "native_q42_file_mb": 1.037,
-        "native_q42_file_bytes": 1087560
+        "native_q42_file_bytes": 1087559
       },
       "measurement_path": "wasm_node_in_process",
       "point": null,
@@ -407,7 +407,7 @@
       "native_q42_file_mb": 1.037
     }
   },
-  "last_updated": "2026-12-31T21:24:11.251871Z",
+  "last_updated": "2026-12-31T23:47:47.165135Z",
   "schema_version": 2,
   "dataset": "schemaorg-30-current-https",
   "dataset_profile": "schemaorg-30-current-https",
@@ -430,7 +430,7 @@
     "source_file_mb": 2.246,
     "source_file_bytes": 2354659,
     "native_q42_file_mb": 1.037,
-    "native_q42_file_bytes": 1087560
+    "native_q42_file_bytes": 1087559
   },
   "methodology": "Each engine is run in complete isolation. 512 MB ceiling enforced. Latency: 10 warmup + 30 samples (p50/p95/p99). RDF engines (Oxigraph, SurrealDB, Comunica, WASM-Prolog, Qualia WASM) load N-Triples text. Schema.org profile adds two Qualia format rows on the same ontology: N-Triples parse (qualia_nt) and native .q42 SuperBlocks (qualia_q42). Qualia daemon row (when present) measured via local daemon on port 4242. Qualia WASM uses execute_ntriples_query on flat QualiaQuin bytes in Node.",
   "execution_environment": {
@@ -455,14 +455,14 @@
       "has_simd_wasm": false,
       "has_npu": false
     },
-    "collected_at": "2026-12-31T21:24:11.252432Z",
+    "collected_at": "2026-12-31T23:47:47.165596Z",
     "ci_environment": {
       "provider": "github-actions",
       "runner_os": "Linux",
       "runner_arch": "X64",
-      "runner_name": "GitHub Actions 1000017878",
+      "runner_name": "GitHub Actions 1000017905",
       "workflow": "Comparative Benchmarks",
-      "run_id": "53036302994",
+      "run_id": "53052076223",
       "repository": "mediaprophet/qualiaDB"
     }
   }
