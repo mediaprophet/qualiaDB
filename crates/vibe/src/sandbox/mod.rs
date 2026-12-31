@@ -17,6 +17,7 @@ use core::fmt;
 pub mod header;
 pub mod hmc_limits;
 pub mod scanner;
+mod scanner_types;
 
 pub use header::{
     attach_dc_prov_header, emit_dc_prov_wgsl_header, verify_dc_prov_wgsl_header, DcProvHeader,
@@ -292,13 +293,12 @@ fn main() {
         assert!(matches!(attach_dc_prov_header("var<storage, read> secret: array<f32>;", &hdr(), &q), Err(HmcSandboxError::DisallowedBufferAccess { .. })));
         assert!(matches!(attach_dc_prov_header("@group(0) @binding(0) var innocent_z: texture_depth_2d;", &hdr(), &quota(&["innocent_z"])), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
 
-        for (bad_field, mut h) in [
+        for (bad_field, h) in [
             ("dcterms:creator", { let mut h = hdr(); h.creator = "a\n@compute fn evil() {}".into(); h }),
             ("prov:wasGeneratedBy", { let mut h = hdr(); h.was_generated_by = "t */ /* s".into(); h }),
             ("dcterms:title", { let mut h = hdr(); h.title = "x\u{202E}y".into(); h }),
         ] {
             assert_eq!(emit_dc_prov_wgsl_header(&h), Err(HmcSandboxError::HeaderInjectionDetected { field: bad_field }));
-            h.license = "https://creativecommons.org/licenses/by-nc-nd/4.0/".into();
         }
         let src = "// loop { while (true) {} var<storage, read> scene_depth: array<f32>;\n/* nested /* loop { */ while (1) {} */\nfn main() { let s = \"loop { while (true) {} }\"; for (var i = 0u; i < 4u; i += 1u) { let v = f32(i); } }";
         let sum = scan_shader_or_vibe_source(src, &q.container_id, hdr()).unwrap();
@@ -306,5 +306,63 @@ fn main() {
         assert_eq!(sum.loops[0].static_bound, Some(4));
         assert!(sum.buffer_accesses.is_empty());
         assert!(verify_hmc_quota(&q, &sum).is_ok());
+    }
+
+    #[test]
+    fn round2_blocking_and_polish_regressions() {
+        let (q, h) = (quota(&["a"]), hdr());
+        // #1: duplicate DC/PROV header evasions.
+        for spoof in [
+            "//dcterms:title: spoof",
+            "//  prov:sourceDigest: sha256:0000",
+            "//\tprov:digest: sha256:0000",
+            "// DCTERMS:TITLE: spoof",
+            "// dcterms:title : spoof",
+            "/*x*/// dcterms:title: spoof",
+            "// ok\u{2028}// dcterms:title: spoof",
+            "/* dcterms:title: spoof */",
+        ] {
+            assert!(matches!(attach_dc_prov_header(spoof, &h, &q), Err(HmcSandboxError::MalformedHeader { .. })), "{spoof:?}");
+        }
+        // #2: nested struct @align propagation == 1536, duplicate @size/@align rejected, @invariant without parens.
+        let nested = "struct Inner { @align(512) x: f32, }\nstruct Outer { a: f32, b: Inner, c: f32, }\nvar<workgroup> w: Outer;";
+        assert_eq!(scan_shader_or_vibe_source(nested, &q.container_id, h.clone()).unwrap().workgroup_bytes, 1536);
+        assert!(matches!(attach_dc_prov_header("struct D { @size(65536) @size(4) x: f32, }\nvar<workgroup> w: D;", &h, &q), Err(HmcSandboxError::InvalidSource { .. })));
+        assert!(matches!(attach_dc_prov_header("struct D { @align(64) @align(16) x: f32, }\nvar<workgroup> w: D;", &h, &q), Err(HmcSandboxError::InvalidSource { .. })));
+        assert!(attach_dc_prov_header("struct Vio { @invariant @builtin(position) pos: vec4<f32>, }\nfn main() {}", &h, &q).is_ok());
+
+        // #3: parenthesized loop-var mutation and address-of.
+        for bad in [
+            "fn main() { for (var i = 0u; i < 4u; i += 1u) { (i) = 0u; } }",
+            "fn main() { for (var i = 0u; i < 4u; i += 1u) { ((i)) -= 1u; } }",
+            "fn main() { for (var i = 0u; i < 4u; i += 1u) { (i)--; } }",
+            "fn main() { for (var i = 0u; i < 4u; i += 1u) { let p = &(i); } }",
+            "fn main() { for (var i = 0u; i < 4u; i += 1u) { clobber(&(i)); } }",
+            "fn main() { for i in 0..4 { (i) = 0; } }",
+        ] {
+            assert!(matches!(attach_dc_prov_header(bad, &h, &q), Err(HmcSandboxError::UnboundedLoop { .. })), "{bad}");
+        }
+
+        // #4: 30-level binary alias DAG DoS must fail closed quickly.
+        let mut dag_src = String::from("alias a0 = f32;\n");
+        for k in 1..=30 { dag_src.push_str(&format!("alias a{k} = a{} a{};\n", k - 1, k - 1)); }
+        dag_src.push_str("var x: a30;\n");
+        assert!(matches!(attach_dc_prov_header(&dag_src, &h, &q), Err(HmcSandboxError::InvalidSource { .. })));
+
+        // #5: cross-function loop amplification & 25-level binary acyclic call DAG.
+        let mut q_big = quota(&[]); q_big.max_static_loop_bound = 200; q_big.max_instructions = 5_000;
+        let xfn = "fn f() { for (var j = 0u; j < 100u; j += 1u) { let x = 1u; } }\nfn main() { for (var i = 0u; i < 100u; i += 1u) { f(); } }";
+        assert!(matches!(attach_dc_prov_header(xfn, &h, &q_big), Err(HmcSandboxError::InstructionLimitExceeded { estimated, limit: 5_000 }) if estimated >= 10_000));
+        let mut cdag = String::from("fn f0() { let x = 1u; }\n");
+        for k in 1..=25 { cdag.push_str(&format!("fn f{k}() {{ f{}(); f{}(); }}\n", k - 1, k - 1)); }
+        let mut q_max = quota(&[]); q_max.max_instructions = HARD_MAX_INSTRUCTIONS;
+        assert!(matches!(attach_dc_prov_header(&cdag, &h, &q_max), Err(HmcSandboxError::InstructionLimitExceeded { .. } | HmcSandboxError::InstructionOverflow)));
+
+        // Polish: Trojan-Source bidi/null inside comments & strings, oversized header input.
+        for ts in ["// ok\u{202E}bad\n", "/* ok\u{202E}bad */", "fn main() { let s = \"\u{202E}\"; }", "/* \0 */"] {
+            assert!(matches!(attach_dc_prov_header(ts, &h, &q), Err(HmcSandboxError::InvalidSource { .. })), "{ts:?}");
+        }
+        let huge = "a".repeat(MAX_SOURCE_BYTES + 1);
+        assert!(matches!(verify_dc_prov_wgsl_header(&huge), Err(HmcSandboxError::SourceTooLarge { .. })));
     }
 }

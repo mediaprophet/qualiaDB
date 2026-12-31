@@ -5,11 +5,14 @@
 // of the author (UDHR Article 27(2) / ICESCR Article 15(1)(c)).
 
 //! Canonical Dublin Core (`dcterms:*`) and W3C PROV (`prov:*`) WGSL header codec
-//! with strict Gregorian RFC 3339 calendar validation and tamper-evident digests.
+//! with strict Gregorian RFC 3339 calendar validation, duplicate-header evasion
+//! defense across all WGSL §4.1 line breaks and block comments, and SHA-256 digests.
 
 use crate::crypto::sha256_hex;
-use crate::sandbox::hmc_limits::{check_text, verify_hmc_quota, HmcExecutionQuota};
-use crate::sandbox::scanner::scan_shader_or_vibe_source;
+use crate::sandbox::hmc_limits::{
+    check_text, is_wgsl_nl, verify_hmc_quota_inner, HmcExecutionQuota, MAX_SOURCE_BYTES,
+};
+use crate::sandbox::scanner::scan_shader_or_vibe_source_with_cost;
 use crate::sandbox::HmcSandboxError;
 use crate::spatial_styling::constant_time_eq;
 
@@ -22,15 +25,15 @@ const DC_PROV_KEYS: [&str; 6] = [
     "prov:generatedAtTime",
 ];
 
-const RESERVED_HEADER_PREFIXES: [&str; 8] = [
-    "// dcterms:title:",
-    "// dcterms:creator:",
-    "// dcterms:license:",
-    "// prov:wasAttributedTo:",
-    "// prov:wasGeneratedBy:",
-    "// prov:generatedAtTime:",
-    "// prov:digest:",
-    "// prov:sourceDigest:",
+const RESERVED_KEYS_LOWER: [&str; 8] = [
+    "dcterms:title",
+    "dcterms:creator",
+    "dcterms:license",
+    "prov:wasattributedto",
+    "prov:wasgeneratedby",
+    "prov:generatedattime",
+    "prov:digest",
+    "prov:sourcedigest",
 ];
 
 /// Required Dublin Core (`dcterms:*`) and W3C PROV (`prov:*`) shader header metadata.
@@ -89,9 +92,16 @@ pub fn attach_dc_prov_header(
     quota: &HmcExecutionQuota,
 ) -> Result<String, HmcSandboxError> {
     quota.validate()?;
+    if wgsl_source.len() > MAX_SOURCE_BYTES {
+        return Err(HmcSandboxError::SourceTooLarge {
+            bytes: wgsl_source.len(),
+            limit: MAX_SOURCE_BYTES,
+        });
+    }
     reject_duplicate_header_lines(wgsl_source)?;
-    let summary = scan_shader_or_vibe_source(wgsl_source, &quota.container_id, header.clone())?;
-    verify_hmc_quota(quota, &summary)?;
+    let (summary, wc_cost) =
+        scan_shader_or_vibe_source_with_cost(wgsl_source, &quota.container_id, header.clone())?;
+    verify_hmc_quota_inner(quota, &summary, Some(wc_cost))?;
     let hdr = emit_dc_prov_wgsl_header(header)?;
     Ok(format!(
         "{hdr}// prov:sourceDigest: sha256:{}\n\n{wgsl_source}",
@@ -100,12 +110,13 @@ pub fn attach_dc_prov_header(
 }
 
 /// Parse and cryptographically verify a canonical DC/PROV WGSL header.
-///
-/// Header-only inputs (ending immediately after `// prov:digest: sha256:<hex>\n`)
-/// verify metadata integrity. Any trailing content must begin strictly with
-/// `// prov:sourceDigest: sha256:<64-hex>\n\n` and contain no spoofed duplicate
-/// DC/PROV header lines in the shader body.
 pub fn verify_dc_prov_wgsl_header(annotated_wgsl: &str) -> Result<DcProvHeader, HmcSandboxError> {
+    if annotated_wgsl.len() > MAX_SOURCE_BYTES {
+        return Err(HmcSandboxError::SourceTooLarge {
+            bytes: annotated_wgsl.len(),
+            limit: MAX_SOURCE_BYTES,
+        });
+    }
     let mal = |detail: String| HmcSandboxError::MalformedHeader { detail };
     let mut rem = annotated_wgsl;
     let mut canonical = String::new();
@@ -157,13 +168,74 @@ pub fn verify_dc_prov_wgsl_header(annotated_wgsl: &str) -> Result<DcProvHeader, 
     Ok(header)
 }
 
+fn has_reserved_header_key(comment: &str) -> bool {
+    let lower = comment.trim_start().to_ascii_lowercase();
+    for key in RESERVED_KEYS_LOWER {
+        if let Some(rest) = lower.strip_prefix(key) {
+            if rest.trim_start().starts_with(':') {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Reject spoofed `dcterms:*`/`prov:*` comments even after whitespace, block comments,
+/// arbitrary WGSL §4.1 line breaks, mixed casing, or spaces before `:`.
 fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
-    for line in body.split(['\n', '\r']) {
-        let trimmed = line.trim_start();
-        if RESERVED_HEADER_PREFIXES.iter().any(|p| trimmed.starts_with(p)) {
-            return Err(HmcSandboxError::MalformedHeader {
-                detail: "duplicate or spoofed DC/PROV header line inside shader body".into(),
-            });
+    let err = || HmcSandboxError::MalformedHeader {
+        detail: "duplicate or spoofed DC/PROV header line inside shader body".into(),
+    };
+    let mut chars = body.char_indices().peekable();
+    let mut in_str: Option<char> = None;
+    let mut block_depth: usize = 0;
+    let mut block_buf = String::new();
+    while let Some((idx, ch)) = chars.next() {
+        if let Some(q) = in_str {
+            if ch == '\\' {
+                chars.next();
+            } else if ch == q {
+                in_str = None;
+            }
+            continue;
+        }
+        if block_depth > 0 {
+            if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
+                chars.next();
+                block_depth += 1;
+            } else if ch == '*' && matches!(chars.peek(), Some((_, '/'))) {
+                chars.next();
+                block_depth -= 1;
+                if block_depth == 0 && has_reserved_header_key(&block_buf) {
+                    return Err(err());
+                }
+            } else {
+                block_buf.push(ch);
+            }
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            in_str = Some(ch);
+        } else if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
+            chars.next();
+            block_depth = 1;
+            block_buf.clear();
+        } else if ch == '/' && matches!(chars.peek(), Some((_, '/'))) {
+            chars.next();
+            let start = idx + 2;
+            let mut end = body.len();
+            while let Some((cidx, c)) = chars.next() {
+                if is_wgsl_nl(c) {
+                    if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
+                        chars.next();
+                    }
+                    end = cidx;
+                    break;
+                }
+            }
+            if has_reserved_header_key(&body[start..end]) {
+                return Err(err());
+            }
         }
     }
     Ok(())

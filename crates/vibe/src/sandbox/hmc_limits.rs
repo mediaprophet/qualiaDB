@@ -107,6 +107,14 @@ pub fn verify_hmc_quota(
     quota: &HmcExecutionQuota,
     program: &HmcProgramSummary,
 ) -> Result<(), HmcSandboxError> {
+    verify_hmc_quota_inner(quota, program, None)
+}
+
+pub(crate) fn verify_hmc_quota_inner(
+    quota: &HmcExecutionQuota,
+    program: &HmcProgramSummary,
+    scanned_wc_cost: Option<u32>,
+) -> Result<(), HmcSandboxError> {
     quota.validate()?;
     check_text("container_id", &program.container_id, false)?;
     if program.container_id != quota.container_id {
@@ -158,24 +166,28 @@ pub fn verify_hmc_quota(
         }
         bounds.push(bound);
     }
-    // Sort descending and sum products of `nesting_depth`-sized chunks for a conservative multiplier.
-    bounds.sort_unstable_by(|a, b| b.cmp(a));
-    let loop_iters: u32 = if bounds.is_empty() {
-        1
+    let estimated = if let Some(wc) = scanned_wc_cost {
+        wc.max(program.instructions)
     } else {
-        let chunk_size = (program.nesting_depth as usize).max(1);
-        bounds
-            .chunks(chunk_size)
-            .try_fold(0u32, |sum, chunk| {
-                let prod = chunk.iter().try_fold(1u32, |p, &b| p.checked_mul(b))?;
-                sum.checked_add(prod)
-            })
+        // Sort descending and sum products of `nesting_depth`-sized chunks for a conservative multiplier.
+        bounds.sort_unstable_by(|a, b| b.cmp(a));
+        let loop_iters: u32 = if bounds.is_empty() {
+            1
+        } else {
+            let chunk_size = (program.nesting_depth as usize).max(1);
+            bounds
+                .chunks(chunk_size)
+                .try_fold(0u32, |sum, chunk| {
+                    let prod = chunk.iter().try_fold(1u32, |p, &b| p.checked_mul(b))?;
+                    sum.checked_add(prod)
+                })
+                .ok_or(HmcSandboxError::InstructionOverflow)?
+        };
+        program
+            .instructions
+            .checked_mul(loop_iters.max(1))
             .ok_or(HmcSandboxError::InstructionOverflow)?
     };
-    let estimated = program
-        .instructions
-        .checked_mul(loop_iters.max(1))
-        .ok_or(HmcSandboxError::InstructionOverflow)?;
     if estimated > quota.max_instructions {
         return Err(HmcSandboxError::InstructionLimitExceeded {
             estimated,
@@ -206,6 +218,13 @@ pub fn verify_hmc_quota(
         }
     }
     Ok(())
+}
+
+pub(crate) fn is_wgsl_nl(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{000B}' | '\u{000C}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
+    )
 }
 
 pub(crate) fn check_text(
