@@ -12245,6 +12245,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-computer-vision"
+version = "0.0.41"
+dependencies = [
+ "etalon-signal",
+ "jpeg-decoder",
+ "mp4",
+ "png 0.17.16",
+]
+
+[[package]]
 name = "qualia-cooperative-core"
 version = "0.0.41"
 dependencies = [
@@ -12360,9 +12370,11 @@ dependencies = [
  "proptest",
  "qualia-acoustic-ble-mesh",
  "qualia-audio",
+ "qualia-computer-vision",
  "qualia-cooperative-core",
  "qualia-core-types",
  "qualia-domain-licence",
+ "qualia-geometry",
  "qualia-hypermedia-authoring",
  "qualia-inference-kernel",
  "qualia-nlp",
@@ -12498,6 +12510,20 @@ dependencies = [
  "qualia-thermodynamics",
  "qualia-token-media",
  "qualia-vault",
+]
+
+[[package]]
+name = "qualia-geometry"
+version = "0.0.41"
+dependencies = [
+ "bytemuck",
+ "etalon-sim",
+ "etalon-wgsl-forge",
+ "num-bigint 0.5.1",
+ "qualia-tensor",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]

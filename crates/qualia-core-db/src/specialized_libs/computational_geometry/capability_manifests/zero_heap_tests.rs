@@ -7,10 +7,8 @@ use super::super::canopy_radiation::{
 use super::super::curve_skeleton::{contract_to_skeleton, extract_skeleton_graph};
 use super::super::differential_growth::{differential_growth_step, edge_rest_lengths};
 use super::super::dual_quaternion_skinning::{dqs_skin_vertex, DualQuaternion};
-use super::super::incircle::incircle;
-use super::super::insphere::insphere;
+use super::super::{incircle, insphere, orient_3d};
 use super::super::math_geometry::{quaternion_normalize, AffineFrame3, Quaternion};
-use super::super::orient3d::orient_3d;
 use super::super::parametric_cad::SdfOp;
 use super::super::pbd_softbody::{pbd_step, PbdConstraint};
 use super::super::poisson_disk::{poisson_disk_2d, poisson_disk_3d};

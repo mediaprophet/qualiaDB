@@ -568,7 +568,7 @@ pub fn expand_ifs_points(
 
 #[cfg(test)]
 mod tests {
-    use super::super::surface_mesh_processing::signed_volume;
+    use super::super::signed_volume;
     use super::*;
 
     #[test]

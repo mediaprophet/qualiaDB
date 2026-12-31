@@ -1,0 +1,21 @@
+[package]
+name = "qualia-geometry"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Pure computational geometry kernel, predicates, topology, meshing, and spatial indices for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[dependencies]
+qualia-tensor = { path = "../qualia-tensor" }
+bytemuck = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true, default-features = false }
+etalon-sim = { workspace = true }
+etalon-wgsl-forge = { workspace = true }
+
+[dev-dependencies]
+num-bigint = "0.5"

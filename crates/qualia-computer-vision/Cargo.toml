@@ -1,0 +1,17 @@
+[package]
+name = "qualia-computer-vision"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Pure computer vision algorithms (bio, cv, embeddings, ops, spatial, types) for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[dependencies]
+etalon-signal = { workspace = true }
+png = "0.17"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jpeg-decoder = "0.3"
+mp4 = "0.14"

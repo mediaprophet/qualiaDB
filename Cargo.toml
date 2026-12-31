@@ -68,6 +68,8 @@ members = [
     "crates/qualia-specialized-libs",
     "crates/qualia-nlp",
     "crates/qualia-tensor",
+    "crates/qualia-computer-vision",
+    "crates/qualia-geometry",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
