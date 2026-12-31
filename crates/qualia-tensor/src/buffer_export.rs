@@ -127,7 +127,7 @@ pub fn write_tensor_buffer(tensors: &[Tensor10D], out: &mut [u8]) -> Result<usiz
 
 /// Export a bounded slice from the resident U1 substrate into a tensor buffer blob.
 pub fn write_tensor_slice_from_resident(
-    substrate: &crate::tensor::resident_substrate::ResidentTensorSubstrate,
+    substrate: &crate::resident_substrate::ResidentTensorSubstrate,
     max_nodes: usize,
     out: &mut [u8],
 ) -> Result<usize, &'static str> {
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn write_tensor_slice_from_resident_round_trip() {
-        use crate::tensor::resident_substrate::ResidentTensorSubstrate;
+        use crate::resident_substrate::ResidentTensorSubstrate;
         let sub = ResidentTensorSubstrate::new();
         let tensors = [
             Tensor10D::ground_truth(0.0, 0.0, 0.1, 0.2, 0.3, 0.0, 1.0, 0.0, 0.5),

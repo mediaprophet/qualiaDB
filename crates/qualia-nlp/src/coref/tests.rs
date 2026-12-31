@@ -1,7 +1,7 @@
 //! NLP-001 acceptance tests. Linguistic detector redesign belongs to NLP-500/501.
 
 use super::*;
-use crate::nlp::span::DocSpan;
+use crate::span::DocSpan;
 
 fn mention(text: &str, start: u32, kind: MentionKind) -> CorefMention {
     CorefMention {
@@ -553,7 +553,7 @@ fn default_workspace_fits_sentinel() {
 
 #[test]
 fn hot_path_is_zero_heap() {
-    use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
+    use crate::test_alloc::assert_zero_alloc;
     let source = "John ran. John fell.";
     let mentions = [
         ValidatedMention {
@@ -623,7 +623,7 @@ fn hot_path_is_zero_heap() {
 
 #[test]
 fn hot_path_pronoun_sieve_is_zero_heap() {
-    use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
+    use crate::test_alloc::assert_zero_alloc;
     let source = "John ran. He fell.";
     let mentions = [
         ValidatedMention {

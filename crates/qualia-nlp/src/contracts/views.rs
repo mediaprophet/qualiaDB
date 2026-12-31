@@ -4,8 +4,8 @@
 //! C FFI layout. Cross-language ABI notes belong to NLP-900.
 
 use super::error::NlpContractError;
-use crate::nlp::span::DocSpan;
-use crate::nlp::tokenize::TokenKind;
+use crate::span::DocSpan;
+use crate::tokenize::TokenKind;
 
 /// Token with no containing sentence.
 pub const SENTENCE_ID_NONE: u32 = u32::MAX;

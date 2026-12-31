@@ -383,7 +383,7 @@ pub mod hypermedia;
 /// N9: Hypermedia asset authoring — image, video, 3D, interactive, portals, DMX.
 pub use qualia_hypermedia_authoring as hypermedia_authoring;
 /// Document NLP (tokenize, gazetteer, span plans). Engine capability, not Vibe.
-pub mod nlp;
+pub use qualia_nlp as nlp;
 /// Q42LEX lexicon format. The byte-view reader ([`q42_lex::Q42LexMmap`]) and
 /// serializers are transport-neutral and compile on wasm32; only the
 /// filesystem/mmap handles ([`q42_lex::Q42LexFile`], [`q42_lex::Q42Lexicon`]

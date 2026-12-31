@@ -72,7 +72,7 @@ pub fn extract_relations(text: &str) -> Vec<ExtractedRelation> {
 /// "X is Y" → (X, rdf:type, Y). X = noun window before "is", Y = noun window after.
 fn relation_is_a(
     text: &str,
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     trig: usize,
 ) -> Option<ExtractedRelation> {
     let subj = noun_window_before(tokens, trig)?;
@@ -90,7 +90,7 @@ fn relation_is_a(
 /// "X has Y" → (X, has, Y).
 fn relation_has(
     text: &str,
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     trig: usize,
 ) -> Option<ExtractedRelation> {
     let subj = noun_window_before(tokens, trig)?;
@@ -108,7 +108,7 @@ fn relation_has(
 /// "X located in Y" → (X, locatedIn, Y). Trigger occupies two tokens.
 fn relation_located_in(
     text: &str,
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     trig: usize,
 ) -> Option<ExtractedRelation> {
     let subj = noun_window_before(tokens, trig)?;
@@ -125,7 +125,7 @@ fn relation_located_in(
 
 /// Collect a contiguous noun window (word tokens, skipping leading
 /// determiners) ending just before `trig`. Returns the combined span.
-fn noun_window_before(tokens: &[crate::nlp::tokenize::Token<'_>], trig: usize) -> Option<DocSpan> {
+fn noun_window_before(tokens: &[crate::tokenize::Token<'_>], trig: usize) -> Option<DocSpan> {
     let mut start: Option<usize> = None;
     let mut end: Option<usize> = None;
     for j in (0..trig).rev() {
@@ -150,7 +150,7 @@ fn noun_window_before(tokens: &[crate::nlp::tokenize::Token<'_>], trig: usize) -
 }
 
 /// Collect a contiguous noun window starting just after `from`.
-fn noun_window_after(tokens: &[crate::nlp::tokenize::Token<'_>], from: usize) -> Option<DocSpan> {
+fn noun_window_after(tokens: &[crate::tokenize::Token<'_>], from: usize) -> Option<DocSpan> {
     let mut start: Option<usize> = None;
     let mut end: Option<usize> = None;
     let mut j = from;

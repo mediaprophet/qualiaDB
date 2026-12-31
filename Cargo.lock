@@ -12365,10 +12365,12 @@ dependencies = [
  "qualia-domain-licence",
  "qualia-hypermedia-authoring",
  "qualia-inference-kernel",
+ "qualia-nlp",
  "qualia-research",
  "qualia-science-validation",
  "qualia-specialized-libs",
  "qualia-storage-primitives",
+ "qualia-tensor",
  "quick-xml 0.41.0",
  "rand 0.10.3",
  "rand 0.9.5",
@@ -12578,6 +12580,13 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "wellfare-core",
+]
+
+[[package]]
+name = "qualia-nlp"
+version = "0.0.41"
+dependencies = [
+ "qualia-core-types",
 ]
 
 [[package]]
@@ -12813,6 +12822,18 @@ dependencies = [
  "qualia-token-media",
  "qualia-utxo",
  "qualia-vault",
+]
+
+[[package]]
+name = "qualia-tensor"
+version = "0.0.41"
+dependencies = [
+ "bytemuck",
+ "etalon-render",
+ "etalon-tensor",
+ "qualia-core-types",
+ "serde",
+ "sha2 0.11.1",
 ]
 
 [[package]]

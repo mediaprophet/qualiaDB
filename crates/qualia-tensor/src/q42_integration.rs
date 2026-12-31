@@ -6,7 +6,7 @@
 use core::ops::ControlFlow;
 
 use super::Tensor10D;
-use crate::NQuin;
+use qualia_core_types::NQuin;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -21,18 +21,7 @@ pub enum SemanticModality<'a> {
     Custom { tag: u32, bytes: &'a [u8] }, // Arbitrary domain modality with custom tag
 }
 
-/// Generates a deterministic, collision-resistant 60-bit token from a raw byte stream.
-/// Uses a custom FNV-1a inspired hash restricted to 60 bits.
-#[inline(always)]
-pub fn generate_60bit_token(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf29ce484222325; // FNV offset basis
-    for &byte in bytes {
-        hash ^= byte as u64;
-        hash = hash.wrapping_mul(0x100000001b3); // FNV prime
-    }
-    // Truncate to 60 bits (the top 4 bits are reserved for datatype tags in the O vector)
-    hash & 0x0FFF_FFFF_FFFF_FFFF
-}
+pub use qualia_core_types::generate_60bit_token;
 
 /// Generates a Virtual ID for a SPARQL-Star embedded triple `<<s p o>>`.
 ///

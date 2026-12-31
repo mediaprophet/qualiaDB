@@ -299,20 +299,28 @@ impl QuinPointerExt for NQuin {
     }
 }
 
+/// Generates a deterministic, collision-resistant 60-bit token from a raw byte stream.
+/// Uses FNV-1a truncated to 60 bits so the top 4 bits `[60..63]` remain free for
+/// datatype/modality/tag overlays.
+#[inline(always)]
+pub const fn generate_60bit_token(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325; // FNV offset basis
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u64;
+        hash = hash.wrapping_mul(0x100000001b3); // FNV prime
+        i += 1;
+    }
+    // Truncate to 60 bits (the top 4 bits are reserved for datatype tags in the O vector)
+    hash & 0x0FFF_FFFF_FFFF_FFFF
+}
+
 /// A zero-allocation compile-time hashing function for Q-Turtle macros.
 /// Uses FNV-1a, then truncates to 60 bits so the result is a pure IDENTIFIER:
 /// the top 4 bits `[60..63]` are reserved as the role-keyed type/modality/tag
-/// overlay. Bit-for-bit identical to `lexicon::generate_60bit_token`.
+/// overlay. Bit-for-bit identical to [`generate_60bit_token`].
 pub const fn q_hash(s: &str) -> u64 {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        hash = hash ^ (bytes[i] as u64);
-        hash = hash.wrapping_mul(0x100000001b3);
-        i += 1;
-    }
-    hash & 0x0FFF_FFFF_FFFF_FFFF
+    generate_60bit_token(s.as_bytes())
 }
 
 /// Advanced 2026 Q-Turtle Macro.
@@ -376,5 +384,17 @@ mod tests {
     #[test]
     fn q_hash_masks_to_60_bits() {
         assert_eq!(q_hash("https://qualiadb.org/test") >> 60, 0);
+    }
+
+    #[test]
+    fn generate_60bit_token_matches_q_hash_and_masks() {
+        let samples = ["", "North Spring", "https://qualiadb.org/test", "urn:qualia:s"];
+        for s in samples {
+            let tok = generate_60bit_token(s.as_bytes());
+            assert_eq!(tok, q_hash(s));
+            assert_eq!(tok & 0xF000_0000_0000_0000, 0);
+        }
+        // Known FNV-1a 64-bit offset basis masked to 60 bits for empty input
+        assert_eq!(generate_60bit_token(b""), 0xcbf29ce484222325 & 0x0FFF_FFFF_FFFF_FFFF);
     }
 }

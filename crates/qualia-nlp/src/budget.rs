@@ -1,7 +1,7 @@
 //! Shared NLP host resource budgets.
 //!
 //! Transport cap ≠ processing guarantee. [`MAX_SOURCE_BYTES`] is an ingress
-//! bound, equal to [`crate::nlp::coref::DEFAULT_MAX_SOURCE_BYTES`] — not a
+//! bound, equal to [`crate::coref::DEFAULT_MAX_SOURCE_BYTES`] — not a
 //! second 256 KiB and not a latency, quality, or expansion claim. Accepting a
 //! document at this cap does not mean tokenize, gazetteer, or frame work stays
 //! within an SLA, nor that intermediates stay under the Sentinel after
@@ -11,12 +11,12 @@
 //! **cold** (they may allocate). They must still refuse oversize input so
 //! borrowed source plus adapter workspace cannot walk past that envelope.
 
-use crate::nlp::coref::DEFAULT_MAX_SOURCE_BYTES;
+use crate::coref::DEFAULT_MAX_SOURCE_BYTES;
 use core::fmt;
 
 /// 42 MiB Sentinel ceiling. Re-exported from coreference limits so NLP hosts
 /// do not invent a second constant.
-pub use crate::nlp::coref::SENTINEL_BYTES;
+pub use crate::coref::SENTINEL_BYTES;
 
 /// Shared source cap. Equal to [`DEFAULT_MAX_SOURCE_BYTES`].
 pub const MAX_SOURCE_BYTES: usize = DEFAULT_MAX_SOURCE_BYTES;
@@ -137,7 +137,7 @@ pub fn reject_fst_entries(count: usize) -> Result<(), NlpBudgetError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nlp::coref::CorefLimits;
+    use crate::coref::CorefLimits;
 
     #[test]
     fn max_source_bytes_is_the_coref_default() {

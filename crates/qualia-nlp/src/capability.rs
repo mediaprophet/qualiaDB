@@ -4,7 +4,7 @@
 //! maturity, version, and evidence are labels of what the engine actually runs
 //! today — not Stanford/Stanza/spaCy parity, FrameNet, OpenIE, or GraphRAG.
 
-use crate::ENGINE_VERSION;
+const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// One public NLP invoke: what it is, what class of algorithm it uses, and
 /// what evaluation evidence currently exists.
@@ -158,28 +158,5 @@ mod tests {
         );
         assert_eq!(cap.maturity, "experimental");
         assert_eq!(cap.version, ENGINE_VERSION);
-    }
-
-    #[cfg(not(all(
-        target_arch = "wasm32",
-        feature = "wasm-ontology",
-        not(any(
-            feature = "wasm-logic",
-            feature = "wasm-scientific",
-            feature = "wasm-full"
-        ))
-    )))]
-    #[test]
-    fn every_bound_nlp_dot_id_is_in_the_table() {
-        for id in crate::poet_host::invoke::ids::ALL_BOUND
-            .iter()
-            .copied()
-            .filter(|id| id.starts_with("NLP."))
-        {
-            assert!(
-                lookup(id).is_some(),
-                "bound invoke {id} missing from NLP_CAPABILITIES"
-            );
-        }
     }
 }

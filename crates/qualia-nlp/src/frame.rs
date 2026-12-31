@@ -81,7 +81,7 @@ pub fn extract_frames(text: &str) -> Vec<FrameInstance> {
 /// seller = noun after "from".
 fn extract_buy(
     text: &str,
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     trig: usize,
 ) -> Vec<FrameElement> {
     let mut els = Vec::new();
@@ -106,7 +106,7 @@ fn extract_buy(
 /// theme = noun between "gave" and "to".
 fn extract_transfer(
     text: &str,
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     trig: usize,
 ) -> Vec<FrameElement> {
     let mut els = Vec::new();
@@ -126,7 +126,7 @@ fn extract_transfer(
     els
 }
 
-fn make_element(role: &str, _text: &str, tok: &crate::nlp::tokenize::Token<'_>) -> FrameElement {
+fn make_element(role: &str, _text: &str, tok: &crate::tokenize::Token<'_>) -> FrameElement {
     FrameElement {
         role: role.to_string(),
         text: tok.text.to_string(),
@@ -135,9 +135,9 @@ fn make_element(role: &str, _text: &str, tok: &crate::nlp::tokenize::Token<'_>) 
 }
 
 fn last_word_before<'a>(
-    tokens: &'a [crate::nlp::tokenize::Token<'a>],
+    tokens: &'a [crate::tokenize::Token<'a>],
     idx: usize,
-) -> Option<&'a crate::nlp::tokenize::Token<'a>> {
+) -> Option<&'a crate::tokenize::Token<'a>> {
     (0..idx).rev().find_map(|i| {
         let t = &tokens[i];
         (t.kind == TokenKind::Word && !is_det(t.text)).then_some(t)
@@ -145,9 +145,9 @@ fn last_word_before<'a>(
 }
 
 fn first_word_after<'a>(
-    tokens: &'a [crate::nlp::tokenize::Token<'a>],
+    tokens: &'a [crate::tokenize::Token<'a>],
     idx: usize,
-) -> Option<&'a crate::nlp::tokenize::Token<'a>> {
+) -> Option<&'a crate::tokenize::Token<'a>> {
     (idx + 1..tokens.len()).find_map(|i| {
         let t = &tokens[i];
         (t.kind == TokenKind::Word && !is_det(t.text)).then_some(t)
@@ -155,7 +155,7 @@ fn first_word_after<'a>(
 }
 
 fn find_word(
-    tokens: &[crate::nlp::tokenize::Token<'_>],
+    tokens: &[crate::tokenize::Token<'_>],
     surface: &str,
     from: usize,
 ) -> Option<usize> {

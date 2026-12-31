@@ -5,7 +5,7 @@
 //! **not** a C FFI layout. `#[repr(C)]` is not applied to fat-pointer views.
 //! Cross-language ABI notes belong to NLP-900.
 //!
-//! **v1 span model:** half-open UTF-8 byte [`crate::nlp::span::DocSpan`] on the
+//! **v1 span model:** half-open UTF-8 byte [`crate::span::DocSpan`] on the
 //! immutable source. Distinct UTF-16 / code-point / grapheme / model-subtoken
 //! types and reversible alignment maps are NLP-101. Token layering (MWT) is
 //! NLP-103. Nested/discontinuous mention lists are NLP-405.

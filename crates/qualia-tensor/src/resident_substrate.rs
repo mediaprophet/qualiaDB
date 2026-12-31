@@ -9,7 +9,7 @@ use super::q42_integration::{
     Q42TensorView, TensorMetadata, TensorVolumeConfig, TensorVolumeError,
 };
 use super::Tensor10D;
-use crate::NQuin;
+use qualia_core_types::NQuin;
 #[path = "resident_snapshot.rs"]
 mod snapshot;
 pub use snapshot::ResidentSnapshot;
@@ -141,7 +141,7 @@ impl ResidentTensorSubstrate {
             let subject = if default_subject_hash != 0 {
                 default_subject_hash ^ (i as u64)
             } else {
-                crate::q_hash(&format!("tensor:node:{i}"))
+                qualia_core_types::q_hash(&format!("tensor:node:{i}"))
             };
             state.nquins[i] = synthesize_nquin_for_tensor(i, subject, &tensor);
             state.metadata[i] = TensorMetadata::from_nquin_and_tensor(&state.nquins[i], tensor);
@@ -192,7 +192,7 @@ impl ResidentTensorSubstrate {
             let subject = if subject_hash != 0 {
                 subject_hash ^ (i as u64)
             } else {
-                crate::q_hash(&format!("tensor:node:{i}"))
+                qualia_core_types::q_hash(&format!("tensor:node:{i}"))
             };
             state.nquins[i] = synthesize_nquin_for_tensor(i, subject, tensor);
             state.metadata[i] = TensorMetadata::from_nquin_and_tensor(&state.nquins[i], *tensor);
@@ -212,7 +212,7 @@ fn synthesize_nquin_for_tensor(index: usize, subject: u64, tensor: &Tensor10D) -
     let zi = ((tensor.z * 1000.0).clamp(-524288.0, 524287.0) as i32) as u64 & 0xFFFFF;
     let object = (xi << 40) | (yi << 20) | zi;
     let predicate = super::bake_pipeline::PRED_GEO_VERTEX;
-    let context = crate::q_hash("urn:qualia:context:tensor_substrate");
+    let context = qualia_core_types::q_hash("urn:qualia:context:tensor_substrate");
     let metadata = index as u64;
     NQuin {
         subject,
@@ -235,8 +235,8 @@ pub fn global_resident_substrate() -> &'static ResidentTensorSubstrate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
-    use crate::tensor::buffer_export::{write_tensor_buffer, TensorBufferHeader};
+    use crate::buffer_export::{write_tensor_buffer, TensorBufferHeader};
+    use crate::test_alloc::assert_zero_alloc;
 
     #[test]
     fn initial_state_matches_metadata_default() {

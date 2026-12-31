@@ -11,7 +11,7 @@ pub fn filter_known(hits: Vec<Hit>) -> Vec<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nlp::gazetteer::Gazetteer;
+    use crate::gazetteer::Gazetteer;
 
     #[test]
     fn drops_unknown_iri() {

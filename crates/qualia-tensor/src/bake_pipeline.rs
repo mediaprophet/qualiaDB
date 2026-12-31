@@ -2,7 +2,7 @@
 //!
 //! Hot-path queries read baked SOA volumes; this module runs at ingest only.
 
-use crate::{q_hash, NQuin};
+use qualia_core_types::{q_hash, NQuin};
 
 use super::Tensor10D;
 
@@ -239,7 +239,7 @@ pub fn bake_quins_into(quins: &[NQuin], out: &mut [Tensor10D]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::NQuin;
+    use qualia_core_types::NQuin;
 
     fn pack_coord(x: f32, y: f32, z: f32) -> u64 {
         let xi = (x * 1000.0).round() as i64 & 0xfffff;

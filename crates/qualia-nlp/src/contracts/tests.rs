@@ -1,6 +1,6 @@
 use super::*;
-use crate::nlp::budget::MAX_SOURCE_BYTES;
-use crate::nlp::span::DocSpan;
+use crate::budget::MAX_SOURCE_BYTES;
+use crate::span::DocSpan;
 
 const CATCHMENT: &str = "North Spring is the reference site. Timothy Charles Holborn recorded 12.5 mm of rain on 2026-08-15.";
 
@@ -222,7 +222,7 @@ fn sentences_buffer_too_small_is_error() {
 fn overflow_leaves_caller_buffer_untouched() {
     let sentinel = TokenView {
         span: DocSpan::new(9, 10),
-        kind: crate::nlp::tokenize::TokenKind::Word,
+        kind: crate::tokenize::TokenKind::Word,
         sentence_id: 7,
         norm_index: 7,
     };

@@ -24,7 +24,7 @@ pub use validate::{
     preflight_counts, validate_mention, validate_mentions,
 };
 
-use crate::nlp::span::DocSpan;
+use crate::span::DocSpan;
 
 /// Coarse mention kind, used by the pronoun sieve for agreement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

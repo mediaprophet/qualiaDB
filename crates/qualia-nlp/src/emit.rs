@@ -77,9 +77,9 @@ pub fn span_of_plan(plan: &AnnotationPlan) -> DocSpan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nlp::gazetteer::Gazetteer;
-    use crate::nlp::link::filter_known;
-    use crate::nlp::normalize::normalize_dates_and_numbers;
+    use crate::gazetteer::Gazetteer;
+    use crate::link::filter_known;
+    use crate::normalize::normalize_dates_and_numbers;
 
     #[test]
     fn plans_cover_lived_snippet() {

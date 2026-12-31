@@ -6,15 +6,15 @@ use super::views::{
     TokenView, NORM_INDEX_NONE, SENTENCE_ID_NONE,
 };
 use super::ANNOTATION_CONTRACT_VERSION;
-use crate::nlp::budget::{reject_source, NlpBudgetError};
-use crate::nlp::emit::AnnotationPlan;
-use crate::nlp::gazetteer::{Gazetteer, Hit};
-use crate::nlp::hash::hash60;
-use crate::nlp::link;
-use crate::nlp::normalize::{normalize_dates_and_numbers, Normalized};
-use crate::nlp::span::DocSpan;
-use crate::nlp::tokenize::{split_sentences, tokenize, Sentence, Token};
-use crate::nlp::DocumentAnalysis;
+use crate::budget::{reject_source, NlpBudgetError};
+use crate::emit::AnnotationPlan;
+use crate::gazetteer::{Gazetteer, Hit};
+use crate::hash::hash60;
+use crate::link;
+use crate::normalize::{normalize_dates_and_numbers, Normalized};
+use crate::span::DocSpan;
+use crate::tokenize::{split_sentences, tokenize, Sentence, Token};
+use crate::DocumentAnalysis;
 
 /// Slot counts a caller must supply for [`analyze_document_into`] on `source`.
 ///
@@ -32,7 +32,7 @@ pub struct DocumentCapacities {
     pub plans: usize,
 }
 
-/// Caller-buffered year-one analysis. Source cap is [`crate::nlp::budget::MAX_SOURCE_BYTES`].
+/// Caller-buffered year-one analysis. Source cap is [`crate::budget::MAX_SOURCE_BYTES`].
 ///
 /// Required capacities: [`required_capacities`]. Retry: allocate at least those
 /// lengths and call again; this function does not resize. On error, `buffers`
@@ -56,7 +56,7 @@ pub fn required_capacities(source: &str) -> Result<DocumentCapacities, NlpContra
 /// Signature stays `-> DocumentAnalysis` for existing hosts. The pipeline runs
 /// **once**; buffers are sized from those layer lengths (no probe-by-error
 /// loop). Hosts and HTTP adapters must still call
-/// [`crate::nlp::budget::reject_source`] (or the 64 KiB Poet payload cap)
+/// [`crate::budget::reject_source`] (or the 64 KiB Poet payload cap)
 /// before this entry — this adapter does not change the public error type.
 pub fn analyze_document(source: &str) -> DocumentAnalysis {
     let layers = year_one_layers(source);
@@ -357,8 +357,8 @@ fn plan_to_owned(source: &str, plan: PlanView) -> AnnotationPlan {
 }
 
 fn document_analysis_from_layers(source: &str, layers: &YearOneLayers<'_>) -> DocumentAnalysis {
-    let mut plans = crate::nlp::emit::emit_from_hits(source, &layers.hits);
-    plans.extend(crate::nlp::emit::emit_from_normalized(
+    let mut plans = crate::emit::emit_from_hits(source, &layers.hits);
+    plans.extend(crate::emit::emit_from_normalized(
         source,
         &layers.norms,
     ));

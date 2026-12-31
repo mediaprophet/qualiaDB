@@ -3,7 +3,7 @@
 use super::error::CorefError;
 use super::limits::{workspace_bytes_required, CancellationToken, CorefLimits, CorefWorkStats};
 use super::{CorefChainHead, CorefScratch, MentionKind, MentionWork, ValidatedMention};
-use crate::nlp::span::DocSpan;
+use crate::span::DocSpan;
 use core::cmp::Ordering;
 
 /// Experimental surface-gender hint used only by the legacy pronoun sieve.

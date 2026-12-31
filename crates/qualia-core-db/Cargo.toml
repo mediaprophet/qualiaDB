@@ -180,6 +180,8 @@ minimal-fast-build = ["qualia-specialized-libs/minimal-fast-build"]
 
 [dependencies]
 qualia-core-types = { workspace = true }
+qualia-nlp = { path = "../qualia-nlp" }
+qualia-tensor = { path = "../qualia-tensor" }
 qualia-hypermedia-authoring = { workspace = true }
 qualia-research = { workspace = true }
 qualia-domain-licence = { workspace = true }

@@ -66,6 +66,8 @@ members = [
     "crates/qualia-acoustic-ble-mesh",
     "crates/qualia-science-validation",
     "crates/qualia-specialized-libs",
+    "crates/qualia-nlp",
+    "crates/qualia-tensor",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0 during active development, transitioning to finite-recoupment commercial licensing (https://github.com/mediaprophet/license — free for natural persons; preserving moral and material interests under UDHR Art. 27(2) and ICESCR Art. 15(1)(c)).
+
 //! Document NLP in the engine: bytes → tokens → gazetteer → span plans.
 //!
 //! Lives next to `text_span` and `lexicon`. Not VibeScript. Not an MCP-only tool.
@@ -20,6 +22,8 @@ pub mod span;
 pub mod substrate;
 pub mod terms;
 pub mod tokenize;
+#[cfg(test)]
+mod test_alloc;
 
 pub use capability::{lookup, NlpCapability, NLP_CAPABILITIES};
 pub use contracts::{
