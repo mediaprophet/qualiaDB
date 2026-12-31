@@ -879,7 +879,6 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                     }
                 }
             }
-            const hasHolo = hasHoloHeader || hasMid2Holo;
 
             if (m4 === 'Q42\0' || m4 === 'Q42!') {
                 formatName = m4 === 'Q42\0' ? 'QualiaDB .q42 Volume (Canonical Q42\\0)' : 'QualiaDB .q42 Legacy Prose Tag (Q42! — Rust defines Q42\\0)';
@@ -908,7 +907,8 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
             } else if (m4 === 'HMC1') {
                 formatName = 'HMC1 Merkle Stream Header (v1.1)';
                 statusCls = 'ib-ok';
-                if (bytes.length >= 12) rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `version/flags: 0x${readU16LE(bytes, 4).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 12) rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `v${readU16LE(bytes, 4)}.${readU16LE(bytes, 6)} · flags: 0x${readU16LE(bytes, 8).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 16) rows.push(['page_align (12..16)', `${readU32LE(bytes, 12)} B`, readU32LE(bytes, 12) % 64 === 0 ? '64B+ page aligned ✓' : 'Unaligned']);
                 if (bytes.length >= 32) {
                     const tblOff = readU64LE(bytes, 16);
                     const totLen = readU64LE(bytes, 24);
