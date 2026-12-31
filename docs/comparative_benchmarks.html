@@ -136,22 +136,22 @@
                     </div>
                 </div>
 
-                <div id="dynamic-nav" class="relative flex items-center text-sm">
+                <div id="dynamic-nav" class="qnav-host relative flex items-center text-sm">
                     <!-- Navigation loaded dynamically by menu-loader.js -->
                 </div>
 
                 <div class="flex items-center gap-x-3">
-                    <div id="daemon-badge" class="flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
+                    <div id="daemon-badge" class="hidden xl:flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-slate-800 text-slate-400 border border-slate-700">
                         <div class="w-2 h-2 rounded-full bg-slate-500" id="daemon-dot"></div>
                         <span id="daemon-text">Checking...</span>
                     </div>
                     <button onclick="runHarnessLocally()"
-                            class="flex items-center gap-x-2 rounded-3xl bg-white px-6 py-2 text-sm font-semibold text-slate-950 transition-all active:scale-[0.985] hover:bg-amber-300">
+                            class="flex items-center gap-x-2 rounded-3xl bg-white px-5 py-2 text-sm font-semibold text-slate-950 transition-all active:scale-[0.985] hover:bg-amber-300 shrink-0">
                         <i class="fa-solid fa-terminal text-xs"></i>
                         <span>Run harness</span>
                     </button>
                     <a href="https://github.com/mediaprophet/qualiaDB/tree/main/benchmarks"
-                       class="flex items-center gap-x-2 rounded-3xl border border-slate-700 px-5 py-2 text-sm font-medium text-slate-300 transition-all hover:bg-slate-900 hover:text-white">
+                       class="hidden xl:flex items-center gap-x-2 rounded-3xl border border-slate-700 px-5 py-2 text-sm font-medium text-slate-300 transition-all hover:bg-slate-900 hover:text-white shrink-0">
                         <i class="fa-brands fa-github"></i>
                         <span>Source</span>
                     </a>
@@ -227,6 +227,9 @@
             </button>
             <button type="button" id="view-btn-pqc-anchors" class="view-tab rounded-2xl px-5 py-2 text-sm font-semibold bg-white/5 border border-white/10 text-slate-400 hover:text-white">
                 <i class="fa-solid fa-shield-halved mr-2"></i>Zero-Heap PQC &amp; Anchors
+            </button>
+            <button type="button" id="view-btn-neurosymbolic" class="view-tab rounded-2xl px-5 py-2 text-sm font-semibold bg-white/5 border border-white/10 text-slate-400 hover:text-white">
+                <i class="fa-solid fa-diagram-project mr-2"></i>Neuro-Symbolic v3.0 (5-Track)
             </button>
             <a href="benchmark.html" class="rounded-2xl px-5 py-2 text-sm font-medium bg-white/5 border border-white/10 text-slate-400 hover:text-white">
                 <i class="fa-solid fa-gauge-high mr-2"></i>Live benchmark hub
@@ -453,7 +456,21 @@
                 </div>
             </div>
         </div>
+
+        <div id="view-neurosymbolic" class="hidden space-y-6">
+            <div class="px-1">
+                <div class="section-label tracking-[1px]">NEURO-SYMBOLIC v3.0 · 5-TRACK SUITE</div>
+                <div class="text-[27px] font-semibold tracking-[-0.6px] mt-1">Standalone Tracks 1–5 Telemetry</div>
+                <p class="text-slate-400 text-sm mt-2 max-w-4xl">Genuine measured output from <code class="text-cyan-300">synth-audit neuro-symbolic --json</code> saved in <code class="text-amber-300">docs/neuro_symbolic_benchmark_results.json</code>. Separate <code>etalon-wgsl-forge</code> unit-test evidence is shown in its own isolated callout.</p>
+            </div>
+            <div id="neurosymbolic-comparative-root" class="text-sm text-slate-400 font-mono px-1">Select this tab to load 5-track telemetry…</div>
+        </div>
     </div>
+
+    <footer class="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500">
+        <p>QualiaDB 0.0.41 · Comparative Benchmarks</p>
+        <p class="mt-1">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
+    </footer>
 
     <script type="module">
         import {
@@ -462,6 +479,7 @@
             formatDaemonBadgeText,
         } from './js/benchmark-environment.js';
         import { fetchJson, renderPlatformSuite } from './js/benchmark-shared.js';
+        import { loadNeuroSymbolicBenchmarks } from './js/neuro-symbolic-bench-view.js';
 
         let currentData = null;
         let sortColumn = null;
@@ -1104,28 +1122,40 @@
 
         let activeView = 'graph';
         let platformData = null;
+        let neuroSymbolicData = null;
 
         function setView(view) {
             activeView = view;
             const graph = document.getElementById('view-graph');
             const platform = document.getElementById('view-platform');
             const pqcAnchors = document.getElementById('view-pqc-anchors');
+            const neuro = document.getElementById('view-neurosymbolic');
             const btnGraph = document.getElementById('view-btn-graph');
             const btnPlatform = document.getElementById('view-btn-platform');
             const btnPqcAnchors = document.getElementById('view-btn-pqc-anchors');
+            const btnNeuro = document.getElementById('view-btn-neurosymbolic');
             if (graph) graph.classList.toggle('hidden', view !== 'graph');
             if (platform) platform.classList.toggle('hidden', view !== 'platform');
             if (pqcAnchors) pqcAnchors.classList.toggle('hidden', view !== 'pqc-anchors');
+            if (neuro) neuro.classList.toggle('hidden', view !== 'neurosymbolic');
             const activeCls = 'bg-blue-600/30 border border-blue-500/50 text-blue-200';
             const idleCls = 'bg-white/5 border border-white/10 text-slate-400 hover:text-white';
             if (btnGraph) btnGraph.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'graph' ? activeCls : idleCls}`;
             if (btnPlatform) btnPlatform.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'platform' ? activeCls : idleCls}`;
             if (btnPqcAnchors) btnPqcAnchors.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'pqc-anchors' ? activeCls : idleCls}`;
+            if (btnNeuro) btnNeuro.className = `view-tab rounded-2xl px-5 py-2 text-sm font-semibold ${view === 'neurosymbolic' ? activeCls : idleCls}`;
             const url = new URL(window.location.href);
-            if (view === 'platform' || view === 'pqc-anchors') url.searchParams.set('view', view);
+            if (view === 'platform' || view === 'pqc-anchors' || view === 'neurosymbolic') url.searchParams.set('view', view);
             else url.searchParams.delete('view');
             window.history.replaceState({}, '', url);
             if (view === 'platform') loadPlatformSuite();
+            if (view === 'neurosymbolic') loadNeuroSymbolicSuite();
+        }
+
+        async function loadNeuroSymbolicSuite() {
+            const root = document.getElementById('neurosymbolic-comparative-root');
+            if (!root || neuroSymbolicData) return;
+            neuroSymbolicData = await loadNeuroSymbolicBenchmarks(root, './neuro_symbolic_benchmark_results.json');
         }
 
         async function loadPlatformSuite() {
@@ -1151,12 +1181,13 @@
         async function boot() {
             syncProfileFromUrl();
             const urlView = new URL(window.location.href).searchParams.get('view');
-            if (urlView === 'platform' || urlView === 'pqc-anchors') setView(urlView);
+            if (urlView === 'platform' || urlView === 'pqc-anchors' || urlView === 'neurosymbolic') setView(urlView);
 
             document.getElementById('dataset-profile-select')?.addEventListener('change', loadData);
             document.getElementById('view-btn-graph')?.addEventListener('click', () => setView('graph'));
             document.getElementById('view-btn-platform')?.addEventListener('click', () => setView('platform'));
             document.getElementById('view-btn-pqc-anchors')?.addEventListener('click', () => setView('pqc-anchors'));
+            document.getElementById('view-btn-neurosymbolic')?.addEventListener('click', () => setView('neurosymbolic'));
 
             try {
                 await loadData();

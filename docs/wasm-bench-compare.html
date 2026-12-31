@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Qualia WASM vs wllama — Inference Lab Benchmark</title>
+  <link rel="stylesheet" href="css/tailwind-built.css">
+  <link rel="stylesheet" href="css/site-nav.css">
+  <script src="js/menu-loader.js"></script>
   <style>
     :root {
       --bg: #0d1117;
@@ -21,6 +24,8 @@
       background: var(--bg);
       color: var(--text);
       font-family: var(--mono);
+    }
+    main.bench-main {
       padding: 1.5rem;
       max-width: 1200px;
       margin: 0 auto;
@@ -159,7 +164,26 @@
   </style>
 </head>
 <body>
-<p role="note" style="padding:0.75rem;border:1px solid #b7791f">Developer inference mode: browser CPU/WebGPU compute bypasses Sentinel token acceptance. Output is ungoverned. Graph checks on this page do not authorize generated tokens.</p>
+<nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(13,17,23,0.94);backdrop-filter:blur(24px)">
+  <div class="max-w-screen-2xl mx-auto px-4 sm:px-8">
+    <div class="flex items-center justify-between h-16 gap-4">
+      <div class="flex items-center gap-6 min-w-0 flex-1">
+        <a href="index.html" class="flex items-center gap-3 shrink-0" style="text-decoration:none;color:#f8fafc;">
+          <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-xl flex items-center justify-center">
+            <span class="text-black font-bold text-xl" style="font-family:Inter,system-ui,sans-serif;">Q</span>
+          </div>
+          <div class="hidden sm:block" style="font-family:Inter,system-ui,sans-serif;"><span class="font-semibold tracking-tight text-xl">Qualia</span><span class="text-blue-400 text-xl">DB</span></div>
+        </a>
+        <div id="dynamic-nav" class="qnav-host relative flex items-center text-sm"></div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="benchmark.html" class="hidden xl:inline-flex items-center px-3 py-1.5 rounded-2xl text-xs border border-white/10 bg-white/5 text-slate-300 hover:text-white" style="text-decoration:none;">Benchmark Hub</a>
+      </div>
+    </div>
+  </div>
+</nav>
+<main class="bench-main">
+<p role="note" style="padding:0.75rem;border:1px solid #b7791f;margin-bottom:1rem;">Developer inference mode: browser CPU/WebGPU compute bypasses Sentinel token acceptance. Output is ungoverned. Graph checks on this page do not authorize generated tokens.</p>
 
 <h1>Qualia WASM vs wllama — Inference Lab Benchmark</h1>
 <p class="subtitle">Internal tool for comparing Webizen (Qualia WASM+WebGPU) against wllama (llama.cpp WASM). Results persist to localStorage and can be exported as JSON for iterative optimization.</p>
@@ -248,6 +272,10 @@
 </div>
 
 <div class="log" id="log-output"></div>
+</main>
+<footer style="border-top:1px solid #21262d;padding:1.5rem;text-align:center;font-size:0.75rem;color:#8b949e;">
+  Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+</footer>
 
 <script type="module">
   const STORAGE_KEY = 'qualia_wasm_bench_history';
