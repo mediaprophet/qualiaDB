@@ -906,19 +906,41 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 if (bytes.length >= 36) rows.push(['total_length', `${readU64LE(bytes, 28)} B`, (readU64LE(bytes, 28) % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
             } else if (m4 === 'HMC1') {
                 formatName = 'HMC1 Merkle Stream Header (v1.1)';
-                statusCls = 'ib-ok';
-                if (bytes.length >= 12) rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `v${readU16LE(bytes, 4)}.${readU16LE(bytes, 6)} · flags: 0x${readU16LE(bytes, 8).toString(16).padStart(4, '0')}`]);
-                if (bytes.length >= 16) rows.push(['page_align (12..16)', `${readU32LE(bytes, 12)} B`, readU32LE(bytes, 12) % 64 === 0 ? '64B+ page aligned ✓' : 'Unaligned']);
+                statusCls = bytes.length >= 128 ? 'ib-ok' : 'ib-warn';
+                let hmcInvalid = false;
+                if (bytes.length < 128) {
+                    formatName = 'HMC1 Merkle Stream Header (truncated < 128 B)';
+                    rows.push(['Header Size', `${bytes.length} / 128 B`, 'Incomplete Hmc1Header (HMC_HEADER_LEN = 128)']);
+                }
+                if (bytes.length >= 12) {
+                    const maj = readU16LE(bytes, 4);
+                    const min = readU16LE(bytes, 6);
+                    const hFlags = readU16LE(bytes, 8);
+                    const verOk = maj === 1 && min === 1;
+                    const flagOk = (hFlags & 0x0001) !== 0;
+                    if (!verOk || !flagOk) hmcInvalid = true;
+                    rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `v${maj}.${min}${verOk ? '' : ' (expected v1.1)'} · flags: 0x${hFlags.toString(16).padStart(4, '0')}${flagOk ? '' : ' (missing 0x0001)'}`]);
+                }
+                if (bytes.length >= 16) {
+                    const pa = readU32LE(bytes, 12);
+                    const paOk = pa === 4096;
+                    if (!paOk) hmcInvalid = true;
+                    rows.push(['page_align (12..16)', `${pa} B`, paOk ? 'HMC_PAGE_ALIGN=4096 ✓' : 'Expected 4096 B (HMC_PAGE_ALIGN)']);
+                }
                 if (bytes.length >= 32) {
                     const tblOff = readU64LE(bytes, 16);
                     const totLen = readU64LE(bytes, 24);
-                    rows.push(['table_offset (16..24)', `${tblOff} B`, (tblOff % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
-                    rows.push(['total_len (24..32)', `${totLen} B`, (totLen % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
+                    const tblOk = tblOff === 128n;
+                    const totOk = totLen >= 7477n && (totLen - 3381n) % 4096n === 0n;
+                    if (!tblOk || !totOk) hmcInvalid = true;
+                    rows.push(['chunk_table_offset (16..24)', `${tblOff} B`, tblOk ? '=== 128 B (HMC_HEADER_LEN) ✓' : 'Expected 128 B (HMC_HEADER_LEN)']);
+                    rows.push(['total_len (24..32)', `${totLen} B`, totOk ? '4096·k + 3381 B footer ✓' : 'Invalid for signed HMC1 v1.1 (expected 4096·k + 3381, ≥ 7477 B)']);
                 }
                 if (bytes.length >= 64) {
                     const rootHex = Array.from(bytes.slice(32, 40)).map(b => b.toString(16).padStart(2, '0')).join('');
-                    rows.push(['header_root (32..64)', `${rootHex}…`, 'BLAKE3 [u8; 32] prefix']);
+                    rows.push(['merkle_root (32..64)', `${rootHex}…`, 'domain-separated BLAKE3 [u8; 32] prefix']);
                 }
+                if (hmcInvalid) statusCls = 'ib-bad';
             } else if (m4 === 'p64\0') {
                 formatName = 'P64 Weight Container (p64\\0)';
                 statusCls = 'ib-ok';
