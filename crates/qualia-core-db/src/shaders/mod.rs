@@ -12,7 +12,35 @@ pub mod viewport;
 pub const PGA_SCLERP_EVAL_WGSL: &str = include_str!("pga_sclerp_eval.wgsl");
 pub const SPRING_DAMPER_GRID_WGSL: &str = include_str!("spring_damper_grid.wgsl");
 pub const HUD_GLASS_BLUR_WGSL: &str = include_str!("hud_glass_blur.wgsl");
+pub const HUD_GLASS_BLUR_HORIZ_ENTRY: &str = "hud_glass_blur_horiz";
+pub const HUD_GLASS_BLUR_VERT_ENTRY: &str = "hud_glass_blur_vert";
+pub const HUD_GLASS_BLUR_MAX_RADIUS: usize = 16;
 pub const WAVE_INTERFERENCE_WGSL: &str = include_str!("wave_interference.wgsl");
+
+/// Precomputes normalized symmetric 1D Gaussian weights for `hud_glass_blur_{horiz,vert}` uniforms.
+pub fn glass_blur_gaussian_weights(radius: u32) -> [[f32; 4]; 5] {
+    let clamped = (radius as usize).min(HUD_GLASS_BLUR_MAX_RADIUS);
+    let sigma = ((clamped as f32) * 0.5).max(1.0);
+    let inv_two_sigma_sq = 1.0 / (2.0 * sigma * sigma);
+    let mut flat = [0.0f32; 20];
+    let mut sum = 0.0f32;
+    for d in 0..=clamped {
+        let w = (-((d * d) as f32) * inv_two_sigma_sq).exp();
+        flat[d] = w;
+        sum += if d == 0 { w } else { 2.0 * w };
+    }
+    let inv_sum = 1.0 / sum.max(1.0e-6);
+    for w in &mut flat[..=clamped] {
+        *w *= inv_sum;
+    }
+    [
+        [flat[0], flat[1], flat[2], flat[3]],
+        [flat[4], flat[5], flat[6], flat[7]],
+        [flat[8], flat[9], flat[10], flat[11]],
+        [flat[12], flat[13], flat[14], flat[15]],
+        [flat[16], 0.0, 0.0, 0.0],
+    ]
+}
 
 /// Canonical 48-byte `NQuinWire` warp-scan sieve compute shader from [`etalon_nquin`].
 pub const NQUIN_WARP_SCAN_WGSL: &str = etalon_nquin::NQUIN_WARP_SCAN_WGSL;
@@ -303,5 +331,56 @@ mod tests {
                 .validate(&module)
                 .unwrap_or_else(|e| panic!("RM-03 shader {name} failed Prism validation: {e}"));
         }
+    }
+
+    #[test]
+    fn hud_glass_blur_separable_weights_and_layout_validate() {
+        let weights = glass_blur_gaussian_weights(16);
+        let mut total = weights[0][0];
+        for i in 1..=HUD_GLASS_BLUR_MAX_RADIUS {
+            total += 2.0 * weights[i / 4][i % 4];
+        }
+        assert!((total - 1.0).abs() < 1.0e-5, "Gaussian sum drifted: {total}");
+        assert!(weights[0][0] > weights[4][0]);
+
+        let module = prism::front::wgsl::parse_str(HUD_GLASS_BLUR_WGSL)
+            .expect("hud_glass_blur.wgsl must parse");
+        prism::valid::Validator::new(
+            prism::valid::ValidationFlags::all(),
+            prism::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("hud_glass_blur.wgsl must validate");
+
+        let mut layouter = prism::proc::Layouter::default();
+        layouter.update(module.to_ctx()).unwrap();
+        let (handle, ty) = module
+            .types
+            .iter()
+            .find(|(_, t)| t.name.as_deref() == Some("GlassParams"))
+            .expect("GlassParams struct missing");
+        let prism::TypeInner::Struct { members, span } = &ty.inner else {
+            panic!("GlassParams is not a struct");
+        };
+        assert_eq!(*span, 112);
+        assert_eq!((layouter[handle].alignment * 1u32), 16);
+        assert_eq!(
+            members
+                .iter()
+                .find(|m| m.name.as_deref() == Some("weights"))
+                .unwrap()
+                .offset,
+            32
+        );
+        assert!(module
+            .entry_points
+            .iter()
+            .any(|ep| ep.name == HUD_GLASS_BLUR_HORIZ_ENTRY));
+        assert!(module
+            .entry_points
+            .iter()
+            .any(|ep| ep.name == HUD_GLASS_BLUR_VERT_ENTRY));
+        assert!(HUD_GLASS_BLUR_WGSL.contains("var<workgroup> wg_tile_h"));
+        assert!(HUD_GLASS_BLUR_WGSL.contains("var<workgroup> wg_tile_v"));
     }
 }
