@@ -10,7 +10,7 @@ use vibe::{DiagCode, Diagnostic, Span, Value};
 /// Takes `incomes` (list of f64). Returns the Gini coefficient (0 = equal, 1 = unequal).
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn gini(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::welfare;
+    use qualia_specialized_libs::computational_economics::welfare;
     let incomes = args::rec_f64_list(args, "incomes")
         .ok_or_else(|| args::bad(span, "Social.gini needs incomes"))?;
     if incomes.is_empty() {
@@ -36,7 +36,7 @@ pub fn gini(_args: &Value, span: Span) -> Result<Value, Diagnostic> {
 /// Takes `incomes` (list of f64). Returns list of cumulative share points.
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn lorenz(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::welfare;
+    use qualia_specialized_libs::computational_economics::welfare;
     let incomes = args::rec_f64_list(args, "incomes")
         .ok_or_else(|| args::bad(span, "Social.lorenz needs incomes"))?;
     if incomes.is_empty() {
@@ -65,7 +65,7 @@ pub fn lorenz(_args: &Value, span: Span) -> Result<Value, Diagnostic> {
 /// Returns list of centrality scores.
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn degree_centrality(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::network_economics;
+    use qualia_specialized_libs::computational_economics::network_economics;
     let adjacency = args::rec_f64_list(args, "adjacency")
         .ok_or_else(|| args::bad(span, "Social.degree_centrality needs adjacency"))?;
     let n = args::rec_u64(args, "n")
@@ -98,7 +98,7 @@ pub fn degree_centrality(_args: &Value, span: Span) -> Result<Value, Diagnostic>
 /// and `inverted` (bool). Returns the delta record.
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn malfeasance_delta(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::forensic_economics;
+    use qualia_specialized_libs::computational_economics::forensic_economics;
     let capital = args::rec_f64(args, "capital_allocated")
         .ok_or_else(|| args::bad(span, "Forensic.malfeasance_delta needs capital_allocated"))?;
     let delivered = args::rec_f64(args, "delivered_utility")
@@ -130,7 +130,7 @@ pub fn malfeasance_delta(_args: &Value, span: Span) -> Result<Value, Diagnostic>
 /// 6 f64 fields). Returns divergence record.
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn narrative_divergence(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::forensic_economics;
+    use qualia_specialized_libs::computational_economics::forensic_economics;
 
     let factual_val = args::rec(args, "factual")
         .ok_or_else(|| args::bad(span, "Forensic.narrative_divergence needs factual"))?;

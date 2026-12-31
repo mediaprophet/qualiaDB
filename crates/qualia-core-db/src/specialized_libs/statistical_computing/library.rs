@@ -908,14 +908,14 @@ impl StatisticalComputingLibrary {
         let (mat, n, _p) = self.numeric_matrix(dataset_id, &[column_x, column_y])?;
         let x: Vec<f64> = (0..n).map(|r| mat[r * 2]).collect();
         let y: Vec<f64> = (0..n).map(|r| mat[r * 2 + 1]).collect();
-        let coeffs = crate::solvers::interpolation::least_squares::poly_fit(&x, &y, degree)
+        let coeffs = qualia_specialized_libs::interpolation::least_squares::poly_fit(&x, &y, degree)
             .map_err(|e| StatisticalError::InvalidOperation(format!("poly_fit: {:?}", e)))?;
         // In-sample R² from the fitted coefficients.
         let y_mean = crate::solvers::statistics::mean(&y).unwrap_or(0.0);
         let mut ss_res = 0.0;
         let mut ss_tot = 0.0;
         for i in 0..n {
-            let yhat = crate::solvers::interpolation::least_squares::poly_eval(&coeffs, x[i]);
+            let yhat = qualia_specialized_libs::interpolation::least_squares::poly_eval(&coeffs, x[i]);
             ss_res += (y[i] - yhat) * (y[i] - yhat);
             ss_tot += (y[i] - y_mean) * (y[i] - y_mean);
         }

@@ -38,7 +38,7 @@ use crate::gpu_context;
 #[cfg(all(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
 use crate::render::gpu::PortalGpu;
 #[cfg(all(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
-use crate::render::telemetry::SystemTelemetry;
+use etalon_render::spatial_math::telemetry::SystemTelemetry;
 /// Slot-map handle for a PortalGpu instance.
 #[cfg(all(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
 pub type GpuHandle = u64;

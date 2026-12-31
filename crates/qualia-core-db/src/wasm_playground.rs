@@ -216,13 +216,13 @@ struct ChemPlaygroundInput {
 /// WASM playground: organic chemistry.
 pub fn organic_chemistry(input_json: &str) -> Result<String, JsValue> {
     let input: ChemPlaygroundInput = parse_json(input_json)?;
-    let mol = crate::domains::chemical::organic_chemistry::parse_smiles(&input.smiles);
+    let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(&input.smiles);
     if !mol.is_valid {
         return Err(json_err(
             mol.error.unwrap_or_else(|| "Invalid SMILES".into()),
         ));
     }
-    let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
+    let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
 
     let out = match input.analysis.as_str() {
         "properties" => serde_json::json!({
@@ -242,8 +242,8 @@ pub fn organic_chemistry(input_json: &str) -> Result<String, JsValue> {
             "fraction_csp3": desc.fraction_csp3,
         }),
         "lipinski" => {
-            let lip = crate::domains::chemical::organic_chemistry::evaluate_lipinski(&desc);
-            let veb = crate::domains::chemical::organic_chemistry::evaluate_veber(&desc);
+            let lip = qualia_specialized_libs::organic_chemistry::evaluate_lipinski(&desc);
+            let veb = qualia_specialized_libs::organic_chemistry::evaluate_veber(&desc);
             serde_json::json!({
                 "analysis": "lipinski",
                 "smiles": input.smiles,
@@ -259,10 +259,10 @@ pub fn organic_chemistry(input_json: &str) -> Result<String, JsValue> {
             })
         }
         "druglikeness" => {
-            let lip = crate::domains::chemical::organic_chemistry::evaluate_lipinski(&desc);
-            let veb = crate::domains::chemical::organic_chemistry::evaluate_veber(&desc);
-            let gho = crate::domains::chemical::organic_chemistry::evaluate_ghose(&desc);
-            let ega = crate::domains::chemical::organic_chemistry::evaluate_egan(&desc);
+            let lip = qualia_specialized_libs::organic_chemistry::evaluate_lipinski(&desc);
+            let veb = qualia_specialized_libs::organic_chemistry::evaluate_veber(&desc);
+            let gho = qualia_specialized_libs::organic_chemistry::evaluate_ghose(&desc);
+            let ega = qualia_specialized_libs::organic_chemistry::evaluate_egan(&desc);
             let passes = [lip.passes, veb.passes, gho.passes, ega.passes]
                 .iter()
                 .filter(|&&p| p)

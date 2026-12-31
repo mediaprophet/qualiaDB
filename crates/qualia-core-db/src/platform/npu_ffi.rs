@@ -84,17 +84,17 @@ pub fn nets_parse_smiles(smiles: &str) -> Option<crate::NQuin> {
         return None;
     }
 
-    let mol = crate::domains::chemical::organic_chemistry::parse_smiles(smiles);
+    let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(smiles);
     if !mol.is_valid || mol.atoms.is_empty() {
         return None;
     }
 
     let first_valence =
-        crate::domains::chemical::organic_chemistry::default_valence(&mol.atoms[0].element) as u64;
+        qualia_specialized_libs::organic_chemistry::default_valence(&mol.atoms[0].element) as u64;
     let total_valence: u64 = mol
         .atoms
         .iter()
-        .map(|a| crate::domains::chemical::organic_chemistry::default_valence(&a.element) as u64)
+        .map(|a| qualia_specialized_libs::organic_chemistry::default_valence(&a.element) as u64)
         .sum();
     let atom_count = mol.atoms.len() as u64;
     let bond_count = mol.bonds.len() as u64;

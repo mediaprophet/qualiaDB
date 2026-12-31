@@ -5,7 +5,7 @@
 //! from numeric inputs — no GPU, no side effects.
 
 use super::super::args;
-use crate::render::spectral_kernel::{emf_to_linear_rgb, linear_rgb_to_display};
+use etalon_render::spectral::kernel::{emf_to_linear_rgb, linear_rgb_to_display};
 use vibe::{Diagnostic, Span, Value};
 
 /// `Render.css_animation` — generate `@keyframes` CSS from a value curve.

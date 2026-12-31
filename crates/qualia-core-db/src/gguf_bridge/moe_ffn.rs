@@ -178,11 +178,11 @@ impl QTensorEngine {
     /// Dispatches MoE layer using the clustered shared-down MoE operator (EOS-071).
     pub fn dispatch_clustered_moe_operator(
         &mut self,
-        op: &crate::inference::operator_runtime::ClusteredMoEOperator,
-        routed_experts: &[crate::inference::operator_runtime::RoutedExpert],
+        op: &etalon_inference::operator_runtime::ClusteredMoEOperator,
+        routed_experts: &[etalon_inference::operator_runtime::RoutedExpert],
         ffn_input: &[f32],
         output: &mut [f32],
-        scratch: &mut crate::inference::operator_runtime::ClusteredMoeScratch<'_>,
+        scratch: &mut etalon_inference::operator_runtime::ClusteredMoeScratch<'_>,
     ) -> bool {
         op.dispatch(routed_experts, ffn_input, output, scratch)
             .is_ok()

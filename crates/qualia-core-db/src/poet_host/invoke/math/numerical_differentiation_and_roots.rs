@@ -2,7 +2,7 @@
 
 use crate::solvers::calculus::quadrature::adaptive_simpson;
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra::{self as sa, Expr};
+use qualia_specialized_libs::symbolic_algebra::{self as sa, Expr};
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

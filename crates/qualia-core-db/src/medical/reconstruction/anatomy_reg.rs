@@ -2,7 +2,7 @@
 //! registration with `FrameOfReferenceUID` verification, `SO(3)` / affine invertibility,
 //! roundtrip consistency enforcement, and distinct BLAKE3 derivation stamps.
 use crate::medical::dicom_geometry::{GeometryError, PatientImagePlane, ORTHONORMAL_TOLERANCE};
-use crate::solvers::linear_algebra::cholesky::{cholesky_factor, cholesky_solve};
+use qualia_specialized_libs::cholesky::{cholesky_factor, cholesky_solve};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnatomyRegError {

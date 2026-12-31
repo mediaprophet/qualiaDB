@@ -1,7 +1,7 @@
 //! Symbolic differential operators over the CAS, built on `differentiate`/`simplify`.
 
 use super::VecCalcError;
-use crate::specialized_libs::symbolic_algebra::{add, differentiate, simplify, sub, Expr};
+use qualia_specialized_libs::symbolic_algebra::{add, differentiate, simplify, sub, Expr};
 
 fn partial(f: &Expr, v: &str) -> Expr {
     simplify(&differentiate(f, v))
@@ -55,7 +55,7 @@ pub fn laplacian(f: &Expr, vars: &[&str]) -> Result<Expr, VecCalcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::specialized_libs::symbolic_algebra::{add as eadd, mul, pow, var};
+    use qualia_specialized_libs::symbolic_algebra::{add as eadd, mul, pow, var};
     use std::collections::HashMap;
 
     fn at(e: &Expr, p: &[(&str, f64)]) -> f64 {

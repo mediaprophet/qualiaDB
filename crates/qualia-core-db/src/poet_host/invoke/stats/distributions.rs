@@ -1,7 +1,7 @@
 //! Probability distribution invoke seams — `solvers::statistics::distributions`.
 
 use super::super::args;
-use crate::solvers::statistics::distributions;
+use qualia_specialized_libs::statistics::distributions;
 use vibe::{Diagnostic, Span, Value};
 
 // ── Normal ──────────────────────────────────────────────────────────

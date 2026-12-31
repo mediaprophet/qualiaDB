@@ -10,9 +10,9 @@ use super::gpu::slot_with;
 use vibe::{Diagnostic, Span, Value};
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
-use crate::render::physics::{Aabb, Joint};
+use etalon_render::spatial_math::physics::{aabb::Aabb, joint::Joint};
 #[cfg(all(not(target_arch = "wasm32"), feature = "gpu-runtime"))]
-use crate::render::telemetry::{
+use etalon_render::spatial_math::telemetry::{
     ObserverStandpoint, DEONTIC_LANE_COMMONS, FABRIC_VIEWPORT_LOCAL, STANDPOINT_SPECTATOR,
 };
 

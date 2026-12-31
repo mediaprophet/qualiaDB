@@ -8,7 +8,7 @@ use crate::solvers::calculus::exterior::permutation_parity as exterior_permutati
 use crate::solvers::calculus::grid::{pack_f32_pair, unpack_f32_pair};
 use crate::solvers::calculus::quadrature::adaptive_gauss_kronrod_15;
 use crate::solvers::graph_opt::top_k as graph_top_k;
-use crate::specialized_libs::symbolic_algebra::{self as sa, Expr};
+use qualia_specialized_libs::symbolic_algebra::{self as sa, Expr};
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

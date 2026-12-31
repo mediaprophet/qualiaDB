@@ -3,7 +3,7 @@
 use crate::solvers::transforms::laplace::{laplace_numeric, laplace_table};
 use crate::solvers::vector_calculus::integrals::{line_integral_scalar, line_integral_work, surface_flux};
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra::{self as sa, Expr};
+use qualia_specialized_libs::symbolic_algebra::{self as sa, Expr};
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

@@ -12,7 +12,7 @@ pub fn econ_historical_var(args: &Value, span: Span) -> Result<Value, Diagnostic
         .ok_or_else(|| args::bad(span, "Econ.historical_var needs returns"))?;
     let confidence = args::rec_f64(args, "confidence").unwrap_or(0.95);
     let mut scratch = returns.clone();
-    match crate::specialized_libs::computational_economics::risk::historical_var(
+    match qualia_specialized_libs::computational_economics::risk::historical_var(
         &returns,
         confidence,
         &mut scratch,
@@ -28,7 +28,7 @@ pub fn econ_historical_cvar(args: &Value, span: Span) -> Result<Value, Diagnosti
         .ok_or_else(|| args::bad(span, "Econ.historical_cvar needs returns"))?;
     let confidence = args::rec_f64(args, "confidence").unwrap_or(0.95);
     let mut scratch = returns.clone();
-    match crate::specialized_libs::computational_economics::risk::historical_cvar(
+    match qualia_specialized_libs::computational_economics::risk::historical_cvar(
         &returns,
         confidence,
         &mut scratch,
@@ -45,7 +45,7 @@ pub fn econ_parametric_var(args: &Value, span: Span) -> Result<Value, Diagnostic
     let std_dev = args::rec_f64(args, "std_dev")
         .ok_or_else(|| args::bad(span, "Econ.parametric_var needs std_dev"))?;
     let confidence = args::rec_f64(args, "confidence").unwrap_or(0.95);
-    match crate::specialized_libs::computational_economics::risk::gaussian_var(
+    match qualia_specialized_libs::computational_economics::risk::gaussian_var(
         mean, std_dev, confidence,
     ) {
         Ok(var) => Ok(args::record([("var", Value::F64(var))])),
@@ -58,7 +58,7 @@ pub fn econ_autocorrelation(args: &Value, span: Span) -> Result<Value, Diagnosti
     let values = args::rec_f64_list(args, "values")
         .ok_or_else(|| args::bad(span, "Econ.autocorrelation needs values"))?;
     let lag = args::rec_u64(args, "lag").unwrap_or(1) as usize;
-    match crate::specialized_libs::computational_economics::time_series::autocorrelation(
+    match qualia_specialized_libs::computational_economics::time_series::autocorrelation(
         &values, lag,
     ) {
         Ok(ac) => Ok(args::record([("autocorrelation", Value::F64(ac))])),
@@ -73,7 +73,7 @@ pub fn econ_cross_correlation(args: &Value, span: Span) -> Result<Value, Diagnos
     let b = args::rec_f64_list(args, "series_b")
         .ok_or_else(|| args::bad(span, "Econ.cross_correlation needs series_b"))?;
     let lag = args::rec_i64(args, "lag").unwrap_or(0) as i32;
-    match crate::specialized_libs::computational_economics::time_series::cross_correlation(
+    match qualia_specialized_libs::computational_economics::time_series::cross_correlation(
         &a, &b, lag,
     ) {
         Ok(cc) => Ok(args::record([("cross_correlation", Value::F64(cc))])),
@@ -90,7 +90,7 @@ pub fn econ_validate_transition_matrix(args: &Value, span: Span) -> Result<Value
     let n = args::rec_u64(args, "n")
         .ok_or_else(|| args::bad(span, "Econ.validate_transition_matrix needs n"))?
         as usize;
-    match crate::specialized_libs::computational_economics::markov::validate_transition_matrix(
+    match qualia_specialized_libs::computational_economics::markov::validate_transition_matrix(
         &p, n,
     ) {
         Ok(()) => Ok(args::record([("valid", Value::Bool(true))])),
@@ -114,7 +114,7 @@ pub fn econ_transition_probability(args: &Value, span: Span) -> Result<Value, Di
     let to = args::rec_u64(args, "to")
         .ok_or_else(|| args::bad(span, "Econ.transition_probability needs to"))?
         as usize;
-    match crate::specialized_libs::computational_economics::markov::transition_probability(
+    match qualia_specialized_libs::computational_economics::markov::transition_probability(
         &p, n, from, to,
     ) {
         Ok(prob) => Ok(args::record([("probability", Value::F64(prob))])),
@@ -131,7 +131,7 @@ pub fn econ_expected_holding_time(args: &Value, span: Span) -> Result<Value, Dia
     let state = args::rec_u64(args, "state")
         .ok_or_else(|| args::bad(span, "Econ.expected_holding_time needs state"))?
         as usize;
-    match crate::specialized_libs::computational_economics::markov::expected_holding_time(
+    match qualia_specialized_libs::computational_economics::markov::expected_holding_time(
         &p, n, state,
     ) {
         Ok(t) => Ok(args::record([("holding_time", Value::F64(t))])),
@@ -150,7 +150,7 @@ pub fn econ_ols(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let n_reg = args::rec_u64(args, "n_reg").unwrap_or(1) as usize;
     let mut beta = vec![0.0; n_reg];
     let mut residuals = vec![0.0; n_obs];
-    match crate::specialized_libs::computational_economics::econometrics::ols_into(
+    match qualia_specialized_libs::computational_economics::econometrics::ols_into(
         &x,
         &y,
         n_obs,
@@ -180,7 +180,7 @@ pub fn econ_simple_returns(args: &Value, span: Span) -> Result<Value, Diagnostic
     let prices = args::rec_f64_list(args, "prices")
         .ok_or_else(|| args::bad(span, "Econ.simple_returns needs prices"))?;
     let mut out = vec![0.0; prices.len().saturating_sub(1)];
-    match crate::specialized_libs::computational_economics::time_series::simple_returns_into(
+    match qualia_specialized_libs::computational_economics::time_series::simple_returns_into(
         &prices, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -199,7 +199,7 @@ pub fn econ_log_returns(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let prices = args::rec_f64_list(args, "prices")
         .ok_or_else(|| args::bad(span, "Econ.log_returns needs prices"))?;
     let mut out = vec![0.0; prices.len().saturating_sub(1)];
-    match crate::specialized_libs::computational_economics::time_series::log_returns_into(
+    match qualia_specialized_libs::computational_economics::time_series::log_returns_into(
         &prices, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -218,7 +218,7 @@ pub fn econ_cumulative_wealth(args: &Value, span: Span) -> Result<Value, Diagnos
     let returns = args::rec_f64_list(args, "returns")
         .ok_or_else(|| args::bad(span, "Econ.cumulative_wealth needs returns"))?;
     let mut out = vec![0.0; returns.len()];
-    match crate::specialized_libs::computational_economics::time_series::cumulative_wealth_into(
+    match qualia_specialized_libs::computational_economics::time_series::cumulative_wealth_into(
         &returns, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -237,7 +237,7 @@ pub fn econ_drawdown(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let wealth = args::rec_f64_list(args, "wealth")
         .ok_or_else(|| args::bad(span, "Econ.drawdown needs wealth"))?;
     let mut out = vec![0.0; wealth.len()];
-    match crate::specialized_libs::computational_economics::time_series::drawdown_into(
+    match qualia_specialized_libs::computational_economics::time_series::drawdown_into(
         &wealth, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -259,7 +259,7 @@ pub fn econ_rolling_mean(args: &Value, span: Span) -> Result<Value, Diagnostic> 
         .ok_or_else(|| args::bad(span, "Econ.rolling_mean needs window"))?
         as usize;
     let mut out = vec![0.0; values.len()];
-    match crate::specialized_libs::computational_economics::time_series::rolling_mean_into(
+    match qualia_specialized_libs::computational_economics::time_series::rolling_mean_into(
         &values, window, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -281,7 +281,7 @@ pub fn econ_rolling_variance(args: &Value, span: Span) -> Result<Value, Diagnost
         .ok_or_else(|| args::bad(span, "Econ.rolling_variance needs window"))?
         as usize;
     let mut out = vec![0.0; values.len()];
-    match crate::specialized_libs::computational_economics::time_series::rolling_variance_into(
+    match qualia_specialized_libs::computational_economics::time_series::rolling_variance_into(
         &values, window, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -310,7 +310,7 @@ pub fn econ_gbm_simulate(args: &Value, span: Span) -> Result<Value, Diagnostic> 
         as usize;
     let seed = args::rec_u64(args, "seed").unwrap_or(42);
     let mut out = vec![0.0; n_steps];
-    match crate::specialized_libs::computational_economics::time_series::gbm_simulate_into(
+    match qualia_specialized_libs::computational_economics::time_series::gbm_simulate_into(
         s0, mu, sigma, dt, n_steps, seed, &mut out,
     ) {
         Ok(n) => Ok(args::record([(
@@ -328,7 +328,7 @@ pub fn econ_stress_scenario(args: &Value, span: Span) -> Result<Value, Diagnosti
     let shock = args::rec_f64(args, "shock")
         .ok_or_else(|| args::bad(span, "Econ.stress_scenario needs shock"))?;
     let mut out = vec![0.0; returns.len()];
-    match crate::specialized_libs::computational_economics::time_series::apply_stress_scenario_into(
+    match qualia_specialized_libs::computational_economics::time_series::apply_stress_scenario_into(
         &returns, shock, 0, &mut out,
     ) {
         Ok(n) => Ok(args::record([
@@ -354,7 +354,7 @@ pub fn econ_block_bootstrap(args: &Value, span: Span) -> Result<Value, Diagnosti
         as usize;
     let seed = args::rec_u64(args, "seed").unwrap_or(42);
     let mut out = vec![0.0; n_resamples];
-    match crate::specialized_libs::computational_economics::time_series::block_bootstrap_mean_into(
+    match qualia_specialized_libs::computational_economics::time_series::block_bootstrap_mean_into(
         &returns,
         block_size,
         n_resamples,
@@ -381,7 +381,7 @@ pub fn econ_stationary_distribution(args: &Value, span: Span) -> Result<Value, D
     let max_iter = args::rec_u64(args, "max_iter").unwrap_or(1000) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-9);
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::markov::stationary_distribution_into(
+    match qualia_specialized_libs::computational_economics::markov::stationary_distribution_into(
         &p, n, max_iter, tolerance, &mut out,
     ) {
         Ok(_) => Ok(args::record([(
@@ -406,7 +406,7 @@ pub fn econ_simulate_chain(args: &Value, span: Span) -> Result<Value, Diagnostic
         as usize;
     let seed = args::rec_u64(args, "seed").unwrap_or(42);
     let mut out = vec![0usize; n_steps + 1];
-    match crate::specialized_libs::computational_economics::markov::simulate_chain_into(
+    match qualia_specialized_libs::computational_economics::markov::simulate_chain_into(
         &p, n, start, n_steps, seed, &mut out,
     ) {
         Ok(n_out) => Ok(args::record([(
@@ -429,7 +429,7 @@ pub fn econ_mean_first_passage(args: &Value, span: Span) -> Result<Value, Diagno
     let max_iter = args::rec_u64(args, "max_iter").unwrap_or(1000) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-9);
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::markov::mean_first_passage_time_into(
+    match qualia_specialized_libs::computational_economics::markov::mean_first_passage_time_into(
         &p, n, target, max_iter, tolerance, &mut out,
     ) {
         Ok(_) => Ok(args::record([(
@@ -453,7 +453,7 @@ pub fn econ_wls(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let n_reg = args::rec_u64(args, "n_reg").unwrap_or(1) as usize;
     let mut beta = vec![0.0; n_reg];
     let mut residuals = vec![0.0; n_obs];
-    match crate::specialized_libs::computational_economics::econometrics::wls_into(
+    match qualia_specialized_libs::computational_economics::econometrics::wls_into(
         &x,
         &y,
         &weights,
@@ -485,7 +485,7 @@ pub fn econ_iv_2sls(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let n_reg = args::rec_u64(args, "n_reg").unwrap_or(1) as usize;
     let n_instr = args::rec_u64(args, "n_instr").unwrap_or(n_reg as u64) as usize;
     let mut beta = vec![0.0; n_reg];
-    match crate::specialized_libs::computational_economics::econometrics::iv_2sls_into(
+    match qualia_specialized_libs::computational_economics::econometrics::iv_2sls_into(
         &x, &z, &y, n_obs, n_reg, n_instr, &mut beta,
     ) {
         Ok(r2) => Ok(args::record([
@@ -511,7 +511,7 @@ pub fn econ_logistic_mle(args: &Value, span: Span) -> Result<Value, Diagnostic> 
     let max_iter = args::rec_u64(args, "max_iter").unwrap_or(100) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-6);
     let mut beta = vec![0.0; n_reg];
-    match crate::specialized_libs::computational_economics::econometrics::logistic_mle_into(
+    match qualia_specialized_libs::computational_economics::econometrics::logistic_mle_into(
         &x, &y, n_obs, n_reg, max_iter, tolerance, &mut beta,
     ) {
         Ok(_) => Ok(args::record([(

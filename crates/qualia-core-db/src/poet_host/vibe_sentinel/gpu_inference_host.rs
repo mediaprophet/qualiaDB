@@ -1,7 +1,7 @@
 //! Real WGSL Forge / wgpu Compute Provider Adapter and Governed Per-Token Inference Session (`VS03-12`).
 //!
 //! Connects VibeScript 0.03 extension dispatch to:
-//! 1. `crate::wgsl_forge::execute::WgpuComputeContext` + `BuiltinKernel::AffineF32` with mandatory
+//! 1. `etalon_wgsl_forge::numerical::execute::WgpuComputeContext` + `BuiltinKernel::AffineF32` with mandatory
 //!    transient GPU buffer reclamation (`clear_transient_allocations()`), and
 //! 2. Per-token governed inference (`GovernedInferenceProvider` / `decode::governed_token_step`)
 //!    with full staged `NQuin` and KV-state rollback if any token step is denied, revoked mid-stream,
@@ -131,7 +131,7 @@ pub fn execute_wgpu_forge_affine_f32_with_cleanup(
 
     #[cfg(all(not(target_arch = "wasm32"), feature = "wgsl-forge"))]
     {
-        use crate::wgsl_forge::execute::{
+        use etalon_wgsl_forge::numerical::execute::{
             BindingUsage, QualiaCompute, WgpuComputeContext, WgpuPipeline,
         };
         use crate::wgsl_forge::{

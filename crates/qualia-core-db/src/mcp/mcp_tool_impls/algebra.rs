@@ -187,7 +187,7 @@ pub fn algebra_matrix_analyze(args: &[u8]) -> Result<String, McpSystemError> {
 
 /// MCP tool: dispatches a CAS operation.
 pub fn cas(args: &[u8]) -> Result<String, McpSystemError> {
-    use crate::specialized_libs::symbolic_algebra as sym;
+    use qualia_specialized_libs::symbolic_algebra as sym;
     let v = parse_tool_args(args)?;
     let op = json_str(&v, "op", "simplify");
     match op {

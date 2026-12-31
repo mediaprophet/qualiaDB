@@ -5,7 +5,7 @@
 //! `roots`, `solve_linear_system`, and `expr_citation_hash`.
 
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra as sa;
 use crate::specialized_libs::symbolic_assumptions::{Assumptions, Sign};
 use crate::specialized_libs::symbolic_solve::{
     real_roots as real_roots_fn, roots as complex_roots, solve_linear_system as lin_solve,

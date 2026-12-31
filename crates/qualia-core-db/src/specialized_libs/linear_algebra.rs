@@ -1345,12 +1345,12 @@ impl LinearAlgebraLibrary {
 
 /// Complex / quadratic / polynomial-root algebra now lives in the engine
 /// (`solvers::polynomial`); re-exported here so the silo's API is unchanged.
-pub use crate::solvers::polynomial::{Complex, QuadraticRoots};
+pub use qualia_specialized_libs::polynomial::{Complex, QuadraticRoots};
 
 /// Solve `a·x² + b·x + c = 0` over the reals — thin facade over the engine
 /// `solvers::polynomial::solve_quadratic` (maps the engine error to this lib's type).
 pub fn solve_quadratic(a: f64, b: f64, c: f64) -> Result<QuadraticRoots, LinearAlgebraError> {
-    crate::solvers::polynomial::solve_quadratic(a, b, c).map_err(|_| {
+    qualia_specialized_libs::polynomial::solve_quadratic(a, b, c).map_err(|_| {
         LinearAlgebraError::ComputationError("invalid quadratic coefficients".to_string())
     })
 }
@@ -1358,7 +1358,7 @@ pub fn solve_quadratic(a: f64, b: f64, c: f64) -> Result<QuadraticRoots, LinearA
 /// Find all complex roots of a real polynomial — thin facade over the engine
 /// `solvers::polynomial::polynomial_roots` (Durand–Kerner).
 pub fn polynomial_roots(coeffs: &[f64]) -> Result<Vec<Complex>, LinearAlgebraError> {
-    crate::solvers::polynomial::polynomial_roots(coeffs)
+    qualia_specialized_libs::polynomial::polynomial_roots(coeffs)
         .map_err(|_| LinearAlgebraError::ComputationError("invalid polynomial".to_string()))
 }
 

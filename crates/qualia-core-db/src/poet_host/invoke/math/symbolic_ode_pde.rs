@@ -5,7 +5,7 @@
 //! `integrate_definite`, and `limit_at_infinity`.
 
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra as sa;
 use crate::specialized_libs::symbolic_ode::{
     classify_second_order_pde as classify_pde, solve_first_order_linear_pde as ode_pde1,
     solve_linear_first_order as ode_lin1, solve_linear_second_order as ode_lin2,

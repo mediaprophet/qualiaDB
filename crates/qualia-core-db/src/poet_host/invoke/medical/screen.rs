@@ -1,7 +1,7 @@
 //! Additional medical-computing invoke seams — compound screening.
 
 use super::super::args;
-use crate::specialized_libs::medical_computing as med;
+use qualia_specialized_libs::medical_computing as med;
 use vibe::{Diagnostic, Span, Value};
 
 /// `MedicalComputing.screen_compounds` — rule-based compound screening with

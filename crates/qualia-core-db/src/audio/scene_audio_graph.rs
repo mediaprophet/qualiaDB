@@ -38,7 +38,7 @@ use crate::audio::hrtf::{binaural_from_position, BinauralGains};
 use crate::container_10d::procedural_synthesis::evaluate_smooth_minimum_sdf;
 #[cfg(feature = "gpu-runtime")]
 use crate::render::gpu::holographic::HolographicNodeGpu;
-use crate::render::pga::{sandwich_point, Motor};
+use etalon_render::spatial_math::pga::{sandwich_point, Motor};
 use crate::sonic_token::{SonicEventType, SonicToken, SONIC_MAGIC};
 
 /// Maximum active scene audio emitters processed in the zero-heap audio graph.
@@ -1392,7 +1392,7 @@ mod tests {
     use super::*;
     #[cfg(feature = "gpu-runtime")]
     use crate::render::gpu::HolographicPrimitive;
-    use crate::render::pga::motor_translate;
+    use etalon_render::spatial_math::pga::motor_translate;
 
     #[test]
     fn listener_pose_from_pga_motor_extracts_position_and_basis() {

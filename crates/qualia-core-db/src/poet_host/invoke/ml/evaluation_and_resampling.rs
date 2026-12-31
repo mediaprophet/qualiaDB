@@ -117,12 +117,12 @@ fn statistic_fn(name: &str) -> Box<dyn Fn(&[f64]) -> f64> {
         "median" => Box::new(|d: &[f64]| {
             let mut s = d.to_vec();
             s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-            crate::solvers::statistics::descriptive::median_sorted(&s).unwrap_or(0.0)
+            qualia_specialized_libs::statistics::descriptive::median_sorted(&s).unwrap_or(0.0)
         }),
         "variance" => Box::new(|d: &[f64]| {
-            crate::solvers::statistics::descriptive::variance(d, true).unwrap_or(0.0)
+            qualia_specialized_libs::statistics::descriptive::variance(d, true).unwrap_or(0.0)
         }),
-        _ => Box::new(|d: &[f64]| crate::solvers::statistics::descriptive::mean(d).unwrap_or(0.0)),
+        _ => Box::new(|d: &[f64]| qualia_specialized_libs::statistics::descriptive::mean(d).unwrap_or(0.0)),
     }
 }
 

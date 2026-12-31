@@ -262,7 +262,7 @@ impl UniformBelt {
 mod tests {
     use super::*;
     use crate::specialized_libs::computational_geometry::allocation_counter;
-    use crate::wgsl_forge::execute::{BindingUsage, MemoryTopology, QualiaSlabAllocator};
+    use etalon_wgsl_forge::numerical::execute::{BindingUsage, MemoryTopology, QualiaSlabAllocator};
 
     /// Pure Ring/Sub-allocation Logic Test (No GPU Driver Required).
     /// Tests `QualiaSlabAllocator::allocate_transient` and offset advancing over 1,000 frames

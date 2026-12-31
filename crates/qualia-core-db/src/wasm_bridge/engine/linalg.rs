@@ -2,7 +2,7 @@
 //! linear solve / symmetric & general eigenvalues / SVD / polynomial roots.
 //!
 //! All matrices are row-major `f64`. These call the engine's canonical solvers
-//! (`crate::solvers::linear_algebra::*`, `crate::solvers::polynomial`) — the same
+//! (`crate::solvers::linear_algebra::*`, `qualia_specialized_libs::polynomial`) — the same
 //! code the native `matrix_operation` / `algebra_matrix_analyze` MCP tools use.
 
 #![cfg(target_arch = "wasm32")]
@@ -224,7 +224,7 @@ pub fn la_polynomial_roots_wasm(val: JsValue) -> Result<JsValue, JsValue> {
         coeffs: Vec<f64>,
     }
     let p: In = serde_wasm_bindgen::from_value(val).map_err(jserr)?;
-    let roots = crate::solvers::polynomial::polynomial_roots(&p.coeffs)
+    let roots = qualia_specialized_libs::polynomial::polynomial_roots(&p.coeffs)
         .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
     let out: Vec<Cplx> = roots.iter().map(|r| Cplx { re: r.re, im: r.im }).collect();
     #[derive(Serialize)]

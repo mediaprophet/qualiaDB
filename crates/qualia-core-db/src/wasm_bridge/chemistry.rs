@@ -26,13 +26,13 @@ pub struct SmilesParams {
 /// WASM bridge: compute-molecular-descriptors.
 pub fn compute_molecular_descriptors_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     let p: SmilesParams = serde_wasm_bindgen::from_value(val)?;
-    let mol = crate::domains::chemical::organic_chemistry::parse_smiles(&p.smiles);
+    let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(&p.smiles);
     if !mol.is_valid {
         return Err(JsValue::from_str(
             &mol.error.unwrap_or_else(|| "Invalid SMILES".into()),
         ));
     }
-    let d = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
+    let d = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
     #[derive(Serialize)]
     struct Desc {
         molecular_weight: f64,
@@ -69,12 +69,12 @@ pub fn compute_molecular_descriptors_wasm(val: JsValue) -> Result<JsValue, JsVal
 /// WASM bridge: evaluate-lipinski.
 pub fn evaluate_lipinski_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     let p: SmilesParams = serde_wasm_bindgen::from_value(val)?;
-    let mol = crate::domains::chemical::organic_chemistry::parse_smiles(&p.smiles);
-    let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
-    let lip = crate::domains::chemical::organic_chemistry::evaluate_lipinski(&desc);
-    let veb = crate::domains::chemical::organic_chemistry::evaluate_veber(&desc);
-    let gho = crate::domains::chemical::organic_chemistry::evaluate_ghose(&desc);
-    let ega = crate::domains::chemical::organic_chemistry::evaluate_egan(&desc);
+    let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(&p.smiles);
+    let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
+    let lip = qualia_specialized_libs::organic_chemistry::evaluate_lipinski(&desc);
+    let veb = qualia_specialized_libs::organic_chemistry::evaluate_veber(&desc);
+    let gho = qualia_specialized_libs::organic_chemistry::evaluate_ghose(&desc);
+    let ega = qualia_specialized_libs::organic_chemistry::evaluate_egan(&desc);
     #[derive(Serialize)]
     struct Filters {
         lipinski_passes: bool,
@@ -109,14 +109,14 @@ pub fn evaluate_lipinski_wasm(val: JsValue) -> Result<JsValue, JsValue> {
 /// WASM bridge: detect-functional-groups.
 pub fn detect_functional_groups_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     let p: SmilesParams = serde_wasm_bindgen::from_value(val)?;
-    let mol = crate::domains::chemical::organic_chemistry::parse_smiles(&p.smiles);
+    let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(&p.smiles);
     let groups: Vec<String> =
-        crate::domains::chemical::organic_chemistry::detect_functional_groups(&mol)
+        qualia_specialized_libs::organic_chemistry::detect_functional_groups(&mol)
             .iter()
             .map(|g| format!("{:?}", g))
             .collect();
     let pkas: Vec<(String, f64, bool)> =
-        crate::domains::chemical::organic_chemistry::estimate_pka(&mol)
+        qualia_specialized_libs::organic_chemistry::estimate_pka(&mol)
             .iter()
             .map(|p| (format!("{:?}", p.group), p.pka, p.is_acid))
             .collect();
@@ -155,19 +155,19 @@ pub fn compute_reaction_metrics_wasm(val: JsValue) -> Result<JsValue, JsValue> {
         .reactant_smiles
         .iter()
         .map(|s| {
-            let mol = crate::domains::chemical::organic_chemistry::parse_smiles(s);
-            crate::domains::chemical::organic_chemistry::exact_molecular_weight(&mol)
+            let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(s);
+            qualia_specialized_libs::organic_chemistry::exact_molecular_weight(&mol)
         })
         .collect();
-    let product_mol = crate::domains::chemical::organic_chemistry::parse_smiles(&p.product_smiles);
+    let product_mol = qualia_specialized_libs::organic_chemistry::parse_smiles(&p.product_smiles);
     let product_mw =
-        crate::domains::chemical::organic_chemistry::exact_molecular_weight(&product_mol);
-    let ae = crate::domains::chemical::organic_chemistry::atom_economy(&reactant_mws, product_mw);
-    let ef = crate::domains::chemical::organic_chemistry::e_factor(
+        qualia_specialized_libs::organic_chemistry::exact_molecular_weight(&product_mol);
+    let ae = qualia_specialized_libs::organic_chemistry::atom_economy(&reactant_mws, product_mw);
+    let ef = qualia_specialized_libs::organic_chemistry::e_factor(
         reactant_mws.iter().sum::<f64>() + p.solvent_kg - p.product_kg,
         p.product_kg,
     );
-    let gm = crate::domains::chemical::organic_chemistry::green_metrics(
+    let gm = qualia_specialized_libs::organic_chemistry::green_metrics(
         &reactant_mws,
         product_mw,
         &[],
@@ -199,21 +199,21 @@ pub fn compute_reaction_metrics_wasm(val: JsValue) -> Result<JsValue, JsValue> {
 /// WASM bridge: compute-thermochemistry.
 pub fn compute_thermochemistry_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     let p: ThermochemParams = serde_wasm_bindgen::from_value(val)?;
-    let dg = crate::domains::chemical::organic_chemistry::gibbs_free_energy(
+    let dg = qualia_specialized_libs::organic_chemistry::gibbs_free_energy(
         p.delta_h_j_mol,
         p.delta_s_j_mol_k,
         p.temp_k,
     );
-    let k_eq = crate::domains::chemical::organic_chemistry::equilibrium_constant(dg, p.temp_k);
+    let k_eq = qualia_specialized_libs::organic_chemistry::equilibrium_constant(dg, p.temp_k);
     let ph = p.pka.map(|pka| {
-        crate::domains::chemical::organic_chemistry::henderson_hasselbalch(
+        qualia_specialized_libs::organic_chemistry::henderson_hasselbalch(
             pka,
             p.conc_base.unwrap_or(1.0),
             p.conc_acid.unwrap_or(1.0),
         )
     });
     let k_rate = p.activation_energy_j_mol.map(|ea| {
-        crate::domains::chemical::organic_chemistry::arrhenius_rate(
+        qualia_specialized_libs::organic_chemistry::arrhenius_rate(
             p.pre_exponential_a.unwrap_or(1e13),
             ea,
             p.temp_k,

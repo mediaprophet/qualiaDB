@@ -948,7 +948,7 @@ pub mod swarm {
 
         /// Parses `smiles`, runs ground-state DFT, returns the energy as a packed-float quin.
         pub fn execute_quantum_chemistry(&self, smiles: &str) -> Option<crate::NQuin> {
-            let mol = crate::domains::chemical::organic_chemistry::parse_smiles(smiles);
+            let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(smiles);
             let mut dft = crate::quantum_dft::ElectronDensity::new(mol.atoms.len().max(1));
 
             let mut quins = Vec::new();

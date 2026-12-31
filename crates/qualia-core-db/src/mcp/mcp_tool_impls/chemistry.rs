@@ -129,7 +129,7 @@ pub fn chemical_analysis(args: &[u8]) -> Result<String, McpSystemError> {
     }
 
     let molecule = if let Some(smiles) = v.get("smiles").and_then(Value::as_str) {
-        use crate::domains::chemical::organic_chemistry::{compute_descriptors, parse_smiles};
+        use qualia_specialized_libs::organic_chemistry::{compute_descriptors, parse_smiles};
         let mol = parse_smiles(smiles);
         let desc = compute_descriptors(&mol);
         Molecule {
@@ -196,7 +196,7 @@ pub fn chemical_analysis(args: &[u8]) -> Result<String, McpSystemError> {
 
 /// MCP tool: dispatches chemical-descriptor computation.
 pub fn chemical_descriptors(args: &[u8]) -> Result<String, McpSystemError> {
-    use crate::domains::chemical::organic_chemistry::{compute_descriptors, parse_smiles};
+    use qualia_specialized_libs::organic_chemistry::{compute_descriptors, parse_smiles};
 
     let v = parse_tool_args(args)?;
     let smiles = v

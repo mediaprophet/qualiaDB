@@ -374,11 +374,11 @@ pub fn calculate_welfare_metrics_wasm(val: JsValue) -> Result<JsValue, JsValue> 
     }
 
     let gini =
-        crate::specialized_libs::computational_economics::welfare::gini_coefficient(&p.incomes)
+        qualia_specialized_libs::computational_economics::welfare::gini_coefficient(&p.incomes)
             .map_err(|e| JsValue::from_str(&format!("gini calculation error: {e:?}")))?;
 
     let eps = p.epsilon.unwrap_or(0.5);
-    let atkinson = crate::specialized_libs::computational_economics::welfare::atkinson_inequality(
+    let atkinson = qualia_specialized_libs::computational_economics::welfare::atkinson_inequality(
         &p.incomes, eps,
     )
     .ok();
@@ -466,7 +466,7 @@ pub fn calculate_leontief_multipliers_wasm(val: JsValue) -> Result<JsValue, JsVa
     }
 
     let mut inv = vec![0.0f64; n * n];
-    crate::specialized_libs::computational_economics::input_output::leontief_inverse_into(
+    qualia_specialized_libs::computational_economics::input_output::leontief_inverse_into(
         &p.technical_matrix[..n * n],
         n,
         1000,

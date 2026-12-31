@@ -536,7 +536,7 @@ async fn tensor_slice_handler(
         build_tensor_slice_bytes, verify_tensor_slice_signature, TensorSliceAuthError,
         TensorSliceError, TensorSliceLane, TensorSliceRequest, DEFAULT_SLICE_MAX_NODES,
     };
-    use crate::render::telemetry::{STANDPOINT_DID, STANDPOINT_VAULT};
+    use etalon_render::spatial_math::telemetry::{STANDPOINT_DID, STANDPOINT_VAULT};
     use crate::tensor::buffer_export::tensor_node_count;
 
     let max_nodes = header_parse_u32(&headers, "x-qualia-max-nodes")
@@ -1526,7 +1526,7 @@ struct TelemetryIngestRequest {
     /// Source device identifier (e.g. "phone-abc123", "browser-tab-1")
     source: String,
     /// The telemetry data from the external device
-    telemetry: crate::render::telemetry::SystemTelemetry,
+    telemetry: etalon_render::spatial_math::telemetry::SystemTelemetry,
 }
 
 /// `POST /manifest` — accept and store a new volume manifest

@@ -1,6 +1,6 @@
 //! Exact / arbitrary-precision arithmetic exports (`exact_*`).
 //!
-//! Wraps the engine's wasm-clean exact math (`crate::solvers::exact::{BigInt,
+//! Wraps the engine's wasm-clean exact math (`qualia_specialized_libs::solvers_exact::{BigInt,
 //! BigRational}`). Same code the native MCP tools and the `solvers::exact` unit
 //! tests exercise — a real big-integer (sign + little-endian `u32` limbs,
 //! schoolbook multiply, Knuth long division) and an always-reduced rational over
@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use super::jserr;
 #[cfg(target_arch = "wasm32")]
-use crate::solvers::exact::{BigInt, BigRational};
+use qualia_specialized_libs::solvers_exact::{BigInt, BigRational};
 
 // ── Zero-heap 256-bit stack-limb exact cubic verification (Q42-08) ───────────
 

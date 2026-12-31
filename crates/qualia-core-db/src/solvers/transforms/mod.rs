@@ -5,7 +5,7 @@
 //!   an opt-in f32 fast path that uses the WGSL forge FFT when an accelerator is
 //!   present (for spectral callers that accept f32 precision).
 //! * [`laplace`] — numerical Laplace transform by quadrature (general), plus a symbolic
-//!   table transform over the CAS [`Expr`](crate::specialized_libs::symbolic_algebra::Expr)
+//!   table transform over the CAS [`Expr`](qualia_specialized_libs::symbolic_algebra::Expr)
 //!   for the cases the current expression algebra can represent (constants, powers `tⁿ`,
 //!   and their linear combinations) — fail-closed on the rest.
 //! * [`ztransform`] — Z-transform of a finite sequence + the standard closed forms.

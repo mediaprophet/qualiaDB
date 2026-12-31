@@ -13,7 +13,7 @@ pub fn econ_prospect_value(args: &Value, span: Span) -> Result<Value, Diagnostic
     let alpha = args::rec_f64(args, "alpha").unwrap_or(0.88);
     let beta = args::rec_f64(args, "beta").unwrap_or(0.88);
     let lambda = args::rec_f64(args, "lambda").unwrap_or(2.25);
-    match crate::specialized_libs::computational_economics::behavioral::prospect_value(
+    match qualia_specialized_libs::computational_economics::behavioral::prospect_value(
         x, alpha, beta, lambda,
     ) {
         Ok(v) => Ok(args::record([("value", Value::F64(v))])),
@@ -26,7 +26,7 @@ pub fn econ_probability_weight(args: &Value, span: Span) -> Result<Value, Diagno
     let p = args::rec_f64(args, "p")
         .ok_or_else(|| args::bad(span, "Econ.probability_weight needs p"))?;
     let gamma = args::rec_f64(args, "gamma").unwrap_or(0.65);
-    match crate::specialized_libs::computational_economics::behavioral::probability_weight(p, gamma)
+    match qualia_specialized_libs::computational_economics::behavioral::probability_weight(p, gamma)
     {
         Ok(w) => Ok(args::record([("weight", Value::F64(w))])),
         Err(e) => Err(args::bad(span, format!("probability_weight: {e:?}"))),
@@ -39,7 +39,7 @@ pub fn econ_hyperbolic_discount(args: &Value, span: Span) -> Result<Value, Diagn
         .ok_or_else(|| args::bad(span, "Econ.hyperbolic_discount needs t"))? as u32;
     let beta = args::rec_f64(args, "beta").unwrap_or(0.7);
     let delta = args::rec_f64(args, "delta").unwrap_or(0.99);
-    match crate::specialized_libs::computational_economics::behavioral::hyperbolic_discount(
+    match qualia_specialized_libs::computational_economics::behavioral::hyperbolic_discount(
         t, beta, delta,
     ) {
         Ok(d) => Ok(args::record([("discount", Value::F64(d))])),
@@ -52,7 +52,7 @@ pub fn econ_endowment_effect(args: &Value, span: Span) -> Result<Value, Diagnost
     let wtp = args::rec_f64(args, "wtp")
         .ok_or_else(|| args::bad(span, "Econ.endowment_effect needs wtp"))?;
     let lambda = args::rec_f64(args, "lambda").unwrap_or(2.25);
-    match crate::specialized_libs::computational_economics::behavioral::endowment_effect_wta(
+    match qualia_specialized_libs::computational_economics::behavioral::endowment_effect_wta(
         wtp, lambda,
     ) {
         Ok(wta) => Ok(args::record([("wta", Value::F64(wta))])),
@@ -74,7 +74,7 @@ pub fn econ_mixed_nash_2x2(args: &Value, span: Span) -> Result<Value, Diagnostic
             "Econ.mixed_nash_2x2: matrices need 4 values each",
         ));
     }
-    match crate::specialized_libs::computational_economics::game_theory::mixed_nash_2x2(&a, &b) {
+    match qualia_specialized_libs::computational_economics::game_theory::mixed_nash_2x2(&a, &b) {
         Ok((p_row, p_col, exp_row, exp_col)) => Ok(args::record([
             ("row_player_p", Value::F64(p_row)),
             ("col_player_q", Value::F64(p_col)),
@@ -95,7 +95,7 @@ pub fn econ_cournot_duopoly(args: &Value, span: Span) -> Result<Value, Diagnosti
         .ok_or_else(|| args::bad(span, "Econ.cournot_duopoly needs cost_1"))?;
     let c2 = args::rec_f64(args, "cost_2")
         .ok_or_else(|| args::bad(span, "Econ.cournot_duopoly needs cost_2"))?;
-    match crate::specialized_libs::computational_economics::game_theory::cournot_duopoly(
+    match qualia_specialized_libs::computational_economics::game_theory::cournot_duopoly(
         a, b, c1, c2,
     ) {
         Ok((q1, q2, price)) => Ok(args::record([
@@ -113,7 +113,7 @@ pub fn econ_bertrand_duopoly(args: &Value, span: Span) -> Result<Value, Diagnost
         .ok_or_else(|| args::bad(span, "Econ.bertrand_duopoly needs cost_1"))?;
     let c2 = args::rec_f64(args, "cost_2")
         .ok_or_else(|| args::bad(span, "Econ.bertrand_duopoly needs cost_2"))?;
-    match crate::specialized_libs::computational_economics::game_theory::bertrand_duopoly(c1, c2) {
+    match qualia_specialized_libs::computational_economics::game_theory::bertrand_duopoly(c1, c2) {
         Ok((p1, p2)) => Ok(args::record([
             ("price_1", Value::F64(p1)),
             ("price_2", Value::F64(p2)),
@@ -132,7 +132,7 @@ pub fn econ_stackelberg_duopoly(args: &Value, span: Span) -> Result<Value, Diagn
         .ok_or_else(|| args::bad(span, "Econ.stackelberg_duopoly needs cost_leader"))?;
     let c2 = args::rec_f64(args, "cost_follower")
         .ok_or_else(|| args::bad(span, "Econ.stackelberg_duopoly needs cost_follower"))?;
-    match crate::specialized_libs::computational_economics::game_theory::stackelberg_duopoly(
+    match qualia_specialized_libs::computational_economics::game_theory::stackelberg_duopoly(
         a, b, c1, c2,
     ) {
         Ok((q1, q2, price)) => Ok(args::record([
@@ -152,7 +152,7 @@ pub fn econ_check_ir(args: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "Econ.check_ir needs valuations"))?;
     let payments = args::rec_f64_list(args, "payments")
         .ok_or_else(|| args::bad(span, "Econ.check_ir needs payments"))?;
-    match crate::specialized_libs::computational_economics::mechanism::check_individual_rationality(
+    match qualia_specialized_libs::computational_economics::mechanism::check_individual_rationality(
         &valuations,
         &payments,
     ) {
@@ -165,7 +165,7 @@ pub fn econ_check_ir(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 pub fn econ_check_budget_balance(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let payments = args::rec_f64_list(args, "payments")
         .ok_or_else(|| args::bad(span, "Econ.check_budget_balance needs payments"))?;
-    match crate::specialized_libs::computational_economics::mechanism::check_budget_balance(
+    match qualia_specialized_libs::computational_economics::mechanism::check_budget_balance(
         &payments,
     ) {
         Ok((balanced, surplus)) => Ok(args::record([
@@ -197,7 +197,7 @@ pub fn econ_bellman_update(args: &Value, span: Span) -> Result<Value, Diagnostic
     let state = args::rec_u64(args, "state")
         .ok_or_else(|| args::bad(span, "Econ.bellman_update needs state"))?
         as usize;
-    match crate::specialized_libs::computational_economics::dynamic_programming::bellman_update(
+    match qualia_specialized_libs::computational_economics::dynamic_programming::bellman_update(
         &rewards,
         &transitions,
         discount,
@@ -219,7 +219,7 @@ pub fn econ_present_biased_utility(args: &Value, span: Span) -> Result<Value, Di
         .ok_or_else(|| args::bad(span, "Econ.present_biased_utility needs utilities"))?;
     let beta = args::rec_f64(args, "beta").unwrap_or(0.7);
     let delta = args::rec_f64(args, "delta").unwrap_or(0.99);
-    match crate::specialized_libs::computational_economics::behavioral::present_biased_utility(
+    match qualia_specialized_libs::computational_economics::behavioral::present_biased_utility(
         &utilities, beta, delta,
     ) {
         Ok(u) => Ok(args::record([("utility", Value::F64(u))])),
@@ -236,7 +236,7 @@ pub fn econ_reference_dependent_utility(args: &Value, span: Span) -> Result<Valu
     let alpha = args::rec_f64(args, "alpha").unwrap_or(0.88);
     let beta = args::rec_f64(args, "beta").unwrap_or(0.88);
     let lambda = args::rec_f64(args, "lambda").unwrap_or(2.25);
-    match crate::specialized_libs::computational_economics::behavioral::reference_dependent_utility(
+    match qualia_specialized_libs::computational_economics::behavioral::reference_dependent_utility(
         x, r, alpha, beta, lambda,
     ) {
         Ok(u) => Ok(args::record([("utility", Value::F64(u))])),
@@ -262,7 +262,7 @@ pub fn econ_pure_nash_equilibria(args: &Value, span: Span) -> Result<Value, Diag
         .ok_or_else(|| args::bad(span, "Econ.pure_nash_equilibria needs n_col"))?
         as usize;
     let mut out: Vec<(usize, usize)> = vec![(0, 0); n_row * n_col];
-    match crate::specialized_libs::computational_economics::game_theory::pure_nash_equilibria_into(
+    match qualia_specialized_libs::computational_economics::game_theory::pure_nash_equilibria_into(
         &row, &col, n_row, n_col, &mut out,
     ) {
         Ok(count) => {
@@ -291,7 +291,7 @@ pub fn econ_repeated_game_payoff(args: &Value, span: Span) -> Result<Value, Diag
     let discount = args::rec_f64(args, "discount")
         .ok_or_else(|| args::bad(span, "Econ.repeated_game_payoff needs discount"))?;
     let n_rounds = args::rec_u64(args, "n_rounds").unwrap_or(stage_payoffs.len() as u64) as usize;
-    match crate::specialized_libs::computational_economics::game_theory::repeated_game_payoff(
+    match qualia_specialized_libs::computational_economics::game_theory::repeated_game_payoff(
         &stage_payoffs,
         discount,
         n_rounds,
@@ -311,7 +311,7 @@ pub fn econ_bertrand_with_demand(args: &Value, span: Span) -> Result<Value, Diag
         .ok_or_else(|| args::bad(span, "Econ.bertrand_with_demand needs cost_1"))?;
     let c2 = args::rec_f64(args, "cost_2")
         .ok_or_else(|| args::bad(span, "Econ.bertrand_with_demand needs cost_2"))?;
-    match crate::specialized_libs::computational_economics::game_theory::bertrand_duopoly_with_demand(a, b, c1, c2) {
+    match qualia_specialized_libs::computational_economics::game_theory::bertrand_duopoly_with_demand(a, b, c1, c2) {
         Ok((price, quantity)) => Ok(args::record([
             ("price", Value::F64(price)),
             ("quantity", Value::F64(quantity)),
@@ -328,7 +328,7 @@ pub fn econ_vcg_payment(args: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "Econ.vcg_payment needs valuations"))?;
     let n_agents = valuations.len();
     let mut out = vec![0.0; n_agents];
-    match crate::specialized_libs::computational_economics::mechanism::vickrey_clarke_groves_payment_into(&valuations, &mut out) {
+    match qualia_specialized_libs::computational_economics::mechanism::vickrey_clarke_groves_payment_into(&valuations, &mut out) {
         Ok(total_revenue) => Ok(args::record([
             ("payments", Value::List(out.iter().map(|v| Value::F64(*v)).collect())),
             ("total_revenue", Value::F64(total_revenue)),
@@ -345,7 +345,7 @@ pub fn econ_strategy_proofness(args: &Value, span: Span) -> Result<Value, Diagno
         .ok_or_else(|| args::bad(span, "Econ.strategy_proofness needs allocation (2x2 bools)"))?;
     let payments = args::rec_f64_list(args, "payments")
         .ok_or_else(|| args::bad(span, "Econ.strategy_proofness needs payments (2x2)"))?;
-    match crate::specialized_libs::computational_economics::mechanism::check_strategy_proofness_2x2(
+    match qualia_specialized_libs::computational_economics::mechanism::check_strategy_proofness_2x2(
         &valuations,
         &allocation,
         &payments,
@@ -375,7 +375,7 @@ pub fn econ_value_iteration(args: &Value, span: Span) -> Result<Value, Diagnosti
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-6);
     let mut values = vec![0.0; n_states];
     let mut policy = vec![0u32; n_states];
-    match crate::specialized_libs::computational_economics::dynamic_programming::value_iteration_into(&rewards, &transitions, discount, n_states, n_actions, max_iter, tolerance, &mut values, &mut policy) {
+    match qualia_specialized_libs::computational_economics::dynamic_programming::value_iteration_into(&rewards, &transitions, discount, n_states, n_actions, max_iter, tolerance, &mut values, &mut policy) {
         Ok(_) => Ok(args::record([
             ("values", Value::List(values.iter().map(|v| Value::F64(*v)).collect())),
             ("policy", Value::List(policy.iter().map(|v| Value::U64(*v as u64)).collect())),

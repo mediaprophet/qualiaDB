@@ -1,7 +1,7 @@
 //! Black–Scholes — `specialized_libs::computational_economics::derivatives`.
 
 use super::super::args;
-use crate::specialized_libs::computational_economics::derivatives::{
+use qualia_specialized_libs::computational_economics::derivatives::{
     black_scholes_price_and_greeks, OptionKind,
 };
 use vibe::{Diagnostic, Span, Value};

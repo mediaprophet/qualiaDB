@@ -38,10 +38,10 @@ pub fn try_resize_nearest_shared_gpu(
     w_out: usize,
     out: &mut [f32],
 ) -> Result<VisionComputeReport, VisionError> {
-    use crate::wgsl_forge::execute::WgpuComputeContext;
+    use etalon_wgsl_forge::numerical::execute::WgpuComputeContext;
     use crate::wgsl_forge::graph_ops::executor::ForgeGraphExecutor;
-    use crate::wgsl_forge::ir::graph::{ComputeGraph, DType, OpNode, Shape, TensorRef};
-    use crate::wgsl_forge::schedule::Schedule;
+    use etalon_wgsl_forge::numerical::ir::graph::{ComputeGraph, DType, OpNode, Shape, TensorRef};
+    use etalon_wgsl_forge::numerical::schedule::Schedule;
 
     /// Per-slab capacity for the vision resize executor (matches `ForgeGraphExecutor`'s default).
     const EXEC_CAPACITY: usize = 64 << 20;

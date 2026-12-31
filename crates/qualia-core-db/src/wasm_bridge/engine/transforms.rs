@@ -270,7 +270,7 @@ pub fn xform_laplace_numeric(val: JsValue) -> Result<JsValue, JsValue> {
 /// Input `{ terms:[{coeff, power}, ..], s? }`. Output `{ expr, value? }`.
 #[wasm_bindgen]
 pub fn xform_laplace_table(val: JsValue) -> Result<JsValue, JsValue> {
-    use crate::specialized_libs::symbolic_algebra::{add, c, mul, pow, var, Expr};
+    use qualia_specialized_libs::symbolic_algebra::{add, c, mul, pow, var, Expr};
     use std::collections::HashMap;
 
     #[derive(Deserialize)]

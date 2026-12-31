@@ -356,7 +356,7 @@ pub fn scene_ik_ccd(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 /// Takes `current` (f64), `target` (f64), `velocity` (f64),
 /// `smooth_time` (f64), `max_speed` (f64), and `delta_time` (f64).
 pub fn scene_smooth_damp(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::render::scene_graph::smooth_damp;
+    use etalon_render::spatial_math::scene_graph::smooth_damp;
 
     let current = args::rec_f64(args, "current")
         .ok_or_else(|| args::bad(span, "Scene.smooth_damp needs current"))?

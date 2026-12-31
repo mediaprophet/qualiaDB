@@ -574,7 +574,7 @@ pub fn execute_vm_frame(
                     }
                     2 => {
                         // Simple fixed income: price a par bond using object bits as rough params
-                        use crate::specialized_libs::computational_economics::fixed_income::coupon_bond_price;
+                        use qualia_specialized_libs::computational_economics::fixed_income::coupon_bond_price;
                         let face = 100.0;
                         let c = ((frame.object_reg >> 8) & 0xFF) as f64 * 0.001; // coupon rate rough
                         let y = 0.05;
@@ -586,7 +586,7 @@ pub fn execute_vm_frame(
                     _ => {
                         // Fallback to GBM step via time_series
                         let mut path = [0.0f64; 8];
-                        let _ = crate::specialized_libs::computational_economics::time_series::gbm_simulate_into(100.0, 0.05, 0.2, 1.0, 8, 42, &mut path);
+                        let _ = qualia_specialized_libs::computational_economics::time_series::gbm_simulate_into(100.0, 0.05, 0.2, 1.0, 8, 42, &mut path);
                         let last = path[7];
                         vm_log!("[Webizen] NativeEconomics[GBM]. S_T: {:.2}", last);
                         frame.object_reg = last.to_bits();
@@ -857,7 +857,7 @@ pub fn execute_vm_frame(
                 // In production the SMILES string is retrieved from the lexicon by object_reg hash.
                 // Demo path: validate a demonstration SMILES.
                 let demo = "CC(=O)Oc1ccccc1C(=O)O"; // aspirin
-                let r = crate::domains::chemical::organic_chemistry::validate_smiles(demo);
+                let r = qualia_specialized_libs::organic_chemistry::validate_smiles(demo);
                 vm_log!(
                     "[Webizen] NativeSmilesValidation: valid={} atoms={}",
                     r.is_valid,
@@ -869,7 +869,7 @@ pub fn execute_vm_frame(
             }
             SlgOpcode::NativeInchiValidation => {
                 let demo = "InChI=1S/C9H8O4/c1-6(10)13-8-5-3-2-4-7(8)9(11)12/h2-5H,1H3,(H,11,12)";
-                let r = crate::domains::chemical::organic_chemistry::validate_inchi(demo);
+                let r = qualia_specialized_libs::organic_chemistry::validate_inchi(demo);
                 vm_log!(
                     "[Webizen] NativeInchiValidation: valid={} layers={}",
                     r.is_valid,
@@ -881,10 +881,10 @@ pub fn execute_vm_frame(
             }
             SlgOpcode::NativeMolecularWeight(max_mw_bits) => {
                 let max_mw = f64::from_bits(max_mw_bits);
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let mw = crate::domains::chemical::organic_chemistry::exact_molecular_weight(&mol);
+                let mw = qualia_specialized_libs::organic_chemistry::exact_molecular_weight(&mol);
                 vm_log!(
                     "[Webizen] NativeMolecularWeight: {:.2} Da (max allowed {:.1})",
                     mw,
@@ -896,31 +896,31 @@ pub fn execute_vm_frame(
             }
             SlgOpcode::NativeLogP(max_bits) => {
                 let max_logp = max_bits as f64 / 100.0;
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let logp = crate::domains::chemical::organic_chemistry::compute_logp(&mol);
+                let logp = qualia_specialized_libs::organic_chemistry::compute_logp(&mol);
                 vm_log!("[Webizen] NativeLogP: {:.2} (max {:.2})", logp, max_logp);
                 if max_logp > 0.0 && logp > max_logp {
                     return None;
                 }
             }
             SlgOpcode::NativeTPSA(max_tpsa) => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let tpsa = crate::domains::chemical::organic_chemistry::compute_tpsa(&mol);
+                let tpsa = qualia_specialized_libs::organic_chemistry::compute_tpsa(&mol);
                 vm_log!("[Webizen] NativeTPSA: {:.1} Å² (max {})", tpsa, max_tpsa);
                 if max_tpsa > 0 && tpsa > max_tpsa as f64 {
                     return None;
                 }
             }
             SlgOpcode::NativeLipinskiFilter => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
-                let r = crate::domains::chemical::organic_chemistry::evaluate_lipinski(&desc);
+                let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
+                let r = qualia_specialized_libs::organic_chemistry::evaluate_lipinski(&desc);
                 vm_log!(
                     "[Webizen] NativeLipinskiFilter: passes={} violations={}",
                     r.passes,
@@ -931,43 +931,43 @@ pub fn execute_vm_frame(
                 }
             }
             SlgOpcode::NativeVeberFilter => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
-                let r = crate::domains::chemical::organic_chemistry::evaluate_veber(&desc);
+                let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
+                let r = qualia_specialized_libs::organic_chemistry::evaluate_veber(&desc);
                 vm_log!("[Webizen] NativeVeberFilter: passes={}", r.passes);
                 if !r.passes {
                     return None;
                 }
             }
             SlgOpcode::NativeGhoseFilter => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
-                let r = crate::domains::chemical::organic_chemistry::evaluate_ghose(&desc);
+                let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
+                let r = qualia_specialized_libs::organic_chemistry::evaluate_ghose(&desc);
                 vm_log!("[Webizen] NativeGhoseFilter: passes={}", r.passes);
             }
             SlgOpcode::NativeEganFilter => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let desc = crate::domains::chemical::organic_chemistry::compute_descriptors(&mol);
-                let r = crate::domains::chemical::organic_chemistry::evaluate_egan(&desc);
+                let desc = qualia_specialized_libs::organic_chemistry::compute_descriptors(&mol);
+                let r = qualia_specialized_libs::organic_chemistry::evaluate_egan(&desc);
                 vm_log!("[Webizen] NativeEganFilter: passes={}", r.passes);
             }
             SlgOpcode::NativeFunctionalGroups => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
                 let groups =
-                    crate::domains::chemical::organic_chemistry::detect_functional_groups(&mol);
+                    qualia_specialized_libs::organic_chemistry::detect_functional_groups(&mol);
                 vm_log!("[Webizen] NativeFunctionalGroups: {:?}", groups);
             }
             SlgOpcode::NativePkaEstimate => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles("CC(=O)O"); // acetic acid
-                let pkas = crate::domains::chemical::organic_chemistry::estimate_pka(&mol);
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles("CC(=O)O"); // acetic acid
+                let pkas = qualia_specialized_libs::organic_chemistry::estimate_pka(&mol);
                 for p in &pkas {
                     vm_log!(
                         "[Webizen] NativePka: {:?} pKa={:.1} acid={}",
@@ -978,17 +978,17 @@ pub fn execute_vm_frame(
                 }
             }
             SlgOpcode::NativeChiralCenters => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let n = crate::domains::chemical::organic_chemistry::count_chiral_centers(&mol);
+                let n = qualia_specialized_libs::organic_chemistry::count_chiral_centers(&mol);
                 vm_log!("[Webizen] NativeChiralCenters: {}", n);
             }
             SlgOpcode::NativeCircularFingerprint(radius) => {
-                let mol = crate::domains::chemical::organic_chemistry::parse_smiles(
+                let mol = qualia_specialized_libs::organic_chemistry::parse_smiles(
                     "CC(=O)Oc1ccccc1C(=O)O",
                 );
-                let fp = crate::domains::chemical::organic_chemistry::circular_fingerprint(
+                let fp = qualia_specialized_libs::organic_chemistry::circular_fingerprint(
                     &mol,
                     radius as usize,
                 );
@@ -999,7 +999,7 @@ pub fn execute_vm_frame(
                 );
             }
             SlgOpcode::NativeArrhenius(temp_k) => {
-                let k = crate::domains::chemical::organic_chemistry::arrhenius_rate(
+                let k = qualia_specialized_libs::organic_chemistry::arrhenius_rate(
                     1e13,
                     80_000.0,
                     temp_k as f64,
@@ -1007,7 +1007,7 @@ pub fn execute_vm_frame(
                 vm_log!("[Webizen] NativeArrhenius(T={}K): k={:.3e}", temp_k, k);
             }
             SlgOpcode::NativeGibbsEnergy => {
-                let dg = crate::domains::chemical::organic_chemistry::gibbs_free_energy(
+                let dg = qualia_specialized_libs::organic_chemistry::gibbs_free_energy(
                     f64::from_bits(frame.subject_reg),
                     f64::from_bits(frame.predicate_reg),
                     f64::from_bits(frame.object_reg),
@@ -1015,14 +1015,14 @@ pub fn execute_vm_frame(
                 vm_log!("[Webizen] NativeGibbsEnergy: ΔG={:.2} J/mol", dg);
             }
             SlgOpcode::NativeEquilibrium => {
-                let k_eq = crate::domains::chemical::organic_chemistry::equilibrium_constant(
+                let k_eq = qualia_specialized_libs::organic_chemistry::equilibrium_constant(
                     f64::from_bits(frame.subject_reg),
                     f64::from_bits(frame.object_reg),
                 );
                 vm_log!("[Webizen] NativeEquilibrium: K={:.4e}", k_eq);
             }
             SlgOpcode::NativeHendersonHasselbalch => {
-                let ph = crate::domains::chemical::organic_chemistry::henderson_hasselbalch(
+                let ph = qualia_specialized_libs::organic_chemistry::henderson_hasselbalch(
                     f64::from_bits(frame.subject_reg),
                     f64::from_bits(frame.predicate_reg),
                     f64::from_bits(frame.object_reg),
@@ -1032,18 +1032,18 @@ pub fn execute_vm_frame(
             SlgOpcode::NativeAtomEconomy => {
                 let reactants = vec![180.0, 60.0]; // demo
                 let ae =
-                    crate::domains::chemical::organic_chemistry::atom_economy(&reactants, 180.0);
+                    qualia_specialized_libs::organic_chemistry::atom_economy(&reactants, 180.0);
                 vm_log!("[Webizen] NativeAtomEconomy: {:.1}%", ae);
             }
             SlgOpcode::NativeEFactor => {
-                let ef = crate::domains::chemical::organic_chemistry::e_factor(
+                let ef = qualia_specialized_libs::organic_chemistry::e_factor(
                     f64::from_bits(frame.subject_reg),
                     f64::from_bits(frame.object_reg),
                 );
                 vm_log!("[Webizen] NativeEFactor: {:.2} kg waste/kg product", ef);
             }
             SlgOpcode::NativeGreenMetrics => {
-                let gm = crate::domains::chemical::organic_chemistry::green_metrics(
+                let gm = qualia_specialized_libs::organic_chemistry::green_metrics(
                     &[180.0, 60.0],
                     180.0,
                     &[60.0],

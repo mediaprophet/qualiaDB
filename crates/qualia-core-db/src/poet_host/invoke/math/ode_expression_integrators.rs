@@ -3,7 +3,7 @@
 use crate::solvers::calculus::ode_adaptive::{integrate_dopri5, AdaptiveOdeConfig, OdeError};
 use crate::solvers::calculus::ode_advanced::{ruth3_step, verlet_step, yoshida4_step};
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra::{self as sa, Expr};
+use qualia_specialized_libs::symbolic_algebra::{self as sa, Expr};
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

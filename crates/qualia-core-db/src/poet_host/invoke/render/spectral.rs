@@ -5,9 +5,9 @@
 //! operations are deterministic (compile-time CIE 1931 CMF tables).
 
 use super::super::args;
-use crate::render::gamut::gamut_map_clamp;
-use crate::render::spectral_blend::spectral_blend_emf;
-use crate::render::spectral_kernel::{
+use etalon_render::spectral::gamut::gamut_map_clamp;
+use etalon_render::spectral::blend::spectral_blend_emf;
+use etalon_render::spectral::kernel::{
     emf_to_linear_rgb, emf_to_spd, linear_rgb_to_display, spd_to_xyz, Spd, SPD_SAMPLES,
 };
 use vibe::{Diagnostic, Span, Value};
@@ -99,7 +99,7 @@ pub fn gamut_map_fn(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "gamut_map needs { x: f64, y: f64, z: f64 }"))?;
     let y = args::rec_f64(args_v, "y").unwrap_or(1.0);
     let z = args::rec_f64(args_v, "z").unwrap_or(1.0);
-    let mapped = gamut_map_clamp(&crate::render::spectral_kernel::Xyz::new(
+    let mapped = gamut_map_clamp(&etalon_render::spectral::kernel::Xyz::new(
         x as f32, y as f32, z as f32,
     ));
     Ok(args::record([

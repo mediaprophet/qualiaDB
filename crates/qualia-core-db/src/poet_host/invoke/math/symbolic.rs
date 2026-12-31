@@ -1,8 +1,8 @@
 //! Polynomial eval through the CAS `Expr` tree.
 
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra as sa;
-use crate::specialized_libs::symbolic_algebra::{add, c, mul, pow, var, Expr};
+use qualia_specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra::{add, c, mul, pow, var, Expr};
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

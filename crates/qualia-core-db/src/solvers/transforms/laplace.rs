@@ -7,7 +7,7 @@
 //! combinations — and **fails closed** (`NotTransformable`) on anything else rather than
 //! returning a wrong transform.
 
-use crate::specialized_libs::symbolic_algebra::{add, c, div, neg, pow, sub, var, Expr};
+use qualia_specialized_libs::symbolic_algebra::{add, c, div, neg, pow, sub, var, Expr};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaplaceError {
@@ -64,12 +64,12 @@ fn transform(expr: &Expr, t: &str) -> Result<Expr, LaplaceError> {
         Expr::Mul(a, b) => {
             // Scalar · f(t): L is the scalar times L{f}.
             if let Expr::Const(_) = **a {
-                Ok(crate::specialized_libs::symbolic_algebra::mul(
+                Ok(qualia_specialized_libs::symbolic_algebra::mul(
                     (**a).clone(),
                     transform(b, t)?,
                 ))
             } else if let Expr::Const(_) = **b {
-                Ok(crate::specialized_libs::symbolic_algebra::mul(
+                Ok(qualia_specialized_libs::symbolic_algebra::mul(
                     (**b).clone(),
                     transform(a, t)?,
                 ))
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn fails_closed_on_unrepresentable() {
         // sqrt(t) is not in the polynomial table.
-        let e = crate::specialized_libs::symbolic_algebra::sqrt(var("t"));
+        let e = qualia_specialized_libs::symbolic_algebra::sqrt(var("t"));
         assert_eq!(
             laplace_table(&e).unwrap_err(),
             LaplaceError::NotTransformable

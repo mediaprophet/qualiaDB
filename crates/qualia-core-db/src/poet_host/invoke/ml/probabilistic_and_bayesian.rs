@@ -134,7 +134,7 @@ pub fn mcmc_metropolis(args: &Value, span: Span) -> Result<Value, Diagnostic> {
                 .ok_or_else(|| args::bad(span, "mcmc_metropolis mvn needs p"))?
                 as usize;
             let log_density = move |x: &[f64]| {
-                crate::solvers::statistics::distributions::multivariate_normal::log_pdf(
+                qualia_specialized_libs::statistics::distributions::multivariate_normal::log_pdf(
                     x, &mean, &cov, p,
                 )
                 .unwrap_or(f64::NEG_INFINITY)

@@ -5,7 +5,7 @@ use super::closure_solvers::{calc_adaptive_simpson, ode_rk4_integrate};
 use crate::solvers::calculus::grid::{
     detect_simd_width, integrate_simpsons_kahan, integrate_trapezoidal_chunked, ContinuousGrid,
 };
-use crate::specialized_libs::symbolic_algebra;
+use qualia_specialized_libs::symbolic_algebra;
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

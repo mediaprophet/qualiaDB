@@ -636,7 +636,7 @@ impl WasmQ42Session {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub struct WasmSimulationWorld {
-    inner: crate::simulation::fixed_tick::FixedTickWorld<64, 256>,
+    inner: etalon_sim::time::FixedTickWorld<64, 256>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -646,7 +646,7 @@ impl WasmSimulationWorld {
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u64) -> WasmSimulationWorld {
         WasmSimulationWorld {
-            inner: crate::simulation::fixed_tick::FixedTickWorld::new(seed),
+            inner: etalon_sim::time::FixedTickWorld::new(seed),
         }
     }
 
@@ -668,7 +668,7 @@ impl WasmSimulationWorld {
         arg0: i64,
         arg1: i64,
     ) -> Result<(), JsValue> {
-        let cmd = crate::simulation::fixed_tick::SimulationCommand {
+        let cmd = etalon_sim::time::SimulationCommand {
             target_tick,
             sequence,
             actor_did,
@@ -685,10 +685,10 @@ impl WasmSimulationWorld {
     /// Advances the simulation one tick, draining the command queue; returns
     /// the number of receipts produced.
     pub fn step_tick(&mut self) -> usize {
-        let mut receipts = [crate::simulation::fixed_tick::CommandReceipt::Rejected {
+        let mut receipts = [etalon_sim::time::CommandReceipt::Rejected {
             tick: 0,
             command_hash: 0,
-            reason: crate::simulation::fixed_tick::RejectionReason::InvalidTick,
+            reason: etalon_sim::time::RejectionReason::InvalidTick,
         }; 16];
         self.inner.step_tick(&mut receipts)
     }
@@ -740,7 +740,7 @@ impl WasmSimulationWorld {
         width: usize,
         height: usize,
     ) -> Vec<i32> {
-        let mut nav = crate::simulation::navigation::NavigationGrid::<128, 128>::new();
+        let mut nav = etalon_sim::navigation::NavigationGrid::<128, 128>::new();
         nav.width = width.min(128);
         nav.height = height.min(128);
         let copy_len = obstacles.len().min(nav.width * nav.height);
@@ -767,7 +767,7 @@ impl WasmSimulationWorld {
         width: usize,
         height: usize,
     ) -> Vec<i32> {
-        let mut nav = crate::simulation::navigation::NavigationGrid::<128, 128>::new();
+        let mut nav = etalon_sim::navigation::NavigationGrid::<128, 128>::new();
         nav.width = width.min(128);
         nav.height = height.min(128);
         let copy_len = obstacles.len().min(nav.width * nav.height);

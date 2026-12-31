@@ -3,7 +3,7 @@
 //! surface flux) numerically, with the divergence/Green theorems as validation.
 //!
 //! * [`differential`] — symbolic `∇f`, `∇·F`, `∇×F`, `∇²f` built on the CAS
-//!   [`differentiate`](crate::specialized_libs::symbolic_algebra::differentiate);
+//!   [`differentiate`](qualia_specialized_libs::symbolic_algebra::differentiate);
 //!   provenance-bearing operators, not numeric finite differences.
 //! * [`integrals`] — numeric line integral / work and surface flux by quadrature over
 //!   parametric curves/surfaces given as closures.

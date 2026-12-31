@@ -16,7 +16,7 @@ pub fn econ_solow_steady_state(args: &Value, span: Span) -> Result<Value, Diagno
         .ok_or_else(|| args::bad(span, "Econ.solow_steady_state needs depreciation"))?;
     let n = args::rec_f64(args, "population_growth").unwrap_or(0.0);
     let g = args::rec_f64(args, "tech_growth").unwrap_or(0.0);
-    match crate::specialized_libs::computational_economics::macro_models::solow_steady_state(
+    match qualia_specialized_libs::computational_economics::macro_models::solow_steady_state(
         s, alpha, delta, n, g,
     ) {
         Ok((k, y)) => Ok(args::record([
@@ -35,7 +35,7 @@ pub fn econ_ramsey_steady_state(args: &Value, span: Span) -> Result<Value, Diagn
         .ok_or_else(|| args::bad(span, "Econ.ramsey_steady_state needs beta"))?;
     let delta = args::rec_f64(args, "depreciation")
         .ok_or_else(|| args::bad(span, "Econ.ramsey_steady_state needs depreciation"))?;
-    match crate::specialized_libs::computational_economics::macro_models::ramsey_steady_state(
+    match qualia_specialized_libs::computational_economics::macro_models::ramsey_steady_state(
         alpha, beta, delta,
     ) {
         Ok(k) => Ok(args::record([("steady_state_capital", Value::F64(k))])),
@@ -50,7 +50,7 @@ pub fn econ_olg_steady_state(args: &Value, span: Span) -> Result<Value, Diagnost
     let beta = args::rec_f64(args, "beta")
         .ok_or_else(|| args::bad(span, "Econ.olg_steady_state needs beta"))?;
     let n = args::rec_f64(args, "population_growth").unwrap_or(0.0);
-    match crate::specialized_libs::computational_economics::macro_models::olg_steady_state(
+    match qualia_specialized_libs::computational_economics::macro_models::olg_steady_state(
         alpha, beta, n,
     ) {
         Ok((k, c)) => Ok(args::record([
@@ -74,7 +74,7 @@ pub fn econ_gravity_flow(args: &Value, span: Span) -> Result<Value, Diagnostic> 
     let alpha = args::rec_f64(args, "alpha").unwrap_or(1.0);
     let beta = args::rec_f64(args, "beta").unwrap_or(1.0);
     let gamma = args::rec_f64(args, "gamma").unwrap_or(2.0);
-    match crate::specialized_libs::computational_economics::spatial_economics::gravity_flow(
+    match qualia_specialized_libs::computational_economics::spatial_economics::gravity_flow(
         mass_1, mass_2, distance, alpha, beta, gamma,
     ) {
         Ok(flow) => Ok(args::record([("flow", Value::F64(flow))])),
@@ -90,7 +90,7 @@ pub fn econ_morans_i(args: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "Econ.morans_i needs weights"))?;
     let n =
         args::rec_u64(args, "n").ok_or_else(|| args::bad(span, "Econ.morans_i needs n"))? as usize;
-    match crate::specialized_libs::computational_economics::spatial_economics::morans_i(
+    match qualia_specialized_libs::computational_economics::spatial_economics::morans_i(
         &values, &weights, n,
     ) {
         Ok(mi) => Ok(args::record([("morans_i", Value::F64(mi))])),
@@ -110,7 +110,7 @@ pub fn econ_transfer_payment(args: &Value, span: Span) -> Result<Value, Diagnost
         .ok_or_else(|| args::bad(span, "Econ.transfer_payment needs threshold"))?;
     let phaseout_rate = args::rec_f64(args, "phaseout_rate")
         .ok_or_else(|| args::bad(span, "Econ.transfer_payment needs phaseout_rate"))?;
-    match crate::specialized_libs::computational_economics::public_finance::transfer_payment(
+    match qualia_specialized_libs::computational_economics::public_finance::transfer_payment(
         base,
         income,
         threshold,
@@ -128,7 +128,7 @@ pub fn econ_fiscal_multiplier(args: &Value, span: Span) -> Result<Value, Diagnos
     let mpc = args::rec_f64(args, "mpc")
         .ok_or_else(|| args::bad(span, "Econ.fiscal_multiplier needs mpc"))?;
     let leakage_rate = args::rec_f64(args, "leakage_rate").unwrap_or(0.0);
-    match crate::specialized_libs::computational_economics::public_finance::fiscal_multiplier(
+    match qualia_specialized_libs::computational_economics::public_finance::fiscal_multiplier(
         initial_spending,
         mpc,
         leakage_rate,
@@ -146,7 +146,7 @@ pub fn econ_laffer_curve(args: &Value, span: Span) -> Result<Value, Diagnostic> 
         .ok_or_else(|| args::bad(span, "Econ.laffer_curve needs tax_base"))?;
     let elasticity = args::rec_f64(args, "elasticity")
         .ok_or_else(|| args::bad(span, "Econ.laffer_curve needs elasticity"))?;
-    match crate::specialized_libs::computational_economics::public_finance::laffer_curve_revenue(
+    match qualia_specialized_libs::computational_economics::public_finance::laffer_curve_revenue(
         tax_rate, base, elasticity,
     ) {
         Ok(rev) => Ok(args::record([("revenue", Value::F64(rev))])),
@@ -206,7 +206,7 @@ pub fn econ_aggregate_wealth(args: &Value, _span: Span) -> Result<Value, Diagnos
     let min = wealths.iter().copied().fold(f64::INFINITY, f64::min);
     let max = wealths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let gini =
-        crate::specialized_libs::computational_economics::welfare::gini_coefficient(&wealths)
+        qualia_specialized_libs::computational_economics::welfare::gini_coefficient(&wealths)
             .unwrap_or(0.0);
 
     Ok(args::record([
@@ -231,7 +231,7 @@ pub fn econ_total_transport_cost(args: &Value, span: Span) -> Result<Value, Diag
         .ok_or_else(|| args::bad(span, "Econ.total_transport_cost needs distances"))?;
     let n = args::rec_u64(args, "n")
         .ok_or_else(|| args::bad(span, "Econ.total_transport_cost needs n"))? as usize;
-    match crate::specialized_libs::computational_economics::spatial_economics::total_transport_cost(
+    match qualia_specialized_libs::computational_economics::spatial_economics::total_transport_cost(
         &flows, &distances, n,
     ) {
         Ok(total) => Ok(args::record([("total_cost", Value::F64(total))])),
@@ -255,7 +255,7 @@ pub fn econ_ramsey_euler_residual(args: &Value, span: Span) -> Result<Value, Dia
         .ok_or_else(|| args::bad(span, "Econ.ramsey_euler_residual needs delta"))?;
     let sigma = args::rec_f64(args, "sigma").unwrap_or(1.0);
     let residual =
-        crate::specialized_libs::computational_economics::macro_models::ramsey_euler_residual(
+        qualia_specialized_libs::computational_economics::macro_models::ramsey_euler_residual(
             k, k_next, beta, alpha, delta, sigma,
         );
     Ok(args::record([("euler_residual", Value::F64(residual))]))
@@ -279,7 +279,7 @@ pub fn econ_new_keynesian_solve(args: &Value, span: Span) -> Result<Value, Diagn
         .ok_or_else(|| args::bad(span, "Econ.new_keynesian_solve needs rho_r"))?;
     let r_nat = args::rec_f64(args, "r_nat")
         .ok_or_else(|| args::bad(span, "Econ.new_keynesian_solve needs r_nat"))?;
-    match crate::specialized_libs::computational_economics::macro_models::new_keynesian_solve(
+    match qualia_specialized_libs::computational_economics::macro_models::new_keynesian_solve(
         r_prev, beta, kappa, sigma, phi_pi, phi_y, rho_r, r_nat,
     ) {
         Ok((output_gap, inflation, interest_rate)) => Ok(args::record([
@@ -306,7 +306,7 @@ pub fn econ_nearest_facility(args: &Value, span: Span) -> Result<Value, Diagnost
         .ok_or_else(|| args::bad(span, "Econ.nearest_facility needs n_facilities"))?
         as usize;
     let mut out = vec![0usize; n_demands];
-    match crate::specialized_libs::computational_economics::spatial_economics::nearest_facility_into(
+    match qualia_specialized_libs::computational_economics::spatial_economics::nearest_facility_into(
         &demands,
         &facilities,
         n_demands,
@@ -325,7 +325,7 @@ pub fn econ_nearest_facility(args: &Value, span: Span) -> Result<Value, Diagnost
 
 /// VibeScript seam for `Econ.progressive_tax` — validates args and wraps `computational_economics::public_finance::progressive_tax_into`.
 pub fn econ_progressive_tax(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::public_finance::{
+    use qualia_specialized_libs::computational_economics::public_finance::{
         progressive_tax_into, TaxBracket,
     };
     let thresholds = args::rec_f64_list(args, "thresholds")
@@ -374,7 +374,7 @@ pub fn econ_eigenvector_centrality(args: &Value, span: Span) -> Result<Value, Di
     let max_iter = args::rec_u64(args, "max_iter").unwrap_or(100) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-6);
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::network_economics::eigenvector_centrality_into(&adj, n, max_iter, tolerance, &mut out) {
+    match qualia_specialized_libs::computational_economics::network_economics::eigenvector_centrality_into(&adj, n, max_iter, tolerance, &mut out) {
         Ok(_) => Ok(args::record([
             ("centrality", Value::List(out.iter().map(|v| Value::F64(*v)).collect())),
         ])),
@@ -389,7 +389,7 @@ pub fn econ_degree_centrality(args: &Value, span: Span) -> Result<Value, Diagnos
     let n = args::rec_u64(args, "n")
         .ok_or_else(|| args::bad(span, "Econ.degree_centrality needs n"))? as usize;
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::network_economics::degree_centrality_into(&adj, n, &mut out) {
+    match qualia_specialized_libs::computational_economics::network_economics::degree_centrality_into(&adj, n, &mut out) {
         Ok(_) => Ok(args::record([
             ("centrality", Value::List(out.iter().map(|v| Value::F64(*v)).collect())),
         ])),
@@ -408,7 +408,7 @@ pub fn econ_interbank_clearing(args: &Value, span: Span) -> Result<Value, Diagno
     let max_rounds = args::rec_u64(args, "max_rounds").unwrap_or(100) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-6);
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::network_economics::interbank_clearing_into(&exposures, &capital, n, max_rounds, tolerance, &mut out) {
+    match qualia_specialized_libs::computational_economics::network_economics::interbank_clearing_into(&exposures, &capital, n, max_rounds, tolerance, &mut out) {
         Ok(_) => Ok(args::record([
             ("clearing_payments", Value::List(out.iter().map(|v| Value::F64(*v)).collect())),
         ])),
@@ -427,7 +427,7 @@ pub fn econ_leontief_inverse(args: &Value, span: Span) -> Result<Value, Diagnost
     let max_rounds = args::rec_u64(args, "max_rounds").unwrap_or(100) as u32;
     let tolerance = args::rec_f64(args, "tolerance").unwrap_or(1e-9);
     let mut out = vec![0.0; n * n];
-    match crate::specialized_libs::computational_economics::input_output::leontief_inverse_into(
+    match qualia_specialized_libs::computational_economics::input_output::leontief_inverse_into(
         &a, n, max_rounds, tolerance, &mut out,
     ) {
         Ok(_) => Ok(args::record([(
@@ -445,7 +445,7 @@ pub fn econ_output_multipliers(args: &Value, span: Span) -> Result<Value, Diagno
     let n = args::rec_u64(args, "n")
         .ok_or_else(|| args::bad(span, "Econ.output_multipliers needs n"))? as usize;
     let mut out = vec![0.0; n];
-    match crate::specialized_libs::computational_economics::input_output::output_multipliers_from_inverse(&leontief_inv, n, &mut out) {
+    match qualia_specialized_libs::computational_economics::input_output::output_multipliers_from_inverse(&leontief_inv, n, &mut out) {
         Ok(_) => Ok(args::record([
             ("multipliers", Value::List(out.iter().map(|v| Value::F64(*v)).collect())),
         ])),

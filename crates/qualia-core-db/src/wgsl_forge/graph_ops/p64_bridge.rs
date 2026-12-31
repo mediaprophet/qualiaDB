@@ -38,7 +38,7 @@ pub fn read_role(
     let n_elems: usize = dims.iter().map(|&d| d as usize).product::<usize>().max(1);
     let blob = index.blob(data, entry);
     let mut out = vec![0.0f32; n_elems];
-    crate::inference::ggml_quants::dequantize_row_into(blob, entry.dtype as u32, n_elems, &mut out)
+    etalon_model::ggml::dequantize_row_into(blob, entry.dtype as u32, n_elems, &mut out)
         .map_err(|e| format!("p64 bridge dequant role {role} layer {layer}: {e:?}"))?;
     Ok(P64Tensor { data: out, dims })
 }

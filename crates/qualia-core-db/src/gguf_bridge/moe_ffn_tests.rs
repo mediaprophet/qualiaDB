@@ -186,7 +186,7 @@ fn qtensor_engine_dispatches_clustered_moe_operator() {
     let base_up = make_synthetic_q4k_blocks(num_blocks, 42);
     let base_down = make_synthetic_q4k_blocks(num_blocks, 43);
 
-    let anchor = crate::inference::operator_runtime::ClusterAnchor {
+    let anchor = etalon_inference::operator_runtime::ClusterAnchor {
         cluster_id: 0,
         model_dim,
         hidden_dim,
@@ -199,9 +199,9 @@ fn qtensor_engine_dispatches_clustered_moe_operator() {
         expert_down_deltas: vec![None],
     };
 
-    let op = crate::inference::operator_runtime::ClusteredMoEOperator::new(vec![anchor]);
+    let op = etalon_inference::operator_runtime::ClusteredMoEOperator::new(vec![anchor]);
 
-    let routed = [crate::inference::operator_runtime::RoutedExpert {
+    let routed = [etalon_inference::operator_runtime::RoutedExpert {
         expert_id: 0,
         weight: 1.0,
     }];
@@ -223,7 +223,7 @@ fn qtensor_engine_dispatches_clustered_moe_operator() {
     let mut ws_gate = vec![0.0f32; ws_gate_len];
     let mut ws_down = vec![0.0f32; ws_down_len];
 
-    let mut scratch = crate::inference::operator_runtime::ClusteredMoeScratch {
+    let mut scratch = etalon_inference::operator_runtime::ClusteredMoeScratch {
         gate_buf: &mut gb,
         up_buf: &mut ub,
         hidden_buf: &mut hb,

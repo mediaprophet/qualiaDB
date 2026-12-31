@@ -2,7 +2,7 @@
 //! over a caller-supplied knowledge base.
 
 use super::super::args;
-use crate::specialized_libs::medical_computing as med;
+use qualia_specialized_libs::medical_computing as med;
 use vibe::{Diagnostic, Span, Value};
 
 /// `MedicalComputing.analyze_differential` — transparent naive-Bayes

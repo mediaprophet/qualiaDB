@@ -140,7 +140,7 @@ pub fn financial_model(args: &[u8]) -> Result<String, McpSystemError> {
     }
 
     if op == "bond" {
-        use crate::specialized_libs::computational_economics::fixed_income::coupon_bond_price;
+        use qualia_specialized_libs::computational_economics::fixed_income::coupon_bond_price;
         let face = json_f64(&v, "face", 100.0);
         let c_rate = json_f64(&v, "coupon_rate", 0.05);
         let y = json_f64(&v, "yield", 0.06);
@@ -156,7 +156,7 @@ pub fn financial_model(args: &[u8]) -> Result<String, McpSystemError> {
         }).to_string());
     }
     if op == "forensic_demo" {
-        use crate::specialized_libs::computational_economics::forensic_economics::{
+        use qualia_specialized_libs::computational_economics::forensic_economics::{
             generate_synthetic_persona_trace, HealthWelfareState, NquinVector,
         };
         let steps = v.get("steps").and_then(Value::as_u64).unwrap_or(20) as usize;
@@ -186,7 +186,7 @@ pub fn financial_model(args: &[u8]) -> Result<String, McpSystemError> {
     }
 
     if op == "welfare" {
-        use crate::specialized_libs::computational_economics::welfare::gini_coefficient;
+        use qualia_specialized_libs::computational_economics::welfare::gini_coefficient;
         let inc: Vec<f64> = v
             .get("incomes")
             .and_then(Value::as_array)

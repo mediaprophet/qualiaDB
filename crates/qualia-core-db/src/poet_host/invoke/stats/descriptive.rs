@@ -1,7 +1,7 @@
 //! Descriptive statistics invoke seams — `solvers::statistics::descriptive`.
 
 use super::super::args;
-use crate::solvers::statistics::descriptive::{self, mean};
+use qualia_specialized_libs::statistics::descriptive::{self, mean};
 use vibe::{Diagnostic, Span, Value};
 
 /// VibeScript seam: arithmetic mean.

@@ -19,9 +19,9 @@ use super::super::args;
 use vibe::{Diagnostic, Span, Value};
 
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-use crate::render::prism_bridge::{compile_wgsl_to_glsl_es300, CompileError};
+use etalon_render::prism_webgl2::bridge::{compile_wgsl_to_glsl_es300, CompileError};
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
-use crate::render::prism_sanitize;
+use etalon_render::prism_webgl2::sanitize as prism_sanitize;
 #[cfg(any(feature = "webgl2", feature = "wgsl-forge"))]
 use prism::ShaderStage;
 

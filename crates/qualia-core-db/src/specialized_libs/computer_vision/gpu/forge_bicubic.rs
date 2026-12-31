@@ -162,8 +162,8 @@ pub fn try_resize_bicubic_shared_gpu(
     w_out: usize,
     out: &mut [f32],
 ) -> Result<VisionComputeReport, VisionError> {
-    use crate::wgsl_forge::execute::{BindingUsage, GraphPass, WgpuComputeContext};
-    use crate::wgsl_forge::schedule::Schedule;
+    use etalon_wgsl_forge::numerical::execute::{BindingUsage, GraphPass, WgpuComputeContext};
+    use etalon_wgsl_forge::numerical::schedule::Schedule;
 
     let need_in = c.saturating_mul(h_in).saturating_mul(w_in);
     let need_out = c.saturating_mul(h_out).saturating_mul(w_out);

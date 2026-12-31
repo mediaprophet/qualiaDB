@@ -1,7 +1,7 @@
 //! Polynomial roots — `solvers::polynomial::polynomial_roots`.
 
 use super::super::args;
-use crate::solvers::polynomial::polynomial_roots;
+use qualia_specialized_libs::polynomial::polynomial_roots;
 use vibe::{Diagnostic, Span, Value};
 
 /// Find all complex roots of a real polynomial (DESCENDING coefficients,

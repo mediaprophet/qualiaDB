@@ -4,7 +4,7 @@
 //! — pure computational `pub fn`s that had no exact `LinearAlgebra.*` Host twin.
 
 use super::super::args;
-use crate::solvers::linear_algebra::cholesky::cholesky_solve as chol_solve;
+use qualia_specialized_libs::cholesky::cholesky_solve as chol_solve;
 use crate::solvers::linear_algebra::qr::{qr_factor as qr_fac, qr_form_q, qr_solve_least_squares};
 use crate::solvers::linear_algebra::vector::{
     add_assign as vec_add_assign, add_into as vec_add_into, axpy as blas_axpy,
@@ -242,7 +242,7 @@ fn matvec_cpu(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::solvers::linear_algebra::cholesky::cholesky_factor;
+    use qualia_specialized_libs::cholesky::cholesky_factor;
     use std::collections::BTreeMap;
 
     fn span() -> Span {

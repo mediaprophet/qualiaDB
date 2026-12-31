@@ -13,7 +13,7 @@ pub fn econ_malfeasance_delta(args: &Value, span: Span) -> Result<Value, Diagnos
     let delivered = args::rec_f64(args, "delivered")
         .ok_or_else(|| args::bad(span, "Econ.malfeasance_delta needs delivered"))?;
     let inverted = args::rec_bool(args, "inverted").unwrap_or(false);
-    match crate::specialized_libs::computational_economics::forensic_economics::compute_malfeasance_delta(capital_allocated, delivered, inverted) {
+    match qualia_specialized_libs::computational_economics::forensic_economics::compute_malfeasance_delta(capital_allocated, delivered, inverted) {
         Ok(delta) => Ok(args::record([
             ("capital_allocated", Value::F64(delta.capital_allocated)),
             ("delivered_utility", Value::F64(delta.delivered_utility)),
@@ -28,7 +28,7 @@ pub fn econ_malfeasance_delta(args: &Value, span: Span) -> Result<Value, Diagnos
 
 /// VibeScript seam for `Econ.narrative_divergence` — validates args and wraps `computational_economics::forensic_economics::compute_narrative_divergence`.
 pub fn econ_narrative_divergence(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::forensic_economics::{
+    use qualia_specialized_libs::computational_economics::forensic_economics::{
         compute_narrative_divergence, NquinVector,
     };
 
@@ -147,7 +147,7 @@ pub fn econ_validate_scalar_constraint(args: &Value, span: Span) -> Result<Value
         .ok_or_else(|| args::bad(span, "Econ.validate_scalar_constraint needs min"))?;
     let max = args::rec_f64(args, "max")
         .ok_or_else(|| args::bad(span, "Econ.validate_scalar_constraint needs max"))?;
-    let valid = crate::specialized_libs::computational_economics::ontology_bridge::validate_scalar_econ_constraint(value, min, max);
+    let valid = qualia_specialized_libs::computational_economics::ontology_bridge::validate_scalar_econ_constraint(value, min, max);
     Ok(args::record([("valid", Value::Bool(valid))]))
 }
 
@@ -155,7 +155,7 @@ pub fn econ_validate_scalar_constraint(args: &Value, span: Span) -> Result<Value
 
 /// VibeScript seam for `Econ.accounting_balance` — validates args and wraps `computational_economics::accounting::account_balances_into`.
 pub fn econ_accounting_balance(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::accounting::{
+    use qualia_specialized_libs::computational_economics::accounting::{
         account_balances_into, trial_balance, validate_balanced_entry, Account, AccountBalance,
         AccountType, Posting,
     };

@@ -3,8 +3,8 @@
 
 use super::super::args;
 use crate::specialized_libs::multivar_calculus as mvc;
-use crate::specialized_libs::symbolic_algebra as sa;
-use crate::specialized_libs::symbolic_algebra::Expr;
+use qualia_specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra::Expr;
 use std::collections::HashMap;
 use vibe::{Diagnostic, Span, Value};
 

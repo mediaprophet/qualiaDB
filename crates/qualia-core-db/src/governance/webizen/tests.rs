@@ -722,7 +722,7 @@ fn values_rights_conflict_argumentation_guard_wins() {
 /// so a *derived* duty is storable + citable, not opaque.
 #[test]
 fn values_proportionality_and_provenance_via_cas() {
-    use crate::specialized_libs::symbolic_algebra::{
+    use qualia_specialized_libs::symbolic_algebra::{
         expr_citation_hash, from_quins, parse, simplify, to_quins,
     };
     use std::collections::HashMap;
@@ -749,7 +749,7 @@ fn values_proportionality_and_provenance_via_cas() {
 /// models live in `specialized_libs::financial_modeling` (real, available).
 #[test]
 fn values_economic_right_threshold() {
-    use crate::specialized_libs::symbolic_algebra::parse;
+    use qualia_specialized_libs::symbolic_algebra::parse;
     use std::collections::HashMap;
     let shortfall = parse("cost - income").expect("CAS parses the economic threshold");
     let mut met = HashMap::new();

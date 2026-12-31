@@ -2,7 +2,7 @@
 //! `mul`, `div`, `pow`, `neg`, `sqrt`, `exp`, `ln`, `sin`, `cos`, `tan`).
 
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra as sa;
 use vibe::{Diagnostic, Span, Value};
 
 fn parse_expr(s: &str, span: Span) -> Result<sa::Expr, Diagnostic> {

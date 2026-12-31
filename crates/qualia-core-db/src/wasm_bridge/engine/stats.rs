@@ -29,7 +29,7 @@ pub fn stats_describe_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     if p.data.is_empty() {
         return Err(JsValue::from_str("data must be non-empty"));
     }
-    use crate::solvers::statistics::descriptive as d;
+    use qualia_specialized_libs::statistics::descriptive as d;
 
     let mean = d::mean(&p.data).ok_or_else(|| JsValue::from_str("data must be non-empty"))?;
     let variance = d::variance(&p.data, p.sample);
@@ -96,7 +96,7 @@ pub fn stats_quantile_wasm(val: JsValue) -> Result<JsValue, JsValue> {
         return Err(JsValue::from_str("data must be non-empty"));
     }
     let mut buf = p.data.clone();
-    let quantile = crate::solvers::statistics::descriptive::quantile_in_place(&mut buf, p.q)
+    let quantile = qualia_specialized_libs::statistics::descriptive::quantile_in_place(&mut buf, p.q)
         .ok_or_else(|| JsValue::from_str("data must be non-empty"))?;
     #[derive(Serialize)]
     struct Out {
@@ -428,7 +428,7 @@ pub fn stats_normal_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     if !(inp.sigma > 0.0) {
         return Err(JsValue::from_str("sigma must be > 0"));
     }
-    use crate::solvers::statistics::distributions::normal;
+    use qualia_specialized_libs::statistics::distributions::normal;
     let pdf = normal::pdf(inp.x, inp.mu, inp.sigma);
     let cdf = normal::cdf(inp.x, inp.mu, inp.sigma);
     let quantile = match inp.p {
@@ -466,7 +466,7 @@ pub fn stats_students_t_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     if !(inp.nu > 0.0) {
         return Err(JsValue::from_str("nu (degrees of freedom) must be > 0"));
     }
-    use crate::solvers::statistics::distributions::students_t;
+    use qualia_specialized_libs::statistics::distributions::students_t;
     let pdf = students_t::pdf(inp.t, inp.nu);
     let cdf = students_t::cdf(inp.t, inp.nu);
     let two_sided_p = students_t::two_sided_p(inp.t, inp.nu);
@@ -511,7 +511,7 @@ pub fn stats_chi_squared_dist_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     if !(inp.k > 0.0) {
         return Err(JsValue::from_str("k (degrees of freedom) must be > 0"));
     }
-    use crate::solvers::statistics::distributions::chi_squared;
+    use qualia_specialized_libs::statistics::distributions::chi_squared;
     let pdf = chi_squared::pdf(inp.x, inp.k);
     let cdf = chi_squared::cdf(inp.x, inp.k);
     let upper_p = chi_squared::upper_p(inp.x, inp.k);
@@ -622,7 +622,7 @@ pub fn stats_fisher_f_wasm(val: JsValue) -> Result<JsValue, JsValue> {
     if inp.d1 <= 0.0 || inp.d2 <= 0.0 {
         return Err(JsValue::from_str("d1 and d2 must be positive"));
     }
-    use crate::solvers::statistics::distributions::fisher_f as f;
+    use qualia_specialized_libs::statistics::distributions::fisher_f as f;
     let quantile = inp.p.map(|p| f::quantile(p, inp.d1, inp.d2));
     #[derive(Serialize)]
     struct Out {

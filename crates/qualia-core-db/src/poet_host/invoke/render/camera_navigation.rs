@@ -3,7 +3,7 @@
 //! Pure CPU paths from `render::navigation` — no forge / `caps()` / CUDA / GPU.
 
 use super::super::args;
-use crate::render::camera::CameraState;
+use etalon_render::spatial_math::camera::CameraState;
 use crate::render::navigation::{camera_frame_node, lerp_camera};
 use vibe::{Diagnostic, Span, Value};
 

@@ -1,7 +1,7 @@
 //! Computer-algebra (symbolic) exports — parse / differentiate / simplify / expand /
 //! evaluate / factor / quadratic roots.
 //!
-//! Wraps `crate::specialized_libs::symbolic_algebra`, the ONE CAS module that is wasm
+//! Wraps `qualia_specialized_libs::symbolic_algebra`, the ONE CAS module that is wasm
 //! available (it is NOT `#[cfg(not(wasm32))]`-gated — see `specialized_libs/mod.rs:34`).
 //! These are pure free functions over an `Expr` tree (parser, `differentiate`,
 //! `simplify`, `expand`, `Expr::eval`, `factor_quadratic`, `solve_quadratic_symbolic`)
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use super::jserr;
-use crate::specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra as sa;
 
 /// Symbolic derivative. Input `{ expr, var }` (e.g. `{ "expr":"x^3 - 2*x^2 + 5",
 /// "var":"x" }`) → `{ derivative }`. The result is simplified, then rendered with the

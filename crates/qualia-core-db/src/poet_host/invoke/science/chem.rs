@@ -1,8 +1,8 @@
 //! SMILES validation — `domains::chemical::organic_chemistry`.
 
 use super::super::args;
-use crate::domains::chemical::organic_chemistry::validate_smiles;
-use crate::domains::chemical::organic_chemistry::{
+use qualia_specialized_libs::organic_chemistry::validate_smiles;
+use qualia_specialized_libs::organic_chemistry::{
     arrhenius_rate, atom_economy, circular_fingerprint, compute_descriptors, e_factor,
     equilibrium_constant, estimate_pka, evaluate_egan, evaluate_ghose, evaluate_lipinski,
     evaluate_veber, gibbs_free_energy, green_metrics, henderson_hasselbalch, parse_smiles,
@@ -29,7 +29,7 @@ fn need_f64(args_v: &Value, key: &str, span: Span) -> Result<f64, Diagnostic> {
 fn parsed_molecule(
     args_v: &Value,
     span: Span,
-) -> Result<crate::domains::chemical::organic_chemistry::Molecule, Diagnostic> {
+) -> Result<qualia_specialized_libs::organic_chemistry::Molecule, Diagnostic> {
     let smiles = args::rec_str(args_v, "smiles")
         .ok_or_else(|| args::bad(span, "molecular operation needs a SMILES string"))?;
     let molecule = parse_smiles(smiles);
@@ -101,7 +101,7 @@ pub fn organic_compute(args_v: &Value, span: Span) -> Result<Value, Diagnostic> 
                     ])
                 }
                 "functional_groups" => Value::List(
-                    crate::domains::chemical::organic_chemistry::detect_functional_groups(
+                    qualia_specialized_libs::organic_chemistry::detect_functional_groups(
                         &molecule,
                     )
                     .into_iter()

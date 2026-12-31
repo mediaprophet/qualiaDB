@@ -14,7 +14,7 @@ pub fn econ_capm_expected_return(args: &Value, span: Span) -> Result<Value, Diag
         .ok_or_else(|| args::bad(span, "Econ.capm_expected_return needs beta"))?;
     let market_premium = args::rec_f64(args, "market_premium")
         .ok_or_else(|| args::bad(span, "Econ.capm_expected_return needs market_premium"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::capm_expected_return(
+    match qualia_specialized_libs::computational_economics::asset_pricing::capm_expected_return(
         rf,
         beta,
         market_premium,
@@ -30,7 +30,7 @@ pub fn econ_capm_beta(args: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "Econ.capm_beta needs asset_returns"))?;
     let market_returns = args::rec_f64_list(args, "market_returns")
         .ok_or_else(|| args::bad(span, "Econ.capm_beta needs market_returns"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::capm_beta(
+    match qualia_specialized_libs::computational_economics::asset_pricing::capm_beta(
         &asset_returns,
         &market_returns,
     ) {
@@ -47,7 +47,7 @@ pub fn econ_gordon_growth(args: &Value, span: Span) -> Result<Value, Diagnostic>
         .ok_or_else(|| args::bad(span, "Econ.gordon_growth needs required_return"))?;
     let g = args::rec_f64(args, "growth_rate")
         .ok_or_else(|| args::bad(span, "Econ.gordon_growth needs growth_rate"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::gordon_growth_price(
+    match qualia_specialized_libs::computational_economics::asset_pricing::gordon_growth_price(
         d1, r, g,
     ) {
         Ok(price) => Ok(args::record([("price", Value::F64(price))])),
@@ -63,7 +63,7 @@ pub fn econ_multi_period_ddm(args: &Value, span: Span) -> Result<Value, Diagnost
         .ok_or_else(|| args::bad(span, "Econ.multi_period_ddm needs discount_rate"))?;
     let g = args::rec_f64(args, "terminal_growth")
         .ok_or_else(|| args::bad(span, "Econ.multi_period_ddm needs terminal_growth"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::multi_period_ddm(
+    match qualia_specialized_libs::computational_economics::asset_pricing::multi_period_ddm(
         &dividends, r, g,
     ) {
         Ok(price) => Ok(args::record([("price", Value::F64(price))])),
@@ -83,7 +83,7 @@ pub fn econ_ccapm_equity_premium(args: &Value, span: Span) -> Result<Value, Diag
     })?;
     let sigma_m = args::rec_f64(args, "market_return_std")
         .ok_or_else(|| args::bad(span, "Econ.ccapm_equity_premium needs market_return_std"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::ccapm_equity_premium(
+    match qualia_specialized_libs::computational_economics::asset_pricing::ccapm_equity_premium(
         gamma, sigma_c, sigma_m,
     ) {
         Ok(premium) => Ok(args::record([("equity_premium", Value::F64(premium))])),
@@ -99,7 +99,7 @@ pub fn econ_ccapm_sdf(args: &Value, span: Span) -> Result<Value, Diagnostic> {
         .ok_or_else(|| args::bad(span, "Econ.ccapm_sdf needs gamma"))?;
     let beta =
         args::rec_f64(args, "beta").ok_or_else(|| args::bad(span, "Econ.ccapm_sdf needs beta"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::ccapm_stochastic_discount_factor(cg, gamma, beta) {
+    match qualia_specialized_libs::computational_economics::asset_pricing::ccapm_stochastic_discount_factor(cg, gamma, beta) {
         Ok(m) => Ok(args::record([("sdf", Value::F64(m))])),
         Err(e) => Err(args::bad(span, format!("ccapm_sdf: {e:?}"))),
     }
@@ -109,7 +109,7 @@ pub fn econ_ccapm_sdf(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 
 /// VibeScript seam for `Econ.black_scholes` — validates args and wraps `computational_economics::derivatives::black_scholes_price_and_greeks`.
 pub fn econ_black_scholes(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::derivatives::{
+    use qualia_specialized_libs::computational_economics::derivatives::{
         black_scholes_price_and_greeks, OptionKind,
     };
     let s = args::rec_f64(args, "spot")
@@ -144,7 +144,7 @@ pub fn econ_black_scholes(args: &Value, span: Span) -> Result<Value, Diagnostic>
 
 /// VibeScript seam for `Econ.put_call_parity` — validates args and wraps `computational_economics::derivatives::put_call_parity`.
 pub fn econ_put_call_parity(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::derivatives::put_call_parity;
+    use qualia_specialized_libs::computational_economics::derivatives::put_call_parity;
     let call_price = args::rec_f64(args, "call_price")
         .ok_or_else(|| args::bad(span, "Econ.put_call_parity needs call_price"))?;
     let put_price = args::rec_f64(args, "put_price").unwrap_or(0.0);
@@ -165,7 +165,7 @@ pub fn econ_put_call_parity(args: &Value, span: Span) -> Result<Value, Diagnosti
 
 /// VibeScript seam for `Econ.binomial_option` — validates args and wraps `computational_economics::derivatives::binomial_option_price`.
 pub fn econ_binomial_option(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::derivatives::{
+    use qualia_specialized_libs::computational_economics::derivatives::{
         binomial_option_price, OptionKind, OptionStyle,
     };
     let s = args::rec_f64(args, "spot")
@@ -198,7 +198,7 @@ pub fn econ_binomial_option(args: &Value, span: Span) -> Result<Value, Diagnosti
 pub fn econ_mean_return(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let returns = args::rec_f64_list(args, "returns")
         .ok_or_else(|| args::bad(span, "Econ.mean_return needs returns"))?;
-    match crate::specialized_libs::computational_economics::portfolio::mean_return(&returns) {
+    match qualia_specialized_libs::computational_economics::portfolio::mean_return(&returns) {
         Ok(m) => Ok(args::record([("mean_return", Value::F64(m))])),
         Err(e) => Err(args::bad(span, format!("mean_return: {e:?}"))),
     }
@@ -208,7 +208,7 @@ pub fn econ_mean_return(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 pub fn econ_sample_variance(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let returns = args::rec_f64_list(args, "returns")
         .ok_or_else(|| args::bad(span, "Econ.sample_variance needs returns"))?;
-    match crate::specialized_libs::computational_economics::portfolio::sample_variance(&returns) {
+    match qualia_specialized_libs::computational_economics::portfolio::sample_variance(&returns) {
         Ok(v) => Ok(args::record([("variance", Value::F64(v))])),
         Err(e) => Err(args::bad(span, format!("sample_variance: {e:?}"))),
     }
@@ -218,7 +218,7 @@ pub fn econ_sample_variance(args: &Value, span: Span) -> Result<Value, Diagnosti
 pub fn econ_portfolio_max_drawdown(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let returns = args::rec_f64_list(args, "returns")
         .ok_or_else(|| args::bad(span, "Econ.portfolio_max_drawdown needs returns"))?;
-    match crate::specialized_libs::computational_economics::portfolio::max_drawdown(&returns) {
+    match qualia_specialized_libs::computational_economics::portfolio::max_drawdown(&returns) {
         Ok(md) => Ok(args::record([("max_drawdown", Value::F64(md))])),
         Err(e) => Err(args::bad(span, format!("portfolio_max_drawdown: {e:?}"))),
     }
@@ -228,7 +228,7 @@ pub fn econ_portfolio_max_drawdown(args: &Value, span: Span) -> Result<Value, Di
 
 /// VibeScript seam for `Econ.interpolate_zero_rate` — validates args and wraps `computational_economics::yield_curve::interpolate_zero_rate`.
 pub fn econ_interpolate_zero_rate(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::yield_curve::{
+    use qualia_specialized_libs::computational_economics::yield_curve::{
         interpolate_zero_rate, CurvePoint,
     };
     let maturities = args::rec_f64_list(args, "maturities")
@@ -259,7 +259,7 @@ pub fn econ_interpolate_zero_rate(args: &Value, span: Span) -> Result<Value, Dia
 
 /// VibeScript seam for `Econ.discount_factor` — validates args and wraps `computational_economics::yield_curve::discount_factor_from_curve`.
 pub fn econ_discount_factor(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::yield_curve::{
+    use qualia_specialized_libs::computational_economics::yield_curve::{
         discount_factor_from_curve, CurvePoint,
     };
     let maturities = args::rec_f64_list(args, "maturities")
@@ -291,7 +291,7 @@ pub fn econ_discount_factor(args: &Value, span: Span) -> Result<Value, Diagnosti
 
 /// VibeScript seam for `Econ.forward_rate` — validates args and wraps `computational_economics::yield_curve::annualized_forward_rate`.
 pub fn econ_forward_rate(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::yield_curve::{
+    use qualia_specialized_libs::computational_economics::yield_curve::{
         annualized_forward_rate, CurvePoint,
     };
     let maturities = args::rec_f64_list(args, "maturities")
@@ -341,7 +341,7 @@ pub fn econ_lucas_asset_price(args: &Value, span: Span) -> Result<Value, Diagnos
         .ok_or_else(|| args::bad(span, "Econ.lucas_asset_price needs beta"))?;
     let gamma = args::rec_f64(args, "gamma")
         .ok_or_else(|| args::bad(span, "Econ.lucas_asset_price needs gamma"))?;
-    match crate::specialized_libs::computational_economics::asset_pricing::lucas_asset_price(
+    match qualia_specialized_libs::computational_economics::asset_pricing::lucas_asset_price(
         &dividend_paths,
         &consumption_paths,
         n_paths,
@@ -370,7 +370,7 @@ pub fn econ_portfolio_returns(args: &Value, span: Span) -> Result<Value, Diagnos
         .ok_or_else(|| args::bad(span, "Econ.portfolio_returns needs n_assets"))?
         as usize;
     let mut out = vec![0.0; n_periods];
-    match crate::specialized_libs::computational_economics::portfolio::portfolio_returns_into(
+    match qualia_specialized_libs::computational_economics::portfolio::portfolio_returns_into(
         &flat_returns,
         n_periods,
         n_assets,
@@ -399,7 +399,7 @@ pub fn econ_covariance_matrix(args: &Value, span: Span) -> Result<Value, Diagnos
         .ok_or_else(|| args::bad(span, "Econ.covariance_matrix needs n_assets"))?
         as usize;
     let mut out = vec![0.0; n_assets * n_assets];
-    match crate::specialized_libs::computational_economics::portfolio::covariance_matrix_into(
+    match qualia_specialized_libs::computational_economics::portfolio::covariance_matrix_into(
         &returns, n_periods, n_assets, &mut out,
     ) {
         Ok(_) => Ok(args::record([
@@ -422,7 +422,7 @@ pub fn econ_portfolio_variance(args: &Value, span: Span) -> Result<Value, Diagno
     let n_assets = args::rec_u64(args, "n_assets")
         .ok_or_else(|| args::bad(span, "Econ.portfolio_variance needs n_assets"))?
         as usize;
-    match crate::specialized_libs::computational_economics::portfolio::portfolio_variance_from_covariance(&weights, &cov, n_assets) {
+    match qualia_specialized_libs::computational_economics::portfolio::portfolio_variance_from_covariance(&weights, &cov, n_assets) {
         Ok(variance) => Ok(args::record([("portfolio_variance", Value::F64(variance))])),
         Err(e) => Err(args::bad(span, format!("portfolio_variance: {e:?}"))),
     }
@@ -432,7 +432,7 @@ pub fn econ_portfolio_variance(args: &Value, span: Span) -> Result<Value, Diagno
 
 /// VibeScript seam for `Econ.par_yield` — validates args and wraps `computational_economics::yield_curve::par_yield_from_zero_curve`.
 pub fn econ_par_yield(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::yield_curve::{
+    use qualia_specialized_libs::computational_economics::yield_curve::{
         par_yield_from_zero_curve, CurvePoint,
     };
     let maturities = args::rec_f64_list(args, "maturities")

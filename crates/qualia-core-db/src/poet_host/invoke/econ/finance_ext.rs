@@ -44,7 +44,7 @@ pub fn multisig_check(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 /// conversion (`i64::try_from`) so wide totals never silently truncate.
 #[cfg(any(not(target_arch = "wasm32"), feature = "wasm-scientific"))]
 pub fn ledger_balance(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::computational_economics::accounting::{
+    use qualia_specialized_libs::computational_economics::accounting::{
         account_balances_into, trial_balance, validate_balanced_entry, Account, AccountType,
         Posting,
     };
@@ -127,7 +127,7 @@ pub fn ledger_balance(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let journal_balanced = !accounts.is_empty() && !postings.is_empty() && entries_balanced && trial_ok;
 
     let mut out = vec![
-        crate::specialized_libs::computational_economics::accounting::AccountBalance {
+        qualia_specialized_libs::computational_economics::accounting::AccountBalance {
             account_id: 0,
             account_type: AccountType::Asset,
             balance: 0,

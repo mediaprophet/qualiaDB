@@ -121,7 +121,7 @@ pub(super) fn run(input: Selection<'_>) -> (usize, f32, u64, bool) {
             };
             #[cfg(any(target_arch = "wasm32", not(feature = "gpu-runtime")))]
             let (resident_hit, resident_hidden_ok): (
-                Option<crate::gguf_bridge::StreamingArgmaxResult>,
+                Option<etalon_inference::projections::StreamingArgmaxResult>,
                 bool,
             ) = (None, false);
 

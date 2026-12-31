@@ -4,7 +4,7 @@
 //! waves 1–11.
 
 use super::super::args;
-use crate::specialized_libs::symbolic_algebra as sa;
+use qualia_specialized_libs::symbolic_algebra as sa;
 use crate::NQuin;
 use vibe::{Diagnostic, Span, Value};
 

@@ -29,7 +29,7 @@ pub fn tanimoto(args: &Value, span: Span) -> Result<Value, Diagnostic> {
             "Medical.tanimoto: fingerprints must have equal length",
         ));
     }
-    let sim = crate::specialized_libs::medical_computing::tanimoto_bits(&a, &b);
+    let sim = qualia_specialized_libs::medical_computing::tanimoto_bits(&a, &b);
     Ok(args::record([("tanimoto_similarity", Value::F64(sim))]))
 }
 
@@ -39,7 +39,7 @@ pub fn tanimoto(args: &Value, span: Span) -> Result<Value, Diagnostic> {
 pub fn structural_fingerprint(args: &Value, span: Span) -> Result<Value, Diagnostic> {
     let smiles = args::rec_str(args, "smiles")
         .ok_or_else(|| args::bad(span, "Medical.structural_fingerprint needs smiles"))?;
-    let fp = crate::specialized_libs::medical_computing::structural_fingerprint(smiles);
+    let fp = qualia_specialized_libs::medical_computing::structural_fingerprint(smiles);
     Ok(args::record([
         (
             "fingerprint",
@@ -60,7 +60,7 @@ pub fn structural_fingerprint(_args: &Value, span: Span) -> Result<Value, Diagno
 /// `Medical.analyze_intensity_grid` — DSP analysis of an intensity grid.
 /// Args: { data: [f64], width: u64, height: u64, bins: u64, threshold_mode: "otsu"|"fixed", threshold?: f64, window_level?: f64, window_width?: f64 }
 pub fn analyze_intensity_grid(args: &Value, span: Span) -> Result<Value, Diagnostic> {
-    use crate::specialized_libs::medical_computing::{
+    use qualia_specialized_libs::medical_computing::{
         analyze_intensity_grid as backend, SegmentationThreshold,
     };
 

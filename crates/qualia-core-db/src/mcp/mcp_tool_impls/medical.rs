@@ -2,7 +2,7 @@ use super::*;
 
 /// MCP tool: medical score.
 pub fn medical_score(args: &[u8]) -> Result<String, McpSystemError> {
-    use crate::specialized_libs::medical_computing::{
+    use qualia_specialized_libs::medical_computing::{
         ClinicalDataType, MedicalComputingLibrary, MedicalError, Patient,
     };
 
@@ -22,7 +22,7 @@ pub fn medical_score(args: &[u8]) -> Result<String, McpSystemError> {
     // metrics only — the result is explicitly NOT a diagnosis).
     // { "op":"image", "data":[...], "width":W, "height":H, "bins":B, "threshold":T? }
     if json_str(&v, "op", "") == "image" {
-        use crate::specialized_libs::medical_computing::SegmentationThreshold;
+        use qualia_specialized_libs::medical_computing::SegmentationThreshold;
         let data: Vec<f64> = v
             .get("data")
             .and_then(Value::as_array)
@@ -54,7 +54,7 @@ pub fn medical_score(args: &[u8]) -> Result<String, McpSystemError> {
     //     "likelihoods":{"fever":0.9,"cough":0.8} }, ...],
     //   "unlisted_finding_likelihood": 0.5 }
     if json_str(&v, "op", "") == "differential" {
-        use crate::specialized_libs::medical_computing::{ConditionModel, DiagnosticKnowledgeBase};
+        use qualia_specialized_libs::medical_computing::{ConditionModel, DiagnosticKnowledgeBase};
         use std::collections::HashMap;
         let findings: Vec<String> = v
             .get("findings")
@@ -114,7 +114,7 @@ pub fn medical_score(args: &[u8]) -> Result<String, McpSystemError> {
     // Genuinely-computable clinical metrics (published deterministic formulas).
     // Selected by the `metric` field; each delegates to the real library method.
     if let Some(metric) = v.get("metric").and_then(Value::as_str) {
-        use crate::specialized_libs::medical_computing::Gender;
+        use qualia_specialized_libs::medical_computing::Gender;
         let g = |key: &str| -> Gender {
             match v.get(key).and_then(Value::as_str).unwrap_or("unknown") {
                 "male" | "m" => Gender::Male,
