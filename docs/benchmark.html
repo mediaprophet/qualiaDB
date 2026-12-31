@@ -147,6 +147,25 @@
         </div>
     </div>
 
+    <!-- Verified 0.0.41.8 Wave 1–4 Native & Shader Microbenchmarks -->
+    <section class="glass-strong rounded-3xl p-5 mb-8 border border-cyan-500/25" aria-label="Verified 0.0.41.8 Wave 1-4 microbenchmarks">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-cyan-300"><i class="fas fa-bolt mr-1.5"></i>Verified 0.0.41.8 Wave 1–4 Native &amp; GPU Microbenchmarks</h2>
+            <div class="flex flex-wrap gap-3 text-xs">
+                <a href="neuro-symbolic-synthesis.html" class="text-violet-300 hover:underline">Neuro-Symbolic Synthesis ↗</a>
+                <a href="capabilities.html" class="text-emerald-300 hover:underline">Capabilities Map ↗</a>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-emerald-300">32 B</div><div class="text-white/60">VibeScript <code>Value</code> (from <code>104 B</code>)</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-300">818 ns</div><div class="text-white/60"><code>#![no_std]</code> RLVR scorer median</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-violet-300">55,296 → 16,384 B</div><div class="text-white/60"><code>etalon-forge</code> SLM aliasing</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-amber-300">120 → 37</div><div class="text-white/60">VGPRs (<code>2 → 6</code> waves/SIMD)</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-emerald-400">0 · 31u</div><div class="text-white/60">PSO hitches · TDR step cap</div></div>
+            <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-200">1.89× / 2.06×</div><div class="text-white/60">Fused INT4 / INT8 CPU microbench</div></div>
+        </div>
+    </section>
+
     <!-- Tab bar -->
     <div class="flex flex-wrap gap-2 mb-8 justify-center">
         <button class="tab-btn active" data-tab="ci" onclick="switchTab('ci',this)" id="tab-ci-btn">
@@ -880,7 +899,8 @@ LIMIT 100</textarea>
 
     <!-- Footer -->
     <div class="text-center text-white/50 text-sm mt-12">
-        <p data-release-line="0.0.41" data-tip-branch="0.0.41.1">QualiaDB 0.0.41 line · tip branch 0.0.41.1 · VibeScript CompiledCell binding</p>
+        <p data-release-line="0.0.41" data-tip-branch="0.0.41.8">QualiaDB 0.0.41 line · tip branch 0.0.41.8 · VibeScript CompiledCell binding</p>
+        <p class="text-xs text-white/40 mt-2">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
     </div>
 </div>
 
