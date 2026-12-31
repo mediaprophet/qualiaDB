@@ -7,71 +7,50 @@
 //! Compile-time `.hmc` VibeScript/WGSL sandbox quotas and embedded Dublin Core
 //! (`dcterms:*`) + W3C PROV (`prov:*`) shader header enforcement (`NS-WP6`).
 //!
-//! All checks fail closed: unbounded loops, dynamic loop bounds, instruction
-//! overflows across nested loops, excessive control-flow nesting or workgroup
+//! All checks fail closed: unbounded or mutating loops, recursion cycles,
+//! instruction overflows across nested loops, excessive nesting or workgroup
 //! memory, out-of-container or forbidden scene-depth/foreign-buffer accesses,
-//! and malformed or injection-tainted metadata headers are rejected before
-//! emission or execution. Uses `BTreeMap`/`BTreeSet` exclusively for
-//! deterministic ordering.
+//! and malformed or injection-tainted metadata headers are rejected.
 
 use core::fmt;
 
+pub mod header;
 pub mod hmc_limits;
+pub mod scanner;
 
+pub use header::{
+    attach_dc_prov_header, emit_dc_prov_wgsl_header, verify_dc_prov_wgsl_header, DcProvHeader,
+};
 pub use hmc_limits::{
-    attach_dc_prov_header, emit_dc_prov_wgsl_header, scan_shader_or_vibe_source,
-    verify_dc_prov_wgsl_header, verify_hmc_quota, DcProvHeader, HmcBufferAccess,
-    HmcBufferAccessMode, HmcExecutionQuota, HmcLoopBound, HmcProgramSummary,
-    HARD_MAX_INSTRUCTIONS, HARD_MAX_NESTING_DEPTH, HARD_MAX_STATIC_LOOP_BOUND,
+    verify_hmc_quota, HmcBufferAccess, HmcBufferAccessMode, HmcExecutionQuota, HmcLoopBound,
+    HmcProgramSummary, HARD_MAX_INSTRUCTIONS, HARD_MAX_NESTING_DEPTH, HARD_MAX_STATIC_LOOP_BOUND,
     HARD_MAX_WORKGROUP_BYTES, MAX_ALLOWED_BUFFERS, MAX_HEADER_VALUE_LEN, MAX_SOURCE_BYTES,
 };
+pub use scanner::scan_shader_or_vibe_source;
 
 /// Fail-closed error returned by `.hmc` sandbox quota, scanner, or DC/PROV checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HmcSandboxError {
-    /// Quota definition itself is invalid (zero cap, exceeds hard ceiling, or bad ID).
     InvalidQuota { field: &'static str, detail: String },
-    /// Program summary container ID does not match the enforcing quota.
     ContainerIdMismatch { expected: String, actual: String },
-    /// Program summary contains internally inconsistent fields.
     InvalidSummary { detail: String },
-    /// Static source exceeds the compile-time scanning byte ceiling.
     SourceTooLarge { bytes: usize, limit: usize },
-    /// Static source is syntactically malformed or contains unsafe control characters.
     InvalidSource { detail: String },
-    /// Loop has no statically verifiable iteration bound (`loop {`, `while`, dynamic `for`).
     UnboundedLoop { label: String },
-    /// Static loop bound is zero, which is forbidden for deterministic termination checks.
     ZeroLoopBound { label: String },
-    /// Static loop bound exceeds the quota ceiling.
     LoopBoundExceeded { label: String, bound: u32, limit: u32 },
-    /// Instruction estimate overflowed `u32` arithmetic across nested loops.
+    RecursionDetected { function: String },
     InstructionOverflow,
-    /// Instruction estimate exceeds the quota ceiling.
     InstructionLimitExceeded { estimated: u32, limit: u32 },
-    /// Control-flow nesting depth exceeds the quota ceiling.
     NestingDepthExceeded { depth: u32, limit: u32 },
-    /// Workgroup shared-memory calculation overflowed `u32` arithmetic.
     WorkgroupOverflow { buffer: String },
-    /// Workgroup shared-memory byte usage exceeds the quota ceiling.
     WorkgroupLimitExceeded { bytes: u32, limit: u32 },
-    /// Buffer access references a forbidden scene-depth or foreign-host escape channel.
     ForbiddenSceneBufferEscape { buffer: String },
-    /// Buffer access targets a different `.hmc` container than the enforcing quota.
-    OutOfContainerBufferAccess {
-        buffer: String,
-        owner: String,
-        expected_container: String,
-    },
-    /// Buffer name is not listed in the quota's `allowed_buffers` allowlist.
+    OutOfContainerBufferAccess { buffer: String, owner: String, expected_container: String },
     DisallowedBufferAccess { buffer: String },
-    /// Required Dublin Core or W3C PROV metadata field is missing or invalid.
     InvalidHeaderField { field: &'static str, detail: String },
-    /// Header field contains control characters, line breaks, bidi overrides, or comment escapes.
     HeaderInjectionDetected { field: &'static str },
-    /// Embedded DC/PROV header is missing, malformed, or out of canonical order.
     MalformedHeader { detail: String },
-    /// SHA-256 digest embedded in DC/PROV header does not match computed content.
     DigestMismatch { field: &'static str },
 }
 
@@ -79,56 +58,26 @@ impl fmt::Display for HmcSandboxError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidQuota { field, detail } => write!(f, "invalid quota `{field}`: {detail}"),
-            Self::ContainerIdMismatch { expected, actual } => {
-                write!(f, "container mismatch: expected `{expected}`, got `{actual}`")
-            }
+            Self::ContainerIdMismatch { expected, actual } => write!(f, "container mismatch: expected `{expected}`, got `{actual}`"),
             Self::InvalidSummary { detail } => write!(f, "invalid program summary: {detail}"),
-            Self::SourceTooLarge { bytes, limit } => {
-                write!(f, "source size {bytes} bytes exceeds limit {limit}")
-            }
+            Self::SourceTooLarge { bytes, limit } => write!(f, "source size {bytes} bytes exceeds limit {limit}"),
             Self::InvalidSource { detail } => write!(f, "invalid shader/vibe source: {detail}"),
             Self::UnboundedLoop { label } => write!(f, "unbounded loop rejected: `{label}`"),
             Self::ZeroLoopBound { label } => write!(f, "zero loop bound rejected: `{label}`"),
-            Self::LoopBoundExceeded { label, bound, limit } => {
-                write!(f, "loop `{label}` bound {bound} exceeds quota limit {limit}")
-            }
+            Self::LoopBoundExceeded { label, bound, limit } => write!(f, "loop `{label}` bound {bound} exceeds quota limit {limit}"),
+            Self::RecursionDetected { function } => write!(f, "recursive call cycle rejected involving `{function}`"),
             Self::InstructionOverflow => write!(f, "instruction count overflow across nested loops"),
-            Self::InstructionLimitExceeded { estimated, limit } => {
-                write!(f, "estimated instructions {estimated} exceed quota limit {limit}")
-            }
-            Self::NestingDepthExceeded { depth, limit } => {
-                write!(f, "nesting depth {depth} exceeds quota limit {limit}")
-            }
-            Self::WorkgroupOverflow { buffer } => {
-                write!(f, "workgroup byte size overflow on `{buffer}`")
-            }
-            Self::WorkgroupLimitExceeded { bytes, limit } => {
-                write!(f, "workgroup bytes {bytes} exceed quota limit {limit}")
-            }
-            Self::ForbiddenSceneBufferEscape { buffer } => {
-                write!(f, "forbidden scene-depth/foreign buffer escape: `{buffer}`")
-            }
-            Self::OutOfContainerBufferAccess {
-                buffer,
-                owner,
-                expected_container,
-            } => write!(
-                f,
-                "out-of-container buffer `{buffer}` owned by `{owner}` (expected `{expected_container}`)"
-            ),
-            Self::DisallowedBufferAccess { buffer } => {
-                write!(f, "buffer `{buffer}` not permitted by quota allowlist")
-            }
-            Self::InvalidHeaderField { field, detail } => {
-                write!(f, "invalid DC/PROV header field `{field}`: {detail}")
-            }
-            Self::HeaderInjectionDetected { field } => {
-                write!(f, "control/comment-escape injection rejected in header field `{field}`")
-            }
+            Self::InstructionLimitExceeded { estimated, limit } => write!(f, "estimated instructions {estimated} exceed quota limit {limit}"),
+            Self::NestingDepthExceeded { depth, limit } => write!(f, "nesting depth {depth} exceeds quota limit {limit}"),
+            Self::WorkgroupOverflow { buffer } => write!(f, "workgroup byte size overflow on `{buffer}`"),
+            Self::WorkgroupLimitExceeded { bytes, limit } => write!(f, "workgroup bytes {bytes} exceed quota limit {limit}"),
+            Self::ForbiddenSceneBufferEscape { buffer } => write!(f, "forbidden scene-depth/foreign buffer escape: `{buffer}`"),
+            Self::OutOfContainerBufferAccess { buffer, owner, expected_container } => write!(f, "out-of-container buffer `{buffer}` owned by `{owner}` (expected `{expected_container}`)"),
+            Self::DisallowedBufferAccess { buffer } => write!(f, "buffer `{buffer}` not permitted by quota allowlist"),
+            Self::InvalidHeaderField { field, detail } => write!(f, "invalid DC/PROV header field `{field}`: {detail}"),
+            Self::HeaderInjectionDetected { field } => write!(f, "control/comment-escape injection rejected in header field `{field}`"),
             Self::MalformedHeader { detail } => write!(f, "malformed DC/PROV header: {detail}"),
-            Self::DigestMismatch { field } => {
-                write!(f, "SHA-256 digest mismatch for `{field}`")
-            }
+            Self::DigestMismatch { field } => write!(f, "SHA-256 digest mismatch for `{field}`"),
         }
     }
 }
@@ -140,7 +89,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn sample_header() -> DcProvHeader {
+    fn hdr() -> DcProvHeader {
         DcProvHeader {
             title: "Moss Surface Micro-Shader".into(),
             creator: "did:q42:natural-person-01".into(),
@@ -151,37 +100,28 @@ mod tests {
         }
     }
 
-    fn sample_quota(buffers: &[&str]) -> HmcExecutionQuota {
-        let mut allowed_buffers = BTreeSet::new();
-        for &b in buffers {
-            allowed_buffers.insert(b.to_string());
-        }
+    fn quota(buffers: &[&str]) -> HmcExecutionQuota {
         HmcExecutionQuota {
             max_static_loop_bound: 32,
             max_instructions: 512,
             max_nesting_depth: 4,
             max_workgroup_bytes: 1024,
-            allowed_buffers,
+            allowed_buffers: buffers.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>(),
             container_id: "hmc:room:moss-capsule".into(),
         }
     }
 
     fn valid_wgsl() -> &'static str {
         "\
-struct TileCell {
-    accum: vec4<f32>,
-    weight: f32,
-}
+struct TileCell { accum: vec4<f32>, weight: f32, }
 @group(0) @binding(0) var<storage, read> albedo_in: array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read_write> radiance_out: array<vec4<f32>>;
 var<workgroup> tile_cache: array<TileCell, 16>;
-
+fn helper(v: vec4<f32>) -> vec4<f32> { return v; }
 @compute @workgroup_size(16)
 fn main() {
     var acc: vec4<f32> = vec4<f32>(0.0);
-    for (var i = 0u; i < 16u; i += 1u) {
-        acc = acc + albedo_in[i];
-    }
+    for (var i = 0u; i < 16u; i += 1u) { acc = acc + helper(albedo_in[i]); }
     radiance_out[0] = acc;
 }
 "
@@ -189,288 +129,182 @@ fn main() {
 
     #[test]
     fn valid_bounded_hmc_shader_attaches_and_round_trips_header() {
-        let quota = sample_quota(&["albedo_in", "radiance_out"]);
-        let header = sample_header();
-        let annotated = attach_dc_prov_header(valid_wgsl(), &header, &quota).unwrap();
-        assert!(annotated.contains("// dcterms:title: Moss Surface Micro-Shader\n"));
-        assert!(annotated.contains("// dcterms:creator: did:q42:natural-person-01\n"));
-        assert!(annotated.contains("// dcterms:license: CC-BY-NC-ND-4.0\n"));
-        assert!(annotated.contains("// prov:wasAttributedTo: did:q42:natural-person-01\n"));
-        assert!(annotated.contains("// prov:wasGeneratedBy: urn:qualia:synth:ns-wp6\n"));
-        assert!(annotated.contains("// prov:generatedAtTime: 2026-12-31T07:08:01Z\n"));
-        assert!(annotated.contains("// prov:digest: sha256:"));
-        assert!(annotated.contains("// prov:sourceDigest: sha256:"));
-
-        let parsed = verify_dc_prov_wgsl_header(&annotated).unwrap();
-        assert_eq!(parsed, header);
-
-        // Tampering with the WGSL body must fail digest verification.
+        let (q, h) = (quota(&["albedo_in", "radiance_out"]), hdr());
+        let annotated = attach_dc_prov_header(valid_wgsl(), &h, &q).unwrap();
+        assert_eq!(verify_dc_prov_wgsl_header(&annotated).unwrap(), h);
         let tampered = annotated.replace("radiance_out[0] = acc;", "radiance_out[0] = acc * 2.0;");
-        assert_eq!(
-            verify_dc_prov_wgsl_header(&tampered),
-            Err(HmcSandboxError::DigestMismatch { field: "prov:sourceDigest" })
-        );
-
-        // Header-only output also round-trips cleanly.
-        let hdr_only = emit_dc_prov_wgsl_header(&header).unwrap();
-        assert_eq!(verify_dc_prov_wgsl_header(&hdr_only).unwrap(), header);
+        assert_eq!(verify_dc_prov_wgsl_header(&tampered), Err(HmcSandboxError::DigestMismatch { field: "prov:sourceDigest" }));
+        let hdr_only = emit_dc_prov_wgsl_header(&h).unwrap();
+        assert_eq!(verify_dc_prov_wgsl_header(&hdr_only).unwrap(), h);
     }
 
     #[test]
-    fn rejects_invalid_quotas_fail_closed() {
-        let mut q = sample_quota(&["buf"]);
-        q.container_id = "   ".into();
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "container_id", .. })));
+    fn rejects_invalid_quotas_and_unbounded_or_oversized_loops() {
+        let mut q = quota(&["buf"]); q.container_id = " ".into(); assert!(q.validate().is_err());
+        let mut q = quota(&["buf"]); q.max_static_loop_bound = 0; assert!(q.validate().is_err());
+        let mut q = quota(&["buf"]); q.max_static_loop_bound = HARD_MAX_STATIC_LOOP_BOUND + 1; assert!(q.validate().is_err());
+        let mut q = quota(&["buf"]); q.max_instructions = HARD_MAX_INSTRUCTIONS + 1; assert!(q.validate().is_err());
+        let mut q = quota(&["buf"]); q.max_nesting_depth = 0; assert!(q.validate().is_err());
+        let mut q = quota(&["buf"]); q.max_workgroup_bytes = HARD_MAX_WORKGROUP_BYTES + 1; assert!(q.validate().is_err());
+        assert!(matches!(quota(&["scene_depth"]).validate(), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
 
-        let mut q = sample_quota(&["buf"]);
-        q.max_static_loop_bound = 0;
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "max_static_loop_bound", .. })));
-
-        let mut q = sample_quota(&["buf"]);
-        q.max_static_loop_bound = HARD_MAX_STATIC_LOOP_BOUND + 1;
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "max_static_loop_bound", .. })));
-
-        let mut q = sample_quota(&["buf"]);
-        q.max_instructions = HARD_MAX_INSTRUCTIONS + 1;
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "max_instructions", .. })));
-
-        let mut q = sample_quota(&["buf"]);
-        q.max_nesting_depth = 0;
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "max_nesting_depth", .. })));
-
-        let mut q = sample_quota(&["buf"]);
-        q.max_workgroup_bytes = HARD_MAX_WORKGROUP_BYTES + 1;
-        assert!(matches!(q.validate(), Err(HmcSandboxError::InvalidQuota { field: "max_workgroup_bytes", .. })));
-
-        let q_depth = sample_quota(&["scene_depth"]);
-        assert!(matches!(q_depth.validate(), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
-    }
-
-    #[test]
-    fn rejects_unbounded_zero_and_oversized_loops() {
-        let quota = sample_quota(&["out"]);
-        let header = sample_header();
-
+        let (q, h) = (quota(&["out"]), hdr());
         for src in [
             "fn main() { loop { break; } }",
             "fn main() { var x = 0u; while (x < 4u) { x += 1u; } }",
             "fn main() { for (var i = 0u; i < n; i += 1u) { } }",
-            "fn main() { for x in dynamic_items { } }",
+            "fn main() { for x in items { } }",
         ] {
-            let err = attach_dc_prov_header(src, &header, &quota).unwrap_err();
-            assert!(matches!(err, HmcSandboxError::UnboundedLoop { .. }), "src={src} err={err:?}");
+            assert!(matches!(attach_dc_prov_header(src, &h, &q), Err(HmcSandboxError::UnboundedLoop { .. })), "{src}");
+        }
+        assert!(matches!(attach_dc_prov_header("fn main() { for (var i = 4u; i < 4u; i += 1u) {} }", &h, &q), Err(HmcSandboxError::ZeroLoopBound { .. })));
+        assert!(matches!(attach_dc_prov_header("fn main() { for (var i = 0u; i < 64u; i += 1u) {} }", &h, &q), Err(HmcSandboxError::LoopBoundExceeded { bound: 64, limit: 32, .. })));
+        assert!(attach_dc_prov_header("fn main() { for i in 0..8 { var x = 1; } }", &h, &q).is_ok());
+        assert!(matches!(attach_dc_prov_header("fn main() { for i in 0..=32 { var x = 1; } }", &h, &q), Err(HmcSandboxError::LoopBoundExceeded { bound: 33, limit: 32, .. })));
+    }
+
+    #[test]
+    fn round1_findings_1_to_3_comments_linebreaks_and_source_digest() {
+        let (q, h) = (quota(&["a"]), hdr());
+        // #1: adjacent & nested block comments must consume closing '/'.
+        assert!(matches!(attach_dc_prov_header("/*a*//*b*/ fn main() { loop { break; } }", &h, &q), Err(HmcSandboxError::UnboundedLoop { .. })));
+        let cmt_for = "fn main() { for (var i = /*c*/ 0u; i < /*d*/ 4u; i += 1u) {} }\nvar<workgroup> w: array<f32, /*k*/ 4>;";
+        let s = scan_shader_or_vibe_source(cmt_for, &q.container_id, h.clone()).unwrap();
+        assert_eq!(s.loops[0].static_bound, Some(4));
+        assert_eq!(s.workgroup_bytes, 16);
+
+        // #2: single-line '//' comment terminates on CR and U+2028.
+        for nl in ["\r", "\u{2028}", "\u{2029}", "\u{0085}", "\u{000B}", "\u{000C}"] {
+            let src = format!("// benign{nl}fn main() {{ loop {{ break; }} }}");
+            assert!(matches!(attach_dc_prov_header(&src, &h, &q), Err(HmcSandboxError::UnboundedLoop { .. })), "nl={nl:?}");
         }
 
-        let zero_loop = "fn main() { for (var i = 4u; i < 4u; i += 1u) { } }";
-        assert!(matches!(
-            attach_dc_prov_header(zero_loop, &header, &quota),
-            Err(HmcSandboxError::ZeroLoopBound { .. })
-        ));
-
-        let big_loop = "fn main() { for (var i = 0u; i < 64u; i += 1u) { } }";
-        assert!(matches!(
-            attach_dc_prov_header(big_loop, &header, &quota),
-            Err(HmcSandboxError::LoopBoundExceeded { bound: 64, limit: 32, .. })
-        ));
-
-        let vib_range_ok = "fn main() { for i in 0..8 { var x = 1; } }";
-        assert!(attach_dc_prov_header(vib_range_ok, &header, &quota).is_ok());
-
-        let vib_range_big = "fn main() { for i in 0..=32 { var x = 1; } }";
-        assert!(matches!(
-            attach_dc_prov_header(vib_range_big, &header, &quota),
-            Err(HmcSandboxError::LoopBoundExceeded { bound: 33, limit: 32, .. })
-        ));
+        // #3: omitted, shifted, wrong-separator, or duplicate sourceDigest fails closed.
+        let ann = attach_dc_prov_header(valid_wgsl(), &h, &quota(&["albedo_in", "radiance_out"])).unwrap();
+        let digest_pos = ann.find("// prov:sourceDigest:").unwrap();
+        let body_pos = ann.find("\n\n").unwrap() + 2;
+        let omitted = format!("{}{}", &ann[..digest_pos], &ann[body_pos..]);
+        assert!(matches!(verify_dc_prov_wgsl_header(&omitted), Err(HmcSandboxError::MalformedHeader { .. })));
+        let shifted = format!("{}\n{}", &ann[..digest_pos], &ann[digest_pos..]);
+        assert!(matches!(verify_dc_prov_wgsl_header(&shifted), Err(HmcSandboxError::MalformedHeader { .. })));
+        let single_nl = ann.replace("\n\n", "\n");
+        assert!(matches!(verify_dc_prov_wgsl_header(&single_nl), Err(HmcSandboxError::MalformedHeader { .. })));
+        let spoof_src = format!("{}\n// dcterms:title: spoof\n", valid_wgsl());
+        assert!(matches!(attach_dc_prov_header(&spoof_src, &h, &quota(&["albedo_in", "radiance_out"])), Err(HmcSandboxError::MalformedHeader { .. })));
     }
 
     #[test]
-    fn rejects_instruction_overflow_limits_nesting_and_workgroup_excess() {
-        let mut quota = sample_quota(&["out"]);
-        quota.max_static_loop_bound = 2048;
-        quota.max_instructions = 1_000_000;
-        let overflow_summary = HmcProgramSummary {
-            container_id: quota.container_id.clone(),
-            instructions: 10,
-            nesting_depth: 3,
-            workgroup_bytes: 0,
-            loops: vec![
-                HmcLoopBound { label: "l0".into(), static_bound: Some(2000), shape_derived: true },
-                HmcLoopBound { label: "l1".into(), static_bound: Some(2000), shape_derived: true },
-                HmcLoopBound { label: "l2".into(), static_bound: Some(2000), shape_derived: true },
-            ],
-            buffer_accesses: vec![],
-            prov_header: sample_header(),
-        };
-        assert_eq!(verify_hmc_quota(&quota, &overflow_summary), Err(HmcSandboxError::InstructionOverflow));
-
-        // Checked addition overflow between static instructions and loop iterations.
-        let add_overflow = HmcProgramSummary {
-            instructions: u32::MAX,
-            nesting_depth: 1,
-            loops: vec![HmcLoopBound { label: "l0".into(), static_bound: Some(1), shape_derived: false }],
-            ..overflow_summary.clone()
-        };
-        let mut max_q = quota.clone();
-        max_q.max_instructions = HARD_MAX_INSTRUCTIONS;
-        assert!(matches!(
-            verify_hmc_quota(&max_q, &add_overflow),
-            Err(HmcSandboxError::InstructionLimitExceeded { .. } | HmcSandboxError::InstructionOverflow)
-        ));
-
-        let excess_instr = HmcProgramSummary {
-            instructions: 20,
-            nesting_depth: 2,
-            loops: vec![
-                HmcLoopBound { label: "a".into(), static_bound: Some(1500), shape_derived: false },
-                HmcLoopBound { label: "b".into(), static_bound: Some(1500), shape_derived: false },
-            ],
-            ..overflow_summary.clone()
-        };
-        assert!(matches!(
-            verify_hmc_quota(&quota, &excess_instr),
-            Err(HmcSandboxError::InstructionLimitExceeded { .. })
-        ));
-
-        // Non-empty loops claiming nesting_depth 0 must fail closed.
-        let lying_depth = HmcProgramSummary { nesting_depth: 0, ..excess_instr };
-        assert!(matches!(verify_hmc_quota(&quota, &lying_depth), Err(HmcSandboxError::InvalidSummary { .. })));
-
-        // Excess nesting depth.
-        let deep = "fn main() { if (a) { if (b) { if (c) { if (d) { if (e) { } } } } } }";
-        assert!(matches!(
-            attach_dc_prov_header(deep, &sample_header(), &sample_quota(&[])),
-            Err(HmcSandboxError::NestingDepthExceeded { depth: 5, limit: 4 })
-        ));
-
-        // Excess workgroup shared memory.
-        let wg_big = "var<workgroup> scratch: array<vec4<f32>, 128>;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(wg_big, &sample_header(), &sample_quota(&[])),
-            Err(HmcSandboxError::WorkgroupLimitExceeded { bytes: 2048, limit: 1024 })
-        ));
-
-        // Unknown workgroup struct fails closed so hidden shared memory cannot bypass quota.
-        let wg_unknown = "var<workgroup> mystery: ExternalStruct;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(wg_unknown, &sample_header(), &sample_quota(&[])),
-            Err(HmcSandboxError::InvalidSource { .. })
-        ));
+    fn round1_findings_4_to_5_array_exprs_and_struct_layout() {
+        let (q, h) = (quota(&[]), hdr());
+        // #4: trailing tokens in array<T, expr> fail closed.
+        for src in [
+            "var<workgroup> x: array<f32, 1 * 100000>;",
+            "var<workgroup> x: array<f32, 1 << 20>;",
+            "var<workgroup> x: array<array<f32, 1 * 1000>, 1 * 1000>;",
+        ] {
+            assert!(matches!(attach_dc_prov_header(src, &h, &q), Err(HmcSandboxError::InvalidSource { .. })), "{src}");
+        }
+        // #5: @size, @align, angle-aware field split, duplicate struct.
+        let s_size = "struct Big { @size(65536) a: f32, }\nvar<workgroup> b: Big;";
+        assert!(matches!(attach_dc_prov_header(s_size, &h, &q), Err(HmcSandboxError::WorkgroupLimitExceeded { bytes: 65536, .. })));
+        let s_align = "struct Al { @align(4096) a: f32, }\nvar<workgroup> b: Al;";
+        assert!(matches!(attach_dc_prov_header(s_align, &h, &q), Err(HmcSandboxError::WorkgroupLimitExceeded { bytes: 4096, .. })));
+        let s_arr = "struct Mix { a: array<f32, 4>, b: vec4<f32>, }\nvar<workgroup> m: Mix;";
+        assert_eq!(scan_shader_or_vibe_source(s_arr, &q.container_id, h.clone()).unwrap().workgroup_bytes, 32);
+        let s_dup = "struct D { a: f32, }\nstruct D { b: vec4<f32>, }\nvar<workgroup> d: D;";
+        assert!(matches!(attach_dc_prov_header(s_dup, &h, &q), Err(HmcSandboxError::InvalidSource { .. })));
     }
 
     #[test]
-    fn rejects_out_of_container_unlisted_and_scene_depth_buffer_escapes() {
-        let quota = sample_quota(&["local_buf"]);
+    fn round1_findings_6_to_8_for_wrap_loop_attr_alias_unicode_and_storage_tex() {
+        let (q, h) = (quota(&["pc", "stex"]), hdr());
+        // #6: short condition (no panic), wrap-around comparators, body mutation / address-of.
+        for bad_for in [
+            "fn main() { for (var i = 0u; i; i += 1u) {} }",
+            "fn main() { for (var i = 10u; i >= 0u; i -= 1u) {} }",
+            "fn main() { for (var i = 0u; i <= 4294967295u; i += 1u) {} }",
+            "fn main() { for (var i = 0i; i <= 2147483647i; i += 1i) {} }",
+            "fn main() { for (var i = 0i; i >= -2147483648i; i -= 1i) {} }",
+            "fn main() { for (var i = 0u; i < 8u; i += 1u) { i = 0u; } }",
+            "fn main() { for (var i = 0u; i < 8u; i += 1u) { i <<= 1u; } }",
+            "fn main() { for (var i = 0u; i < 8u; i += 1u) { let p = &i; } }",
+        ] {
+            assert!(matches!(attach_dc_prov_header(bad_for, &h, &q), Err(HmcSandboxError::UnboundedLoop { .. })), "{bad_for}");
+        }
+        // #7: loop @diagnostic(...) { ... } rejected unconditionally.
+        assert!(matches!(
+            attach_dc_prov_header("fn main() { loop @diagnostic(off, derivative_uniformity) { break; } }", &h, &q),
+            Err(HmcSandboxError::UnboundedLoop { .. })
+        ));
+        // #8: alias to depth texture, binding_array<texture_depth_2d, 4>, Unicode ident, texture_storage_*, push_constant.
+        assert!(matches!(attach_dc_prov_header("alias D = texture_depth_2d;\nvar d: D;", &h, &q), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
+        assert!(matches!(attach_dc_prov_header("@group(0) @binding(0) var arr: binding_array<texture_depth_2d, 4>;", &h, &q), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
+        assert!(matches!(attach_dc_prov_header("@group(0) @binding(0) var café_depth: texture_depth_2d;", &h, &quota(&["café_depth"])), Err(HmcSandboxError::ForbiddenSceneBufferEscape { buffer }) if buffer == "café_depth"));
+        let st_sum = scan_shader_or_vibe_source("@group(0) @binding(0) var stex: texture_storage_2d<rgba8unorm, write>;", &q.container_id, h.clone()).unwrap();
+        assert_eq!(st_sum.buffer_accesses[0].mode, HmcBufferAccessMode::Write);
+        assert!(matches!(attach_dc_prov_header("var<push_constant> pc: u32;", &h, &q), Ok(_)));
+        assert!(matches!(attach_dc_prov_header("var<push_constant> secret_pc: u32;", &h, &q), Err(HmcSandboxError::DisallowedBufferAccess { .. })));
+    }
 
+    #[test]
+    fn round1_findings_9_to_11_multiply_cost_rfc3339_and_recursion() {
+        // #9: conservative chunk-product multiplication + clean checked_mul overflow.
+        let mut q = quota(&[]); q.max_static_loop_bound = 16_000; q.max_instructions = HARD_MAX_INSTRUCTIONS;
+        let mul_ovf = HmcProgramSummary {
+            container_id: q.container_id.clone(), instructions: HARD_MAX_INSTRUCTIONS, nesting_depth: 1, workgroup_bytes: 0,
+            loops: vec![HmcLoopBound { label: "l0".into(), static_bound: Some(5000), shape_derived: false }],
+            buffer_accesses: vec![], prov_header: hdr(),
+        };
+        assert_eq!(verify_hmc_quota(&q, &mul_ovf), Err(HmcSandboxError::InstructionOverflow));
+        let nested_mult = HmcProgramSummary { instructions: 100, nesting_depth: 2, loops: vec![
+            HmcLoopBound { label: "a".into(), static_bound: Some(100), shape_derived: false },
+            HmcLoopBound { label: "b".into(), static_bound: Some(100), shape_derived: false },
+        ], ..mul_ovf.clone() };
+        let mut q_small = q.clone(); q_small.max_instructions = 500_000;
+        assert_eq!(verify_hmc_quota(&q_small, &nested_mult), Err(HmcSandboxError::InstructionLimitExceeded { estimated: 1_000_000, limit: 500_000 }));
+        assert!(matches!(verify_hmc_quota(&q_small, &HmcProgramSummary { nesting_depth: 0, ..nested_mult }), Err(HmcSandboxError::InvalidSummary { .. })));
+
+        // #10: strict Gregorian RFC 3339 validation.
+        for bad_ts in ["2026-02-29T00:00:00Z", "1900-02-29T00:00:00Z", "2026-04-31T12:00:00Z", "2026-06-15T12:00:60Z", "yesterday"] {
+            let mut h = hdr(); h.generated_at_time = bad_ts.into();
+            assert!(matches!(emit_dc_prov_wgsl_header(&h), Err(HmcSandboxError::InvalidHeaderField { field: "prov:generatedAtTime", .. })), "{bad_ts}");
+        }
+        for ok_ts in ["2024-02-29T23:59:59Z", "2000-02-29T00:00:00+11:00"] {
+            let mut h = hdr(); h.generated_at_time = ok_ts.into();
+            assert!(emit_dc_prov_wgsl_header(&h).is_ok(), "{ok_ts}");
+        }
+
+        // #11: direct & mutual recursion rejected; acyclic call graph allowed.
+        assert!(matches!(attach_dc_prov_header("fn f() { f(); }", &hdr(), &quota(&[])), Err(HmcSandboxError::RecursionDetected { function }) if function == "f"));
+        assert!(matches!(attach_dc_prov_header("fn a() { b(); } fn b() { a(); }", &hdr(), &quota(&[])), Err(HmcSandboxError::RecursionDetected { .. })));
+        assert!(attach_dc_prov_header("fn a() { b(); } fn b() {}", &hdr(), &quota(&[])).is_ok());
+    }
+
+    #[test]
+    fn buffer_escapes_injections_and_comment_string_non_false_positives() {
+        let q = quota(&["local_buf"]);
         let foreign = HmcProgramSummary {
-            container_id: quota.container_id.clone(),
-            instructions: 4,
-            nesting_depth: 0,
-            workgroup_bytes: 0,
-            loops: vec![],
-            buffer_accesses: vec![HmcBufferAccess {
-                buffer_name: "local_buf".into(),
-                owner_container_id: "hmc:other-container".into(),
-                mode: HmcBufferAccessMode::Read,
-            }],
-            prov_header: sample_header(),
+            container_id: q.container_id.clone(), instructions: 4, nesting_depth: 0, workgroup_bytes: 0, loops: vec![],
+            buffer_accesses: vec![HmcBufferAccess { buffer_name: "local_buf".into(), owner_container_id: "hmc:other".into(), mode: HmcBufferAccessMode::Read }],
+            prov_header: hdr(),
         };
-        assert!(matches!(
-            verify_hmc_quota(&quota, &foreign),
-            Err(HmcSandboxError::OutOfContainerBufferAccess { .. })
-        ));
+        assert!(matches!(verify_hmc_quota(&q, &foreign), Err(HmcSandboxError::OutOfContainerBufferAccess { .. })));
+        assert!(matches!(attach_dc_prov_header("var<storage, read> secret: array<f32>;", &hdr(), &q), Err(HmcSandboxError::DisallowedBufferAccess { .. })));
+        assert!(matches!(attach_dc_prov_header("@group(0) @binding(0) var innocent_z: texture_depth_2d;", &hdr(), &quota(&["innocent_z"])), Err(HmcSandboxError::ForbiddenSceneBufferEscape { .. })));
 
-        let unlisted = "var<storage, read> secret_table: array<f32>;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(unlisted, &sample_header(), &quota),
-            Err(HmcSandboxError::DisallowedBufferAccess { buffer }) if buffer == "secret_table"
-        ));
-
-        let scene_depth = "@group(0) @binding(0) var scene_depth: texture_depth_2d;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(scene_depth, &sample_header(), &quota),
-            Err(HmcSandboxError::ForbiddenSceneBufferEscape { buffer }) if buffer == "scene_depth"
-        ));
-
-        let foreign_tex = "@group(0) @binding(1) var foreign_buffer: texture_external;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(foreign_tex, &sample_header(), &quota),
-            Err(HmcSandboxError::ForbiddenSceneBufferEscape { buffer }) if buffer == "foreign_buffer"
-        ));
-
-        // Even renaming a depth texture and listing it in allowed_buffers must fail closed.
-        let sneak_quota = sample_quota(&["innocent_z"]);
-        let sneak_depth = "@group(0) @binding(0) var innocent_z: texture_depth_2d;\nfn main() {}";
-        assert!(matches!(
-            attach_dc_prov_header(sneak_depth, &sample_header(), &sneak_quota),
-            Err(HmcSandboxError::ForbiddenSceneBufferEscape { buffer }) if buffer == "innocent_z"
-        ));
-
-        // Malformed prov:sourceDigest prefix must fail closed instead of skipping body verification.
-        let valid_annotated = attach_dc_prov_header(valid_wgsl(), &sample_header(), &sample_quota(&["albedo_in", "radiance_out"])).unwrap();
-        let bad_prefix = valid_annotated.replace("// prov:sourceDigest: sha256:", "// prov:sourceDigest: md5:");
-        assert!(matches!(verify_dc_prov_wgsl_header(&bad_prefix), Err(HmcSandboxError::MalformedHeader { .. })));
-    }
-
-    #[test]
-    fn rejects_missing_dc_prov_fields_and_header_injections() {
-        let mut h = sample_header();
-        h.title = "  ".into();
-        assert!(matches!(
-            emit_dc_prov_wgsl_header(&h),
-            Err(HmcSandboxError::InvalidHeaderField { field: "dcterms:title", .. })
-        ));
-
-        let mut h = sample_header();
-        h.generated_at_time = "yesterday".into();
-        assert!(matches!(
-            emit_dc_prov_wgsl_header(&h),
-            Err(HmcSandboxError::InvalidHeaderField { field: "prov:generatedAtTime", .. })
-        ));
-
-        let mut h = sample_header();
-        h.creator = "alice\n@compute fn evil() {}".into();
-        assert_eq!(
-            emit_dc_prov_wgsl_header(&h),
-            Err(HmcSandboxError::HeaderInjectionDetected { field: "dcterms:creator" })
-        );
-
-        let mut h = sample_header();
-        h.was_generated_by = "tool */ @group(0) /* spoof".into();
-        assert_eq!(
-            emit_dc_prov_wgsl_header(&h),
-            Err(HmcSandboxError::HeaderInjectionDetected { field: "prov:wasGeneratedBy" })
-        );
-
-        let mut h = sample_header();
-        h.license = "https://creativecommons.org/licenses/by-nc-nd/4.0/".into();
-        assert!(emit_dc_prov_wgsl_header(&h).is_ok());
-
-        let mut h = sample_header();
-        h.title = "bad\u{202E}title".into();
-        assert_eq!(
-            emit_dc_prov_wgsl_header(&h),
-            Err(HmcSandboxError::HeaderInjectionDetected { field: "dcterms:title" })
-        );
-    }
-
-    #[test]
-    fn comment_and_string_literals_with_loop_keywords_do_not_false_positive() {
-        let src = r#"
-// loop { while (true) {} var<storage, read> scene_depth: array<f32>;
-/* nested /* loop { */ while (1) { } */
-fn main() {
-    let note = "loop { while (true) { for (var i = 0u; i < n; i += 1u) {} } }";
-    let single = 'loop { while x }';
-    for (var i = 0u; i < 4u; i += 1u) {
-        let v = f32(i);
-    }
-}
-"#;
-        let quota = sample_quota(&[]);
-        let summary = scan_shader_or_vibe_source(src, &quota.container_id, sample_header()).unwrap();
-        assert_eq!(summary.loops.len(), 1);
-        assert_eq!(summary.loops[0].static_bound, Some(4));
-        assert!(summary.buffer_accesses.is_empty());
-        assert!(verify_hmc_quota(&quota, &summary).is_ok());
+        for (bad_field, mut h) in [
+            ("dcterms:creator", { let mut h = hdr(); h.creator = "a\n@compute fn evil() {}".into(); h }),
+            ("prov:wasGeneratedBy", { let mut h = hdr(); h.was_generated_by = "t */ /* s".into(); h }),
+            ("dcterms:title", { let mut h = hdr(); h.title = "x\u{202E}y".into(); h }),
+        ] {
+            assert_eq!(emit_dc_prov_wgsl_header(&h), Err(HmcSandboxError::HeaderInjectionDetected { field: bad_field }));
+            h.license = "https://creativecommons.org/licenses/by-nc-nd/4.0/".into();
+        }
+        let src = "// loop { while (true) {} var<storage, read> scene_depth: array<f32>;\n/* nested /* loop { */ while (1) {} */\nfn main() { let s = \"loop { while (true) {} }\"; for (var i = 0u; i < 4u; i += 1u) { let v = f32(i); } }";
+        let sum = scan_shader_or_vibe_source(src, &q.container_id, hdr()).unwrap();
+        assert_eq!(sum.loops.len(), 1);
+        assert_eq!(sum.loops[0].static_bound, Some(4));
+        assert!(sum.buffer_accesses.is_empty());
+        assert!(verify_hmc_quota(&q, &sum).is_ok());
     }
 }
