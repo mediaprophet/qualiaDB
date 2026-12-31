@@ -186,9 +186,17 @@ pub fn wind_flutter(
     if frequency_hz < 0.0 || amplitude < 0.0 {
         return Err(SelectorError::NegativeParameter("wind_flutter"));
     }
+    let omega_t = core::f64::consts::TAU * (frequency_hz as f64) * (time_s as f64);
+    if !omega_t.is_finite() || omega_t > f32::MAX as f64 {
+        return Err(SelectorError::NonFiniteParameter("wind_flutter"));
+    }
     let h = fnv1a_64(&entity_id.to_le_bytes());
-    let phase = ((h & 0xFFFF) as f32 / 65_535.0) * core::f32::consts::TAU;
-    Ok(amplitude * (core::f32::consts::TAU * frequency_hz * time_s + phase).sin())
+    let phase = ((h & 0xFFFF) as f64 / 65_535.0) * core::f64::consts::TAU;
+    let out = ((amplitude as f64) * (omega_t + phase).sin()) as f32;
+    if !out.is_finite() {
+        return Err(SelectorError::NonFiniteParameter("wind_flutter"));
+    }
+    Ok(out)
 }
 
 /// Beer-Lambert leaf/thin-shell subsurface transmittance with bounded red-edge boost.

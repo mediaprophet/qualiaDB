@@ -56,11 +56,23 @@ impl SurfacePlane {
         })
     }
 
+    /// Signed distance from `point` to this plane computed in `f64`, rejecting non-finite overflow.
+    pub fn signed_distance_checked(&self, point: [f32; 3]) -> Result<f32, SpatialQueryError> {
+        let d = ((point[0] as f64) - (self.origin[0] as f64)) * (self.normal[0] as f64)
+            + ((point[1] as f64) - (self.origin[1] as f64)) * (self.normal[1] as f64)
+            + ((point[2] as f64) - (self.origin[2] as f64)) * (self.normal[2] as f64);
+        let out = d as f32;
+        if !d.is_finite() || !out.is_finite() {
+            return Err(SpatialQueryError::NonFiniteCoordinate);
+        }
+        Ok(out)
+    }
+
     /// Signed distance from `point` to this plane along its unit normal.
     pub fn signed_distance(&self, point: [f32; 3]) -> f32 {
-        (point[0] - self.origin[0]) * self.normal[0]
-            + (point[1] - self.origin[1]) * self.normal[1]
-            + (point[2] - self.origin[2]) * self.normal[2]
+        (((point[0] as f64) - (self.origin[0] as f64)) * (self.normal[0] as f64)
+            + ((point[1] as f64) - (self.origin[1] as f64)) * (self.normal[1] as f64)
+            + ((point[2] as f64) - (self.origin[2] as f64)) * (self.normal[2] as f64)) as f32
     }
 }
 
@@ -169,7 +181,7 @@ impl SpatialIndex {
             .surfaces
             .get(surface_tag)
             .ok_or_else(|| SpatialQueryError::SurfaceNotFound(surface_tag.to_string()))?;
-        Ok(surface.signed_distance(entity.position))
+        surface.signed_distance_checked(entity.position)
     }
 
     /// Unsigned perpendicular distance from `entity_id` to named reference surface.

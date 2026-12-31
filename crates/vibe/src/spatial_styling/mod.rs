@@ -408,4 +408,36 @@ mod tests {
         )
         .unwrap();
     }
+
+    #[test]
+    fn round3_f32_overflow_regressions() {
+        let mut s = OpenPbrSlabStack::matte_stone();
+        s.dielectric_base.roughness = 1.0;
+        assert!(matches!(s.eval_symmetric_lobe(f32::MAX, 0.5), Err(OpenPbrError::UnitParamOutOfRange { field: "n_dot_i", .. })));
+        assert!(matches!(s.eval_symmetric_lobe(1e20, 0.5), Err(OpenPbrError::UnitParamOutOfRange { field: "n_dot_i", .. })));
+        assert!(matches!(s.eval_symmetric_lobe(0.5, 1.5), Err(OpenPbrError::UnitParamOutOfRange { field: "n_dot_o", .. })));
+
+        let max_rayleigh = SolarSkyTensor {
+            sun_elevation_rad: 0.0, sun_azimuth_rad: 0.0, rayleigh_optical_depth: f32::MAX,
+            mie_turbidity: 1.0, wind_speed_m_s: 2.0, cloud_fraction: 1.0, peak_nits_ceiling: 1000.0,
+        };
+        let locked = lower_radiometric_lock(&max_rayleigh).unwrap();
+        assert!(locked.sky_zenith_radiance.iter().all(|v| v.is_finite()));
+        assert!(locked.solar_direct_irradiance.iter().all(|v| v.is_finite()));
+        let max_rayleigh_day = SolarSkyTensor { sun_elevation_rad: 1.0, cloud_fraction: 0.0, ..max_rayleigh };
+        let locked_day = lower_radiometric_lock(&max_rayleigh_day).unwrap();
+        assert!(locked_day.sky_zenith_radiance.iter().all(|v| v.is_finite()));
+        assert!(locked_day.solar_direct_irradiance.iter().all(|v| v.is_finite()));
+
+        assert!(matches!(wind_flutter(1e20, 1e20, 0, 1.0), Err(SelectorError::NonFiniteParameter("wind_flutter"))));
+
+        let mut idx = SpatialIndex::new();
+        idx.register_surface(SurfacePlane::normalized("far", [-f32::MAX, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap()).unwrap();
+        idx.insert_entity(SpatialEntity {
+            id: 1, label: "e".into(), class_tags: Default::default(), position: [f32::MAX, 0.0, 0.0],
+            branch_diameter_m: None, cavity_factor: 0.0, thickness_m: 0.0, scalar_attrs: Default::default(),
+        }).unwrap();
+        assert!(matches!(idx.signed_distance_to_surface(1, "far"), Err(SpatialQueryError::NonFiniteCoordinate)));
+        assert!(matches!(idx.distance_to_surface(1, "far"), Err(SpatialQueryError::NonFiniteCoordinate)));
+    }
 }

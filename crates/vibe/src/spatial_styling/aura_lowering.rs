@@ -249,37 +249,32 @@ pub fn lower_radiometric_lock(
         20.0
     };
 
-    // Approximate RGB wavelength ratios (Rayleigh ~ lambda^-4, Mie ~ lambda^-1.2).
-    let rayleigh_rgb = [
-        tensor.rayleigh_optical_depth * 0.45,
-        tensor.rayleigh_optical_depth * 1.00,
-        tensor.rayleigh_optical_depth * 2.15,
-    ];
-    let mie_rgb = [
-        tensor.mie_turbidity * 0.04,
-        tensor.mie_turbidity * 0.05,
-        tensor.mie_turbidity * 0.06,
-    ];
-    let cloud_atten = 1.0 - 0.72 * tensor.cloud_fraction;
-    let base_solar = 100.0 * daylight * cloud_atten;
-    let ceiling = tensor.peak_nits_ceiling;
-
-    let solar_direct_irradiance = [0, 1, 2].map(|c| {
-        let tau = (rayleigh_rgb[c] + mie_rgb[c]) * airmass;
-        (base_solar * (-tau).exp()).clamp(0.0, ceiling)
-    });
-    let sky_zenith_radiance = [0, 1, 2].map(|c| {
-        let clear = 0.04 + 14.0 * daylight * (rayleigh_rgb[c] / (1.0 + rayleigh_rgb[c]));
-        let overcast = 0.04 + 10.0 * daylight;
-        let mixed = clear * (1.0 - tensor.cloud_fraction) + overcast * tensor.cloud_fraction;
-        mixed.clamp(0.0, ceiling)
-    });
-
+    let (daylight_f64, cloud_f64, ceiling_f64) = (daylight as f64, tensor.cloud_fraction as f64, tensor.peak_nits_ceiling as f64);
+    let rayleigh_rgb = [0.45_f64, 1.00, 2.15].map(|w| (tensor.rayleigh_optical_depth as f64) * w);
+    let mie_rgb = [0.04_f64, 0.05, 0.06].map(|w| (tensor.mie_turbidity as f64) * w);
+    let base_solar = 100.0 * daylight_f64 * (1.0 - 0.72 * cloud_f64);
+    let mut solar_direct_irradiance = [0.0f32; 3];
+    let mut sky_zenith_radiance = [0.0f32; 3];
+    for c in 0..3 {
+        let tau = (rayleigh_rgb[c] + mie_rgb[c]) * (airmass as f64);
+        let direct = (base_solar * (-tau).exp()).clamp(0.0, ceiling_f64) as f32;
+        let ratio = if rayleigh_rgb[c].is_finite() { rayleigh_rgb[c] / (1.0 + rayleigh_rgb[c]) } else { 1.0 };
+        let clear = 0.04 + 14.0 * daylight_f64 * ratio;
+        let overcast = 0.04 + 10.0 * daylight_f64;
+        let sky = (clear * (1.0 - cloud_f64) + overcast * cloud_f64).clamp(0.0, ceiling_f64) as f32;
+        if !direct.is_finite() || !sky.is_finite() {
+            return Err(AuraLoweringError::NonFiniteInput("radiometric_lock_output"));
+        }
+        solar_direct_irradiance[c] = direct;
+        sky_zenith_radiance[c] = sky;
+    }
     let rayleigh_mist_extinction = tensor.rayleigh_optical_depth * 0.00018;
     let mie_aerosol_extinction = tensor.mie_turbidity * 0.0012 * (1.0 + 0.6 * tensor.cloud_fraction);
-    // Cox-Munk isotropic sea-surface slope variance -> roughness.
     let slope_var = 0.003 + 0.00512 * tensor.wind_speed_m_s;
     let water_reflection_roughness = slope_var.sqrt().clamp(0.015, 0.45);
+    if !rayleigh_mist_extinction.is_finite() || !mie_aerosol_extinction.is_finite() || !water_reflection_roughness.is_finite() {
+        return Err(AuraLoweringError::NonFiniteInput("radiometric_lock_output"));
+    }
 
     let mut digest_input = [0u8; 32];
     digest_input[0..4].copy_from_slice(&tensor.sun_elevation_rad.to_bits().to_be_bytes());
