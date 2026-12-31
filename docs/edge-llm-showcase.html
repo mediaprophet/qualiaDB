@@ -13,6 +13,14 @@
         .glass-strong { background: rgba(255, 255, 255, 0.06); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.12); }
         pre { background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 16px; overflow-x: auto; }
         code { font-family: 'Fira Code', monospace; }
+        @media (max-width: 768px) {
+            .ellm-wrap { padding-left: 1rem !important; padding-right: 1rem !important; padding-top: 1.5rem !important; }
+            .glass-strong { padding: 1.25rem !important; border-radius: 1.25rem !important; }
+            h1 { font-size: 2.2rem !important; line-height: 1.15 !important; }
+        }
+        @media (max-width: 480px) {
+            h1 { font-size: 1.8rem !important; }
+        }
     </style>
 </head>
 <body class="bg-zinc-950 text-zinc-200">
@@ -40,10 +48,26 @@
         </div>
     </nav>
 
-    <div class="max-w-screen-2xl mx-auto px-8 pt-12 pb-16">
+    <div class="ellm-wrap max-w-screen-2xl mx-auto px-8 pt-12 pb-16">
         <div class="mb-8">
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 text-xs font-mono">QualiaDB 0.0.41</span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-mono"><i class="fas fa-shield-halved"></i> Verified 0.0.41.8 · NS-WP4</span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/10 text-xs font-mono">CPU Measured / J Modeled</span>
+            </div>
             <h1 class="text-5xl font-semibold tracking-tighter mb-4">Edge LLM Capabilities</h1>
-            <p class="text-xl text-slate-400">Native, in-process LLM inference with zero cloud dependencies</p>
+            <p class="text-xl text-slate-400">Native, in-process LLM inference with zero cloud dependencies — upgraded with cascaded <code>.q42</code> decoding, <code>818 ns</code> 4-Rung RLVR, and fused <code>.p64</code> kernels.</p>
+            <div class="flex flex-wrap gap-2.5 mt-4">
+                <a href="neuro-symbolic-synthesis.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-semibold transition">
+                    <i class="fas fa-diagram-project"></i> Neuro-Symbolic Synthesis v3.0 →
+                </a>
+                <a href="edge-llm.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-semibold transition">
+                    <i class="fas fa-comments"></i> Open Edge LLM Hub
+                </a>
+                <a href="forge-showcase.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-semibold transition">
+                    <i class="fas fa-cubes-stacked"></i> WGSL Forge
+                </a>
+            </div>
         </div>
 
         <!-- Architecture Overview -->
@@ -230,6 +254,87 @@ qualia llm infer --model gemma-3-1b-it-q4_0 "Explain quantum computing"</code></
             <p class="text-white/50 text-sm mt-4">This is the only configuration benchmarked so far (decode, compute-bound: ~63% attention, ~37% FFN). Other hardware/model combinations are not yet measured — no throughput is claimed for them.</p>
         </div>
 
+        <!-- NS-WP4 Verified Neuro-Symbolic Inference Section -->
+        <section id="ns-wp4-showcase" class="glass-strong rounded-3xl p-8 mb-8 border border-cyan-500/25">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-mono mb-2">
+                        <i class="fas fa-circle-check"></i> Verified 0.0.41.8 · NS-WP4 (etalon 6369dc44 + f3469750 · qualiaDB dbf32d16 + 60bf0ba8 · synth 6ea66cf8)
+                    </div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-bolt text-cyan-400"></i>
+                        NS-WP4: Cascaded <code>.q42</code> Decode, <code>#![no_std]</code> 4-Rung RLVR &amp; Fused <code>.p64</code> Kernels
+                    </h2>
+                </div>
+                <a href="neuro-symbolic-synthesis.html" class="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-xs font-semibold transition">
+                    Explore Full Pipeline →
+                </a>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+                <div class="bg-black/30 rounded-2xl p-5 border border-cyan-500/20">
+                    <div class="text-xs font-mono text-cyan-300 mb-1">CASCADED .q42 DECODE</div>
+                    <div class="text-2xl font-bold text-white mb-2">11.06×–13.36× <span class="text-xs font-normal text-slate-400">full</span></div>
+                    <p class="text-xs text-white/70 leading-relaxed">
+                        Structured delta decoding achieves <strong>38.72×–40.90×</strong> on <code>@set</code> mutations and <strong>16.81×</strong> on Track 3 aura mutations (<code>1,244 → 74</code> tokens vs raw WGSL), rejecting duplicate <code>@node</code>/<code>@bind</code> keys fail-closed.
+                    </p>
+                </div>
+                <div class="bg-black/30 rounded-2xl p-5 border border-emerald-500/20">
+                    <div class="text-xs font-mono text-emerald-300 mb-1">4-RUNG RLVR (qualia-p64-scorer)</div>
+                    <div class="text-2xl font-bold text-white mb-2">818 ns <span class="text-xs font-normal text-slate-400">median</span></div>
+                    <p class="text-xs text-white/70 leading-relaxed">
+                        <code>#![no_std]</code> fail-fast ladder (<code>Rung1Shacl</code> → <code>Rung2Uniformity</code> → <code>Rung3SolCost</code> → <code>Rung4Oracle</code>) runs static checks in <strong>0.101 µs/iter</strong> and lifts GRPO/RLOO policy reward by <strong>+1.114</strong>.
+                    </p>
+                </div>
+                <div class="bg-black/30 rounded-2xl p-5 border border-violet-500/20">
+                    <div class="text-xs font-mono text-violet-300 mb-1">FUSED .p64 KERNELS</div>
+                    <div class="text-2xl font-bold text-white mb-2">1.89× / 2.06× <span class="text-xs font-normal text-slate-400">CPU</span></div>
+                    <p class="text-xs text-white/70 leading-relaxed">
+                        Register-fused INT4 (<strong>1.89×</strong>), INT8 (<strong>2.06×</strong>), FP8, and O-LoRA dequant-matmul kernels eliminate intermediate <code>f32</code> tensors (<strong>0 B</strong>), cutting DRAM traffic <strong>13.49×</strong> and modeled energy <strong>12.75× J/tok</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="border-b border-white/10 text-slate-400">
+                            <th class="py-2.5 px-3">Metric</th>
+                            <th class="py-2.5 px-3">Baseline</th>
+                            <th class="py-2.5 px-3">0.0.41.8 Verified</th>
+                            <th class="py-2.5 px-3">Gain / Note</th>
+                        </tr>
+                    </thead>
+                    <tbody class="font-mono text-white/80">
+                        <tr class="border-b border-white/5">
+                            <td class="py-2.5 px-3 font-sans text-white">Full Program Token Count</td>
+                            <td class="py-2.5 px-3 text-slate-400">Raw WGSL AST</td>
+                            <td class="py-2.5 px-3 text-cyan-300">Cascaded .q42</td>
+                            <td class="py-2.5 px-3 text-emerald-300">11.06×–13.36× compression</td>
+                        </tr>
+                        <tr class="border-b border-white/5">
+                            <td class="py-2.5 px-3 font-sans text-white">@set Delta / Track 3 Aura</td>
+                            <td class="py-2.5 px-3 text-slate-400">1,244 tok (WGSL)</td>
+                            <td class="py-2.5 px-3 text-cyan-300">74 tok (.q42 aura)</td>
+                            <td class="py-2.5 px-3 text-emerald-300">38.72×–40.90× / 16.81×</td>
+                        </tr>
+                        <tr class="border-b border-white/5">
+                            <td class="py-2.5 px-3 font-sans text-white">4-Rung RLVR Scorer</td>
+                            <td class="py-2.5 px-3 text-slate-400">Full compile loop</td>
+                            <td class="py-2.5 px-3 text-emerald-300">818 ns (0.101 µs static)</td>
+                            <td class="py-2.5 px-3 text-emerald-300">GRPO/RLOO +1.114</td>
+                        </tr>
+                        <tr>
+                            <td class="py-2.5 px-3 font-sans text-white">Fused INT4 / INT8 / FP8 / O-LoRA</td>
+                            <td class="py-2.5 px-3 text-slate-400">Unfused f32 stage</td>
+                            <td class="py-2.5 px-3 text-violet-300">0 B f32 tmp · 13.49× DRAM</td>
+                            <td class="py-2.5 px-3 text-amber-300">1.89× / 2.06× CPU · 12.75× modeled J/tok</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
         <!-- Integration with Graph -->
         <div class="glass-strong rounded-3xl p-8">
             <h2 class="text-2xl font-semibold mb-6 flex items-center gap-3">
@@ -277,14 +382,17 @@ prompt = "Extract information about Alice and return as JSON-LD"
 
     <footer class="border-t border-white/10 py-8">
         <div class="max-w-screen-2xl mx-auto px-8">
-            <div class="flex items-center justify-between">
-                <div class="text-white/50 text-sm">
-                    QualiaDB v0.0.40 • Human-Centric Semantic Engine
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="text-white/50 text-xs sm:text-sm">
+                    Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0 &bull; QualiaDB v0.0.41 (<code>0.0.41.8</code> Verified)
                 </div>
-                <div class="flex items-center gap-6 text-sm">
+                <div class="flex flex-wrap items-center gap-6 text-sm">
+                    <a href="neuro-symbolic-synthesis.html" class="hover:text-white transition-colors">Neuro-Symbolic Synthesis</a>
+                    <a href="edge-llm.html" class="hover:text-white transition-colors">Edge LLM Hub</a>
+                    <a href="forge-showcase.html" class="hover:text-white transition-colors">WGSL Forge</a>
                     <a href="manuals/" class="hover:text-white transition-colors">Manuals</a>
                     <a href="manuals/standards/" class="hover:text-white transition-colors">Standards</a>
-                    <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" class="hover:text-white transition-colors">GitHub</a>
+                    <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub</a>
                 </div>
             </div>
         </div>

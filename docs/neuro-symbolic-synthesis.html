@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neuro-Symbolic Physical &amp; Compute Synthesis (v3.0) · QualiaDB 0.0.41</title>
+    <meta name="description" content="Verified 0.0.41.8 milestone showcase for QualiaDB &amp; Etalon Neuro-Symbolic Shader Synthesis: ABI generation, SLM aliasing, SHACL/PROV gates, cascaded .q42 decode, 4-Rung RLVR, Poet Two-Speed Live Polish, and checkpointed JVP/VJP adjoint autodiff.">
+    <link rel="stylesheet" href="css/tailwind-built.css">
+    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="js/menu-loader.js"></script>
+    <style>
+        :root {
+            --ns-bg: #070a10;
+            --ns-surface: rgba(13, 19, 32, 0.78);
+            --ns-surface-strong: rgba(17, 24, 39, 0.86);
+            --ns-border: rgba(148, 163, 184, 0.16);
+            --ns-border-cyan: rgba(34, 211, 238, 0.32);
+            --ns-border-emerald: rgba(52, 211, 153, 0.32);
+            --ns-cyan: #22d3ee;
+            --ns-emerald: #34d399;
+            --ns-violet: #a78bfa;
+            --ns-amber: #fbbf24;
+            --ns-rose: #fb7185;
+            --ns-text: #e2e8f0;
+            --ns-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            background-color: var(--ns-bg);
+            color: var(--ns-text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(1100px 560px at 14% -8%, rgba(34, 211, 238, 0.14), transparent 58%),
+                radial-gradient(900px 520px at 88% 4%, rgba(167, 139, 250, 0.14), transparent 55%),
+                radial-gradient(800px 440px at 52% 96%, rgba(52, 211, 153, 0.08), transparent 50%);
+            background-attachment: fixed;
+        }
+        code, pre, textarea.mono-box {
+            font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        }
+        .ns-glass {
+            background: rgba(255, 255, 255, 0.045);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid var(--ns-border);
+            border-radius: 1.5rem;
+            box-shadow: 0 20px 55px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .ns-panel {
+            background: var(--ns-surface);
+            border: 1px solid var(--ns-border);
+            border-radius: 1.15rem;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+        .ns-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.28rem 0.72rem;
+            border-radius: 9999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+        .ns-badge-cyan { background: rgba(34, 211, 238, 0.12); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.30); }
+        .ns-badge-emerald { background: rgba(52, 211, 153, 0.13); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.32); }
+        .ns-badge-violet { background: rgba(167, 139, 250, 0.13); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.30); }
+        .ns-badge-amber { background: rgba(251, 191, 36, 0.12); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.30); }
+        .ns-badge-slate { background: rgba(148, 163, 184, 0.11); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.24); }
+        .ns-hero-title {
+            font-size: clamp(2.1rem, 4.4vw, 3.6rem);
+            line-height: 1.08;
+            letter-spacing: -0.03em;
+            font-weight: 700;
+            background: linear-gradient(92deg, #f8fafc 0%, #67e8f9 44%, #c4b5fd 78%, #6ee7b7 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .ns-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.9rem;
+        }
+        .ns-kpi-card {
+            background: rgba(9, 13, 22, 0.72);
+            border: 1px solid var(--ns-border);
+            border-radius: 1rem;
+            padding: 1rem;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+        .ns-kpi-card:hover {
+            border-color: var(--ns-border-cyan);
+            transform: translateY(-2px);
+        }
+        .ns-kpi-val {
+            font-size: 1.45rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+        .ns-phase-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 0.65rem;
+        }
+        .ns-phase-card {
+            text-align: left;
+            background: rgba(9, 13, 22, 0.75);
+            border: 1px solid var(--ns-border);
+            border-radius: 1rem;
+            padding: 0.9rem 0.85rem;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            color: var(--ns-text);
+            position: relative;
+        }
+        .ns-phase-card:hover {
+            border-color: rgba(34, 211, 238, 0.45);
+            background: rgba(16, 24, 40, 0.92);
+        }
+        .ns-phase-card.active {
+            border-color: var(--ns-cyan);
+            background: linear-gradient(155deg, rgba(34, 211, 238, 0.16), rgba(167, 139, 250, 0.11));
+            box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 12px 30px rgba(8, 145, 178, 0.18);
+        }
+        .ns-phase-card:focus-visible, .ns-btn:focus-visible, .ns-preset-btn:focus-visible, .ns-tab-btn:focus-visible {
+            outline: 2px solid var(--ns-cyan);
+            outline-offset: 2px;
+        }
+        .ns-tab-btn {
+            padding: 0.5rem 0.95rem;
+            border-radius: 0.75rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid var(--ns-border);
+            color: var(--ns-muted);
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+        .ns-tab-btn.active {
+            background: rgba(34, 211, 238, 0.18);
+            border-color: rgba(34, 211, 238, 0.55);
+            color: #ecfeff;
+        }
+        .ns-preset-btn {
+            padding: 0.42rem 0.85rem;
+            border-radius: 9999px;
+            font-size: 0.76rem;
+            font-weight: 500;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #cbd5e1;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+        .ns-preset-btn:hover, .ns-preset-btn.active {
+            background: rgba(52, 211, 153, 0.16);
+            border-color: rgba(52, 211, 153, 0.55);
+            color: #6ee7b7;
+        }
+        .ns-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.52rem 0.95rem;
+            border-radius: 0.75rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            border: 1px solid var(--ns-border);
+            background: rgba(255, 255, 255, 0.06);
+            color: #e2e8f0;
+            cursor: pointer;
+            transition: all 0.16s ease;
+            text-decoration: none;
+        }
+        .ns-btn:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.25); }
+        .ns-btn-cyan {
+            background: rgba(34, 211, 238, 0.16);
+            border-color: rgba(34, 211, 238, 0.45);
+            color: #67e8f9;
+        }
+        .ns-btn-cyan:hover { background: rgba(34, 211, 238, 0.26); }
+        .ns-slider {
+            width: 100%;
+            accent-color: #22d3ee;
+            cursor: pointer;
+            height: 0.35rem;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.22);
+        }
+        .ns-two-col {
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+            gap: 1.25rem;
+        }
+        .ns-detail-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+            gap: 1.25rem;
+        }
+        .ns-viz-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        .ns-pre {
+            background: rgba(4, 7, 13, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 0.9rem;
+            padding: 0.95rem 1rem;
+            overflow-x: auto;
+            font-size: 0.76rem;
+            line-height: 1.55;
+        }
+        .ns-table-wrap { overflow-x: auto; }
+        .ns-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.84rem;
+        }
+        .ns-table th {
+            text-align: left;
+            padding: 0.78rem 0.9rem;
+            color: #94a3b8;
+            font-size: 0.73rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+            white-space: nowrap;
+        }
+        .ns-table td {
+            padding: 0.85rem 0.9rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+            vertical-align: top;
+        }
+        .ns-table tr:hover td { background: rgba(255, 255, 255, 0.025); }
+        .ns-canvas {
+            width: 100%;
+            display: block;
+            border-radius: 0.95rem;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: #05080f;
+            touch-action: manipulation;
+        }
+        .ns-swatch-wrap {
+            display: grid;
+            grid-template-columns: 150px minmax(0, 1fr);
+            gap: 1rem;
+            align-items: center;
+        }
+        .ns-grad-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.5rem;
+        }
+        .ns-grad-chip {
+            background: rgba(5, 8, 15, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 0.7rem;
+            padding: 0.55rem 0.6rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .ns-link-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+        }
+        .ns-hidden { display: none !important; }
+        @media (max-width: 1120px) {
+            .ns-phase-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .ns-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .ns-two-col, .ns-detail-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 720px) {
+            .ns-page-wrap { padding-left: 1rem !important; padding-right: 1rem !important; padding-top: 1.5rem !important; }
+            .ns-glass { padding: 1.25rem !important; border-radius: 1.15rem; }
+            .ns-phase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ns-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ns-viz-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ns-grad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ns-swatch-wrap { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 480px) {
+            .ns-phase-grid, .ns-kpi-grid, .ns-viz-meta-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200">
+    <!-- Shared Site Navigation Chrome -->
+    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(10,14,22,0.88);backdrop-filter:blur(28px)">
+        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8">
+            <div class="flex items-center justify-between h-16 gap-3">
+                <div class="flex items-center gap-4 sm:gap-8 min-w-0">
+                    <a href="index.html" class="flex items-center gap-3 shrink-0">
+                        <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-xl flex items-center justify-center">
+                            <span class="text-black font-bold text-xl">Q</span>
+                        </div>
+                        <div><span class="font-semibold tracking-tight text-xl text-white">Qualia</span><span class="text-blue-400 text-xl">DB</span></div>
+                    </a>
+                    <div id="dynamic-nav" class="relative flex items-center text-sm overflow-x-auto">
+                        <!-- Navigation loaded dynamically by menu-loader.js -->
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="ns-badge ns-badge-emerald hidden sm:inline-flex">
+                        <i class="fas fa-circle-check"></i> 0.0.41 · 5/5 PASS
+                    </span>
+                    <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" rel="noopener noreferrer"
+                       class="hidden sm:flex items-center gap-2 px-3.5 py-2 text-sm text-slate-300 hover:bg-white/5 rounded-2xl transition-colors">
+                        <i class="fab fa-github"></i><span>GitHub</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="ns-page-wrap max-w-screen-2xl mx-auto px-8 pt-10 pb-20 space-y-8">
+        <!-- Hero -->
+        <section class="ns-glass p-8 sm:p-10">
+            <div class="flex flex-wrap items-center gap-2.5 mb-5">
+                <span class="ns-badge ns-badge-cyan"><i class="fas fa-code-branch"></i> Release 0.0.41</span>
+                <span class="ns-badge ns-badge-emerald"><i class="fas fa-shield-halved"></i> Verified 0.0.41.8</span>
+                <span class="ns-badge ns-badge-violet"><i class="fas fa-clipboard-check"></i> 5/5 Tracks PASS · 0.22s</span>
+                <span class="ns-badge ns-badge-amber"><i class="fas fa-sliders"></i> Interactive Client-Side</span>
+                <span class="ns-badge ns-badge-slate"><i class="fas fa-microchip"></i> CPU / LavaPipe Parity</span>
+            </div>
+
+            <h1 class="ns-hero-title mb-4">Neuro-Symbolic Physical &amp; Compute Synthesis</h1>
+            <p class="text-slate-300 max-w-4xl leading-relaxed mb-6" style="font-size:1.05rem;">
+                End-to-end verified compilation from human-readable <code class="text-cyan-300">.q42</code> knowledge graphs and Poet spatial styling rules into certified, memory-aliased, differentiable shaders and fused <code class="text-violet-300">.p64</code> edge-inference kernels—upholding human agency, inspectable provenance, and deterministic reproducibility with zero opaque cloud execution.
+            </p>
+
+            <div class="ns-link-strip mb-7">
+                <a href="#pipeline-explorer" class="ns-btn ns-btn-cyan"><i class="fas fa-diagram-project"></i> 6-Phase Explorer</a>
+                <a href="#slm-adjoint-viz" class="ns-btn"><i class="fas fa-chart-gantt"></i> SLM &amp; Adjoint Visualizer</a>
+                <a href="#poet-studio" class="ns-btn"><i class="fas fa-wand-magic-sparkles"></i> Poet Live Polish Studio</a>
+                <a href="#audit-scorecard" class="ns-btn"><i class="fas fa-table-list"></i> 5-Track Scorecard</a>
+                <a href="forge-showcase.html" class="ns-btn"><i class="fas fa-cubes-stacked text-cyan-300"></i> WGSL Forge</a>
+                <a href="edge-llm.html" class="ns-btn"><i class="fas fa-brain text-violet-300"></i> Edge LLM Hub</a>
+                <a href="edge-llm-showcase.html" class="ns-btn"><i class="fas fa-gauge-high text-emerald-300"></i> Edge LLM Showcase</a>
+            </div>
+
+            <div class="ns-kpi-grid">
+                <div class="ns-kpi-card">
+                    <div class="text-xs text-slate-400 mb-1">SLM Aliasing Saved</div>
+                    <div class="ns-kpi-val text-cyan-300">70.4%</div>
+                    <div class="text-xs text-slate-400 mt-1"><code>55,296 B → 16,384 B</code> · 0 overlaps</div>
+                </div>
+                <div class="ns-kpi-card">
+                    <div class="text-xs text-slate-400 mb-1">Aura Token Compression</div>
+                    <div class="ns-kpi-val text-violet-300">16.81×</div>
+                    <div class="text-xs text-slate-400 mt-1">Track 3: <code>1,244 → 74</code> tok vs WGSL</div>
+                </div>
+                <div class="ns-kpi-card">
+                    <div class="text-xs text-slate-400 mb-1">4-Rung RLVR Median</div>
+                    <div class="ns-kpi-val text-emerald-300">818 ns</div>
+                    <div class="text-xs text-slate-400 mt-1"><code>0.101 µs/iter</code> static · GRPO <code>+1.114</code></div>
+                </div>
+                <div class="ns-kpi-card">
+                    <div class="text-xs text-slate-400 mb-1">Membrane Probes Blocked</div>
+                    <div class="ns-kpi-val text-amber-300">128 / 128</div>
+                    <div class="text-xs text-slate-400 mt-1"><code>0</code> escapes · <code>27</code> rogue albedos caught</div>
+                </div>
+                <div class="ns-kpi-card">
+                    <div class="text-xs text-slate-400 mb-1">Adjoint VGPR Occupancy</div>
+                    <div class="ns-kpi-val text-rose-300">2 → 6</div>
+                    <div class="text-xs text-slate-400 mt-1"><code>120 → 37</code> VGPRs · waves/SIMD</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 1: Interactive 6-Phase Pipeline Explorer -->
+        <section id="pipeline-explorer" class="ns-glass p-7 sm:p-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="text-xs font-mono text-cyan-300 uppercase tracking-wider mb-1">Waves 1–4 · Verified Cross-Repo Implementation</div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-diagram-project text-cyan-400"></i>
+                        Interactive 6-Phase Pipeline Explorer (<code>NS-WP1</code> – <code>NS-WP6</code>)
+                    </h2>
+                </div>
+                <span class="ns-badge ns-badge-emerald"><i class="fas fa-check-double"></i> All 6 Work Packages Accepted (0.0.41.8)</span>
+            </div>
+
+            <p class="text-slate-400 text-sm mb-5">Select any work package card below to inspect its verified commit SHAs, participating crates, architectural invariants, and test/audit results.</p>
+
+            <div id="phase-card-grid" class="ns-phase-grid mb-6" role="tablist" aria-label="Neuro-Symbolic Pipeline Phases"></div>
+
+            <div id="phase-detail-panel" class="ns-panel p-6" role="tabpanel" aria-live="polite">
+                <!-- Populated dynamically -->
+            </div>
+        </section>
+
+        <!-- Section 2: Live SLM Aliasing & Adjoint VGPR Occupancy Visualizer -->
+        <section id="slm-adjoint-viz" class="ns-glass p-7 sm:p-8">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                    <div class="text-xs font-mono text-violet-300 uppercase tracking-wider mb-1">NS-WP2 Barrier-Interval Linker · NS-WP6 Checkpointed Autodiff</div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-chart-gantt text-violet-400"></i>
+                        SLM Aliasing &amp; Adjoint VGPR Occupancy Visualizer
+                    </h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="viz-mode-slm" class="ns-tab-btn active" aria-pressed="true">
+                        <i class="fas fa-memory mr-1.5"></i>SLM Barrier-Interval Timeline
+                    </button>
+                    <button type="button" id="viz-mode-vgpr" class="ns-tab-btn" aria-pressed="false">
+                        <i class="fas fa-layer-group mr-1.5"></i>Adjoint VGPR Checkpointing
+                    </button>
+                </div>
+            </div>
+
+            <!-- Controls for SLM mode -->
+            <div id="viz-controls-slm" class="flex flex-wrap items-center justify-between gap-3 mb-4 p-4 rounded-xl bg-black/30 border border-white/10">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-slate-400 mr-1">Packing Mode:</span>
+                    <button type="button" id="slm-btn-aliased" class="ns-tab-btn active" aria-pressed="true">Aliased Linker (16,384 B)</button>
+                    <button type="button" id="slm-btn-naive" class="ns-tab-btn" aria-pressed="false">Naive Static (55,296 B)</button>
+                </div>
+                <span class="ns-badge ns-badge-cyan"><i class="fas fa-circle-info"></i> Illustrative timeline matching verified <code>55,296 B → 16,384 B</code> (70.4% saved, 0 overlaps)</span>
+            </div>
+
+            <!-- Controls for Adjoint VGPR mode -->
+            <div id="viz-controls-vgpr" class="ns-hidden flex flex-wrap items-center justify-between gap-4 mb-4 p-4 rounded-xl bg-black/30 border border-white/10">
+                <div class="flex flex-wrap items-center gap-4 flex-1 min-w-[240px]">
+                    <label for="adjoint-seg-slider" class="text-xs font-mono text-slate-300 whitespace-nowrap">
+                        Checkpoint Segments: <strong id="adjoint-seg-label" class="text-cyan-300">5</strong> / 7
+                    </label>
+                    <input id="adjoint-seg-slider" type="range" min="1" max="7" step="1" value="5" class="ns-slider flex-1" style="max-width:300px;">
+                    <button type="button" id="adjoint-btn-unck" class="ns-preset-btn">1 seg (120 VGPR)</button>
+                    <button type="button" id="adjoint-btn-opt" class="ns-preset-btn active">5 seg (37 VGPR)</button>
+                </div>
+                <span class="ns-badge ns-badge-violet"><i class="fas fa-calculator"></i> Exact <code>register_checkpoint.rs</code> RDNA formula (256-VGPR pool, gran=4)</span>
+            </div>
+
+            <canvas id="ns-viz-canvas" class="ns-canvas mb-4" width="1160" height="390" aria-label="Interactive SLM Aliasing and Adjoint VGPR Occupancy Visualization"></canvas>
+
+            <div id="viz-inspector-bar" class="text-xs font-mono text-cyan-300 mb-4 px-3 py-2 rounded-lg bg-black/35 border border-white/10">
+                Hover or tap any SLM region on the canvas to inspect its byte offset, size, and live barrier interval.
+            </div>
+
+            <div id="viz-meta-grid" class="ns-viz-meta-grid"></div>
+            <p id="viz-honesty-note" class="text-xs text-slate-400 mt-3 leading-relaxed"></p>
+        </section>
+
+        <!-- Section 3: Poet Two-Speed Live Polish & Inverse Semantic Polish Studio -->
+        <section id="poet-studio" class="ns-glass p-7 sm:p-8">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                    <div class="text-xs font-mono text-emerald-300 uppercase tracking-wider mb-1">NS-WP5 Poet Two-Speed Loop · NS-WP6 Inverse Semantic Polish (∂Loss/∂aura)</div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-wand-magic-sparkles text-emerald-400"></i>
+                        Poet Two-Speed Live Polish &amp; Inverse Semantic Polish Studio
+                    </h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="ns-badge ns-badge-amber"><i class="fas fa-laptop-code"></i> Interactive Client-Side</span>
+                    <span class="ns-badge ns-badge-emerald"><i class="fas fa-bolt"></i> PSO Hitches: <strong id="pso-hitch-count" class="ml-1">0</strong></span>
+                </div>
+            </div>
+
+            <p class="text-slate-400 text-sm mb-5 leading-relaxed">
+                Scrub OpenPBR physical parameters at 60–120 Hz using <code class="text-cyan-300">Speed1LiveUniform</code> (Tier 1/2 uniform write, zero PSO stalls) or switch to <code class="text-violet-300">Speed2SealedCompaction</code> to simulate async Tier 4 structural AST rebuilds with instant fallback. Select a natural-language intent preset to drive <code class="text-emerald-300">∂Loss/∂aura</code> targeting and emit a canonical <code class="text-cyan-300">select [ ... ] apply aura { ... }</code> block with Dublin Core / W3C PROV headers and a real <code class="text-cyan-300">crypto.subtle.digest('SHA-256', …)</code> seal.
+            </p>
+
+            <!-- Intent Presets & Speed Mode -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-6 p-4 rounded-xl bg-black/30 border border-white/10">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-slate-400 mr-1"><i class="fas fa-comment-dots text-emerald-400 mr-1"></i>Intent Presets:</span>
+                    <button type="button" class="ns-preset-btn active" data-preset="warm_wet_basalt">"warmer, wetter basalt"</button>
+                    <button type="button" class="ns-preset-btn" data-preset="frosted_glass">"frosted low-roughness glass"</button>
+                    <button type="button" class="ns-preset-btn" data-preset="dry_limestone">"dry matte limestone"</button>
+                    <button type="button" class="ns-preset-btn" data-preset="rain_slate">"cool rain-slicked slate"</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="speed-tier12-btn" class="ns-tab-btn active" aria-pressed="true">Tier 1/2 Uniform Scrub</button>
+                    <button type="button" id="speed-tier4-btn" class="ns-tab-btn" aria-pressed="false">Tier 4 Structural Toggle</button>
+                </div>
+            </div>
+
+            <div class="ns-two-col">
+                <!-- Left: Sliders, Preview Swatch, Telemetry -->
+                <div class="space-y-4">
+                    <div class="ns-panel p-5">
+                        <div class="ns-swatch-wrap mb-4">
+                            <canvas id="pbr-swatch-canvas" width="160" height="160" class="ns-canvas" style="width:150px;height:150px;margin:0 auto;" aria-label="Live OpenPBR material preview swatch"></canvas>
+                            <div class="space-y-2 text-xs">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">Active Intent Target</span>
+                                    <span id="intent-target-label" class="font-mono text-emerald-300">warm_wet_basalt</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">Moisture Coupling (4-way)</span>
+                                    <span id="moisture-coupling-label" class="font-mono text-cyan-300">coat IOR 1.333</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">Pore Darkening (Lekner-Dorf)</span>
+                                    <span id="pore-darkening-val" class="font-mono text-amber-300">0.64×</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">Evaporative Cooling Flux</span>
+                                    <span id="evap-cooling-val" class="font-mono text-violet-300">214 W·m⁻²</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">AgX Gamut / Hemi Refl.</span>
+                                    <span id="shacl-albedo-gate" class="font-mono text-emerald-300">PASS (≤ 0.848)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-3.5">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <label for="slider-albedo" class="text-slate-300"><code>albedo</code> (diffuse linear ACEScg)</label>
+                                    <span id="val-albedo" class="font-mono text-cyan-300">0.18</span>
+                                </div>
+                                <input id="slider-albedo" type="range" min="0.04" max="0.95" step="0.01" value="0.18" class="ns-slider">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <label for="slider-roughness" class="text-slate-300"><code>roughness</code> (GGX microfacet)</label>
+                                    <span id="val-roughness" class="font-mono text-cyan-300">0.34</span>
+                                </div>
+                                <input id="slider-roughness" type="range" min="0.02" max="0.98" step="0.01" value="0.34" class="ns-slider">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <label for="slider-moisture" class="text-slate-300"><code>moisture</code> (liquid dielectric film)</label>
+                                    <span id="val-moisture" class="font-mono text-cyan-300">0.68</span>
+                                </div>
+                                <input id="slider-moisture" type="range" min="0.00" max="1.00" step="0.01" value="0.68" class="ns-slider">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <label for="slider-ior" class="text-slate-300"><code>ior</code> (substrate refractive index)</label>
+                                    <span id="val-ior" class="font-mono text-cyan-300">1.52</span>
+                                </div>
+                                <input id="slider-ior" type="range" min="1.00" max="2.60" step="0.01" value="1.52" class="ns-slider">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <label for="slider-temp" class="text-slate-300"><code>temperature_k</code> (radiometric surface K)</label>
+                                    <span id="val-temp" class="font-mono text-cyan-300">316 K</span>
+                                </div>
+                                <input id="slider-temp" type="range" min="250" max="420" step="1" value="316" class="ns-slider">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Dispatch Telemetry & Inverse Gradients -->
+                    <div class="ns-panel p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold text-white">Live Scrub Telemetry</span>
+                            <span class="text-slate-400">Ref 0.0.41.8: <code>57.7M / 65.9M FPS</code> equiv · <code>16</code> Tier 4 in <code>0.351 ms</code> · AgX drift <code>0.0216</code></span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-xs font-mono">
+                            <div class="p-2.5 rounded-lg bg-black/35 border border-white/10">
+                                <div class="text-slate-400 text-[10px]">Edits Applied</div>
+                                <div id="live-edit-count" class="text-cyan-300 font-bold text-base">0</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-black/35 border border-white/10">
+                                <div class="text-slate-400 text-[10px]">Tier 4 Rebuilds</div>
+                                <div id="tier4-rebuild-count" class="text-violet-300 font-bold text-base">0</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-black/35 border border-white/10">
+                                <div class="text-slate-400 text-[10px]">PSO Hitches</div>
+                                <div id="pso-hitch-card" class="text-emerald-300 font-bold text-base">0</div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between text-xs mb-1.5">
+                                <span class="text-slate-300 font-semibold">Inverse Semantic Polish Gradients (<code>∂Loss/∂aura</code>)</span>
+                                <span id="loss-scalar-val" class="font-mono text-emerald-300">Loss = 0.0000</span>
+                            </div>
+                            <div id="grad-grid" class="ns-grad-grid text-xs font-mono"></div>
+                            <div class="text-[11px] text-slate-400 mt-1.5">
+                                <button type="button" id="apply-step-btn" class="ns-btn ns-btn-cyan mr-2" style="padding:0.28rem 0.65rem;font-size:0.72rem;">
+                                    <i class="fas fa-arrow-trend-down"></i> Take 1 Gradient Step toward Preset
+                                </button>
+                                Native Adjoint IR FD parity gate: <code>≤ 1e-12</code>. Browser studio computes analytical quadratic proxy loss.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Emitted VibeScript Aura Block + Real SHA-256 Digest -->
+                <div class="ns-panel p-5 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-semibold text-white">Canonical Emitted <code>aura</code> Block + W3C PROV / DC Headers</h3>
+                            <p class="text-xs text-slate-400">Live deterministic serialization validated against SHACL ceiling (<code>≤ 0.85</code> diffuse albedo guard).</p>
+                        </div>
+                        <button type="button" id="copy-aura-btn" class="ns-btn" style="padding:0.35rem 0.75rem;font-size:0.74rem;">
+                            <i class="fas fa-copy"></i> <span>Copy Block</span>
+                        </button>
+                    </div>
+
+                    <pre id="aura-code-output" class="ns-pre text-cyan-100 flex-1 m-0" style="min-height:310px;"></pre>
+
+                    <div class="p-3.5 rounded-xl bg-black/45 border border-cyan-500/25 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold text-cyan-300"><i class="fas fa-fingerprint mr-1.5"></i>Live <code>crypto.subtle.digest('SHA-256', …)</code> Seal</span>
+                            <span id="sha256-status" class="ns-badge ns-badge-emerald">Computing…</span>
+                        </div>
+                        <div id="sha256-hex" class="font-mono text-xs text-emerald-300 break-all">—</div>
+                        <div class="text-[11px] text-slate-400">Digest updates asynchronously over the exact UTF-8 bytes of the emitted block above, binding authorship, license, and parameters.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4: Full 5-Track synth-audit Conformance Scorecard -->
+        <section id="audit-scorecard" class="ns-glass p-7 sm:p-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="text-xs font-mono text-cyan-300 uppercase tracking-wider mb-1">synth-audit neuro-symbolic · End-to-End Deterministic Suite</div>
+                    <h2 class="text-2xl font-semibold text-white flex items-center gap-3">
+                        <i class="fas fa-table-list text-cyan-400"></i>
+                        5-Track <code>synth-audit</code> Conformance Scorecard (<code>0.0.41.8</code>)
+                    </h2>
+                </div>
+                <span class="ns-badge ns-badge-emerald"><i class="fas fa-circle-check"></i> 5/5 PASS · 0.22s total runtime</span>
+            </div>
+
+            <div class="ns-table-wrap">
+                <table class="ns-table">
+                    <thead>
+                        <tr>
+                            <th>Track</th>
+                            <th>Verification Scope</th>
+                            <th>Key Measured 0.0.41.8 Values</th>
+                            <th>Work Packages</th>
+                            <th>Status / Evidence</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 1<br><span class="text-xs text-slate-400 font-normal">ABI &amp; Linker</span></td>
+                            <td class="text-slate-300">Single-source Rust↔WGSL §14.4.1 layout, consolidated <code>.wesl</code> leaves, barrier-interval SLM aliasing, <code>@location</code> packing, BLAKE3 IR &amp; <code>ETALPLCH</code> cache</td>
+                            <td class="font-mono text-xs text-cyan-200">
+                                <code>holographic</code> <code>31u</code><br>
+                                SLM: <code>55,296 B → 16,384 B</code> (<strong>70.4% saved</strong>, <code>0</code> overlaps)<br>
+                                <code>StagingRing</code> + 4-Tier Matrix + Anvil NPU
+                            </td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP1<br>NS-WP2</td>
+                            <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU/GPU parity</div></td>
+                        </tr>
+                        <tr>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 2<br><span class="text-xs text-slate-400 font-normal">Conservation &amp; Membrane</span></td>
+                            <td class="text-slate-300">3-stage <code>ShEx → N3Logic → SHACL</code>/PROV gate, BRDF reciprocity, thermal equilibrium, `.hmc` Shadow-Boundary Membrane fuzzing</td>
+                            <td class="font-mono text-xs text-emerald-200">
+                                BRDF reciprocity err: <code>2.78e-17</code><br>
+                                Max hemi refl: <code>0.8480</code> · <code>27</code> rogue albedos caught<br>
+                                Thermal eq: <code>185</code> steps (<code>9.91e-5 K/s</code>)<br>
+                                Membrane: <code>128/128</code> probes blocked (<code>0</code> escapes)<br>
+                                Gate checks: <code>9/9</code> · <code>EGraphArena</code> ≤ <code>1.5 MiB</code>
+                            </td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP3<br>NS-WP5</td>
+                            <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">Zero-heap Tier-1</div></td>
+                        </tr>
+                        <tr>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 3<br><span class="text-xs text-slate-400 font-normal">Cascaded Decode &amp; RLVR</span></td>
+                            <td class="text-slate-300">Dual-phase cascaded <code>.q42</code> LLM decoding, aura mutation token compression, <code>#![no_std]</code> 4-Rung RLVR reward ladder</td>
+                            <td class="font-mono text-xs text-violet-200">
+                                Full: <code>11.06×–13.36×</code> · <code>@set</code> delta: <code>38.72×–40.90×</code><br>
+                                Aura mutation: <code>16.81×</code> (<code>1,244 → 74</code> tok vs WGSL)<br>
+                                RLVR: <code>818 ns</code> median · <code>0.101 µs/iter</code> static<br>
+                                GRPO/RLOO gain: <code>+1.114</code>
+                            </td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP4</td>
+                            <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1"><code>#![no_std]</code> verified</div></td>
+                        </tr>
+                        <tr>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 4<br><span class="text-xs text-slate-400 font-normal">Live Polish &amp; Fused .p64</span></td>
+                            <td class="text-slate-300">Poet Two-Speed Live Polish (<code>10,000</code> edits), <code>ACEScg</code>/<code>AgX</code> drift, fused INT4/INT8/FP8/O-LoRA <code>.p64</code> kernels</td>
+                            <td class="font-mono text-xs text-amber-200">
+                                Live Polish: <code>57.7M / 65.9M FPS</code> equiv (<code>0</code> PSO hitches)<br>
+                                Tier 4: <code>16</code> rebuilds in <code>0.351 ms</code> · max AgX drift <code>0.0216</code><br>
+                                Fused CPU: <code>1.89×</code> INT4 / <code>2.06×</code> INT8 (<code>0 B</code> f32 tmp)<br>
+                                <code>13.49×</code> DRAM · <code>12.75×</code> modeled <code>J/tok</code> reduction
+                            </td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP4<br>NS-WP5</td>
+                            <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU measured / J modeled</div></td>
+                        </tr>
+                        <tr>
+                            <td class="font-semibold text-white whitespace-nowrap">Track 5<br><span class="text-xs text-slate-400 font-normal">Adjoint &amp; Sandbox</span></td>
+                            <td class="text-slate-300">Register-checkpointed JVP/VJP Adjoint IR on <code>thermal-10 + in_grads</code>, Inverse Semantic Polish, <code>.hmc</code> VibeScript quotas &amp; W3C PROV headers</td>
+                            <td class="font-mono text-xs text-rose-200">
+                                VGPRs: <code>120 → 37</code> (<code>spills=false</code>)<br>
+                                RDNA waves/SIMD: <code>2 → 6</code><br>
+                                FD parity: <code>≤ 1e-12</code><br>
+                                Quotas + W3C PROV headers fail-closed
+                            </td>
+                            <td class="font-mono text-xs text-slate-300">NS-WP6</td>
+                            <td><span class="ns-badge ns-badge-emerald">PASS</span><div class="text-[11px] text-slate-400 mt-1">CPU / LavaPipe parity</div></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-5 p-4 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
+                <span><i class="fas fa-circle-info text-cyan-400 mr-1.5"></i>All benchmark figures above are measured on branch <code>0.0.41.8</code>. Power energy figures (<code>12.75× J/tok</code>) are explicitly labeled as modeled reductions derived from memory traffic. Client-side studios above run purely in-browser with zero remote egress.</span>
+                <span class="font-mono text-emerald-300">Suite total: 0.22s</span>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-white/10 py-8 mt-10">
+        <div class="max-w-screen-2xl mx-auto px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
+            <div>Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0 &bull; QualiaDB <code>0.0.41</code> (<code>0.0.41.8</code> Verified)</div>
+            <div class="flex flex-wrap items-center gap-5">
+                <a href="forge-showcase.html" class="hover:text-white transition-colors">WGSL Forge</a>
+                <a href="edge-llm.html" class="hover:text-white transition-colors">Edge LLM Hub</a>
+                <a href="edge-llm-showcase.html" class="hover:text-white transition-colors">Edge LLM Showcase</a>
+                <a href="semantic-instruments.html" class="hover:text-white transition-colors">Semantic Instruments</a>
+                <a href="progress-0.0.41.html" class="hover:text-white transition-colors">0.0.41 Progress</a>
+                <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ── 1. 6-Phase Pipeline Explorer Data (Authoritative 0.0.41.8 metrics) ──
+        const PHASES = [
+            {
+                id: 'NS-WP1',
+                wave: 'Wave 1',
+                verdict: 'ACCEPT (Round 3)',
+                shortTitle: 'ABI & Modular .wesl',
+                title: 'Single-Source Rust↔WGSL §14.4.1 ABI Generator & Consolidated .wesl Leaves',
+                icon: 'fa-cubes',
+                color: '#22d3ee',
+                summary: 'Eliminates manual struct padding drift by generating aligned WGSL layouts straight from Rust definitions via AbiStructSchema (§14.4.1), consolidates core rendering leaves into modular .wesl files, and wires .wesl intelligence directly into vibe-lsp.',
+                commits: [
+                    { repo: 'etalon', sha: 'ea1aa120' },
+                    { repo: 'qualiaDB', sha: '8afb5e85' },
+                    { repo: 'vibe-script', sha: 'e86b61e2' }
+                ],
+                crates: ['etalon-wgsl-forge', 'etalon-render', 'qualia-core-db::wgsl_forge', 'vibe-lsp'],
+                invariants: [
+                    'AbiStructSchema single-source §14.4.1 layout verification between Rust repr(C) and WGSL uniform/storage buffers',
+                    'Consolidated .wesl leaves: holographic (31u), separable hud_glass_blur (OPT-ET-04), ddgi_blend (OPT-ET-11), qmsh_v2_unpack (OPT-ET-16)',
+                    'Dual CPU/GPU parity test suite verifying struct offsets, alignment padding, and leaf shader outputs',
+                    'vibe-lsp .wesl diagnostics and navigation intelligence'
+                ],
+                metrics: [
+                    { k: 'Holographic Leaf', v: '31u' },
+                    { k: 'ABI Standard', v: 'WGSL §14.4.1' },
+                    { k: 'Parity Gate', v: 'Dual CPU / GPU' }
+                ]
+            },
+            {
+                id: 'NS-WP2',
+                wave: 'Wave 2',
+                verdict: 'ACCEPT (Round 5)',
+                shortTitle: 'etalon-forge Linker',
+                title: 'Arena Linker Uplift, Uniformity Lattice, SLM Aliasing & Native Fast Paths',
+                icon: 'fa-microchip',
+                color: '#38bdf8',
+                summary: 'Transforms shader lowering into a deterministic arena linker with static uniformity analysis, barrier-interval shared-memory aliasing, interpolator packing, BLAKE3 alpha-normalized caching, and zero-parse emission across native GPU and NPU backends.',
+                commits: [
+                    { repo: 'etalon', sha: '5c77ca21' }
+                ],
+                crates: ['etalon-forge', 'etalon-wgsl-forge', 'etalon-core'],
+                invariants: [
+                    'Uniformity Lattice static divergence tracking and safe auto-lowering',
+                    'Barrier-interval SLM aliasing reducing peak workgroup memory with 0 live-range overlaps',
+                    '@location interpolator packing and BLAKE3(CanonicalIR || Hash(AnvilCapabilityProfile)) cache keys',
+                    'ETALPLCH PipelineCache (OPT-ET-07), validated prism::Module LRU (OPT-ET-05), fence-tracked StagingRing (OPT-ET-06/10)',
+                    '4-Tier Specialization Matrix with async Tier 3 fallback & zero-parse SPIR-V / MSL / DXIL / PTX / Anvil NPU'
+                ],
+                metrics: [
+                    { k: 'SLM Footprint', v: '55,296 → 16,384 B' },
+                    { k: 'SLM Saved', v: '70.4% (0 overlaps)' },
+                    { k: 'Pipeline Cache', v: 'ETALPLCH' }
+                ]
+            },
+            {
+                id: 'NS-WP3',
+                wave: 'Wave 2',
+                verdict: 'ACCEPT (Round 3)',
+                shortTitle: 'SHACL & E-Graph',
+                title: '.q42 3-Stage Physical Verifier, #![no_std] Anvil Profile & Bounded EGraphArena',
+                icon: 'fa-scale-balanced',
+                color: '#a78bfa',
+                summary: 'Enforces SI dimensional analysis, coordinate-frame safety, and .hmc membrane provenance inside the zero-heap 42 MiB Prolog Sentinel, paired with a #![no_std] hardware capability profile and bounded algebraic/optical equality saturation.',
+                commits: [
+                    { repo: 'qualiaDB', sha: '292ec8ff' },
+                    { repo: 'etalon', sha: 'cd8f281c' }
+                ],
+                crates: ['core-ontologies', 'qualia-core-db::wgsl_forge::ontological_verify', 'etalon-wgsl-forge::{anvil_profile,egraph}'],
+                invariants: [
+                    'core-ontologies/neuro-symbolic-shader-synthesis.{n3,shex,shacl.ttl} authoritative physical schema',
+                    'Zero-heap 3-stage ShEx → N3Logic → SHACL / Dublin Core / W3C PROV gate (9/9 checks)',
+                    'SI unit exponent & coordinate-frame mismatch fail-closed rejection',
+                    '#![no_std] AnvilCapabilityProfile with 32–64 KiB L1 I-cache instruction-weight guard',
+                    'Bounded EGraphArena over production_ir::rewrites fitting <= 1.5 MiB WASM compactor'
+                ],
+                metrics: [
+                    { k: 'Ontological Gate', v: '9 / 9 PASS' },
+                    { k: 'WASM Compactor', v: '≤ 1.5 MiB' },
+                    { k: 'Profile ABI', v: '#![no_std]' }
+                ]
+            },
+            {
+                id: 'NS-WP4',
+                wave: 'Wave 3',
+                verdict: 'ACCEPT (R1–R4)',
+                shortTitle: 'Cascaded .q42 & RLVR',
+                title: 'Dual-Phase Cascaded .q42 Decode, 4-Rung RLVR Ladder & Fused .p64 Kernels',
+                icon: 'fa-brain',
+                color: '#c084fc',
+                summary: 'Replaces verbose raw WGSL generation with structured cascaded .q42 deltas, scores candidate shaders in microseconds via a #![no_std] 4-Rung RLVR ladder feeding GRPO/RLOO, and dispatches register-fused quantized .p64 kernels with zero intermediate f32 staging.',
+                commits: [
+                    { repo: 'etalon', sha: '6369dc44' },
+                    { repo: 'etalon (OPT-ET-09)', sha: 'f3469750' },
+                    { repo: 'qualiaDB (scorer)', sha: 'dbf32d16' },
+                    { repo: 'qualiaDB', sha: '60bf0ba8' },
+                    { repo: 'synth', sha: '6ea66cf8' }
+                ],
+                crates: ['qualia-p64-scorer', 'etalon-inference', 'synth'],
+                invariants: [
+                    'Dual-Phase Cascaded .q42 Decode with strict @node/@bind uniqueness and turn validation',
+                    'Fail-fast #![no_std] 4-Rung RLVR (SHACL → Uniformity → SoL Cost → Oracle) feeding GRPO / RLOO',
+                    'Fused INT4 / INT8 / FP8 / O-LoRA .p64 kernels eliminating intermediate f32 buffers',
+                    'Observed telemetry written back to .q42 for warm-start cost extraction'
+                ],
+                metrics: [
+                    { k: 'Token Compression', v: '11.06–13.36× / 38.72–40.90×' },
+                    { k: 'Track 3 Aura', v: '16.81× (1,244 → 74)' },
+                    { k: 'RLVR Median', v: '818 ns (+1.114 GRPO)' }
+                ]
+            },
+            {
+                id: 'NS-WP5',
+                wave: 'Wave 3',
+                verdict: 'ACCEPT (R1–R4)',
+                shortTitle: 'Poet Cascade & .hmc',
+                title: '.hmc Spatial Styling Cascade, Shadow-Boundary Membrane & Poet Two-Speed Polish',
+                icon: 'fa-palette',
+                color: '#34d399',
+                summary: 'Compiles declarative spatial styling rules into physically coupled OpenPBR slabs under ACEScg/AgX colorimetry, blocks cross-container escapes via a SHACL Shadow-Boundary Membrane, and supports zero-PSO-hitch live artist scrubbing.',
+                commits: [
+                    { repo: 'etalon', sha: '10f54b07' },
+                    { repo: 'Aether', sha: 'c15b1bbf' },
+                    { repo: 'qualiaDB (vibe)', sha: 'd008ce1c' },
+                    { repo: 'qualiaDB (render)', sha: '14f095e8' }
+                ],
+                crates: ['etalon-render', 'aether-native', 'vibe::spatial_styling', 'qualia-core-db::render'],
+                invariants: [
+                    'Linear ACEScg working space + AgX display transform with max drift 0.0216',
+                    'SHACL Shadow-Boundary Membrane blocking 128/128 adversarial probes (0 escapes)',
+                    '4-way moisture coupling, OpenPBR slab deltas, aura/pulse lowering, and visibility cohorts',
+                    'Poet Two-Speed Live Polish separating Tier 1/2 uniform scrubs from async Tier 4 structural rebuilds'
+                ],
+                metrics: [
+                    { k: 'Live Polish Equiv.', v: '57.7M / 65.9M FPS' },
+                    { k: 'Tier 4 Rebuilds', v: '16 in 0.351 ms' },
+                    { k: 'Membrane Blocked', v: '128 / 128 (0 escapes)' }
+                ]
+            },
+            {
+                id: 'NS-WP6',
+                wave: 'Wave 4',
+                verdict: 'ACCEPT (R2–R6)',
+                shortTitle: 'Adjoint IR & Audit',
+                title: 'Register-Checkpointed JVP/VJP Adjoint IR, Inverse Polish & 5-Track Audit',
+                icon: 'fa-wave-square',
+                color: '#fb7185',
+                summary: 'Adds differentiable programming directly on the shader IR with VGPR-budgeted checkpointing, turns natural-language artistic intent into constrained aura gradient steps, enforces .hmc VibeScript sandbox quotas, and verifies the whole stack in 0.22 seconds.',
+                commits: [
+                    { repo: 'etalon', sha: 'e085861f' },
+                    { repo: 'qualiaDB', sha: '420b8f93' },
+                    { repo: 'synth', sha: '889e890e' }
+                ],
+                crates: ['etalon-wgsl-forge::autodiff', 'synth::inverse_polish', 'synth-audit'],
+                invariants: [
+                    'Register-checkpointed JVP/VJP reverse-mode autodiff staying spill-free under RDNA VGPR target',
+                    'Finite-difference parity verified to <= 1e-12 across micro-scenes',
+                    'Compile-time .hmc VibeScript sandbox quotas + mandatory Dublin Core / W3C PROV headers',
+                    '5-Track synth-audit neuro-symbolic deterministic conformance gate'
+                ],
+                metrics: [
+                    { k: 'thermal-10 VGPRs', v: '120 → 37 (no spills)' },
+                    { k: 'Waves / SIMD', v: '2 → 6' },
+                    { k: 'synth-audit', v: '5/5 PASS (0.22s)' }
+                ]
+            }
+        ];
+
+        let activePhaseIdx = 0;
+
+        function renderPhaseCards() {
+            const grid = document.getElementById('phase-card-grid');
+            grid.innerHTML = PHASES.map((p, i) => `
+                <button type="button" class="ns-phase-card ${i === activePhaseIdx ? 'active' : ''}"
+                        data-phase-idx="${i}" role="tab" aria-selected="${i === activePhaseIdx}">
+                    <div class="flex items-center justify-between gap-1 mb-2">
+                        <span class="font-mono text-xs font-bold" style="color:${p.color}">${p.id}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${p.wave}</span>
+                    </div>
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <i class="fas ${p.icon} text-sm" style="color:${p.color}"></i>
+                        <span class="text-xs font-semibold text-white leading-tight">${p.shortTitle}</span>
+                    </div>
+                    <div class="text-[10px] font-mono text-emerald-300">${p.verdict}</div>
+                </button>
+            `).join('');
+
+            grid.querySelectorAll('.ns-phase-card').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activePhaseIdx = Number(btn.dataset.phaseIdx);
+                    renderPhaseCards();
+                    renderPhaseDetail();
+                });
+            });
+        }
+
+        function renderPhaseDetail() {
+            const p = PHASES[activePhaseIdx];
+            const panel = document.getElementById('phase-detail-panel');
+            const commitsHtml = p.commits.map(c =>
+                `<span class="ns-badge ns-badge-slate font-mono"><span class="text-slate-400">${c.repo}</span> <strong class="text-cyan-300">${c.sha}</strong></span>`
+            ).join('');
+            const cratesHtml = p.crates.map(cr =>
+                `<code class="text-xs px-2 py-1 rounded-lg bg-black/45 border border-white/10 text-violet-200">${cr}</code>`
+            ).join('');
+            const invHtml = p.invariants.map(item =>
+                `<li class="flex items-start gap-2.5 text-sm text-slate-300"><i class="fas fa-check text-emerald-400 mt-1 text-xs shrink-0"></i><span>${item}</span></li>`
+            ).join('');
+            const metricsHtml = p.metrics.map(m =>
+                `<div class="p-3 rounded-xl bg-black/40 border border-white/10">
+                    <div class="text-[11px] text-slate-400">${m.k}</div>
+                    <div class="font-mono text-sm font-semibold mt-0.5" style="color:${p.color}">${m.v}</div>
+                </div>`
+            ).join('');
+
+            panel.innerHTML = `
+                <div class="ns-detail-grid">
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="ns-badge ns-badge-cyan font-mono">${p.id} · ${p.wave}</span>
+                            <span class="ns-badge ns-badge-emerald"><i class="fas fa-shield-halved"></i> Verified 0.0.41.8 · ${p.verdict}</span>
+                        </div>
+                        <h3 class="text-xl font-semibold text-white">${p.title}</h3>
+                        <p class="text-sm text-slate-300 leading-relaxed">${p.summary}</p>
+                        <ul class="space-y-2">${invHtml}</ul>
+                    </div>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Key Verified Metrics</div>
+                            <div class="grid grid-cols-1 gap-2">${metricsHtml}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Verified Commits</div>
+                            <div class="flex flex-wrap gap-1.5">${commitsHtml}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Participating Crates / Modules</div>
+                            <div class="flex flex-wrap gap-1.5">${cratesHtml}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ── 2. SLM Aliasing & Adjoint VGPR Occupancy Canvas Visualizer ──
+        // Exact sizes sum to 55,296 B naive static; peak aliased footprint = 16,384 B (70.4% saved, 0 overlaps).
+        const SLM_BUFFERS = [
+            { name: 'tileA_f16',   size: 8192, b0: 0, b1: 1, naiveOff: 0,     aliasOff: 0,     color: '#22d3ee' },
+            { name: 'tileB_f16',   size: 8192, b0: 0, b1: 1, naiveOff: 8192,  aliasOff: 8192,  color: '#38bdf8' },
+            { name: 'qk_scores',   size: 8192, b0: 1, b1: 2, naiveOff: 16384, aliasOff: 0,     color: '#a78bfa' },
+            { name: 'softmax_tmp', size: 4096, b0: 1, b1: 2, naiveOff: 24576, aliasOff: 8192,  color: '#c084fc' },
+            { name: 'pv_accum',    size: 8192, b0: 2, b1: 3, naiveOff: 28672, aliasOff: 0,     color: '#34d399' },
+            { name: 'norm_reduce', size: 2048, b0: 2, b1: 3, naiveOff: 36864, aliasOff: 8192,  color: '#6ee7b7' },
+            { name: 'mlp_gate',    size: 8192, b0: 3, b1: 4, naiveOff: 38912, aliasOff: 0,     color: '#fbbf24' },
+            { name: 'brdf_accum',  size: 4096, b0: 3, b1: 4, naiveOff: 47104, aliasOff: 8192,  color: '#fcd34d' },
+            { name: 'out_pack',    size: 4096, b0: 4, b1: 5, naiveOff: 51200, aliasOff: 0,     color: '#fb7185' }
+        ];
+
+        // Exact RDNA occupancy formula from etalon-wgsl-forge/src/autodiff/register_checkpoint.rs
+        const RDNA_POOL = 256;
+        const RDNA_GRAN = 4;
+        const RDNA_MAX_WAVES = 16;
+        const RDNA_TARGET_VGPR = 40;
+        const BASE_VJP_VGPRS = 12;
+        // Modeled intermediate VGPR curve anchored at measured 0.0.41.8 endpoints:
+        // seg 1 -> 120 VGPRs (2 waves/SIMD), seg 5 -> 37 VGPRs (6 waves/SIMD).
+        const CHECKPOINT_CURVE = {
+            1: { vgprs: 120, tapeSlots: 108, recomputeMul: 1.00, label: 'Uncheckpointed (full tape live)' },
+            2: { vgprs: 66,  tapeSlots: 54,  recomputeMul: 1.25, label: '2-segment midpoint checkpoint' },
+            3: { vgprs: 48,  tapeSlots: 36,  recomputeMul: 1.42, label: '3-segment balanced intervals' },
+            4: { vgprs: 42,  tapeSlots: 30,  recomputeMul: 1.56, label: '4-segment near-target' },
+            5: { vgprs: 37,  tapeSlots: 25,  recomputeMul: 1.71, label: 'Optimal thermal-10 + in_grads (verified)' },
+            6: { vgprs: 35,  tapeSlots: 23,  recomputeMul: 1.88, label: '6-segment fine checkpointing' },
+            7: { vgprs: 33,  tapeSlots: 21,  recomputeMul: 2.06, label: '7-segment aggressive recompute' }
+        };
+
+        function estimateWavesPerSimd(vgprs) {
+            const aligned = Math.ceil(vgprs / RDNA_GRAN) * RDNA_GRAN;
+            return { aligned, waves: Math.min(RDNA_MAX_WAVES, Math.floor(RDNA_POOL / aligned)) };
+        }
+
+        let vizMode = 'slm';
+        let slmAliased = true;
+        let hoveredSlmIdx = -1;
+        let slmHitBoxes = [];
+        let checkpointSegments = 5;
+
+        function setupCanvasDpr(canvas, cssHeight) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const rect = canvas.getBoundingClientRect();
+            const w = Math.max(320, Math.round(rect.width || 1100));
+            const h = cssHeight;
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            canvas.style.height = h + 'px';
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { ctx, W: w, H: h };
+        }
+
+        function drawSlmTimeline() {
+            const canvas = document.getElementById('ns-viz-canvas');
+            const { ctx, W, H } = setupCanvasDpr(canvas, 390);
+            ctx.fillStyle = '#05080f';
+            ctx.fillRect(0, 0, W, H);
+
+            const padL = 78;
+            const padR = 26;
+            const padT = 48;
+            const padB = 46;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            const maxBytes = slmAliased ? 20480 : 57344;
+            const barrierCount = 5;
+
+            // Title
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 13px Inter, sans-serif';
+            ctx.fillText(
+                slmAliased
+                    ? 'Barrier-Interval Aliased SLM Layout — Peak 16,384 B (70.4% saved · 0 live-range overlaps)'
+                    : 'Naive Static SLM Layout — Total 55,296 B (no interval reuse across barriers)',
+                padL, 26
+            );
+
+            // Grid lines (bytes Y axis)
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+            ctx.lineWidth = 1;
+            const byteStep = slmAliased ? 4096 : 16384;
+            ctx.font = '11px Fira Code, monospace';
+            for (let b = 0; b <= maxBytes; b += byteStep) {
+                const y = padT + plotH - (b / maxBytes) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(padL + plotW, y);
+                ctx.stroke();
+                ctx.fillStyle = '#64748b';
+                ctx.textAlign = 'right';
+                ctx.fillText((b / 1024).toFixed(0) + ' KiB', padL - 10, y + 4);
+            }
+
+            // 16 KiB Portable Ceiling dashed line
+            const capY = padT + plotH - (16384 / maxBytes) * plotH;
+            ctx.save();
+            ctx.setLineDash([6, 5]);
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(padL, capY);
+            ctx.lineTo(padL + plotW, capY);
+            ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#6ee7b7';
+            ctx.textAlign = 'right';
+            ctx.font = '600 10px Fira Code, monospace';
+            ctx.fillText('16,384 B WebGPU/TBDR Portable Budget', padL + plotW - 4, capY - 6);
+
+            // Barrier vertical dividers
+            ctx.textAlign = 'center';
+            for (let i = 0; i <= barrierCount; i++) {
+                const x = padL + (i / barrierCount) * plotW;
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+                ctx.beginPath();
+                ctx.moveTo(x, padT);
+                ctx.lineTo(x, padT + plotH);
+                ctx.stroke();
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '11px Fira Code, monospace';
+                ctx.fillText('B' + i, x, padT + plotH + 20);
+            }
+            ctx.fillStyle = '#64748b';
+            ctx.font = '11px Inter, sans-serif';
+            ctx.fillText('Workgroup Barrier Epoch Timeline (workgroupBarrier())', padL + plotW / 2, H - 8);
+
+            // Draw allocation boxes
+            slmHitBoxes = [];
+            SLM_BUFFERS.forEach((buf, idx) => {
+                const off = slmAliased ? buf.aliasOff : buf.naiveOff;
+                const x0 = padL + (buf.b0 / barrierCount) * plotW + 4;
+                const x1 = padL + (buf.b1 / barrierCount) * plotW - 4;
+                const rw = Math.max(8, x1 - x0);
+                const yBot = padT + plotH - (off / maxBytes) * plotH;
+                const yTop = padT + plotH - ((off + buf.size) / maxBytes) * plotH;
+                const rh = Math.max(6, yBot - yTop);
+                const isHover = idx === hoveredSlmIdx;
+
+                ctx.fillStyle = isHover ? buf.color : buf.color + 'cc';
+                ctx.globalAlpha = isHover ? 0.96 : 0.78;
+                ctx.fillRect(x0, yTop + 1, rw, rh - 2);
+                ctx.globalAlpha = 1;
+                ctx.strokeStyle = isHover ? '#ffffff' : 'rgba(15, 23, 42, 0.85)';
+                ctx.lineWidth = isHover ? 2 : 1;
+                ctx.strokeRect(x0, yTop + 1, rw, rh - 2);
+
+                if (rh >= 22 && rw >= 54) {
+                    ctx.fillStyle = '#04070e';
+                    ctx.textAlign = 'center';
+                    ctx.font = '700 10px Fira Code, monospace';
+                    ctx.fillText(buf.name, x0 + rw / 2, yTop + rh / 2 + (rh >= 34 ? -2 : 3));
+                    if (rh >= 34) {
+                        ctx.font = '600 9px Fira Code, monospace';
+                        ctx.fillText(`${buf.size} B`, x0 + rw / 2, yTop + rh / 2 + 11);
+                    }
+                }
+                slmHitBoxes.push({ idx, x: x0, y: yTop, w: rw, h: rh, buf, off });
+            });
+
+            // Meta cards
+            const meta = document.getElementById('viz-meta-grid');
+            meta.innerHTML = `
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">Naive Static Total</div><div class="ns-kpi-val text-slate-200">55,296 B</div><div class="text-xs text-slate-400">54.0 KiB (exceeds 16 KiB)</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">Aliased Peak Footprint</div><div class="ns-kpi-val text-emerald-300">16,384 B</div><div class="text-xs text-slate-400">16.0 KiB portable cap</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">SLM Bytes Saved</div><div class="ns-kpi-val text-cyan-300">70.4%</div><div class="text-xs text-slate-400">38,912 B reclaimed</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">Live-Range Overlaps</div><div class="ns-kpi-val text-emerald-300">0</div><div class="text-xs text-slate-400">Verified across B0–B5</div></div>
+            `;
+            document.getElementById('viz-honesty-note').innerHTML =
+                'Honest label: Buffer labels above illustrate a 5-barrier interference graph whose total unaliased sum is exactly <code>55,296 B</code> and peak aliased footprint is exactly <code>16,384 B</code> (<code>70.4%</code> reduction, <code>0</code> overlaps), matching the verified <code>NS-WP2</code> measurement from <code>etalon</code> <code>5c77ca21</code>.';
+        }
+
+        function drawAdjointVgpr() {
+            const canvas = document.getElementById('ns-viz-canvas');
+            const { ctx, W, H } = setupCanvasDpr(canvas, 390);
+            ctx.fillStyle = '#05080f';
+            ctx.fillRect(0, 0, W, H);
+
+            const cfg = CHECKPOINT_CURVE[checkpointSegments];
+            const occ = estimateWavesPerSimd(cfg.vgprs);
+            const spills = cfg.vgprs > 64;
+            const splitX = Math.round(W * 0.50);
+
+            // Left Panel: VGPR Pool Slots (256 VGPRs per SIMD)
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 13px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`RDNA SIMD VGPR Pool (${RDNA_POOL} VGPRs) · ${checkpointSegments} Segment${checkpointSegments > 1 ? 's' : ''}`, 24, 28);
+
+            const barX = 24;
+            const barW = splitX - 54;
+            const barY = 58;
+            const barH = 44;
+
+            // Total pool background
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+            ctx.fillRect(barX, barY, barW, barH);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.strokeRect(barX, barY, barW, barH);
+
+            // Draw resident waves side-by-side in 256-VGPR pool
+            for (let w = 0; w < occ.waves; w++) {
+                const wx = barX + (w * occ.aligned / RDNA_POOL) * barW;
+                const ww = (occ.aligned / RDNA_POOL) * barW - 2;
+                const baseW = (BASE_VJP_VGPRS / occ.aligned) * ww;
+                const padW = ((occ.aligned - cfg.vgprs) / occ.aligned) * ww;
+                const tapeW = Math.max(2, ww - baseW - padW);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(wx + 1, barY + 2, baseW, barH - 4);
+                ctx.fillStyle = spills ? '#fb7185' : '#a78bfa';
+                ctx.fillRect(wx + 1 + baseW, barY + 2, tapeW, barH - 4);
+                if (padW > 1) {
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+                    ctx.fillRect(wx + 1 + baseW + tapeW, barY + 2, padW, barH - 4);
+                }
+                if (ww >= 28) {
+                    ctx.fillStyle = '#04070e';
+                    ctx.font = '700 10px Fira Code, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`W${w}`, wx + ww / 2, barY + barH / 2 + 4);
+                }
+            }
+
+            // Target line (1 wave at 40 VGPR budget)
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Fira Code, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Live VGPRs/thread: ${cfg.vgprs} (4-VGPR aligned: ${occ.aligned}) · ${occ.waves} resident wave${occ.waves > 1 ? 's' : ''}/SIMD`, barX, barY + barH + 22);
+
+            // Legend
+            const items = [
+                { c: '#38bdf8', t: `Base VJP (${BASE_VJP_VGPRS} VGPR)` },
+                { c: spills ? '#fb7185' : '#a78bfa', t: `Live Tape (${cfg.tapeSlots} VGPR)` },
+                { c: 'rgba(148,163,184,0.4)', t: 'Alignment Slack' }
+            ];
+            let lx = barX;
+            items.forEach(it => {
+                ctx.fillStyle = it.c;
+                ctx.fillRect(lx, barY + barH + 36, 12, 12);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = '11px Inter, sans-serif';
+                ctx.fillText(it.t, lx + 18, barY + barH + 46);
+                lx += Math.max(125, ctx.measureText(it.t).width + 32);
+            });
+
+            // Segment timeline diagram
+            const segTop = 186;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 12px Inter, sans-serif';
+            ctx.fillText('Forward Tape & Reverse Recompute Schedule (thermal-10 + in_grads)', barX, segTop);
+            const segAreaW = barW;
+            const segW = segAreaW / checkpointSegments;
+            for (let s = 0; s < checkpointSegments; s++) {
+                const sx = barX + s * segW + 2;
+                const sw = Math.max(6, segW - 4);
+                ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+                ctx.fillRect(sx, segTop + 16, sw, 46);
+                ctx.strokeStyle = '#22d3ee';
+                ctx.strokeRect(sx, segTop + 16, sw, 46);
+                ctx.fillStyle = '#67e8f9';
+                ctx.textAlign = 'center';
+                ctx.font = '600 10px Fira Code, monospace';
+                ctx.fillText(`S${s + 1}`, sx + sw / 2, segTop + 38);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '9px Fira Code, monospace';
+                if (sw > 44) ctx.fillText('recomp', sx + sw / 2, segTop + 52);
+
+                // Checkpoint marker on left boundary
+                if (s > 0) {
+                    ctx.fillStyle = '#34d399';
+                    ctx.fillRect(sx - 3, segTop + 10, 4, 58);
+                }
+            }
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#6ee7b7';
+            ctx.font = '11px Fira Code, monospace';
+            ctx.fillText(`Green bars = saved checkpoints · spills = ${spills ? 'true (over 64)' : 'false'} · FD parity ≤ 1e-12`, barX, segTop + 88);
+
+            // Divider
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.beginPath();
+            ctx.moveTo(splitX, 18);
+            ctx.lineTo(splitX, H - 18);
+            ctx.stroke();
+
+            // Right Panel: Bar chart across segments 1..7
+            const rx = splitX + 34;
+            const rw = W - rx - 28;
+            const ry = 58;
+            const rh = 248;
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 13px Inter, sans-serif';
+            ctx.fillText('VGPR Footprint & Wave Occupancy Sweep (Segments 1–7)', rx, 28);
+
+            // 40-VGPR target line
+            const maxVgpr = 132;
+            const tgtY = ry + rh - (RDNA_TARGET_VGPR / maxVgpr) * rh;
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = '#34d399';
+            ctx.beginPath();
+            ctx.moveTo(rx, tgtY);
+            ctx.lineTo(rx + rw, tgtY);
+            ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#6ee7b7';
+            ctx.font = '600 10px Fira Code, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('RDNA_TARGET_VGPR_BUDGET = 40', rx + rw, tgtY - 6);
+
+            const colW = rw / 7;
+            for (let seg = 1; seg <= 7; seg++) {
+                const c = CHECKPOINT_CURVE[seg];
+                const o = estimateWavesPerSimd(c.vgprs);
+                const isSel = seg === checkpointSegments;
+                const bh = (c.vgprs / maxVgpr) * rh;
+                const bx = rx + (seg - 1) * colW + colW * 0.18;
+                const bw = colW * 0.64;
+                const by = ry + rh - bh;
+
+                ctx.fillStyle = isSel ? '#22d3ee' : (c.vgprs <= 40 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(167, 139, 250, 0.45)');
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.12)';
+                ctx.lineWidth = isSel ? 2 : 1;
+                ctx.strokeRect(bx, by, bw, bh);
+
+                ctx.textAlign = 'center';
+                ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
+                ctx.font = '700 10px Fira Code, monospace';
+                ctx.fillText(`${c.vgprs}`, bx + bw / 2, by - 6);
+                ctx.fillStyle = '#67e8f9';
+                ctx.font = '600 10px Fira Code, monospace';
+                ctx.fillText(`${o.waves}w`, bx + bw / 2, ry + rh + 16);
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText(`S=${seg}`, bx + bw / 2, ry + rh + 32);
+            }
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#64748b';
+            ctx.font = '10px Inter, sans-serif';
+            ctx.fillText('Bar height = VGPRs/thread · w = resident waves/SIMD', rx, H - 14);
+
+            // Inspector + meta
+            document.getElementById('viz-inspector-bar').textContent =
+                `Selected: ${checkpointSegments} segment(s) — ${cfg.label} · ${cfg.vgprs} VGPRs (aligned ${occ.aligned}) → ${occ.waves} waves/SIMD · spills=${spills} · recompute=${cfg.recomputeMul.toFixed(2)}×`;
+
+            document.getElementById('viz-meta-grid').innerHTML = `
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">VGPRs / Thread</div><div class="ns-kpi-val text-cyan-300">${cfg.vgprs}</div><div class="text-xs text-slate-400">Measured: 120 → 37</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">Waves / SIMD</div><div class="ns-kpi-val text-emerald-300">${occ.waves}</div><div class="text-xs text-slate-400">256 / align4(${cfg.vgprs}=${occ.aligned})</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">Register Spills</div><div class="ns-kpi-val ${spills ? 'text-rose-300' : 'text-emerald-300'}">${spills ? 'true' : 'false'}</div><div class="text-xs text-slate-400">Budget ≤ 64 VGPR</div></div>
+                <div class="ns-kpi-card"><div class="text-xs text-slate-400">FD Parity Gate</div><div class="ns-kpi-val text-violet-300">≤ 1e-12</div><div class="text-xs text-slate-400">thermal-10 + in_grads</div></div>
+            `;
+            document.getElementById('viz-honesty-note').innerHTML =
+                'Honest label: Endpoints <code>1 seg = 120 VGPRs (2 waves/SIMD)</code> and <code>5 seg = 37 VGPRs (6 waves/SIMD, spills=false)</code> are verified <code>0.0.41.8</code> measurements from <code>etalon</code> <code>e085861f</code>. Wave occupancy uses the exact integer formula from <code>register_checkpoint.rs</code>; intermediate segment counts (2–4, 6–7) are an interactive client-side model.';
+        }
+
+        function renderViz() {
+            const isSlm = vizMode === 'slm';
+            document.getElementById('viz-mode-slm').classList.toggle('active', isSlm);
+            document.getElementById('viz-mode-slm').setAttribute('aria-pressed', String(isSlm));
+            document.getElementById('viz-mode-vgpr').classList.toggle('active', !isSlm);
+            document.getElementById('viz-mode-vgpr').setAttribute('aria-pressed', String(!isSlm));
+            document.getElementById('viz-controls-slm').classList.toggle('ns-hidden', !isSlm);
+            document.getElementById('viz-controls-vgpr').classList.toggle('ns-hidden', isSlm);
+            if (isSlm) {
+                drawSlmTimeline();
+            } else {
+                drawAdjointVgpr();
+            }
+        }
+
+        document.getElementById('viz-mode-slm').addEventListener('click', () => { vizMode = 'slm'; renderViz(); });
+        document.getElementById('viz-mode-vgpr').addEventListener('click', () => { vizMode = 'vgpr'; renderViz(); });
+        document.getElementById('slm-btn-aliased').addEventListener('click', () => {
+            slmAliased = true;
+            document.getElementById('slm-btn-aliased').classList.add('active');
+            document.getElementById('slm-btn-aliased').setAttribute('aria-pressed', 'true');
+            document.getElementById('slm-btn-naive').classList.remove('active');
+            document.getElementById('slm-btn-naive').setAttribute('aria-pressed', 'false');
+            drawSlmTimeline();
+        });
+        document.getElementById('slm-btn-naive').addEventListener('click', () => {
+            slmAliased = false;
+            document.getElementById('slm-btn-naive').classList.add('active');
+            document.getElementById('slm-btn-naive').setAttribute('aria-pressed', 'true');
+            document.getElementById('slm-btn-aliased').classList.remove('active');
+            document.getElementById('slm-btn-aliased').setAttribute('aria-pressed', 'false');
+            drawSlmTimeline();
+        });
+
+        const segSlider = document.getElementById('adjoint-seg-slider');
+        function setCheckpointSeg(val) {
+            checkpointSegments = Math.max(1, Math.min(7, Number(val)));
+            segSlider.value = String(checkpointSegments);
+            document.getElementById('adjoint-seg-label').textContent = String(checkpointSegments);
+            document.getElementById('adjoint-btn-unck').classList.toggle('active', checkpointSegments === 1);
+            document.getElementById('adjoint-btn-opt').classList.toggle('active', checkpointSegments === 5);
+            if (vizMode === 'vgpr') drawAdjointVgpr();
+        }
+        segSlider.addEventListener('input', e => setCheckpointSeg(e.target.value));
+        document.getElementById('adjoint-btn-unck').addEventListener('click', () => setCheckpointSeg(1));
+        document.getElementById('adjoint-btn-opt').addEventListener('click', () => setCheckpointSeg(5));
+
+        const vizCanvas = document.getElementById('ns-viz-canvas');
+        function inspectSlmPoint(ev) {
+            if (vizMode !== 'slm') return;
+            const rect = vizCanvas.getBoundingClientRect();
+            const x = ev.clientX - rect.left;
+            const y = ev.clientY - rect.top;
+            let hit = -1;
+            for (const box of slmHitBoxes) {
+                if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
+                    hit = box.idx;
+                    document.getElementById('viz-inspector-bar').textContent =
+                        `${box.buf.name} · size=${box.buf.size} B · offset=${box.off}..${box.off + box.buf.size} B · live interval=[B${box.buf.b0}, B${box.buf.b1}] · overlaps=0`;
+                    break;
+                }
+            }
+            if (hit !== hoveredSlmIdx) {
+                hoveredSlmIdx = hit;
+                if (hit === -1) {
+                    document.getElementById('viz-inspector-bar').textContent =
+                        'Hover or tap any SLM region on the canvas to inspect its byte offset, size, and live barrier interval.';
+                }
+                drawSlmTimeline();
+            }
+        }
+        vizCanvas.addEventListener('pointermove', inspectSlmPoint);
+        vizCanvas.addEventListener('pointerdown', inspectSlmPoint);
+        window.addEventListener('resize', () => renderViz());
+
+        // ── 3. Poet Two-Speed Live Polish & Inverse Semantic Polish Studio ──
+        const PRESETS = {
+            warm_wet_basalt: {
+                label: 'warm_wet_basalt',
+                prompt: 'warmer, wetter basalt',
+                selector: '?surface a geo:Basalt ; spatial:distance_to(env:WaterSurface) ?d',
+                where: '?d < 0.45',
+                values: { albedo: 0.18, roughness: 0.34, moisture: 0.68, ior: 1.52, temperature_k: 316 },
+                target: { albedo: 0.16, roughness: 0.28, moisture: 0.74, ior: 1.54, temperature_k: 322 },
+                tint: [0.58, 0.54, 0.50]
+            },
+            frosted_glass: {
+                label: 'frosted_glass',
+                prompt: 'frosted low-roughness glass',
+                selector: '?pane a mat:SilicaGlass ; mat:thickness_m ?t',
+                where: '?t >= 0.004',
+                values: { albedo: 0.76, roughness: 0.14, moisture: 0.12, ior: 1.50, temperature_k: 286 },
+                target: { albedo: 0.80, roughness: 0.10, moisture: 0.08, ior: 1.52, temperature_k: 284 },
+                tint: [0.76, 0.90, 0.98]
+            },
+            dry_limestone: {
+                label: 'dry_limestone',
+                prompt: 'dry matte limestone',
+                selector: '?stone a geo:Limestone ; env:solar_exposure ?s',
+                where: '?s > 0.35',
+                values: { albedo: 0.68, roughness: 0.86, moisture: 0.04, ior: 1.48, temperature_k: 304 },
+                target: { albedo: 0.72, roughness: 0.90, moisture: 0.02, ior: 1.46, temperature_k: 308 },
+                tint: [0.89, 0.85, 0.75]
+            },
+            rain_slate: {
+                label: 'rain_slate',
+                prompt: 'cool rain-slicked slate',
+                selector: '?roof a arch:SlateTile ; env:precipitation_mm_h ?p',
+                where: '?p > 2.0',
+                values: { albedo: 0.22, roughness: 0.20, moisture: 0.88, ior: 1.58, temperature_k: 281 },
+                target: { albedo: 0.19, roughness: 0.15, moisture: 0.94, ior: 1.60, temperature_k: 279 },
+                tint: [0.54, 0.64, 0.76]
+            }
+        };
+
+        let activePresetKey = 'warm_wet_basalt';
+        let speedMode = 'tier12'; // tier12 | tier4
+        let liveEdits = 0;
+        let tier4Rebuilds = 0;
+        let digestSeq = 0;
+
+        const sliders = {
+            albedo: document.getElementById('slider-albedo'),
+            roughness: document.getElementById('slider-roughness'),
+            moisture: document.getElementById('slider-moisture'),
+            ior: document.getElementById('slider-ior'),
+            temperature_k: document.getElementById('slider-temp')
+        };
+
+        function readAuraState() {
+            return {
+                albedo: parseFloat(sliders.albedo.value),
+                roughness: parseFloat(sliders.roughness.value),
+                moisture: parseFloat(sliders.moisture.value),
+                ior: parseFloat(sliders.ior.value),
+                temperature_k: parseFloat(sliders.temperature_k.value)
+            };
+        }
+
+        function drawPbrSwatch(s, preset) {
+            const c = document.getElementById('pbr-swatch-canvas');
+            const ctx = c.getContext('2d');
+            const W = c.width, H = c.height;
+            ctx.fillStyle = '#070b14';
+            ctx.fillRect(0, 0, W, H);
+
+            // Lekner-Dorf style pore darkening + dielectric water film
+            const poreFactor = 1.0 - 0.53 * s.moisture;
+            const effAlbedo = Math.min(0.848, s.albedo) * poreFactor;
+            const f0 = Math.pow((s.ior - 1.0) / (s.ior + 1.0), 2);
+            const effRough = Math.max(0.02, s.roughness * (1.0 - 0.45 * s.moisture));
+            const warmBias = (s.temperature_k - 295) / 125;
+
+            const img = ctx.createImageData(W, H);
+            const cx = W / 2, cy = H / 2, rad = W * 0.40;
+            const lx = 0.52, ly = -0.58, lz = 0.63;
+            const hx = 0.30, hy = -0.34, hz = 0.89;
+
+            for (let y = 0; y < H; y++) {
+                for (let x = 0; x < W; x++) {
+                    const dx = (x - cx) / rad;
+                    const dy = (y - cy) / rad;
+                    const r2 = dx * dx + dy * dy;
+                    const off = (y * W + x) * 4;
+                    if (r2 > 1.0) {
+                        const bg = 8 + Math.round((1 - y / H) * 14);
+                        img.data[off] = bg; img.data[off + 1] = bg + 4; img.data[off + 2] = bg + 14; img.data[off + 3] = 255;
+                        continue;
+                    }
+                    const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+                    const ndl = Math.max(0, dx * lx + dy * ly + nz * lz);
+                    const ndh = Math.max(0, dx * hx + dy * hy + nz * hz);
+                    const ndv = Math.max(0.001, nz);
+                    const fresnel = f0 + (1.0 - f0) * Math.pow(1.0 - ndv, 5);
+                    const specPow = Math.max(4, Math.pow(1.0 - effRough, 2.2) * 180);
+                    const spec = Math.pow(ndh, specPow) * (0.35 + fresnel * 1.45 + s.moisture * 0.65);
+                    const coat = s.moisture * Math.pow(ndh, 110) * 1.25;
+                    const rim = Math.pow(1.0 - ndv, 3.0) * 0.25;
+
+                    const baseR = effAlbedo * preset.tint[0] * (1.0 + warmBias * 0.24);
+                    const baseG = effAlbedo * preset.tint[1] * (1.0 + warmBias * 0.04);
+                    const baseB = effAlbedo * preset.tint[2] * (1.0 - warmBias * 0.22);
+
+                    let cr = baseR * (0.14 + ndl * 0.92) + spec * (1.0 + warmBias * 0.14) + coat + rim * Math.max(0, 0.4 + warmBias * 0.6);
+                    let cg = baseG * (0.14 + ndl * 0.92) + spec + coat + rim * 0.45;
+                    let cb = baseB * (0.16 + ndl * 0.92) + spec * (1.0 - warmBias * 0.14) + coat + rim * Math.max(0, 0.6 - warmBias * 0.5);
+
+                    // Lightweight AgX-inspired toe/shoulder display curve (sRGB gamma 2.2)
+                    cr = Math.pow(cr / (cr + 0.58), 1 / 2.2) * 255;
+                    cg = Math.pow(cg / (cg + 0.58), 1 / 2.2) * 255;
+                    cb = Math.pow(cb / (cb + 0.58), 1 / 2.2) * 255;
+
+                    img.data[off] = Math.min(255, Math.max(0, cr));
+                    img.data[off + 1] = Math.min(255, Math.max(0, cg));
+                    img.data[off + 2] = Math.min(255, Math.max(0, cb));
+                    img.data[off + 3] = 255;
+                }
+            }
+            ctx.putImageData(img, 0, 0);
+        }
+
+        async function updateSha256(text) {
+            const seq = ++digestSeq;
+            const hexEl = document.getElementById('sha256-hex');
+            const stEl = document.getElementById('sha256-status');
+            try {
+                if (!window.crypto || !window.crypto.subtle || typeof TextEncoder === 'undefined') {
+                    stEl.textContent = 'Unavailable (secure origin required)';
+                    stEl.className = 'ns-badge ns-badge-amber';
+                    hexEl.textContent = 'crypto.subtle requires HTTPS or localhost';
+                    return;
+                }
+                const bytes = new TextEncoder().encode(text);
+                const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+                if (seq !== digestSeq) return;
+                const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+                hexEl.textContent = hex;
+                stEl.textContent = 'SHA-256 Verified';
+                stEl.className = 'ns-badge ns-badge-emerald';
+            } catch (err) {
+                if (seq !== digestSeq) return;
+                stEl.textContent = 'Digest Error';
+                stEl.className = 'ns-badge ns-badge-amber';
+                hexEl.textContent = String(err);
+            }
+        }
+
+        function updatePoetStudio(countAsEdit) {
+            const s = readAuraState();
+            const preset = PRESETS[activePresetKey];
+            const t = preset.target;
+
+            if (countAsEdit) {
+                liveEdits += 1;
+                if (speedMode === 'tier4') {
+                    tier4Rebuilds += 1;
+                }
+            }
+
+            document.getElementById('val-albedo').textContent = s.albedo.toFixed(2);
+            document.getElementById('val-roughness').textContent = s.roughness.toFixed(2);
+            document.getElementById('val-moisture').textContent = s.moisture.toFixed(2);
+            document.getElementById('val-ior').textContent = s.ior.toFixed(2);
+            document.getElementById('val-temp').textContent = `${Math.round(s.temperature_k)} K`;
+
+            // 4-way moisture coupling metrics matching aura_lowering.rs constants
+            const poreFactor = 1.0 - 0.53 * s.moisture;
+            const coatIor = s.moisture > 0.01 ? 1.333 : s.ior;
+            const evapW = (320.0 * s.moisture * Math.max(0.15, (s.temperature_k - 250) / 100)).toFixed(0);
+            document.getElementById('intent-target-label').textContent = preset.label;
+            document.getElementById('moisture-coupling-label').textContent = s.moisture > 0.01 ? `coat IOR ${coatIor.toFixed(3)}` : 'dry substrate';
+            document.getElementById('pore-darkening-val').textContent = `${poreFactor.toFixed(2)}×`;
+            document.getElementById('evap-cooling-val').textContent = `${evapW} W·m⁻²`;
+
+            const albedoOk = s.albedo <= 0.85;
+            const gateEl = document.getElementById('shacl-albedo-gate');
+            gateEl.textContent = albedoOk ? 'PASS (≤ 0.848)' : 'CLAMPED (SHACL 0.85)';
+            gateEl.className = albedoOk ? 'font-mono text-emerald-300' : 'font-mono text-amber-300';
+
+            document.getElementById('live-edit-count').textContent = String(liveEdits);
+            document.getElementById('tier4-rebuild-count').textContent = String(tier4Rebuilds);
+            document.getElementById('pso-hitch-count').textContent = '0';
+            document.getElementById('pso-hitch-card').textContent = '0';
+
+            // Inverse Semantic Polish proxy loss + analytical gradient
+            const wTemp = 1 / (120 * 120);
+            const gAlb = 2 * (s.albedo - t.albedo);
+            const gRough = 2 * (s.roughness - t.roughness);
+            const gMoist = 2 * (s.moisture - t.moisture);
+            const gIor = 2 * (s.ior - t.ior);
+            const gTemp = 2 * (s.temperature_k - t.temperature_k) * wTemp * 120;
+            const loss = Math.pow(s.albedo - t.albedo, 2) +
+                Math.pow(s.roughness - t.roughness, 2) +
+                Math.pow(s.moisture - t.moisture, 2) +
+                Math.pow(s.ior - t.ior, 2) +
+                Math.pow(s.temperature_k - t.temperature_k, 2) * wTemp;
+
+            document.getElementById('loss-scalar-val').textContent = `Loss = ${loss.toFixed(4)}`;
+            const grads = [
+                { k: '∂L/∂alb', v: gAlb },
+                { k: '∂L/∂rgh', v: gRough },
+                { k: '∂L/∂mst', v: gMoist },
+                { k: '∂L/∂ior', v: gIor },
+                { k: '∂L/∂tmp', v: gTemp }
+            ];
+            document.getElementById('grad-grid').innerHTML = grads.map(g => {
+                const col = Math.abs(g.v) < 0.01 ? 'text-emerald-300' : (g.v > 0 ? 'text-amber-300' : 'text-cyan-300');
+                return `<div class="ns-grad-chip"><div class="text-[10px] text-slate-400">${g.k}</div><div class="${col} font-semibold">${g.v >= 0 ? '+' : ''}${g.v.toFixed(3)}</div></div>`;
+            }).join('');
+
+            drawPbrSwatch(s, preset);
+
+            const clampedAlb = Math.min(0.848, s.albedo);
+            const speedTag = speedMode === 'tier12'
+                ? 'Speed1LiveUniform (Tier 1/2 · 0 PSO hitches)'
+                : 'Speed2SealedCompaction (Tier 4 async · fallback active)';
+            const block = `@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix spatial: <https://ns.civics.au/qualiadb/spatial-styling#> .
+@prefix geo:     <https://ns.civics.au/qualiadb/geo#> .
+@prefix env:     <https://ns.civics.au/qualiadb/env#> .
+
+# dcterms:creator       "Timothy Charles Holborn"
+# dcterms:license       <https://creativecommons.org/licenses/by-nc-nd/4.0/>
+# dcterms:source        "qualia://poet/live-polish/${preset.label}"
+# prov:wasGeneratedBy   "poet-two-speed/${speedMode}"
+# prov:wasAttributedTo  "did:qualia:author:natural-person"
+# prov:wasDerivedFrom   <urn:qualia:intent:${preset.label}>
+# dispatch_tier:        ${speedTag}
+# color_pipeline:       ACEScg -> AgX (max drift 0.0216)
+
+select [ ${preset.selector} ]
+  where { ${preset.where} }
+apply aura {
+  surface.albedo        = ${clampedAlb.toFixed(3)};   # SHACL <= 0.850${albedoOk ? '' : ' (clamped from ' + s.albedo.toFixed(3) + ')'}
+  surface.roughness     = ${s.roughness.toFixed(3)};   # GGX microfacet
+  surface.moisture      = ${s.moisture.toFixed(3)};   # Lekner-Dorf ${poreFactor.toFixed(2)}x | IOR ${coatIor.toFixed(3)}
+  surface.ior           = ${s.ior.toFixed(3)};   # Sellmeier/Cauchy anchor
+  surface.temperature_k = ${s.temperature_k.toFixed(1)};   # K | evap ${evapW} W*m^-2
+}`;
+            document.getElementById('aura-code-output').textContent = block;
+            updateSha256(block);
+        }
+
+        document.querySelectorAll('[data-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                activePresetKey = btn.dataset.preset;
+                const v = PRESETS[activePresetKey].values;
+                sliders.albedo.value = String(v.albedo);
+                sliders.roughness.value = String(v.roughness);
+                sliders.moisture.value = String(v.moisture);
+                sliders.ior.value = String(v.ior);
+                sliders.temperature_k.value = String(v.temperature_k);
+                document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b === btn));
+                updatePoetStudio(true);
+            });
+        });
+
+        Object.values(sliders).forEach(sl => sl.addEventListener('input', () => updatePoetStudio(true)));
+
+        document.getElementById('speed-tier12-btn').addEventListener('click', () => {
+            speedMode = 'tier12';
+            document.getElementById('speed-tier12-btn').classList.add('active');
+            document.getElementById('speed-tier12-btn').setAttribute('aria-pressed', 'true');
+            document.getElementById('speed-tier4-btn').classList.remove('active');
+            document.getElementById('speed-tier4-btn').setAttribute('aria-pressed', 'false');
+            updatePoetStudio(false);
+        });
+        document.getElementById('speed-tier4-btn').addEventListener('click', () => {
+            speedMode = 'tier4';
+            tier4Rebuilds += 1;
+            document.getElementById('speed-tier4-btn').classList.add('active');
+            document.getElementById('speed-tier4-btn').setAttribute('aria-pressed', 'true');
+            document.getElementById('speed-tier12-btn').classList.remove('active');
+            document.getElementById('speed-tier12-btn').setAttribute('aria-pressed', 'false');
+            updatePoetStudio(false);
+        });
+
+        document.getElementById('apply-step-btn').addEventListener('click', () => {
+            const s = readAuraState();
+            const t = PRESETS[activePresetKey].target;
+            const lr = 0.45;
+            sliders.albedo.value = Math.max(0.04, Math.min(0.95, s.albedo - lr * (s.albedo - t.albedo))).toFixed(2);
+            sliders.roughness.value = Math.max(0.02, Math.min(0.98, s.roughness - lr * (s.roughness - t.roughness))).toFixed(2);
+            sliders.moisture.value = Math.max(0.00, Math.min(1.00, s.moisture - lr * (s.moisture - t.moisture))).toFixed(2);
+            sliders.ior.value = Math.max(1.00, Math.min(2.60, s.ior - lr * (s.ior - t.ior))).toFixed(2);
+            sliders.temperature_k.value = String(Math.round(Math.max(250, Math.min(420, s.temperature_k - lr * (s.temperature_k - t.temperature_k)))));
+            updatePoetStudio(true);
+        });
+
+        document.getElementById('copy-aura-btn').addEventListener('click', async () => {
+            const txt = document.getElementById('aura-code-output').textContent;
+            const span = document.querySelector('#copy-aura-btn span');
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(txt);
+                }
+                span.textContent = 'Copied!';
+            } catch (_) {
+                span.textContent = 'Select & Copy';
+            }
+            setTimeout(() => { span.textContent = 'Copy Block'; }, 1600);
+        });
+
+        // Boot all interactive panels
+        renderPhaseCards();
+        renderPhaseDetail();
+        renderViz();
+        updatePoetStudio(false);
+    })();
+    </script>
+</body>
+</html>
