@@ -62,6 +62,7 @@ pub mod quantity;
 pub mod reactive_cell;
 pub mod reflection;
 pub mod replay_clock;
+pub mod sandbox;
 pub mod sheaf;
 pub mod spatial_styling;
 pub mod stdlib_v2;
