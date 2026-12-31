@@ -274,12 +274,10 @@ pub fn evaluate_rung1(config: &ShaclConfig, artifact: &ShaclArtifact<'_>) -> Run
                 && has_namespaced_term(bytes, DCTERMS_NS, b"dcterms", b"title", false);
             has_attr = has_attr
                 && has_namespaced_term(bytes, PROV_NS, b"prov", b"wasAttributedTo", false);
-            if config.require_license_and_generated_by {
-                has_license = has_license
-                    && has_namespaced_term(bytes, DCTERMS_NS, b"dcterms", b"license", false);
-                has_gen = has_gen
-                    && has_namespaced_term(bytes, PROV_NS, b"prov", b"wasGeneratedBy", false);
-            }
+            has_license = has_license
+                && has_namespaced_term(bytes, DCTERMS_NS, b"dcterms", b"license", false);
+            has_gen = has_gen
+                && has_namespaced_term(bytes, PROV_NS, b"prov", b"wasGeneratedBy", false);
         }
     }
 
@@ -336,9 +334,16 @@ mod tests {
     #[test]
     fn rung1_passes_valid_and_rejects_violations() {
         let cfg = ShaclConfig::default();
-        let src = "@prefix dcterms: <http://purl.org/dc/terms/> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\ndcterms:title \"BRDF\" ; prov:wasAttributedTo <did:q42:a> .";
+        let src = "@prefix dcterms: <http://purl.org/dc/terms/> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\ndcterms:title \"BRDF\" ; dcterms:license <https://example.org/lic> ; prov:wasAttributedTo <did:q42:a> ; prov:wasGeneratedBy <did:q42:g> .";
         let ok = evaluate_rung1(&cfg, &valid_shacl(Some(src)));
         assert!(ok.passed && (ok.score - 1.0).abs() < 1e-6 && ok.penalty_bits == 0);
+
+        // String-stuffed optional license/wasGeneratedBy must NOT award the +0.10 bonus.
+        let spoof_opt = "@prefix dcterms: <http://purl.org/dc/terms/> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\ndcterms:title \"dcterms:license prov:wasGeneratedBy\" ; prov:wasAttributedTo <did:q42:a> .";
+        let r_spoof = evaluate_rung1(&cfg, &valid_shacl(Some(spoof_opt)));
+        assert!(r_spoof.passed && (r_spoof.score - 0.9).abs() < 1e-6 && r_spoof.penalty_bits == 0);
+        let strict_cfg = ShaclConfig { require_license_and_generated_by: true, ..cfg };
+        assert!(!evaluate_rung1(&strict_cfg, &valid_shacl(Some(spoof_opt))).passed);
 
         let mut bad_si = valid_shacl(None);
         bad_si.unit_checks = &[UnitCheck { lhs: SiDimension::RADIANCE, rhs: SiDimension::DIMENSIONLESS, op: UnitOp::AddOrAssign, expected_result: None }];

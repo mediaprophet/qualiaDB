@@ -133,15 +133,21 @@ impl Default for RewardLadderConfig {
 
 impl RewardLadderConfig {
     pub fn is_valid(&self) -> bool {
+        let w_012 = (self.weights[0] as f64) + (self.weights[1] as f64) + (self.weights[2] as f64);
+        let w_all = w_012 + (self.weights[3] as f64);
         let weights_ok = self.weights.iter().all(|&w| w.is_finite() && w >= 0.0)
-            && self.weights[0] + self.weights[1] + self.weights[2] > 0.0;
+            && w_012.is_finite()
+            && w_012 > 0.0
+            && w_all.is_finite()
+            && w_all > 0.0;
         let penalties_ok = self.rung1_fail_penalty.is_finite()
             && self.rung2_fail_penalty.is_finite()
             && self.rung3_fail_penalty.is_finite()
             && self.rung4_fail_penalty.is_finite()
-            && self.rung1_fail_penalty <= self.rung2_fail_penalty
-            && self.rung2_fail_penalty <= self.rung3_fail_penalty
-            && self.rung3_fail_penalty <= self.rung4_fail_penalty;
+            && self.rung1_fail_penalty < self.rung2_fail_penalty
+            && self.rung2_fail_penalty < self.rung3_fail_penalty
+            && self.rung3_fail_penalty < self.rung4_fail_penalty
+            && self.rung4_fail_penalty <= 0.0;
         weights_ok
             && penalties_ok
             && self.shacl.is_valid()
@@ -266,11 +272,16 @@ pub fn evaluate_ladder_with_clock<F: FnMut() -> u64>(
 
     if !config.is_valid() {
         rungs[0] = RungVerdict::fail(RungId::Rung1Shacl, u32::MAX, DIAG_INVALID_CONFIG, 0);
+        let fallback_penalty = if config.rung1_fail_penalty.is_finite() && config.rung1_fail_penalty <= 0.0 {
+            config.rung1_fail_penalty
+        } else {
+            -1.0
+        };
         return LadderReport {
             rungs,
             highest_rung_passed: 0,
             passed: false,
-            total_reward: config.rung1_fail_penalty,
+            total_reward: fallback_penalty,
             combined_penalty_bits: rungs[0].penalty_bits,
         };
     }
@@ -357,9 +368,9 @@ pub fn evaluate_ladder_with_clock<F: FnMut() -> u64>(
 
     let w = config.weights;
     let active_weight = if oracle_active {
-        (w[0] + w[1] + w[2] + w[3]) as f64
+        (w[0] as f64) + (w[1] as f64) + (w[2] as f64) + (w[3] as f64)
     } else {
-        (w[0] + w[1] + w[2]) as f64
+        (w[0] as f64) + (w[1] as f64) + (w[2] as f64)
     };
     let weighted_sum = (w[0] as f64) * (v1.score as f64)
         + (w[1] as f64) * (v2.score as f64)
@@ -369,7 +380,7 @@ pub fn evaluate_ladder_with_clock<F: FnMut() -> u64>(
         } else {
             0.0
         };
-    let total_reward = if active_weight > 0.0 && weighted_sum.is_finite() {
+    let total_reward = if active_weight.is_finite() && active_weight > 0.0 && weighted_sum.is_finite() {
         clamp_unit_f32((weighted_sum / active_weight) as f32)
     } else {
         0.0
@@ -441,6 +452,24 @@ mod tests {
         assert_eq!(evaluate_ladder(&req_cfg, &no_oracle).rung(RungId::Rung4Oracle).diagnostic_code, rung4_oracle::DIAG_ORACLE_MISSING);
         let bad_cfg = RewardLadderConfig { weights: [f32::NAN, 0.25, 0.25, 0.25], ..cfg };
         assert_eq!(evaluate_ladder(&bad_cfg, &good).rung(RungId::Rung1Shacl).diagnostic_code, DIAG_INVALID_CONFIG);
+        let pos_r4 = RewardLadderConfig { rung4_fail_penalty: 0.01, ..cfg };
+        assert!(!pos_r4.is_valid() && evaluate_ladder(&pos_r4, &good).rung(RungId::Rung1Shacl).diagnostic_code == DIAG_INVALID_CONFIG);
+        let eq_pen = [
+            RewardLadderConfig { rung1_fail_penalty: -0.5, rung2_fail_penalty: -0.5, ..cfg },
+            RewardLadderConfig { rung2_fail_penalty: -0.25, rung3_fail_penalty: -0.25, ..cfg },
+            RewardLadderConfig { rung3_fail_penalty: 0.0, rung4_fail_penalty: 0.0, ..cfg },
+        ];
+        for c in eq_pen {
+            assert!(!c.is_valid() && evaluate_ladder(&c, &good).rung(RungId::Rung1Shacl).diagnostic_code == DIAG_INVALID_CONFIG);
+        }
+        let inf_w = RewardLadderConfig { weights: [f32::INFINITY, 1.0, 0.0, 0.0], ..cfg };
+        assert!(!inf_w.is_valid() && evaluate_ladder(&inf_w, &good).rung(RungId::Rung1Shacl).diagnostic_code == DIAG_INVALID_CONFIG);
+        let max_w = RewardLadderConfig { weights: [f32::MAX, f32::MAX, 0.0, 0.0], ..cfg };
+        let half_w = RewardLadderConfig { weights: [0.5, 0.5, 0.0, 0.0], ..cfg };
+        let rep_max = evaluate_ladder(&max_w, &good);
+        let rep_half = evaluate_ladder(&half_w, &good);
+        assert!(max_w.is_valid() && rep_max.passed && rep_max.total_reward.is_finite() && rep_max.total_reward > 0.0);
+        assert!((rep_max.total_reward - rep_half.total_reward).abs() < 1e-6);
 
         assert!(sqrt_f64(-1.0).is_nan() && sqrt_f64(f64::NAN).is_nan() && sqrt_f64(f64::INFINITY).is_infinite());
         assert_eq!((sqrt_f64(0.0).to_bits(), sqrt_f64(-0.0).to_bits()), (0.0f64.to_bits(), (-0.0f64).to_bits()));

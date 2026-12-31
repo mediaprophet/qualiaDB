@@ -157,6 +157,9 @@ impl PrefixTable {
         alias_buf: [0u8; MAX_ALIAS_LEN], alias_len: 0, iri_buf: [0u8; MAX_IRI_LEN], iri_len: 0,
     };
 
+    #[cfg(test)]
+    pub(crate) fn saw_comment(&self) -> bool { self.saw_comment }
+
     pub(crate) fn collect(bytes: &[u8]) -> Self {
         let mut decls = [Self::EMPTY_DECL; MAX_CACHED_PREFIXES];
         let (mut len, mut overflow, mut saw_comment) = (0usize, false, false);

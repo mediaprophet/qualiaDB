@@ -411,12 +411,145 @@ fn round3_qname_nested_comments_vibe_and_call_tokens() {
     assert!((scan_syntax(fake_aura).has_vibe_block) == false);
 }
 
+fn ref_is_hex_color(bytes: &[u8], idx: usize) -> bool {
+    let mut j = idx + 1;
+    while j < bytes.len() && bytes[j].is_ascii_hexdigit() { j += 1; }
+    matches!(j - (idx + 1), 3 | 4 | 6 | 8) && (j == bytes.len() || !(bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_'))
+}
+
+fn ref_looks_iri(bytes: &[u8], lt: usize) -> bool {
+    if lt > 0 && (bytes[lt - 1].is_ascii_alphanumeric() || bytes[lt - 1] == b'_') { return false; }
+    let Some(&f) = bytes.get(lt + 1) else { return false };
+    if matches!(f, b'/' | b'#') { return true; }
+    if !f.is_ascii_alphabetic() { return false; }
+    bytes[lt + 2..].iter().take_while(|&&c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.'))
+        .count()
+        .checked_add(lt + 2)
+        .is_some_and(|p| bytes.get(p) == Some(&b':'))
+}
+
+/// Independent comment-stripping materializer (does NOT call `scan::next_code_byte*` or `scan_indexed`).
+fn ref_strip(bytes: &[u8], splice: bool) -> std::vec::Vec<u8> {
+    let mut out = std::vec::Vec::with_capacity(bytes.len());
+    let (mut i, mut depth, mut line_cmt, mut in_str, mut in_tri, mut esc, mut in_iri) = (0usize, 0usize, false, false, false, false, false);
+    let (mut prev_delim, mut prev_qg) = (true, false);
+    while i < bytes.len() {
+        let b = bytes[i];
+        if line_cmt { i += 1; if b == b'\n' { line_cmt = false; prev_delim = true; prev_qg = false; out.push(b'\n'); } continue; }
+        if depth > 0 {
+            if b == b'/' && bytes.get(i + 1) == Some(&b'*') { depth += 1; i += 2; continue; }
+            if b == b'*' && bytes.get(i + 1) == Some(&b'/') { depth -= 1; i += 2; if depth == 0 && !splice { prev_delim = true; prev_qg = false; out.push(b' '); } continue; }
+            i += 1; continue;
+        }
+        if in_tri {
+            if esc { esc = false; out.push(b); i += 1; continue; }
+            if b == b'\\' { esc = true; out.push(b); i += 1; continue; }
+            if b == b'"' && bytes.get(i + 1) == Some(&b'"') && bytes.get(i + 2) == Some(&b'"') { in_tri = false; i += 3; prev_delim = true; prev_qg = true; out.push(b'"'); continue; }
+            out.push(b); i += 1; continue;
+        }
+        if in_str {
+            i += 1; out.push(b);
+            if esc { esc = false; } else if b == b'\\' { esc = true; } else if b == b'"' { in_str = false; prev_delim = true; prev_qg = true; }
+            continue;
+        }
+        if in_iri && (b == b'>' || b.is_ascii_whitespace()) {
+            in_iri = false;
+        }
+        if !in_iri && b == b'/' {
+            if bytes.get(i + 1) == Some(&b'*') { depth = 1; i += 2; continue; }
+            if bytes.get(i + 1) == Some(&b'/') && (i == 0 || bytes[i - 1] != b':') { line_cmt = true; i += 2; if !splice { prev_delim = true; prev_qg = false; out.push(b' '); } continue; }
+        }
+        if !in_iri && b == b'#' && (prev_qg || (prev_delim && !ref_is_hex_color(bytes, i))) {
+            line_cmt = true; i += 1; if !splice { prev_delim = true; prev_qg = false; out.push(b' '); } continue;
+        }
+        if b == b'"' {
+            if bytes.get(i + 1) == Some(&b'"') && bytes.get(i + 2) == Some(&b'"') { in_tri = true; i += 3; prev_delim = false; prev_qg = false; out.push(b'"'); continue; }
+            in_str = true;
+        } else if b == b'<' && ref_looks_iri(bytes, i) { in_iri = true; }
+        prev_delim = b.is_ascii_whitespace() || matches!(b, b';' | b'.' | b',' | b'(' | b')' | b'[' | b']' | b'{' | b'}' | b'"' | b'>');
+        prev_qg = b == b'"' || b == b'>';
+        out.push(b); i += 1;
+    }
+    out
+}
+
+fn ref_match_at(s: &[u8], mut p: usize, needle: &[u8]) -> Option<usize> {
+    let (mut ni, mut prev_punct) = (0usize, false);
+    while ni < needle.len() {
+        let nb = needle[ni];
+        if nb.is_ascii_whitespace() {
+            while ni < needle.len() && needle[ni].is_ascii_whitespace() { ni += 1; }
+            let start = p;
+            while p < s.len() && s[p].is_ascii_whitespace() { p += 1; }
+            if p == start && !prev_punct { return None; }
+            prev_punct = false; continue;
+        }
+        let punct = matches!(nb, b'.' | b'/' | b'(' | b'=' | b'[' | b':');
+        if punct || prev_punct { while p < s.len() && s[p].is_ascii_whitespace() { p += 1; } }
+        let &hb = s.get(p)?;
+        if !hb.eq_ignore_ascii_case(&nb) { return None; }
+        p += 1; ni += 1; prev_punct = punct;
+    }
+    Some(p)
+}
+
+fn ref_qname_decl(s: &[u8], mut p: usize) -> bool {
+    while p < s.len() && s[p].is_ascii_whitespace() { p += 1; }
+    let Some(&f) = s.get(p) else { return false };
+    if f == b'(' { return true; }
+    if !(f.is_ascii_alphabetic() || f == b'_') { return false; }
+    p += 1;
+    while p < s.len() && (s[p].is_ascii_alphanumeric() || s[p] == b'_') { p += 1; }
+    while p < s.len() && s[p].is_ascii_whitespace() { p += 1; }
+    if matches!(s.get(p), Some(b'(' | b'=' | b'{' | b';' | b',' | b'.')) { return true; }
+    let Some(&kf) = s.get(p).filter(|c| c.is_ascii_alphabetic() || **c == b'_') else { return false };
+    let st = p; p += 1;
+    while p < s.len() && (s[p].is_ascii_alphanumeric() || s[p] == b'_') { p += 1; }
+    let _ = kf;
+    s[st..p].eq_ignore_ascii_case(b"extends") || s[st..p].eq_ignore_ascii_case(b"implements")
+}
+
+fn ref_scan_js_and_legacy(bytes: &[u8], defaults: &[&str], extras: &[&str]) -> (bool, bool) {
+    let (mut js, mut owl) = (false, false);
+    for splice in [false, true] {
+        let s = ref_strip(bytes, splice);
+        let (mut prev_ident, mut prev_colon, mut cur_id) = (false, false, std::vec::Vec::new());
+        let mut colon_id: std::vec::Vec<u8> = std::vec::Vec::new();
+        for p in 0..s.len() {
+            let b = s[p];
+            if !prev_ident && s[p..].len() >= 4 && s[p..p + 3].eq_ignore_ascii_case(b"owl") {
+                let mut q = p + 3;
+                while q < s.len() && s[q].is_ascii_whitespace() { q += 1; }
+                if s.get(q) == Some(&b':') { owl = true; }
+            }
+            if s[p..].len() >= 13 && s[p..p + 13].eq_ignore_ascii_case(b"/2002/07/owl#") { owl = true; }
+            for &tok in defaults.iter().chain(extras.iter()) {
+                if tok.is_empty() || (needs_word_start(tok) && prev_ident) { continue; }
+                let tb = tok.as_bytes();
+                if let Some(end) = ref_match_at(&s, p, tb) {
+                    let class_ok = tb != b"class " || !matches!(s[end..].iter().find(|c| !c.is_ascii_whitespace()), None | Some(b'.' | b';' | b',' | b']' | b'}' | b')'));
+                    let colon_ok = !colon_id.is_empty() && colon_id.len() <= 16 && (colon_id[0].is_ascii_alphabetic() || colon_id[0] == b'_');
+                    let qname_ex = tb.ends_with(b" ") && prev_colon && colon_ok && !colon_id.eq_ignore_ascii_case(b"case") && !colon_id.eq_ignore_ascii_case(b"default");
+                    if class_ok && (!qname_ex || ref_qname_decl(&s, end)) { js = true; }
+                }
+            }
+            if b == b':' { prev_colon = true; colon_id = core::mem::take(&mut cur_id); prev_ident = false; }
+            else {
+                prev_colon = false; colon_id.clear();
+                if b.is_ascii_alphanumeric() || b == b'_' { cur_id.push(b); prev_ident = true; } else { cur_id.clear(); prev_ident = false; }
+            }
+        }
+    }
+    (js, owl)
+}
+
 #[test]
 fn opt_qdb_10g_single_pass_parity_overflow_and_prefix_cache() {
-    // Parity check between single-pass scan_js_and_legacy and per-token contains_ws_ci_stripped.
+    let extras: [&str; 3] = ["  badtok", "\u{03bb}bad", ".class "];
     let samples = [
         CLEAN_ALPINE_ROLLOUT,
-        "env:note \"safe\" ;",
+        "// THREE.Mesh\n/* outer /* inner */ */ env:note \"safe\"#cmt ;",
+        "env:ref <did:x>#abc ; env:color #2a4f3c ;",
         "env:arrow => 1",
         "env:arrow = /*c*/ > 1",
         "a:var x = 1;",
@@ -424,15 +557,25 @@ fn opt_qdb_10g_single_pass_parity_overflow_and_prefix_cache() {
         "env:check (recall(1) unapply(2) unbind(3)) .",
         "env:bad a ow/*x*/l:Thing .",
         "THR/*x*/EE.Mesh(); ow/*y*/l:Class",
+        "env:ws   badtok .",
+        "env:utf8 \u{03bb}bad .",
+        "env: .class Foo",
+        "env:/*x*/.class Foo",
+        "env:.class Foo",
     ];
     for s in samples {
         let bytes = s.as_bytes();
-        let (js_fast, owl_fast) = scan::scan_js_and_legacy(bytes, &DEFAULT_FORBIDDEN_TOKENS, &[], needs_word_start);
-        let js_ref = DEFAULT_FORBIDDEN_TOKENS.iter().copied()
-            .any(|tok| !tok.is_empty() && scan::contains_ws_ci_stripped(bytes, tok.as_bytes(), needs_word_start(tok)));
-        let owl_ref = scan::contains_legacy_artifact_typing(bytes);
-        assert_eq!((js_fast, owl_fast), (js_ref, owl_ref), "parity mismatch on {s}");
+        let got = scan::scan_js_and_legacy(bytes, &DEFAULT_FORBIDDEN_TOKENS, &extras, needs_word_start);
+        let want = ref_scan_js_and_legacy(bytes, &DEFAULT_FORBIDDEN_TOKENS, &extras);
+        assert_eq!(got, want, "independent parity mismatch on {s:?}");
     }
+
+    // Verify PrefixTable::saw_comment tracking (hex colors are NOT comments).
+    assert!(!scan_turtle::PrefixTable::collect(b"@prefix e: <https://x#> .\ne:c #2a4f3c ;").saw_comment());
+    assert!(scan_turtle::PrefixTable::collect(b"// c\n@prefix e: <https://x#> .").saw_comment());
+    assert!(scan_turtle::PrefixTable::collect(b"/* c */ @prefix e: <https://x#> .").saw_comment());
+    assert!(scan_turtle::PrefixTable::collect(b"e:t \"x\"#abc ;").saw_comment());
+    assert!(scan_turtle::PrefixTable::collect(b"e:t <did:a>#abc ;").saw_comment());
 
     // Overflow (> 128 indexed patterns) MUST still catch extra forbidden tokens past the table cap.
     let mut extra = ["__dummy__"; 45];

@@ -149,6 +149,13 @@ pub fn compute_rloo_advantages(
     }
 
     let denom = (n - 1) as f64;
+    for &r in rewards {
+        let rf = r as f64;
+        let adv = (rf - (total - rf) / denom) as f32;
+        if !adv.is_finite() {
+            return Err(PolicyAdapterError::NonFiniteReward);
+        }
+    }
     for (dst, &r) in out_advantages.iter_mut().zip(rewards.iter()) {
         let rf = r as f64;
         let leave_one_out_mean = (total - rf) / denom;
@@ -243,6 +250,13 @@ pub fn compute_rloo_from_reports(
         return Err(PolicyAdapterError::NonFiniteReward);
     }
     let denom = (n - 1) as f64;
+    for rep in reports {
+        let rf = rep.total_reward as f64;
+        let adv = (rf - (total - rf) / denom) as f32;
+        if !adv.is_finite() {
+            return Err(PolicyAdapterError::NonFiniteReward);
+        }
+    }
     for (dst, rep) in out_advantages.iter_mut().zip(reports.iter()) {
         let rf = rep.total_reward as f64;
         *dst = (rf - (total - rf) / denom) as f32;
@@ -300,5 +314,20 @@ mod tests {
         assert_eq!(compute_grpo_advantages(&[1.0, f32::NAN], &mut [0.0, 0.0]), Err(PolicyAdapterError::NonFiniteReward));
         assert_eq!(compute_rloo_advantages(&[1.0, f32::INFINITY], &mut [0.0, 0.0]), Err(PolicyAdapterError::NonFiniteReward));
         assert_eq!(compute_grpo_advantages_with_eps(&[1.0, 2.0], &mut [0.0, 0.0], -1.0), Err(PolicyAdapterError::InvalidEpsilon));
+
+        // RLOO f32 overflow must fail closed without mutating out_advantages.
+        for extreme in [[f32::MAX, -f32::MAX], [2.0e38, -2.0e38]] {
+            let mut out = [12.5f32, -34.25f32];
+            assert_eq!(compute_rloo_advantages(&extreme, &mut out), Err(PolicyAdapterError::NonFiniteReward));
+            assert_eq!(out, [12.5f32, -34.25f32]);
+
+            let skipped = super::super::RungVerdict::skipped(super::super::RungId::Rung1Shacl);
+            let reps = [
+                super::super::LadderReport { rungs: [skipped; 4], highest_rung_passed: 0, passed: false, total_reward: extreme[0], combined_penalty_bits: 0 },
+                super::super::LadderReport { rungs: [skipped; 4], highest_rung_passed: 0, passed: false, total_reward: extreme[1], combined_penalty_bits: 0 },
+            ];
+            assert_eq!(compute_rloo_from_reports(&reps, &mut out), Err(PolicyAdapterError::NonFiniteReward));
+            assert_eq!(out, [12.5f32, -34.25f32]);
+        }
     }
 }

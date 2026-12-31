@@ -265,9 +265,9 @@ const PAT_QNAME_KW: u8 = 1 << 1;
 const PAT_CLASS_KW: u8 = 1 << 2;
 
 #[inline]
-fn pat_needs_fallback(tb: &[u8], word_start: bool) -> bool {
+fn pat_needs_fallback(tb: &[u8], _word_start: bool) -> bool {
     let b0 = tb[0].to_ascii_lowercase();
-    b0 >= 128 || b0.is_ascii_whitespace() || (is_js_ws_punct(b0) && word_start)
+    b0 >= 128 || b0.is_ascii_whitespace() || is_js_ws_punct(b0)
 }
 
 #[inline]
@@ -376,18 +376,6 @@ fn update_colon_state(
     }
 }
 
-/// Checks both comment-to-space and 0-byte comment-spliced streams for JS/DOM leaks.
-#[cfg(test)]
-pub fn contains_ws_ci_stripped(bytes: &[u8], needle: &[u8], word_start: bool) -> bool {
-    if needle.is_empty() || bytes.is_empty() { return false; }
-    let (mut head, mut entries) = ([0xFFu8; 128], [PatEntry { bytes: &[], flags: 0, next: 0xFF }; MAX_INDEXED_PATS]);
-    if pat_needs_fallback(needle, word_start) {
-        return scan_indexed(bytes, &head, &entries, 0, Some((needle, word_start)), false).0;
-    }
-    let (mut count, mut first_mask) = (0usize, 0u128);
-    let _ = push_pat(needle, word_start, &mut head, &mut entries, &mut count, &mut first_mask);
-    scan_indexed(bytes, &head, &entries, first_mask, None, false).0
-}
 
 /// Single-pass (dual only when comments exist) zero-heap multi-pattern scanner replacing
 /// per-token `contains_ws_ci_stripped` loops and legacy typing re-scans (`OPT-QDB-10g`).
@@ -467,12 +455,6 @@ fn check_legacy_at(bytes: &[u8], save_i: usize, save_st: LexState, b: u8, prev_i
     false
 }
 
-/// Detects legacy ontology typing tokens on both comment-to-space and comment-spliced streams.
-#[cfg(test)]
-pub fn contains_legacy_artifact_typing(bytes: &[u8]) -> bool {
-    let (head, entries) = ([0xFFu8; 128], [PatEntry { bytes: &[], flags: 0, next: 0xFF }; MAX_INDEXED_PATS]);
-    scan_indexed(bytes, &head, &entries, 0, None, true).1
-}
 
 pub struct SyntaxScan { pub balanced: bool, pub has_vibe_block: bool, pub has_prefix: bool }
 
