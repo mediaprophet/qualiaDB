@@ -131,11 +131,6 @@ pub(super) fn generate_512() -> Result<([u8; ML_KEM_512_SK_LEN], [u8; ML_KEM_512
 }
 
 #[cfg(not(feature = "pqc-ml-kem-512"))]
-pub(super) fn from_seed_512(_d: &[u8; 32], _z: &[u8; 32]) -> ([u8; ML_KEM_512_SK_LEN], [u8; ML_KEM_512_PK_LEN]) {
-    panic!("ML-KEM-512 requires the `pqc-ml-kem-512` Cargo feature");
-}
-
-#[cfg(not(feature = "pqc-ml-kem-512"))]
 pub(super) fn validate_ek_512(_pk: &[u8; ML_KEM_512_PK_LEN]) -> Result<(), CryptoError> {
     Err(CryptoError::Unsupported)
 }

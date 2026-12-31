@@ -221,21 +221,21 @@ impl PqCoseSign1 {
     ) -> Result<(PqCoseSigningKey, PqCoseVerifyingKey), CryptoError> {
         match alg {
             PqCoseAlg::MlDsa44 => {
-                let (sk, pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa44, seed);
+                let (sk, pk) = mldsa::keygen_from_seed_variant(MlDsaVariant::MlDsa44, seed)?;
                 Ok((
                     PqCoseSigningKey::MlDsa(Box::new(sk)),
                     PqCoseVerifyingKey::MlDsa(Box::new(pk)),
                 ))
             }
             PqCoseAlg::MlDsa65 => {
-                let (sk, pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa65, seed);
+                let (sk, pk) = mldsa::keygen_from_seed_variant(MlDsaVariant::MlDsa65, seed)?;
                 Ok((
                     PqCoseSigningKey::MlDsa(Box::new(sk)),
                     PqCoseVerifyingKey::MlDsa(Box::new(pk)),
                 ))
             }
             PqCoseAlg::MlDsa87 => {
-                let (sk, pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa87, seed);
+                let (sk, pk) = mldsa::keygen_from_seed_variant(MlDsaVariant::MlDsa87, seed)?;
                 Ok((
                     PqCoseSigningKey::MlDsa(Box::new(sk)),
                     PqCoseVerifyingKey::MlDsa(Box::new(pk)),
@@ -248,7 +248,8 @@ impl PqCoseSign1 {
                 let mut ed_seed = Zeroizing::new([0u8; 32]);
                 ml_seed.copy_from_slice(&expanded[0..32]);
                 ed_seed.copy_from_slice(&expanded[32..64]);
-                let (sk_enum, pk_enum) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa65, &ml_seed);
+                let (sk_enum, pk_enum) =
+                    mldsa::keygen_from_seed_variant(MlDsaVariant::MlDsa65, &ml_seed)?;
                 let mut mldsa65_sk = Box::new([0u8; ML_DSA_65_SK_LEN]);
                 mldsa65_sk.copy_from_slice(sk_enum.as_bytes());
                 let mut mldsa65_pk = Box::new([0u8; ML_DSA_65_PK_LEN]);

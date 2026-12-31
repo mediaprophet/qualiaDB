@@ -343,6 +343,12 @@ pub fn keygen(variant: MlDsaVariant) -> Result<(MlDsaSecretKey, MlDsaPublicKey),
 }
 
 /// Deterministically derive an ML-DSA keypair from a 32-byte FIPS 204 `xi` seed.
+///
+/// # Panics
+///
+/// Panics if `variant == MlDsaVariant::MlDsa44` and the `pqc-ml-dsa-44` Cargo feature is disabled.
+/// Prefer [`crate::crypto::network::mldsa::keygen_from_seed_variant`] for fail-closed handling.
+#[deprecated(note = "use fallible keygen_from_seed_variant")]
 pub fn keygen_from_seed(variant: MlDsaVariant, xi: &[u8; 32]) -> (MlDsaSecretKey, MlDsaPublicKey) {
     let mut sk = MlDsaSecretKey::zeroed(variant);
     let mut pk = MlDsaPublicKey::zeroed(variant);

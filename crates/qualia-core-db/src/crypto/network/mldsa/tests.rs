@@ -70,6 +70,7 @@ fn pure_roundtrip_all_variants_hedged_deterministic_and_seeded() {
     let rnd = [0x99u8; 32];
 
     for variant in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44,
         MlDsaVariant::MlDsa65,
         MlDsaVariant::MlDsa87,
@@ -79,8 +80,8 @@ fn pure_roundtrip_all_variants_hedged_deterministic_and_seeded() {
         let sig_hedged = sign_with_context(&sk_os, msg, ctx).expect("hedged sign");
         verify_with_context(&pk_os, msg, ctx, &sig_hedged).expect("hedged verify");
 
-        let (sk1, pk1) = keygen_from_seed(variant, &xi);
-        let (sk2, pk2) = keygen_from_seed(variant, &xi);
+        let (sk1, pk1) = keygen_from_seed_variant(variant, &xi).expect("seed keygen");
+        let (sk2, pk2) = keygen_from_seed_variant(variant, &xi).expect("seed keygen");
         assert!(bool::from(sk1.ct_eq(&sk2)));
         assert_eq!(sk1, sk2);
         assert_eq!(pk1, pk2);
@@ -167,11 +168,12 @@ fn hash_mldsa_all_variants_and_cross_alg_mismatch_rejected() {
     ];
 
     for variant in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44,
         MlDsaVariant::MlDsa65,
         MlDsaVariant::MlDsa87,
     ] {
-        let (sk, pk) = keygen_from_seed(variant, &[0x5Au8; 32]);
+        let (sk, pk) = keygen_from_seed_variant(variant, &[0x5Au8; 32]).unwrap();
         for &alg in &algs {
             let sig_det = hash_sign_deterministic(&sk, alg, msg, ctx).expect("hash det sign");
             hash_verify(&pk, alg, msg, ctx, &sig_det).expect("hash det verify");
@@ -200,7 +202,7 @@ fn hash_mldsa_all_variants_and_cross_alg_mismatch_rejected() {
 
 #[test]
 fn hash_mldsa_sha256_matches_fips204_internal_m_prime_format() {
-    let (sk, pk) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x21u8; 32]);
+    let (sk, pk) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x21u8; 32]).unwrap();
     let msg = b"m-prime-equivalence-check";
     let ctx = b"oid-bind";
     let rnd = [0x12u8; 32];
@@ -237,11 +239,12 @@ fn context_255_succeeds_and_256_fails_closed() {
     let msg = b"ctx-boundary";
 
     for variant in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44,
         MlDsaVariant::MlDsa65,
         MlDsaVariant::MlDsa87,
     ] {
-        let (sk, pk) = keygen_from_seed(variant, &[0x88u8; 32]);
+        let (sk, pk) = keygen_from_seed_variant(variant, &[0x88u8; 32]).unwrap();
 
         let sig = sign_deterministic(&sk, msg, &ok_ctx).unwrap();
         verify_with_context(&pk, msg, &ok_ctx, &sig).unwrap();
@@ -278,9 +281,9 @@ fn context_255_succeeds_and_256_fails_closed() {
 #[test]
 fn secret_key_zeroize_redacted_debug_and_constant_time_eq() {
     assert!(core::mem::needs_drop::<MlDsaSecretKey>());
-    let (mut sk_a, _) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x11u8; 32]);
-    let (sk_b, _) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x11u8; 32]);
-    let (sk_c, _) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x22u8; 32]);
+    let (mut sk_a, _) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x11u8; 32]).unwrap();
+    let (sk_b, _) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x11u8; 32]).unwrap();
+    let (sk_c, _) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x22u8; 32]).unwrap();
 
     assert!(bool::from(sk_a.ct_eq(&sk_b)));
     assert!(!bool::from(sk_a.ct_eq(&sk_c)));
@@ -299,21 +302,37 @@ fn secret_key_zeroize_redacted_debug_and_constant_time_eq() {
 
 #[test]
 fn malformed_lengths_and_cross_variant_rejected() {
-    let (sk44, pk44) = keygen_from_seed(MlDsaVariant::MlDsa44, &[0x01u8; 32]);
-    let (_sk65, pk65) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x02u8; 32]);
-    let sig44 = sign_deterministic(&sk44, b"x", b"c").unwrap();
+    let (_sk65, pk65) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x02u8; 32]).unwrap();
+    let (sk87, pk87) = keygen_from_seed_variant(MlDsaVariant::MlDsa87, &[0x03u8; 32]).unwrap();
+    let sig87 = sign_deterministic(&sk87, b"x", b"c").unwrap();
+    assert_eq!(
+        verify_with_context(&pk65, b"x", b"c", &sig87),
+        Err(CryptoError::Malformed)
+    );
+    assert_eq!(
+        hash_verify(&pk65, HashMlDsaAlg::Sha256, b"x", b"c", &sig87),
+        Err(CryptoError::Malformed)
+    );
+    assert!(MlDsaSecretKey::try_from_slice(MlDsaVariant::MlDsa65, &[]).is_err());
+    assert!(MlDsaPublicKey::try_from_slice(MlDsaVariant::MlDsa87, &pk87.as_bytes()[..10]).is_err());
+    assert!(MlDsaSignature::try_from_slice(MlDsaVariant::MlDsa87, &sig87.as_bytes()[..10]).is_err());
 
-    assert_eq!(
-        verify_with_context(&pk65, b"x", b"c", &sig44),
-        Err(CryptoError::Malformed)
-    );
-    assert_eq!(
-        hash_verify(&pk65, HashMlDsaAlg::Sha256, b"x", b"c", &sig44),
-        Err(CryptoError::Malformed)
-    );
-    assert!(MlDsaSecretKey::try_from_slice(MlDsaVariant::MlDsa44, &[]).is_err());
-    assert!(MlDsaPublicKey::try_from_slice(MlDsaVariant::MlDsa44, &pk44.as_bytes()[..10]).is_err());
-    assert!(MlDsaSignature::try_from_slice(MlDsaVariant::MlDsa44, &sig44.as_bytes()[..10]).is_err());
+    #[cfg(feature = "pqc-ml-dsa-44")]
+    {
+        let (sk44, pk44) = keygen_from_seed_variant(MlDsaVariant::MlDsa44, &[0x01u8; 32]).unwrap();
+        let sig44 = sign_deterministic(&sk44, b"x", b"c").unwrap();
+        assert_eq!(
+            verify_with_context(&pk65, b"x", b"c", &sig44),
+            Err(CryptoError::Malformed)
+        );
+        assert_eq!(
+            hash_verify(&pk65, HashMlDsaAlg::Sha256, b"x", b"c", &sig44),
+            Err(CryptoError::Malformed)
+        );
+        assert!(MlDsaSecretKey::try_from_slice(MlDsaVariant::MlDsa44, &[]).is_err());
+        assert!(MlDsaPublicKey::try_from_slice(MlDsaVariant::MlDsa44, &pk44.as_bytes()[..10]).is_err());
+        assert!(MlDsaSignature::try_from_slice(MlDsaVariant::MlDsa44, &sig44.as_bytes()[..10]).is_err());
+    }
 }
 
 fn set_eta2_nibble(sk: &mut [u8], byte_offset: usize, nibble_idx: u32, val: u8) {
@@ -332,10 +351,11 @@ fn set_eta2_nibble(sk: &mut [u8], byte_offset: usize, nibble_idx: u32, val: u8) 
 fn s1_s2_out_of_range_nibbles_rejected_and_exact_boundaries_accepted() {
     // ML-DSA-44 (eta=2: s1=[128..512], s2=[512..896]) and ML-DSA-87 (eta=2: s1=[128..800], s2=[800..1568])
     for (variant, s2_start, s2_end) in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         (MlDsaVariant::MlDsa44, 512usize, 896usize),
         (MlDsaVariant::MlDsa87, 800usize, 1568usize),
     ] {
-        let (sk, _) = keygen_from_seed(variant, &[0x44u8; 32]);
+        let (sk, _) = keygen_from_seed_variant(variant, &[0x44u8; 32]).unwrap();
         let base = sk.as_bytes().to_vec();
 
         // Adversarial sk[128] = 0xFF (contains 3-bit value 7 > 4) must fail closed
@@ -372,7 +392,7 @@ fn s1_s2_out_of_range_nibbles_rejected_and_exact_boundaries_accepted() {
     }
 
     // ML-DSA-65 (eta=4: s1=[128..768], s2=[768..1536])
-    let (sk65, _) = keygen_from_seed(MlDsaVariant::MlDsa65, &[0x65u8; 32]);
+    let (sk65, _) = keygen_from_seed_variant(MlDsaVariant::MlDsa65, &[0x65u8; 32]).unwrap();
     let base65 = sk65.as_bytes().to_vec();
     for off in [128usize, 767, 768, 1535] {
         for bad_nib in 9u8..=15u8 {
@@ -403,6 +423,7 @@ fn s1_s2_out_of_range_nibbles_rejected_and_exact_boundaries_accepted() {
 #[test]
 fn zeroized_and_all_zero_secret_keys_fail_closed_without_panic() {
     for variant in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44,
         MlDsaVariant::MlDsa65,
         MlDsaVariant::MlDsa87,
@@ -413,7 +434,7 @@ fn zeroized_and_all_zero_secret_keys_fail_closed_without_panic() {
             Err(CryptoError::Malformed)
         );
 
-        let (mut sk, pk) = keygen_from_seed(variant, &[0x33u8; 32]);
+        let (mut sk, pk) = keygen_from_seed_variant(variant, &[0x33u8; 32]).unwrap();
         assert_eq!(sk.try_public_key(), Ok(pk));
         sk.zeroize();
         assert_eq!(sk.try_public_key(), Err(CryptoError::Malformed));
@@ -450,4 +471,56 @@ fn zeroized_and_all_zero_secret_keys_fail_closed_without_panic() {
             );
         }
     }
+}
+
+#[cfg(not(feature = "pqc-ml-dsa-44"))]
+#[test]
+fn ml_dsa_44_fails_closed_when_feature_disabled() {
+    assert_eq!(keygen(MlDsaVariant::MlDsa44), Err(CryptoError::Unsupported));
+    assert_eq!(
+        keygen_from_seed_variant(MlDsaVariant::MlDsa44, &[0x11u8; 32]),
+        Err(CryptoError::Unsupported)
+    );
+    let mut sk_raw = [0u8; ML_DSA_44_SK_LEN];
+    sk_raw[..128].fill(0x11);
+    assert_eq!(
+        MlDsaSecretKey::try_from_slice(MlDsaVariant::MlDsa44, &sk_raw),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        MlDsaPublicKey::try_from_slice(MlDsaVariant::MlDsa44, &[0u8; ML_DSA_44_PK_LEN]),
+        Err(CryptoError::Unsupported)
+    );
+    let sk = MlDsaSecretKey::from_raw_array(MlDsaVariant::MlDsa44, &sk_raw);
+    let pk = MlDsaPublicKey::from_raw_array(MlDsaVariant::MlDsa44, &[0u8; ML_DSA_44_PK_LEN]);
+    let sig = MlDsaSignature::from_raw_array(MlDsaVariant::MlDsa44, &[0u8; ML_DSA_44_SIG_LEN]);
+    assert_eq!(sk.try_public_key(), Err(CryptoError::Unsupported));
+    assert_eq!(
+        sign_with_context(&sk, b"msg", b"ctx"),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        sign_deterministic(&sk, b"msg", b"ctx"),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        verify_with_context(&pk, b"msg", b"ctx", &sig),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        hash_sign(&sk, HashMlDsaAlg::Sha256, b"msg", b"ctx"),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        hash_sign_deterministic(&sk, HashMlDsaAlg::Shake256, b"msg", b"ctx"),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        hash_verify(&pk, HashMlDsaAlg::Sha256, b"msg", b"ctx", &sig),
+        Err(CryptoError::Unsupported)
+    );
+    assert_eq!(
+        hash_verify(&pk, HashMlDsaAlg::Shake256, b"msg", b"ctx", &sig),
+        Err(CryptoError::Unsupported)
+    );
 }

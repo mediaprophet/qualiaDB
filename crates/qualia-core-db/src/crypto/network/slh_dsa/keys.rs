@@ -159,6 +159,13 @@ impl SlhDsaSecretKey {
             bytes: buf,
         }
     }
+
+    #[cfg(all(test, not(feature = "pqc-slh-dsa")))]
+    pub(super) fn non_zero_for_disabled_test(variant: SlhDsaVariant) -> Self {
+        let mut bytes = [0u8; SLH_DSA_MAX_SK_LEN];
+        bytes[..variant.sk_len()].fill(0x11);
+        Self { variant, bytes }
+    }
 }
 
 /// FIPS 205 public key (`PK.seed || PK.root`).

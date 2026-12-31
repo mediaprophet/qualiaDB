@@ -1,6 +1,8 @@
 use super::super::*;
+#[cfg(feature = "pqc-slh-dsa")]
 use crate::crypto::network::slh_dsa::{ArchivalRootProfile, ArchivalSealHeader};
 
+#[cfg(any(feature = "pqc-ml-dsa-44", feature = "pqc-slh-dsa"))]
 #[test]
 fn keygen_and_sign_verify_roundtrips_for_mldsa44_and_slh_dsa() {
     let mut kg = KeyGenerator::new();
@@ -9,8 +11,11 @@ fn keygen_and_sign_verify_roundtrips_for_mldsa44_and_slh_dsa() {
     se.initialize().unwrap();
 
     for alg in [
+        #[cfg(feature = "pqc-ml-dsa-44")]
         KeyAlgorithm::MlDsa44,
+        #[cfg(feature = "pqc-slh-dsa")]
         KeyAlgorithm::SlhDsaSha2_128f,
+        #[cfg(feature = "pqc-slh-dsa")]
         KeyAlgorithm::SlhDsaShake128f,
     ] {
         let sk = kg
@@ -41,6 +46,7 @@ fn ml_kem_variants_generate_derive_pk_and_reject_signing() {
     se.initialize().unwrap();
 
     for alg in [
+        #[cfg(feature = "pqc-ml-kem-512")]
         KeyAlgorithm::MlKem512,
         KeyAlgorithm::MlKem768,
         KeyAlgorithm::MlKem1024,
@@ -78,6 +84,7 @@ fn ml_kem_variants_generate_derive_pk_and_reject_signing() {
     }
 }
 
+#[cfg(feature = "pqc-ml-dsa-44")]
 #[test]
 fn zeroized_key_container_redacts_debug_and_preserves_view() {
     let mut kg = KeyGenerator::new();
@@ -103,6 +110,7 @@ fn zeroized_key_container_redacts_debug_and_preserves_view() {
     assert_eq!(container.to_key().key_data, container.as_bytes());
 }
 
+#[cfg(feature = "pqc-slh-dsa")]
 #[test]
 fn archival_root_sign_verify_and_wrong_profile_tamper_rejection() {
     let mut kg = KeyGenerator::new();
@@ -151,4 +159,52 @@ fn archival_root_sign_verify_and_wrong_profile_tamper_rejection() {
         se.verify_archival_root(&pk, &wrong_profile_header, &sig),
         Err(CryptographicError::InvalidKey(_))
     ));
+}
+
+#[cfg(not(all(
+    feature = "pqc-ml-dsa-44",
+    feature = "pqc-ml-kem-512",
+    feature = "pqc-slh-dsa"
+)))]
+#[test]
+fn disabled_pqc_algorithms_fail_closed_in_crypto_library() {
+    let mut kg = KeyGenerator::new();
+    kg.initialize().unwrap();
+
+    #[cfg(not(feature = "pqc-ml-kem-512"))]
+    {
+        assert!(matches!(
+            kg.generate_key("ntru_sk".into(), KeyType::Private, KeyAlgorithm::NTRU, SecurityLevel::High),
+            Err(CryptographicError::UnsupportedAlgorithm(_))
+        ));
+        let mut fake_ntru = kg
+            .generate_key("ntru_fake".into(), KeyType::Private, KeyAlgorithm::MlKem768, SecurityLevel::High)
+            .unwrap();
+        fake_ntru.key_algorithm = KeyAlgorithm::NTRU;
+        fake_ntru.key_data = vec![0x11u8; 1632];
+        assert!(matches!(
+            kg.derive_public_key(&fake_ntru, "ntru_pk".into()),
+            Err(CryptographicError::UnsupportedAlgorithm(_))
+        ));
+        let err = kg
+            .generate_key("kem512_sk".into(), KeyType::Private, KeyAlgorithm::MlKem512, SecurityLevel::High)
+            .unwrap_err();
+        assert!(format!("{err:?}").contains("Unsupported"), "{err:?}");
+    }
+
+    #[cfg(not(feature = "pqc-ml-dsa-44"))]
+    {
+        let err = kg
+            .generate_key("mldsa44_sk".into(), KeyType::Private, KeyAlgorithm::MlDsa44, SecurityLevel::High)
+            .unwrap_err();
+        assert!(format!("{err:?}").contains("Unsupported"), "{err:?}");
+    }
+
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let err = kg
+            .generate_key("slh_sk".into(), KeyType::Private, KeyAlgorithm::SlhDsaSha2_128s, SecurityLevel::High)
+            .unwrap_err();
+        assert!(format!("{err:?}").contains("Unsupported"), "{err:?}");
+    }
 }

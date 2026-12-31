@@ -71,7 +71,7 @@ pub(crate) fn keygen_sd_pair(
 ) -> Result<(PqSdSecretKey, PqSdPublicKey), CryptoError> {
     match alg {
         PqSdAlg::MlDsa87 => {
-            let (sk, pk) = mldsa::keygen_from_seed(MlDsaVariant::MlDsa87, seed);
+            let (sk, pk) = mldsa::keygen_from_seed_variant(MlDsaVariant::MlDsa87, seed)?;
             Ok((
                 PqSdSecretKey::MlDsa87(Box::new(sk)),
                 PqSdPublicKey::MlDsa87(Box::new(pk)),

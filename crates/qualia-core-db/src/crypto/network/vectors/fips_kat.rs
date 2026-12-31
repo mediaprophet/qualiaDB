@@ -14,6 +14,7 @@ mod tests {
     use crate::crypto::network::mldsa::{
         self, HashMlDsaAlg, MlDsaPublicKey, MlDsaSignature, MlDsaVariant,
     };
+    #[cfg(feature = "pqc-slh-dsa")]
     use crate::crypto::network::slh_dsa::{self, SlhDsaVariant};
     use sha3::{Digest, Sha3_256};
 
@@ -24,6 +25,7 @@ mod tests {
         let m = [0x33u8; 32];
 
         for variant in [
+            #[cfg(feature = "pqc-ml-kem-512")]
             MlKemVariant::MlKem512,
             MlKemVariant::MlKem768,
             MlKemVariant::MlKem1024,
@@ -54,11 +56,12 @@ mod tests {
         let ctx = b"qualia-kat-ctx";
 
         for variant in [
+            #[cfg(feature = "pqc-ml-dsa-44")]
             MlDsaVariant::MlDsa44,
             MlDsaVariant::MlDsa65,
             MlDsaVariant::MlDsa87,
         ] {
-            let (sk, pk) = mldsa::keygen_from_seed(variant, &seed);
+            let (sk, pk) = mldsa::keygen_from_seed_variant(variant, &seed).unwrap();
             let sig1 = mldsa::sign_deterministic(&sk, msg, ctx).unwrap();
             let sig2 = mldsa::sign_deterministic(&sk, msg, ctx).unwrap();
             assert_eq!(sig1.as_bytes(), sig2.as_bytes());
@@ -82,6 +85,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "pqc-slh-dsa")]
     #[test]
     fn fips205_slh_dsa_deterministic_kat_and_adversarial_tamper() {
         let seed = [0x55u8; 32];

@@ -19,6 +19,7 @@ pub use hash_mldsa::{
     HashMlDsaAlg, hash_sign, hash_sign_deterministic, hash_sign_with_seed, hash_verify,
 };
 pub use legacy::{generate_keypair, sign, verify};
+#[allow(deprecated)]
 pub use variant::{
     MAX_ML_DSA_CTX_LEN, MlDsaPublicKey, MlDsaSecretKey, MlDsaSignature, MlDsaVariant, keygen,
     keygen_from_seed, sign_deterministic, sign_with_context, sign_with_seed, verify_with_context,
@@ -42,6 +43,7 @@ pub fn keygen_from_seed_variant(
     if variant == MlDsaVariant::MlDsa44 {
         return Err(CryptoError::Unsupported);
     }
+    #[allow(deprecated)]
     Ok(keygen_from_seed(variant, xi))
 }
 
