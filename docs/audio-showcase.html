@@ -3,65 +3,770 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qualia-Audio Showcase · Spatial HRTF &amp; Acoustic Features | QualiaDB</title>
+    <title>Qualia-Audio Showcase · Spatial HRTF, Ambisonics &amp; Acoustic Features | QualiaDB 0.0.41</title>
+    <meta name="description" content="Interactive qualia-audio (1,502 functions) showcase: WebAudio binaural HRTF tester wired to qualia-audio-worklet.js with PannerNode fallback, Ambisonic B-format wavefield visualizer, and STFT/CQT/MFCC/Chroma spectrum analyzer.">
     <link rel="stylesheet" href="css/tailwind-built.css">
     <link rel="stylesheet" href="css/site-nav.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style>
-        body { font-family: 'Inter', system-ui, sans-serif; background: #070a10; color: #e2e8f0; }
-        .glass { background: rgba(17, 23, 31, 0.78); border: 1px solid rgba(148, 163, 184, 0.14); backdrop-filter: blur(20px); }
-        .code-block { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: rgba(5, 8, 14, 0.85); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 0.9rem; overflow-x: auto; }
-    </style>
     <script src="js/menu-loader.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+        :root {
+            --bg-base: #070a10;
+            --surface: rgba(15, 21, 31, 0.78);
+            --surface-soft: rgba(9, 14, 22, 0.72);
+            --border: rgba(148, 163, 184, 0.16);
+            --amber: #fbbf24;
+            --rose: #fb7185;
+            --cyan: #22d3ee;
+            --emerald: #34d399;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--bg-base);
+            color: #e2e8f0;
+            min-height: 100vh;
+            line-height: 1.5;
+            background-image:
+                radial-gradient(ellipse 75% 45% at 50% -15%, rgba(251, 191, 36, 0.12), transparent),
+                radial-gradient(ellipse 50% 40% at 95% 45%, rgba(251, 113, 133, 0.08), transparent),
+                radial-gradient(ellipse 50% 35% at 5% 80%, rgba(34, 211, 238, 0.07), transparent);
+        }
+        code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+        .shell { max-width: 1400px; margin: 0 auto; padding: 0 1.25rem; }
+        .glass { background: var(--surface); border: 1px solid var(--border); backdrop-filter: blur(20px); border-radius: 20px; }
+        .glass-soft { background: var(--surface-soft); border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 14px; }
+        .site-nav { position: sticky; top: 0; z-index: 50; border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(7,10,16,0.88); backdrop-filter: blur(28px); }
+        .nav-inner { max-width: 1400px; margin: 0 auto; padding: 0.6rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 60px; }
+        .brand { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; color: #fff; flex-shrink: 0; }
+        .brand-mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #fb7185); color: #160a04; font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; }
+        .badge { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 600; padding: 0.22rem 0.62rem; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+        .b-impl { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+        .b-ver { background: rgba(34,211,238,0.14); color: #67e8f9; border: 1px solid rgba(34,211,238,0.35); }
+        .b-client { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+        .b-amber { background: rgba(245,158,11,0.16); color: #fde68a; border: 1px solid rgba(245,158,11,0.4); }
+        .section-block { padding: 1.65rem; margin-bottom: 1.75rem; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+        canvas.stage { width: 100%; height: auto; display: block; background: rgba(4, 7, 13, 0.94); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 14px; }
+        .ctrl-group { margin-bottom: 0.8rem; }
+        .ctrl-label { display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.25rem; }
+        .ctrl-label .val { font-family: 'JetBrains Mono', monospace; color: var(--amber); font-size: 0.75rem; }
+        input[type="range"] { width: 100%; accent-color: #f59e0b; cursor: pointer; }
+        .btn-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+        .btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.82rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #e2e8f0; transition: 0.15s ease; }
+        .btn:hover { background: rgba(255,255,255,0.11); }
+        .btn.active, .btn-amber { background: rgba(245,158,11,0.2); border-color: rgba(251,191,36,0.55); color: #fde68a; }
+        .btn-emerald { background: rgba(16,185,129,0.2); border-color: rgba(52,211,153,0.55); color: #a7f3d0; }
+        .btn-rose { background: rgba(244,63,94,0.18); border-color: rgba(251,113,133,0.5); color: #fda4af; }
+        .kpi { padding: 0.65rem 0.8rem; border-radius: 12px; background: rgba(4,7,13,0.75); border: 1px solid rgba(148,163,184,0.14); }
+        .kpi .k-label { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .kpi .k-val { font-size: 1rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #f8fafc; margin-top: 0.12rem; }
+        .code-block { font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; background: rgba(4, 7, 13, 0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 0.95rem; overflow-x: auto; margin: 0; color: #fde68a; }
+        table.spec { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+        table.spec th, table.spec td { padding: 0.55rem 0.75rem; text-align: left; border-bottom: 1px solid rgba(148,163,184,0.12); }
+        table.spec th { color: var(--amber); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .footer-bar { border-top: 1px solid rgba(255,255,255,0.1); padding: 2rem 0; margin-top: 2.5rem; color: var(--muted); font-size: 0.82rem; }
+        .footer-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+        .footer-links a { color: #cbd5e1; text-decoration: none; }
+        .footer-links a:hover { color: var(--amber); }
+        @media (max-width: 1024px) {
+            .grid-2, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 768px) {
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+            .section-block { padding: 1.15rem; }
+            .nav-inner { flex-wrap: wrap; }
+        }
+    </style>
 </head>
-<body class="min-h-screen">
-    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(17,23,31,0.88);backdrop-filter:blur(32px)">
-        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8 flex items-center justify-between min-h-[4rem] py-2">
-            <a href="index.html" class="flex items-center gap-3 shrink-0">
-                <div class="w-8 h-8 bg-gradient-to-br from-amber-500 to-rose-400 rounded-xl flex items-center justify-center"><span class="text-black font-bold text-xl">Q</span></div>
-                <span class="font-semibold tracking-tight text-xl hidden sm:inline">Qualia<span class="text-amber-400">Audio</span></span>
-            </a>
-            <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2"></div>
+<body>
+    <nav class="site-nav">
+        <div class="nav-inner">
+            <div style="display:flex;align-items:center;gap:1.25rem;min-width:0;flex:1;">
+                <a href="index.html" class="brand">
+                    <div class="brand-mark">Q</div>
+                    <span style="font-weight:700;font-size:1.1rem;">Qualia<span style="color:var(--amber);">Audio</span></span>
+                </a>
+                <div id="dynamic-nav" class="text-sm"></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0;">
+                <span class="badge b-ver">0.0.41 · 0.0.41.8</span>
+                <span class="badge b-amber">1,502 Functions</span>
+            </div>
         </div>
     </nav>
 
-    <main class="max-w-screen-2xl mx-auto px-4 sm:px-8 py-10 space-y-8">
-        <header class="glass rounded-3xl p-8 text-center">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 text-xs font-semibold mb-4">
-                <i class="fa-solid fa-waveform-lines"></i>
-                <span>qualia-audio · Holosonic HRTF, Ambisonics &amp; Acoustic Features</span>
+    <main class="shell" style="padding-top:2rem;padding-bottom:2rem;">
+        <header class="glass" style="padding:2.25rem 1.75rem;margin-bottom:1.75rem;text-align:center;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.45rem;margin-bottom:0.9rem;">
+                <span class="badge b-impl"><i class="fa-solid fa-check"></i> Implemented · crates/qualia-audio</span>
+                <span class="badge b-ver">Verified 0.0.41.8</span>
+                <span class="badge b-client">Interactive Client-Side</span>
+                <span class="badge b-amber" id="backend-badge"><i class="fa-solid fa-microchip"></i> Audio Backend: Standby</span>
             </div>
-            <h1 class="text-4xl sm:text-5xl font-bold tracking-tight mb-3">Qualia-Audio &amp; Spatial HRTF</h1>
-            <p class="text-white/65 max-w-3xl mx-auto text-sm sm:text-base">
-                Pure-Rust binaural <strong>HRTF</strong> synthesis, spherical-harmonic <strong>Ambisonic B-format</strong> encoding, modal/Woodhouse physical modeling, and zero-heap spectral feature extraction (STFT/CQT/MFCC). Also featured live in <a href="graphics.html" class="text-amber-300 hover:underline">graphics.html (Mode 6)</a>.
+            <h1 style="font-size:clamp(1.9rem,4vw,3.1rem);font-weight:800;letter-spacing:-0.03em;margin:0 0 0.7rem;">
+                Qualia-Audio · Spatial HRTF, Ambisonics &amp; MIR
+            </h1>
+            <p style="color:#cbd5e1;max-width:74ch;margin:0 auto;font-size:0.98rem;">
+                Pure-Rust acoustic processing across <strong>1,502 audited functions</strong>: binaural <strong>HRTF</strong> synthesis, <strong>Ambisonic B-format</strong> holosonic wavefields, MIDI 1/2 UMP, Woodhouse modal modeling, bioacoustic MIR (STFT / CQT / MFCC / Chroma), and zero-copy <code>js/qualia-audio-worklet.js</code> browser transport inside <strong>Characterized Place (<code>STEP</code>)</strong> syntheses.
             </p>
         </header>
 
-        <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="glass rounded-2xl p-6 space-y-2">
-                <div class="text-amber-400 font-semibold"><i class="fa-solid fa-headphones mr-2"></i>Binaural HRTF</div>
-                <p class="text-sm text-white/70">Spherical coordinate ITD/ILD filtering with biquad pinna-notch modeling for 3D spatial localization in native and WASM.</p>
+        <!-- 1. Interactive Binaural HRTF Tester -->
+        <section class="glass section-block">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1.1rem;">
+                <div>
+                    <h2 style="font-size:1.45rem;font-weight:700;margin:0 0 0.25rem;"><i class="fa-solid fa-headphones" style="color:var(--amber);margin-right:0.45rem;"></i>Interactive WebAudio Binaural HRTF Tester</h2>
+                    <p style="color:var(--muted);font-size:0.86rem;margin:0;">
+                        Attempts <code>audioCtx.audioWorklet.addModule('js/qualia-audio-worklet.js')</code> (processor <code>qualia-acoustic</code>) and automatically routes through a WebAudio <code>PannerNode (panningModel='HRTF')</code> fallback so spatial playback runs cleanly on click without errors. Drag on the polar radar to position the sound source.
+                    </p>
+                </div>
+                <div class="btn-row">
+                    <button type="button" class="btn btn-emerald" id="btn-audio-toggle"><i class="fa-solid fa-play"></i> Start Spatial Audio</button>
+                    <button type="button" class="btn" id="btn-audio-orbit"><i class="fa-solid fa-rotate"></i> Auto-Orbit</button>
+                </div>
             </div>
-            <div class="glass rounded-2xl p-6 space-y-2">
-                <div class="text-rose-400 font-semibold"><i class="fa-solid fa-compass mr-2"></i>Ambisonics &amp; Modal</div>
-                <p class="text-sm text-white/70">First/higher-order Ambisonic B-format soundfields and Woodhouse modal synthesis coupled to <code>etalon-signal</code>.</p>
-            </div>
-            <div class="glass rounded-2xl p-6 space-y-2">
-                <div class="text-cyan-400 font-semibold"><i class="fa-solid fa-chart-area mr-2"></i>Acoustic Features</div>
-                <p class="text-sm text-white/70">Radix-2 FFT/STFT, CQT, and <code>sigma_to_center_frequency_hz</code> mapping from <code>Q42EMF64</code> spectral cells.</p>
+
+            <div class="grid-2">
+                <div>
+                    <canvas id="hrtf-canvas" class="stage" width="560" height="320" style="cursor:crosshair;touch-action:none;"></canvas>
+                    <div class="grid-4" style="margin-top:0.75rem;">
+                        <div class="kpi"><div class="k-label">ITD Delay</div><div class="k-val" id="kpi-itd" style="color:var(--amber);">0.00 ms</div></div>
+                        <div class="kpi"><div class="k-label">ILD Balance</div><div class="k-val" id="kpi-ild" style="color:var(--cyan);">0.0 dB</div></div>
+                        <div class="kpi"><div class="k-label">Gain L / R</div><div class="k-val" id="kpi-gain">0.71 / 0.71</div></div>
+                        <div class="kpi"><div class="k-label">σ → Center Hz</div><div class="k-val" id="kpi-sigma" style="color:#6ee7b7;">440 Hz</div></div>
+                    </div>
+                </div>
+
+                <div class="glass-soft" style="padding:1rem;">
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Source Preset</span><span class="val" id="val-source">Bioacoustic Call</span></div>
+                        <div class="btn-row">
+                            <button type="button" class="btn active" data-src="bioacoustic">Bioacoustic Call</button>
+                            <button type="button" class="btn" data-src="modal">Modal Bell</button>
+                            <button type="button" class="btn" data-src="grain">Spectral Grain</button>
+                            <button type="button" class="btn" data-src="tone">Pure 440 Hz</button>
+                        </div>
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Azimuth (<code>azimuth_deg</code>)</span><span class="val" id="val-az">35°</span></div>
+                        <input id="sl-az" type="range" min="-180" max="180" step="1" value="35">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Elevation (<code>elevation_deg</code>)</span><span class="val" id="val-el">12°</span></div>
+                        <input id="sl-el" type="range" min="-60" max="90" step="1" value="12">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Distance (<code>distance_m</code>)</span><span class="val" id="val-dist">1.8 m</span></div>
+                        <input id="sl-dist" type="range" min="0.4" max="6.0" step="0.1" value="1.8">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Room Damping (<code>roomDamp</code>)</span><span class="val" id="val-damp">0.82</span></div>
+                        <input id="sl-damp" type="range" min="0.2" max="1.0" step="0.02" value="0.82">
+                    </div>
+                    <div class="ctrl-group" style="margin-bottom:0.4rem;">
+                        <div class="ctrl-label"><span>Spectral Parameter <code>σ</code> (400–700 nm → Hz)</span><span class="val" id="val-sigma">0.56</span></div>
+                        <input id="sl-sigma" type="range" min="0" max="1" step="0.01" value="0.56">
+                    </div>
+                    <div id="audio-status-log" class="mono" style="font-size:0.7rem;color:#94a3b8;padding:0.5rem 0.7rem;border-radius:8px;background:rgba(3,6,12,0.85);border:1px solid rgba(148,163,184,0.14);">
+                        Ready. Click "Start Spatial Audio" to initialize AudioWorklet (js/qualia-audio-worklet.js) with HRTF PannerNode fallback.
+                    </div>
+                </div>
             </div>
         </section>
 
-        <section class="glass rounded-2xl p-6 space-y-3">
-            <h2 class="text-xl font-semibold">VibeScript Spatial Audio Invocation</h2>
-            <pre class="code-block text-amber-300">requires [capability("hypermedia.acoustics.synthesize_hrtf")];
+        <!-- 2. Ambisonic Wavefield & Spectral Feature Analyzer -->
+        <section class="grid-2" style="margin-bottom:1.75rem;">
+            <div class="glass section-block" style="margin-bottom:0;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
+                    <div>
+                        <h2 style="font-size:1.25rem;font-weight:700;margin:0;"><i class="fa-solid fa-compass" style="color:var(--rose);margin-right:0.4rem;"></i>Ambisonic B-Format &amp; Holosonic Wavefield</h2>
+                        <p style="font-size:0.78rem;color:var(--muted);margin:0.15rem 0 0;">ACN/SN3D first-order spherical harmonics (<code>W, Y, Z, X</code>) + wavefront interference.</p>
+                    </div>
+                </div>
+                <canvas id="ambisonic-canvas" class="stage" width="560" height="300"></canvas>
+                <div class="btn-row" style="margin-top:0.7rem;">
+                    <button type="button" class="btn active" data-ambi="W">W (Omni)</button>
+                    <button type="button" class="btn active" data-ambi="Y">Y (Left-Right)</button>
+                    <button type="button" class="btn active" data-ambi="X">X (Front-Back)</button>
+                    <button type="button" class="btn active" data-ambi="WAVE">Holosonic Field</button>
+                </div>
+                <div id="ambi-coeffs" class="mono" style="font-size:0.72rem;color:#cbd5e1;margin-top:0.55rem;">W=0.707 · Y=0.561 · Z=0.208 · X=0.801</div>
+            </div>
+
+            <div class="glass section-block" style="margin-bottom:0;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
+                    <div>
+                        <h2 style="font-size:1.25rem;font-weight:700;margin:0;"><i class="fa-solid fa-chart-area" style="color:var(--cyan);margin-right:0.4rem;"></i>Acoustic Feature Spectrum (MIR)</h2>
+                        <p style="font-size:0.78rem;color:var(--muted);margin:0.15rem 0 0;">Live <code>AnalyserNode</code> when playing; deterministic bioacoustic model when idle.</p>
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" class="btn active" data-spec-mode="stft">STFT</button>
+                        <button type="button" class="btn" data-spec-mode="cqt">CQT</button>
+                        <button type="button" class="btn" data-spec-mode="mfcc">MFCC</button>
+                        <button type="button" class="btn" data-spec-mode="chroma">Chroma</button>
+                    </div>
+                </div>
+                <canvas id="spectrum-canvas" class="stage" width="560" height="300"></canvas>
+                <div class="mono" id="mir-readout" style="font-size:0.72rem;color:#67e8f9;margin-top:0.55rem;">Peak: — Hz · Centroid: — Hz · Mode: STFT (64 bins)</div>
+            </div>
+        </section>
+
+        <!-- 3. qualia-audio Crate Surface & Q42QAC64 -->
+        <section class="grid-2" style="margin-bottom:1.75rem;">
+            <div class="glass section-block" style="margin-bottom:0;">
+                <h2 style="font-size:1.25rem;font-weight:700;margin:0 0 0.7rem;"><code>qualia-audio</code> Surface (1,502 Functions)</h2>
+                <div class="grid-2" style="gap:0.65rem;">
+                    <div class="glass-soft" style="padding:0.75rem;">
+                        <div style="color:var(--amber);font-weight:700;font-size:0.84rem;">MIR &amp; Feature Stack</div>
+                        <div style="font-size:0.74rem;color:var(--muted);margin-top:0.2rem;">Radix-2 FFT/STFT streaming, CQT, Mel filterbanks, 13-band MFCC, multipitch, chroma, VAD, BS.1770-5 loudness.</div>
+                    </div>
+                    <div class="glass-soft" style="padding:0.75rem;">
+                        <div style="color:var(--rose);font-weight:700;font-size:0.84rem;">Spatial &amp; Holosonic</div>
+                        <div style="font-size:0.74rem;color:var(--muted);margin-top:0.2rem;">SOFA HRIR convolution, ACN/SN3D Ambisonics, ADM objects, Woodhouse modal bodies, wavefield synthesis.</div>
+                    </div>
+                    <div class="glass-soft" style="padding:0.75rem;">
+                        <div style="color:var(--cyan);font-weight:700;font-size:0.84rem;">MIDI 1/2 UMP &amp; Production</div>
+                        <div style="font-size:0.74rem;color:var(--muted);margin-top:0.2rem;">Bounded zero-heap audio production engine, Universal MIDI Packets, AQA perceptual quality metrics.</div>
+                    </div>
+                    <div class="glass-soft" style="padding:0.75rem;">
+                        <div style="color:var(--emerald);font-weight:700;font-size:0.84rem;">Sonification &amp; Bioacoustics</div>
+                        <div style="font-size:0.74rem;color:var(--muted);margin-top:0.2rem;"><code>sigma_to_center_frequency_hz</code> mapping from <code>Q42EMF64</code> spectral cells and SAB zero-copy worklet mirroring.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass section-block" style="margin-bottom:0;">
+                <h2 style="font-size:1.25rem;font-weight:700;margin:0 0 0.65rem;">VibeScript Spatial Audio Invocation</h2>
+                <pre class="code-block">requires [capability("hypermedia.acoustics.synthesize_hrtf")];
 let binaural = capability.invoke("hypermedia.acoustics.synthesize_hrtf", {
     azimuth_deg: 35.0,
     elevation_deg: 12.0,
     distance_m: 1.8,
-    sample_rate: 48000
+    sample_rate: 48000,
+    worklet_channel: "qualia-acoustic"
 });</pre>
+                <div style="overflow-x:auto;margin-top:0.85rem;">
+                    <table class="spec">
+                        <thead><tr><th><code>Q42QAC64</code> Mode</th><th>Range</th><th>Format Role</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">0x0100–0x0101</td><td>PCM / STFT</td><td>Time-domain takes &amp; windowed spectrograms</td></tr>
+                            <tr><td class="mono">0x0102–0x0103</td><td>SOFA HRIR / ACN</td><td>Binaural impulse responses &amp; Ambisonics</td></tr>
+                            <tr><td class="mono">0x0104–0x0105</td><td>ADM / Modal</td><td>Spatial object beds &amp; resonant body modes</td></tr>
+                            <tr><td class="mono">0x0106–0x0107</td><td>P-V Probe / MIR</td><td>Pressure-velocity probes &amp; BS.1770-5 MFCC</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="grid-3">
+            <a href="graphics.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--cyan);font-weight:700;">Graphics &amp; Mode 6 Audio <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">Integrated spatial rendering &amp; spectral pipeline essay.</p>
+            </a>
+            <a href="emf-qac-showcase.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--amber);font-weight:700;">EMF / QAC Showcase <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">Explore <code>Q42EMF64</code> and <code>Q42QAC64</code> containers interactively.</p>
+            </a>
+            <a href="characterized-place-synthesis.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--emerald);font-weight:700;">STEP / STEM-E Synthesis Lab <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">Accrual stocks, flora morphology, Boids/FEM, and spectral R(λ).</p>
+            </a>
         </section>
     </main>
+
+    <footer class="footer-bar">
+        <div class="shell" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;">
+            <div>
+                <div style="color:#e2e8f0;font-weight:600;">QualiaDB 0.0.41 (0.0.41.8 updates) · Qualia-Audio Spatial Showcase</div>
+                <div style="font-size:0.74rem;margin-top:0.2rem;">Copyright (c) 2026 Timothy Charles Holborn — <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" style="color:#fde68a;text-decoration:none;">CC BY-NC-ND 4.0</a></div>
+            </div>
+            <div class="footer-links">
+                <a href="index.html">Home</a>
+                <a href="data-formats.html">Data Formats</a>
+                <a href="vision-showcase.html">Vision</a>
+                <a href="modalities-showcase.html">Modalities</a>
+                <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md">WCTS-0001</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // Mirror exact formula from js/qualia-audio-worklet.js
+        function sigmaToCenterFrequencyHz(sigma) {
+            const frac = sigma - Math.floor(sigma);
+            const lambda = 400 + frac * 300;
+            const t = Math.min(1, Math.max(0, (lambda - 400) / 300));
+            return Math.min(8000, Math.max(55, 1760 * (1 - t) + 110 * t));
+        }
+
+        const state = {
+            az: 35,
+            el: 12,
+            dist: 1.8,
+            damp: 0.82,
+            sigma: 0.56,
+            source: 'bioacoustic',
+            specMode: 'stft',
+            orbit: false,
+            playing: false,
+            backend: 'Standby',
+            layers: { W: true, Y: true, X: true, WAVE: true },
+            time: 0,
+        };
+
+        let audioCtx = null;
+        let analyser = null;
+        let workletNode = null;
+        let pannerNode = null;
+        let gainNode = null;
+        let oscA = null;
+        let oscB = null;
+        let lfo = null;
+        let freqBins = null;
+
+        function computeHrtfParams() {
+            const azRad = (state.az * Math.PI) / 180;
+            const elRad = (state.el * Math.PI) / 180;
+            // Woodworth spherical-head ITD approximation (radius 0.0875m, c=343 m/s)
+            const headR = 0.0875;
+            const sinAz = Math.sin(azRad) * Math.cos(elRad);
+            const itdSec = (headR / 343) * (sinAz + Math.asin(Math.max(-1, Math.min(1, sinAz))));
+            const gainL = Math.max(0.18, Math.min(1.0, 0.707 * (1 - 0.42 * sinAz) / Math.max(0.6, state.dist * 0.6)));
+            const gainR = Math.max(0.18, Math.min(1.0, 0.707 * (1 + 0.42 * sinAz) / Math.max(0.6, state.dist * 0.6)));
+            const ildDb = 20 * Math.log10(gainR / Math.max(1e-4, gainL));
+            const freqHz = sigmaToCenterFrequencyHz(state.sigma);
+            return { azRad, elRad, itdSec, gainL, gainR, ildDb, freqHz };
+        }
+
+        function pushUniformToWorklet() {
+            const p = computeHrtfParams();
+            if (workletNode && state.playing) {
+                const floats = new Float32Array(18 + 64);
+                floats[0] = state.source === 'tone' ? 0.55 : 0.35; // alpha
+                floats[1] = 0.2;
+                floats[2] = Math.sin(p.azRad) * state.dist;
+                floats[3] = Math.sin(p.elRad) * state.dist;
+                floats[4] = -Math.cos(p.azRad) * state.dist;
+                floats[7] = 0.5;
+                floats[8] = state.source === 'modal' ? 4.5 : state.source === 'bioacoustic' ? 7.0 : 1.0;
+                floats[9] = state.source === 'tone' ? 440 : p.freqHz;
+                floats[10] = 1;
+                floats[11] = p.gainL;
+                floats[12] = p.gainR;
+                floats[13] = p.itdSec;
+                floats[14] = p.azRad;
+                floats[15] = p.elRad;
+                floats[16] = state.damp;
+                floats[17] = Math.floor(state.time * 20);
+                for (let k = 0; k < 64; k++) {
+                    const base = state.source === 'grain' ? 0.65 * Math.exp(-Math.pow((k - 18) / 14, 2))
+                        : state.source === 'bioacoustic' ? 0.55 * Math.exp(-Math.pow((k - 28) / 7, 2)) + 0.3 * Math.exp(-Math.pow((k - 42) / 5, 2))
+                        : state.source === 'modal' ? (k % 9 === 0 ? 0.7 / (1 + k * 0.05) : 0.05)
+                        : (k === 12 ? 0.4 : 0.01);
+                    floats[18 + k] = base;
+                }
+                workletNode.port.postMessage({ type: 'uniform', floats });
+            }
+            if (pannerNode && audioCtx) {
+                const t = audioCtx.currentTime;
+                const x = Math.sin(p.azRad) * Math.cos(p.elRad) * state.dist;
+                const y = Math.sin(p.elRad) * state.dist;
+                const z = -Math.cos(p.azRad) * Math.cos(p.elRad) * state.dist;
+                if (pannerNode.positionX) {
+                    pannerNode.positionX.setTargetAtTime(x, t, 0.04);
+                    pannerNode.positionY.setTargetAtTime(y, t, 0.04);
+                    pannerNode.positionZ.setTargetAtTime(z, t, 0.04);
+                } else if (pannerNode.setPosition) {
+                    pannerNode.setPosition(x, y, z);
+                }
+                if (oscA) {
+                    const targetF = state.source === 'tone' ? 440 : p.freqHz;
+                    oscA.frequency.setTargetAtTime(targetF, t, 0.05);
+                }
+                if (oscB) {
+                    const ratio = state.source === 'modal' ? 2.756 : state.source === 'bioacoustic' ? 1.5 : 2.0;
+                    oscB.frequency.setTargetAtTime((state.source === 'tone' ? 440 : p.freqHz) * ratio, t, 0.05);
+                }
+                if (gainNode) {
+                    gainNode.gain.setTargetAtTime(0.16 * state.damp, t, 0.05);
+                }
+            }
+        }
+
+        function setStatus(backend, msg) {
+            state.backend = backend;
+            document.getElementById('backend-badge').innerHTML = `<i class="fa-solid fa-microchip"></i> Audio Backend: ${backend}`;
+            document.getElementById('audio-status-log').textContent = msg;
+        }
+
+        async function stopAudio() {
+            state.playing = false;
+            try { if (workletNode) { workletNode.port.postMessage({ type: 'mute', mute: true }); workletNode.disconnect(); } } catch (_) {}
+            try { if (oscA) { oscA.stop(); oscA.disconnect(); } } catch (_) {}
+            try { if (oscB) { oscB.stop(); oscB.disconnect(); } } catch (_) {}
+            try { if (lfo) { lfo.stop(); lfo.disconnect(); } } catch (_) {}
+            try { if (pannerNode) pannerNode.disconnect(); } catch (_) {}
+            try { if (gainNode) gainNode.disconnect(); } catch (_) {}
+            workletNode = null; oscA = null; oscB = null; lfo = null; pannerNode = null; gainNode = null;
+            if (audioCtx) { try { await audioCtx.close(); } catch (_) {} audioCtx = null; }
+            analyser = null;
+            const btn = document.getElementById('btn-audio-toggle');
+            btn.innerHTML = '<i class="fa-solid fa-play"></i> Start Spatial Audio';
+            btn.className = 'btn btn-emerald';
+            setStatus('Standby', 'Audio stopped cleanly.');
+        }
+
+        async function startAudio() {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) {
+                setStatus('Unavailable', 'WebAudio API is not available in this environment; visualizers continue in deterministic simulation mode.');
+                return;
+            }
+            try {
+                audioCtx = new Ctx();
+                if (audioCtx.state === 'suspended') await audioCtx.resume();
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 256;
+                freqBins = new Uint8Array(analyser.frequencyBinCount);
+
+                let usedWorklet = false;
+                if (audioCtx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+                    try {
+                        await audioCtx.audioWorklet.addModule('js/qualia-audio-worklet.js');
+                        workletNode = new AudioWorkletNode(audioCtx, 'qualia-acoustic', { outputChannelCount: [2] });
+                        workletNode.connect(analyser);
+                        analyser.connect(audioCtx.destination);
+                        usedWorklet = true;
+                        state.playing = true;
+                        pushUniformToWorklet();
+                        setStatus('Worklet: qualia-acoustic', 'Active via js/qualia-audio-worklet.js (AudioWorkletProcessor: qualia-acoustic) with overlap-add STFT grains & ITD delay.');
+                    } catch (workletErr) {
+                        workletNode = null;
+                    }
+                }
+
+                if (!usedWorklet) {
+                    pannerNode = audioCtx.createPanner();
+                    pannerNode.panningModel = 'HRTF';
+                    pannerNode.distanceModel = 'inverse';
+                    pannerNode.refDistance = 1;
+                    pannerNode.maxDistance = 12;
+
+                    gainNode = audioCtx.createGain();
+                    gainNode.gain.value = 0.16 * state.damp;
+
+                    oscA = audioCtx.createOscillator();
+                    oscA.type = state.source === 'grain' ? 'triangle' : 'sine';
+                    oscB = audioCtx.createOscillator();
+                    oscB.type = 'sine';
+                    const bGain = audioCtx.createGain();
+                    bGain.gain.value = 0.25;
+
+                    lfo = audioCtx.createOscillator();
+                    lfo.frequency.value = state.source === 'bioacoustic' ? 5.2 : 1.1;
+                    const lfoGain = audioCtx.createGain();
+                    lfoGain.gain.value = state.source === 'bioacoustic' ? 42 : 4;
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(oscA.frequency);
+
+                    oscA.connect(gainNode);
+                    oscB.connect(bGain);
+                    bGain.connect(gainNode);
+                    gainNode.connect(pannerNode);
+                    pannerNode.connect(analyser);
+                    analyser.connect(audioCtx.destination);
+
+                    state.playing = true;
+                    pushUniformToWorklet();
+                    oscA.start(); oscB.start(); lfo.start();
+                    setStatus('HRTF PannerNode Fallback', 'Active via WebAudio PannerNode (panningModel="HRTF"). Worklet fallback engages automatically on file:// or restricted worklet contexts.');
+                }
+
+                const btn = document.getElementById('btn-audio-toggle');
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Spatial Audio';
+                btn.className = 'btn btn-rose';
+            } catch (err) {
+                setStatus('Error (Guarded)', `Audio startup guarded cleanly: ${err.message}`);
+                await stopAudio();
+            }
+        }
+
+        document.getElementById('btn-audio-toggle').addEventListener('click', () => {
+            if (state.playing) stopAudio(); else startAudio();
+        });
+        document.getElementById('btn-audio-orbit').addEventListener('click', (e) => {
+            state.orbit = !state.orbit;
+            e.currentTarget.classList.toggle('active', state.orbit);
+        });
+
+        function syncControls() {
+            document.getElementById('sl-az').value = String(Math.round(state.az));
+            document.getElementById('sl-el').value = String(Math.round(state.el));
+            document.getElementById('sl-dist').value = String(state.dist.toFixed(1));
+            document.getElementById('val-az').textContent = `${Math.round(state.az)}°`;
+            document.getElementById('val-el').textContent = `${Math.round(state.el)}°`;
+            document.getElementById('val-dist').textContent = `${state.dist.toFixed(1)} m`;
+            document.getElementById('val-damp').textContent = state.damp.toFixed(2);
+            document.getElementById('val-sigma').textContent = state.sigma.toFixed(2);
+
+            const p = computeHrtfParams();
+            document.getElementById('kpi-itd').textContent = `${(p.itdSec * 1000).toFixed(2)} ms`;
+            document.getElementById('kpi-ild').textContent = `${p.ildDb >= 0 ? '+' : ''}${p.ildDb.toFixed(1)} dB`;
+            document.getElementById('kpi-gain').textContent = `${p.gainL.toFixed(2)} / ${p.gainR.toFixed(2)}`;
+            document.getElementById('kpi-sigma').textContent = `${Math.round(p.freqHz)} Hz`;
+            pushUniformToWorklet();
+        }
+
+        ['sl-az', 'sl-el', 'sl-dist', 'sl-damp', 'sl-sigma'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => {
+                state.az = Number(document.getElementById('sl-az').value);
+                state.el = Number(document.getElementById('sl-el').value);
+                state.dist = Number(document.getElementById('sl-dist').value);
+                state.damp = Number(document.getElementById('sl-damp').value);
+                state.sigma = Number(document.getElementById('sl-sigma').value);
+                syncControls();
+            });
+        });
+
+        document.querySelectorAll('[data-src]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-src]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.source = btn.dataset.src;
+                document.getElementById('val-source').textContent = btn.textContent;
+                pushUniformToWorklet();
+            });
+        });
+        document.querySelectorAll('[data-ambi]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const k = btn.dataset.ambi;
+                state.layers[k] = !state.layers[k];
+                btn.classList.toggle('active', state.layers[k]);
+            });
+        });
+        document.querySelectorAll('[data-spec-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-spec-mode]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.specMode = btn.dataset.specMode;
+            });
+        });
+
+        // Interactive dragging on HRTF radar canvas
+        const hrtfCanvas = document.getElementById('hrtf-canvas');
+        let dragging = false;
+        function updateFromPointer(ev) {
+            const rect = hrtfCanvas.getBoundingClientRect();
+            const x = ((ev.clientX - rect.left) / rect.width) * hrtfCanvas.width;
+            const y = ((ev.clientY - rect.top) / rect.height) * hrtfCanvas.height;
+            const cx = hrtfCanvas.width * 0.5, cy = hrtfCanvas.height * 0.52;
+            const dx = x - cx, dy = y - cy;
+            const maxR = Math.min(hrtfCanvas.width, hrtfCanvas.height) * 0.42;
+            state.az = (Math.atan2(dx, -dy) * 180) / Math.PI;
+            state.dist = Math.max(0.4, Math.min(6.0, (Math.hypot(dx, dy) / maxR) * 4.2));
+            syncControls();
+        }
+        hrtfCanvas.addEventListener('pointerdown', (e) => { dragging = true; updateFromPointer(e); });
+        window.addEventListener('pointermove', (e) => { if (dragging) updateFromPointer(e); });
+        window.addEventListener('pointerup', () => { dragging = false; });
+
+        function drawHrtf() {
+            const ctx = hrtfCanvas.getContext('2d');
+            const w = hrtfCanvas.width, h = hrtfCanvas.height;
+            const cx = w * 0.5, cy = h * 0.52;
+            const maxR = Math.min(w, h) * 0.42;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+            ctx.lineWidth = 1;
+            [0.33, 0.66, 1.0].forEach(f => {
+                ctx.beginPath(); ctx.arc(cx, cy, maxR * f, 0, Math.PI * 2); ctx.stroke();
+            });
+            ctx.beginPath(); ctx.moveTo(cx - maxR - 14, cy); ctx.lineTo(cx + maxR + 14, cy); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cx, cy - maxR - 14); ctx.lineTo(cx, cy + maxR + 14); ctx.stroke();
+
+            // Listener head + nose
+            ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath(); ctx.moveTo(cx, cy - 25); ctx.lineTo(cx - 6, cy - 16); ctx.lineTo(cx + 6, cy - 16); ctx.closePath(); ctx.fill();
+            // Ears
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(cx - 21, cy - 4, 4, 8);
+            ctx.fillRect(cx + 17, cy - 4, 4, 8);
+
+            const azRad = (state.az * Math.PI) / 180;
+            const rPx = Math.min(maxR, (state.dist / 4.2) * maxR);
+            const sx = cx + Math.sin(azRad) * rPx;
+            const sy = cy - Math.cos(azRad) * rPx;
+
+            // Rays to left & right ears
+            ctx.strokeStyle = 'rgba(251,191,36,0.45)'; ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(cx - 19, cy); ctx.stroke();
+            ctx.strokeStyle = 'rgba(34,211,238,0.45)';
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(cx + 19, cy); ctx.stroke();
+            ctx.setLineDash([]);
+
+            const pulse = 1 + 0.25 * Math.sin(state.time * 6);
+            ctx.strokeStyle = 'rgba(251,191,36,0.35)';
+            ctx.beginPath(); ctx.arc(sx, sy, 14 * pulse, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = '#94a3b8'; ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('0° Front', cx - 22, cy - maxR - 18);
+            ctx.fillText('-90° L', cx - maxR - 46, cy + 4);
+            ctx.fillText('+90° R', cx + maxR + 10, cy + 4);
+            ctx.fillText('±180° Rear', cx - 26, cy + maxR + 22);
+        }
+
+        function drawAmbisonics() {
+            const c = document.getElementById('ambisonic-canvas');
+            const ctx = c.getContext('2d');
+            const w = c.width, h = c.height;
+            const cx = w * 0.5, cy = h * 0.5;
+            const scale = 96;
+            const azRad = (state.az * Math.PI) / 180;
+            const elRad = (state.el * Math.PI) / 180;
+            const Wc = 0.707;
+            const Yc = Math.sin(azRad) * Math.cos(elRad);
+            const Zc = Math.sin(elRad);
+            const Xc = Math.cos(azRad) * Math.cos(elRad);
+            document.getElementById('ambi-coeffs').textContent = `W=${Wc.toFixed(3)} · Y=${Yc.toFixed(3)} · Z=${Zc.toFixed(3)} · X=${Xc.toFixed(3)}`;
+
+            ctx.clearRect(0, 0, w, h);
+
+            if (state.layers.WAVE) {
+                const srcX = cx + Math.sin(azRad) * 95;
+                const srcY = cy - Math.cos(azRad) * 75;
+                for (let k = 0; k < 8; k++) {
+                    const rad = ((state.time * 58 + k * 34) % 270);
+                    const alpha = Math.max(0, 0.34 * (1 - rad / 270));
+                    ctx.strokeStyle = `rgba(34,211,238,${alpha.toFixed(3)})`;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath(); ctx.arc(srcX, srcY, rad, 0, Math.PI * 2); ctx.stroke();
+                }
+            }
+
+            if (state.layers.W) {
+                ctx.strokeStyle = 'rgba(251,191,36,0.65)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(cx, cy, scale * 0.707, 0, Math.PI * 2); ctx.stroke();
+            }
+
+            function drawFigure8(rotRad, color, gain) {
+                ctx.strokeStyle = color; ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i <= 120; i++) {
+                    const th = (i / 120) * Math.PI * 2;
+                    const r = Math.abs(Math.cos(th - rotRad)) * scale * (0.45 + 0.55 * Math.abs(gain));
+                    const px = cx + Math.sin(th) * r;
+                    const py = cy - Math.cos(th) * r;
+                    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.closePath(); ctx.stroke();
+            }
+            if (state.layers.X) drawFigure8(0, 'rgba(52,211,153,0.85)', Xc);
+            if (state.layers.Y) drawFigure8(Math.PI / 2, 'rgba(251,113,133,0.85)', Yc);
+
+            // Source vector
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(azRad) * scale, cy - Math.cos(azRad) * scale); ctx.stroke();
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath(); ctx.arc(cx + Math.sin(azRad) * scale, cy - Math.cos(azRad) * scale, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#94a3b8'; ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('FOA ACN/SN3D Polar Lobes', 12, 18);
+        }
+
+        function drawSpectrum() {
+            const c = document.getElementById('spectrum-canvas');
+            const ctx = c.getContext('2d');
+            const w = c.width, h = c.height;
+            const pad = { l: 34, r: 12, t: 24, b: 28 };
+            const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+            ctx.clearRect(0, 0, w, h);
+
+            const nBins = state.specMode === 'mfcc' ? 13 : state.specMode === 'chroma' ? 12 : state.specMode === 'cqt' ? 36 : 48;
+            const values = new Float32Array(nBins);
+            if (analyser && freqBins && state.playing) {
+                analyser.getByteFrequencyData(freqBins);
+                for (let i = 0; i < nBins; i++) {
+                    const idx = Math.floor((i / nBins) * Math.min(freqBins.length, 96));
+                    values[i] = freqBins[idx] / 255;
+                }
+            } else {
+                const centerNorm = Math.max(0.08, Math.min(0.92, (sigmaToCenterFrequencyHz(state.sigma) - 55) / 2200));
+                for (let i = 0; i < nBins; i++) {
+                    const u = i / Math.max(1, nBins - 1);
+                    const mod = 0.06 * Math.sin(state.time * 3.1 + i * 0.7);
+                    if (state.specMode === 'mfcc') {
+                        values[i] = Math.max(0.05, Math.min(1, 0.78 * Math.exp(-i * 0.22) + 0.14 * Math.sin(state.time * 2 + i) + 0.1));
+                    } else if (state.specMode === 'chroma') {
+                        const chromaPeak = [0, 4, 7, 11].includes(i % 12) ? 0.78 : 0.22;
+                        values[i] = Math.max(0.05, chromaPeak + mod);
+                    } else {
+                        const main = Math.exp(-Math.pow((u - centerNorm) / 0.11, 2));
+                        const h2 = 0.55 * Math.exp(-Math.pow((u - Math.min(0.96, centerNorm * 1.65)) / 0.07, 2));
+                        const base = state.source === 'grain' ? 0.28 : 0.08;
+                        values[i] = Math.max(0.03, Math.min(1, (main + h2) * state.damp + base + mod));
+                    }
+                }
+            }
+
+            let peakIdx = 0, weightedSum = 0, magSum = 0;
+            const bw = pw / nBins;
+            const chromaNames = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+            ctx.font = '10px JetBrains Mono, monospace';
+            for (let i = 0; i < nBins; i++) {
+                const v = values[i];
+                if (v > values[peakIdx]) peakIdx = i;
+                weightedSum += i * v; magSum += v;
+                const bh = v * ph;
+                const grad = ctx.createLinearGradient(0, pad.t + ph - bh, 0, pad.t + ph);
+                grad.addColorStop(0, state.specMode === 'mfcc' ? '#fb7185' : state.specMode === 'chroma' ? '#34d399' : '#22d3ee');
+                grad.addColorStop(1, 'rgba(15,23,42,0.55)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(pad.l + i * bw + 1, pad.t + ph - bh, Math.max(2, bw - 2), bh);
+                if (state.specMode === 'chroma') {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillText(chromaNames[i], pad.l + i * bw + 6, h - 10);
+                }
+            }
+            const peakHz = Math.round(55 + (peakIdx / Math.max(1, nBins)) * 3945);
+            const centHz = Math.round(55 + ((weightedSum / Math.max(1e-5, magSum)) / Math.max(1, nBins)) * 3945);
+            document.getElementById('mir-readout').textContent = `Peak: ${peakHz} Hz · Centroid: ${centHz} Hz · Mode: ${state.specMode.toUpperCase()} (${nBins} bins)`;
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText(state.playing ? 'LIVE AnalyserNode' : 'Synthetic MIR Preview', 12, 16);
+        }
+
+        syncControls();
+        let lastTs = 0;
+        function tick(ts) {
+            const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            state.time += dt;
+            if (state.orbit) {
+                state.az += dt * 42;
+                if (state.az > 180) state.az -= 360;
+                syncControls();
+            }
+            drawHrtf();
+            drawAmbisonics();
+            drawSpectrum();
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    })();
+    </script>
 </body>
 </html>

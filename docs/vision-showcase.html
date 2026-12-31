@@ -3,119 +3,650 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qualia-Vision Showcase · rPPG, Respiration &amp; Liveness PAD | QualiaDB</title>
+    <title>Qualia-Vision Showcase · rPPG, Liveness PAD, VisionQuin &amp; Bio-Imaging | QualiaDB 0.0.41</title>
+    <meta name="description" content="Interactive qualia-vision showcase: contactless rPPG pulse & respiration waveform simulator with BPM/SNR readout, liveness PAD probe toggle, 48-byte VisionQuin ABI inspector, and bio-imaging Voronoi-Otsu & watershed morphology pipeline visualizer.">
     <link rel="stylesheet" href="css/tailwind-built.css">
     <link rel="stylesheet" href="css/site-nav.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style>
-        body { font-family: 'Inter', system-ui, sans-serif; background: #070a10; color: #e2e8f0; }
-        .glass { background: rgba(17, 23, 31, 0.78); border: 1px solid rgba(148, 163, 184, 0.14); backdrop-filter: blur(20px); }
-        .code-block { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: rgba(5, 8, 14, 0.85); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 0.9rem; overflow-x: auto; }
-        canvas { width: 100%; height: 220px; background: rgba(4, 7, 12, 0.92); border: 1px solid rgba(52, 211, 153, 0.2); border-radius: 12px; display: block; }
-    </style>
     <script src="js/menu-loader.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+        :root {
+            --bg-base: #070a10;
+            --surface: rgba(15, 21, 31, 0.78);
+            --surface-soft: rgba(9, 14, 22, 0.72);
+            --border: rgba(148, 163, 184, 0.16);
+            --emerald: #34d399;
+            --cyan: #22d3ee;
+            --violet: #a78bfa;
+            --rose: #fb7185;
+            --amber: #fbbf24;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--bg-base);
+            color: #e2e8f0;
+            min-height: 100vh;
+            line-height: 1.5;
+            background-image:
+                radial-gradient(ellipse 75% 45% at 50% -15%, rgba(52, 211, 153, 0.12), transparent),
+                radial-gradient(ellipse 50% 40% at 95% 40%, rgba(167, 139, 250, 0.08), transparent),
+                radial-gradient(ellipse 50% 35% at 5% 80%, rgba(34, 211, 238, 0.07), transparent);
+        }
+        code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+        .shell { max-width: 1400px; margin: 0 auto; padding: 0 1.25rem; }
+        .glass { background: var(--surface); border: 1px solid var(--border); backdrop-filter: blur(20px); border-radius: 20px; }
+        .glass-soft { background: var(--surface-soft); border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 14px; }
+        .site-nav { position: sticky; top: 0; z-index: 50; border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(7,10,16,0.88); backdrop-filter: blur(28px); }
+        .nav-inner { max-width: 1400px; margin: 0 auto; padding: 0.6rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 60px; }
+        .brand { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; color: #fff; flex-shrink: 0; }
+        .brand-mark { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #10b981, #22d3ee); color: #041214; font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; }
+        .badge { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 600; padding: 0.22rem 0.62rem; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+        .b-impl { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+        .b-ver { background: rgba(34,211,238,0.14); color: #67e8f9; border: 1px solid rgba(34,211,238,0.35); }
+        .b-client { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+        .b-violet { background: rgba(167,139,250,0.14); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.35); }
+        .b-rose { background: rgba(244,63,94,0.16); color: #fda4af; border: 1px solid rgba(244,63,94,0.42); }
+        .section-block { padding: 1.65rem; margin-bottom: 1.75rem; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+        canvas.stage { width: 100%; height: auto; display: block; background: rgba(4, 7, 13, 0.94); border: 1px solid rgba(52, 211, 153, 0.22); border-radius: 14px; }
+        .ctrl-group { margin-bottom: 0.78rem; }
+        .ctrl-label { display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.25rem; }
+        .ctrl-label .val { font-family: 'JetBrains Mono', monospace; color: var(--emerald); font-size: 0.75rem; }
+        input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; }
+        select.dark-select { width: 100%; padding: 0.45rem 0.65rem; border-radius: 10px; background: rgba(4,7,13,0.9); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.24); font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; }
+        .btn-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+        .btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.44rem 0.78rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #e2e8f0; transition: 0.15s ease; }
+        .btn:hover { background: rgba(255,255,255,0.11); }
+        .btn.active { background: rgba(16,185,129,0.2); border-color: rgba(52,211,153,0.55); color: #a7f3d0; }
+        .btn-rose { background: rgba(244,63,94,0.18); border-color: rgba(251,113,133,0.5); color: #fda4af; }
+        .bar-track { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+        .code-block { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; background: rgba(4,7,13,0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 0.9rem; overflow-x: auto; margin: 0; color: #6ee7b7; }
+        table.abi-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; font-family: 'JetBrains Mono', monospace; }
+        table.abi-table th, table.abi-table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid rgba(148,163,184,0.12); text-align: left; }
+        table.abi-table th { color: var(--cyan); font-size: 0.68rem; text-transform: uppercase; }
+        .footer-bar { border-top: 1px solid rgba(255,255,255,0.1); padding: 2rem 0; margin-top: 2.5rem; color: var(--muted); font-size: 0.82rem; }
+        .footer-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+        .footer-links a { color: #cbd5e1; text-decoration: none; }
+        .footer-links a:hover { color: var(--emerald); }
+        @media (max-width: 1024px) {
+            .grid-2 { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 768px) {
+            .grid-3 { grid-template-columns: 1fr; }
+            .section-block { padding: 1.15rem; }
+            .nav-inner { flex-wrap: wrap; }
+        }
+    </style>
 </head>
-<body class="min-h-screen">
-    <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(17,23,31,0.88);backdrop-filter:blur(32px)">
-        <div class="max-w-screen-2xl mx-auto px-4 sm:px-8 flex items-center justify-between min-h-[4rem] py-2">
-            <a href="index.html" class="flex items-center gap-3 shrink-0">
-                <div class="w-8 h-8 bg-gradient-to-br from-emerald-500 to-cyan-400 rounded-xl flex items-center justify-center"><span class="text-black font-bold text-xl">Q</span></div>
-                <span class="font-semibold tracking-tight text-xl hidden sm:inline">Qualia<span class="text-emerald-400">Vision</span></span>
-            </a>
-            <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2"></div>
+<body>
+    <nav class="site-nav">
+        <div class="nav-inner">
+            <div style="display:flex;align-items:center;gap:1.25rem;min-width:0;flex:1;">
+                <a href="index.html" class="brand">
+                    <div class="brand-mark">Q</div>
+                    <span style="font-weight:700;font-size:1.1rem;">Qualia<span style="color:var(--emerald);">Vision</span></span>
+                </a>
+                <div id="dynamic-nav" class="text-sm"></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0;">
+                <span class="badge b-ver">0.0.41 · 0.0.41.8</span>
+                <span class="badge b-impl">48-Byte VisionQuin</span>
+            </div>
         </div>
     </nav>
 
-    <main class="max-w-screen-2xl mx-auto px-4 sm:px-8 py-10 space-y-8">
-        <header class="glass rounded-3xl p-8 text-center">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-semibold mb-4">
-                <i class="fa-solid fa-eye"></i>
-                <span>qualia-vision · Zero-Heap Biometric &amp; Optical Sensing</span>
+    <main class="shell" style="padding-top:2rem;padding-bottom:2rem;">
+        <header class="glass" style="padding:2.25rem 1.75rem;margin-bottom:1.75rem;text-align:center;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.45rem;margin-bottom:0.9rem;">
+                <span class="badge b-impl"><i class="fa-solid fa-eye"></i> Implemented · crates/qualia-vision</span>
+                <span class="badge b-ver">Verified 0.0.41.8</span>
+                <span class="badge b-client">Interactive Client-Side</span>
             </div>
-            <h1 class="text-4xl sm:text-5xl font-bold tracking-tight mb-3">Qualia-Vision Observatory</h1>
-            <p class="text-white/65 max-w-3xl mx-auto text-sm sm:text-base">
-                Contactless remote photoplethysmography (<strong>rPPG</strong>), thoracic respiration extraction, and Presentation Attack Detection (<strong>liveness PAD</strong>) running within QualiaDB's 42 MB zero-heap hot-path ceiling.
+            <h1 style="font-size:clamp(1.9rem,4vw,3.1rem);font-weight:800;letter-spacing:-0.03em;margin:0 0 0.7rem;">
+                Qualia-Vision Observatory
+            </h1>
+            <p style="color:#cbd5e1;max-width:74ch;margin:0 auto;font-size:0.98rem;">
+                Contactless remote photoplethysmography (<strong>rPPG</strong>), thoracic respiration extraction, Presentation Attack Detection (<strong>liveness PAD</strong>), epistemic <strong>48-byte <code>VisionQuin</code></strong> observation records, and pure-Rust bio-imaging morphology (<strong>Top-Hat / Otsu / Watershed / Voronoi-Otsu</strong>) bounded within QualiaDB's 42 MiB zero-heap hot path.
             </p>
         </header>
 
-        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="glass rounded-2xl p-6 space-y-3">
-                <div class="text-emerald-400 font-semibold flex items-center gap-2"><i class="fa-solid fa-heart-pulse"></i> Contactless rPPG</div>
-                <p class="text-sm text-white/70">Extracts subtle chrominance-based blood-volume pulse (POS / CHROM) from facial ROI frames, outputting BPM, HRV (RMSSD), and signal-to-noise confidence without cloud upload.</p>
-                <div class="text-xs font-mono text-emerald-300/80">crates/qualia-vision · etalon-signal</div>
+        <!-- Core Pillar Cards -->
+        <section class="grid-3" style="margin-bottom:1.75rem;">
+            <div class="glass" style="padding:1.25rem;">
+                <div style="color:var(--emerald);font-weight:700;margin-bottom:0.35rem;"><i class="fa-solid fa-heart-pulse" style="margin-right:0.35rem;"></i>Contactless rPPG</div>
+                <p style="font-size:0.82rem;color:#cbd5e1;margin:0 0 0.5rem;">Extracts subtle chrominance-based blood-volume pulse (POS / CHROM) from facial ROI frames, reporting BPM, HRV (RMSSD), and SNR confidence locally with zero cloud upload.</p>
+                <div class="mono" style="font-size:0.7rem;color:#6ee7b7;">crates/qualia-vision · etalon-signal</div>
             </div>
-            <div class="glass rounded-2xl p-6 space-y-3">
-                <div class="text-cyan-400 font-semibold flex items-center gap-2"><i class="fa-solid fa-lungs"></i> Respiration &amp; Micro-Motion</div>
-                <p class="text-sm text-white/70">Tracks sub-pixel optical flow across shoulder/thoracic regions to isolate 0.1–0.5 Hz respiratory cycles alongside pulse-wave transit.</p>
-                <div class="text-xs font-mono text-cyan-300/80">Zero-Heap ROI Ring Buffer</div>
+            <div class="glass" style="padding:1.25rem;">
+                <div style="color:var(--cyan);font-weight:700;margin-bottom:0.35rem;"><i class="fa-solid fa-lungs" style="margin-right:0.35rem;"></i>Respiration &amp; Micro-Motion</div>
+                <p style="font-size:0.82rem;color:#cbd5e1;margin:0 0 0.5rem;">Tracks sub-pixel optical flow across shoulder/thoracic regions to isolate 0.1–0.5 Hz respiratory cycles alongside pulse-wave transit envelopes.</p>
+                <div class="mono" style="font-size:0.7rem;color:#67e8f9;">Zero-Heap ROI Ring Buffer</div>
             </div>
-            <div class="glass rounded-2xl p-6 space-y-3">
-                <div class="text-violet-400 font-semibold flex items-center gap-2"><i class="fa-solid fa-shield-halved"></i> Liveness PAD</div>
-                <p class="text-sm text-white/70">Fuses rPPG physiological coherence, specular/moiré frequency cues, and 3D depth parallax to reject photo, replay, and mask presentation attacks.</p>
-                <div class="text-xs font-mono text-violet-300/80">Epistemic Receipt Tagging</div>
+            <div class="glass" style="padding:1.25rem;">
+                <div style="color:var(--violet);font-weight:700;margin-bottom:0.35rem;"><i class="fa-solid fa-shield-halved" style="margin-right:0.35rem;"></i>Liveness PAD &amp; Bio-Imaging</div>
+                <p style="font-size:0.82rem;color:#cbd5e1;margin:0 0 0.5rem;">Fuses physiological coherence, moiré frequency cues, and depth parallax for PAD; pairs with microscopy Voronoi-Otsu &amp; watershed nuclear segmentation.</p>
+                <div class="mono" style="font-size:0.7rem;color:#c4b5fd;">crates/qualia-vision/src/bio/</div>
             </div>
         </section>
 
-        <section class="glass rounded-2xl p-6 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-4">
+        <!-- 1. Interactive rPPG Pulse & Respiration Simulator -->
+        <section class="glass section-block">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.9rem;">
                 <div>
-                    <h2 class="text-xl font-semibold">Interactive rPPG &amp; Respiration Waveform Simulator</h2>
-                    <p class="text-xs text-white/55">Simulated POS chrominance pulse + respiratory envelope + PAD liveness score</p>
+                    <h2 style="font-size:1.35rem;font-weight:700;margin:0;">Interactive rPPG &amp; Respiration Waveform Simulator</h2>
+                    <p style="font-size:0.78rem;color:var(--muted);margin:0.15rem 0 0;">Simulated chrominance pulse + respiratory envelope + cardiac peak ticks + live SNR</p>
                 </div>
-                <div class="flex items-center gap-3 text-xs font-mono">
-                    <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" id="hr-badge">HR: 68 BPM</span>
-                    <span class="px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30" id="rr-badge">RR: 14.5 br/min</span>
-                    <span class="px-3 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30" id="pad-badge">PAD: LIVE (0.98)</span>
+                <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+                    <span class="badge b-impl" id="hr-badge">HR: 68 BPM</span>
+                    <span class="badge b-ver" id="rr-badge">RR: 14.5 br/min</span>
+                    <span class="badge b-client" id="snr-badge">SNR: 14.2 dB</span>
+                    <span class="badge b-violet" id="pad-badge">PAD: LIVE (0.98)</span>
                 </div>
             </div>
-            <canvas id="vision-canvas" width="900" height="220"></canvas>
-            <pre class="code-block text-emerald-300">requires [capability("qualia.vision.rppg"), capability("qualia.vision.liveness_pad")];
+
+            <canvas id="vision-canvas" class="stage" width="960" height="240" style="margin-bottom:1rem;"></canvas>
+
+            <div class="grid-2">
+                <div class="glass-soft" style="padding:1rem;">
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Target Heart Rate</span><span class="val" id="val-hr">68 BPM</span></div>
+                        <input id="sl-hr" type="range" min="48" max="140" step="1" value="68">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Respiration Rate</span><span class="val" id="val-rr">14.5 br/min</span></div>
+                        <input id="sl-rr" type="range" min="8" max="28" step="0.5" value="14.5">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Motion / Lighting Artifact Noise</span><span class="val" id="val-noise">0.12</span></div>
+                        <input id="sl-noise" type="range" min="0" max="0.9" step="0.02" value="0.12">
+                    </div>
+                    <div class="btn-row">
+                        <button type="button" class="btn active" data-rppg-method="POS">POS</button>
+                        <button type="button" class="btn" data-rppg-method="CHROM">CHROM</button>
+                        <button type="button" class="btn" data-rppg-method="GREEN">GREEN</button>
+                        <button type="button" class="btn" id="btn-vis-pause"><i class="fa-solid fa-pause"></i> Pause</button>
+                    </div>
+                </div>
+
+                <!-- Liveness PAD Probe Toggle -->
+                <div class="glass-soft" style="padding:1rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">
+                        <strong style="font-size:0.88rem;color:#c4b5fd;"><i class="fa-solid fa-user-shield" style="margin-right:0.35rem;"></i>Liveness PAD Probe Toggle</strong>
+                        <span class="badge b-impl" id="pad-verdict-pill">LIVE</span>
+                    </div>
+                    <div class="btn-row" style="margin-bottom:0.75rem;">
+                        <button type="button" class="btn active" data-pad="live">Live Natural Person</button>
+                        <button type="button" class="btn" data-pad="photo">Printed Photo</button>
+                        <button type="button" class="btn" data-pad="replay">Screen Replay</button>
+                        <button type="button" class="btn" data-pad="mask">Silicone Mask</button>
+                    </div>
+                    <div id="pad-bars" style="display:grid;gap:0.45rem;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. VisionQuin 48-Byte ABI Inspector & Bio-Imaging Pipeline -->
+        <section class="grid-2" style="margin-bottom:1.75rem;">
+            <!-- VisionQuin Inspector -->
+            <div class="glass section-block" style="margin-bottom:0;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
+                    <div>
+                        <h2 style="font-size:1.25rem;font-weight:700;margin:0;"><i class="fa-solid fa-microchip" style="color:var(--cyan);margin-right:0.4rem;"></i><code>VisionQuin</code> 48-Byte ABI Inspector</h2>
+                        <p style="font-size:0.76rem;color:var(--muted);margin:0.15rem 0 0;">Exact 6 × <code>u64</code> layout from <code>crates/qualia-vision/src/semantic.rs</code> with epistemic parity check.</p>
+                    </div>
+                    <span class="badge b-impl" id="vq-parity-badge">PARITY VALID</span>
+                </div>
+
+                <div class="ctrl-group">
+                    <div class="ctrl-label"><span>Observation Predicate IRI</span><span class="val">FNV-1a 64-bit</span></div>
+                    <select id="vq-predicate" class="dark-select">
+                        <option value="https://ns.webizen.org/q42/VisualObservation">P_VISUAL_OBSERVATION</option>
+                        <option value="https://ns.webizen.org/q42/proposesClass">P_PROPOSES_CLASS</option>
+                        <option value="https://ns.webizen.org/q42/hasBoundingBox">P_HAS_BBOX</option>
+                        <option value="https://ns.webizen.org/q42/hasTrackId">P_HAS_TRACK</option>
+                        <option value="https://ns.webizen.org/q42/humanRejects">P_HUMAN_REJECTS</option>
+                        <option value="https://ns.webizen.org/q42/humanCorrectsClass">P_HUMAN_CORRECTS</option>
+                    </select>
+                </div>
+
+                <div class="btn-row" style="margin-bottom:0.75rem;">
+                    <button type="button" class="btn btn-rose" id="btn-vq-tamper"><i class="fa-solid fa-bolt"></i> Corrupt 1 Bit (Test Parity)</button>
+                    <button type="button" class="btn" id="btn-vq-reset">Restore Clean Quin</button>
+                </div>
+
+                <div style="overflow-x:auto;">
+                    <table class="abi-table" id="vq-table"></table>
+                </div>
+
+                <pre class="code-block" style="margin-top:0.85rem;">requires [capability("qualia.vision.rppg"), capability("qualia.vision.liveness_pad")];
 let frame = vision.capture_roi({ width: 256, height: 256, format: "rgb8" });
 let pulse = vision.extract_rppg(frame, { method: "POS", window_sec: 8.0 });
 let pad   = vision.evaluate_liveness_pad(frame, pulse);</pre>
+            </div>
+
+            <!-- Bio-Imaging Voronoi-Otsu & Watershed Morphology Visualizer -->
+            <div class="glass section-block" style="margin-bottom:0;">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.75rem;">
+                    <div>
+                        <h2 style="font-size:1.25rem;font-weight:700;margin:0;"><i class="fa-solid fa-microscope" style="color:var(--emerald);margin-right:0.4rem;"></i>Bio-Imaging Voronoi-Otsu &amp; Watershed Pipeline</h2>
+                        <p style="font-size:0.76rem;color:var(--muted);margin:0.15rem 0 0;">Live client-side stage walk matching <code>morphological_tophat.rs</code>, <code>extended_minima.rs</code>, <code>watershed_markers.rs</code>, and <code>voronoi_otsu_label.rs</code>.</p>
+                    </div>
+                </div>
+
+                <div class="btn-row" style="margin-bottom:0.7rem;">
+                    <button type="button" class="btn active" data-bio-stage="0">1. Raw</button>
+                    <button type="button" class="btn" data-bio-stage="1">2. Top-Hat</button>
+                    <button type="button" class="btn" data-bio-stage="2">3. Otsu Mask</button>
+                    <button type="button" class="btn" data-bio-stage="3">4. Minima/Seeds</button>
+                    <button type="button" class="btn" data-bio-stage="4">5. Voronoi-Otsu</button>
+                </div>
+
+                <canvas id="bio-pipeline-canvas" class="stage" width="480" height="290" style="margin-bottom:0.75rem;"></canvas>
+
+                <div class="grid-2" style="gap:0.75rem;">
+                    <div class="ctrl-group" style="margin-bottom:0;">
+                        <div class="ctrl-label"><span>Threshold Offset (ΔT*)</span><span class="val" id="val-bio-bias">0</span></div>
+                        <input id="sl-bio-bias" type="range" min="-45" max="45" step="1" value="0">
+                    </div>
+                    <div class="ctrl-group" style="margin-bottom:0;">
+                        <div class="ctrl-label"><span>Nuclei Sample Count</span><span class="val" id="val-bio-cells">22</span></div>
+                        <input id="sl-bio-cells" type="range" min="10" max="36" step="2" value="22">
+                    </div>
+                </div>
+                <div class="mono" id="bio-stats" style="font-size:0.72rem;color:#6ee7b7;margin-top:0.55rem;">Computed Otsu T* = — · Segmented Nuclei = —</div>
+            </div>
+        </section>
+
+        <section class="grid-3">
+            <a href="audio-showcase.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--amber);font-weight:700;">Qualia-Audio Showcase <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">HRTF worklet, Ambisonic B-format wavefield, and MIR spectrum.</p>
+            </a>
+            <a href="data-formats.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--cyan);font-weight:700;">Binary Format Inspector <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">Sniff <code>Q42\0</code>, <code>10d\0</code>, <code>QBDL</code>, <code>p64\0</code>, <code>QAP\0</code>, <code>QAR\0</code>, and <code>VBC1</code>.</p>
+            </a>
+            <a href="characterized-place-synthesis.html" class="glass" style="padding:1.1rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--emerald);font-weight:700;">STEP / STEM-E Synthesis Lab <i class="fa-solid fa-arrow-right"></i></div>
+                <p style="font-size:0.78rem;color:var(--muted);margin:0.25rem 0 0;">Accrual stocks, flora morphology, physics &amp; spectral R(λ).</p>
+            </a>
         </section>
     </main>
 
+    <footer class="footer-bar">
+        <div class="shell" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;">
+            <div>
+                <div style="color:#e2e8f0;font-weight:600;">QualiaDB 0.0.41 (0.0.41.8 updates) · Qualia-Vision Observatory</div>
+                <div style="font-size:0.74rem;margin-top:0.2rem;">Copyright (c) 2026 Timothy Charles Holborn — <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" style="color:#6ee7b7;text-decoration:none;">CC BY-NC-ND 4.0</a></div>
+            </div>
+            <div class="footer-links">
+                <a href="index.html">Home</a>
+                <a href="audio-showcase.html">Audio</a>
+                <a href="modalities-showcase.html">Modalities</a>
+                <a href="data-formats.html">Data Formats</a>
+                <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md">WCTS-0001</a>
+            </div>
+        </div>
+    </footer>
+
     <script>
-        (function () {
-            const canvas = document.getElementById('vision-canvas');
-            const ctx = canvas.getContext('2d');
-            let t = 0;
-            function draw() {
-                const w = canvas.width, h = canvas.height;
-                ctx.clearRect(0, 0, w, h);
-                ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-                ctx.beginPath();
-                ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-                ctx.stroke();
+    (function () {
+        'use strict';
 
-                ctx.strokeStyle = '#34d399';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                for (let x = 0; x < w; x++) {
-                    const phase = (x + t * 2) * 0.045;
-                    const rppg = Math.sin(phase) * 28 + Math.sin(phase * 2 + 0.6) * 12;
-                    const resp = Math.sin((x + t * 2) * 0.01) * 18;
-                    const y = h / 2 - rppg - resp;
-                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
+        // 1. rPPG & RESPIRATION + PAD PROBE
+        const vState = {
+            hr: 68,
+            rr: 14.5,
+            noise: 0.12,
+            method: 'POS',
+            padMode: 'live',
+            paused: false,
+            t: 0,
+        };
 
-                ctx.strokeStyle = '#22d3ee';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                for (let x = 0; x < w; x++) {
-                    const resp = Math.sin((x + t * 2) * 0.01) * 35;
-                    const y = h * 0.72 - resp;
-                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
+        const PAD_PROFILES = {
+            live: { verdict: 'LIVE', score: 0.98, rppg: 0.96, moire: 0.99, parallax: 0.97, isLive: true },
+            photo: { verdict: 'SPOOF: PHOTO', score: 0.14, rppg: 0.08, moire: 0.24, parallax: 0.09, isLive: false },
+            replay: { verdict: 'SPOOF: REPLAY', score: 0.29, rppg: 0.42, moire: 0.11, parallax: 0.22, isLive: false },
+            mask: { verdict: 'SPOOF: MASK', score: 0.36, rppg: 0.14, moire: 0.72, parallax: 0.85, isLive: false },
+        };
 
-                t += 1;
-                requestAnimationFrame(draw);
+        function updatePadUi() {
+            const p = PAD_PROFILES[vState.padMode];
+            const pill = document.getElementById('pad-verdict-pill');
+            pill.textContent = p.verdict;
+            pill.className = `badge ${p.isLive ? 'b-impl' : 'b-rose'}`;
+            const badge = document.getElementById('pad-badge');
+            badge.textContent = `PAD: ${p.isLive ? 'LIVE' : 'REJECT'} (${p.score.toFixed(2)})`;
+            badge.className = `badge ${p.isLive ? 'b-violet' : 'b-rose'}`;
+
+            const rows = [
+                { label: 'rPPG Pulse Coherence', val: p.rppg, color: '#34d399' },
+                { label: 'Specular / Moiré Rejection', val: p.moire, color: '#22d3ee' },
+                { label: '3D Depth Parallax', val: p.parallax, color: '#a78bfa' },
+                { label: 'Fused Epistemic Score', val: p.score, color: p.isLive ? '#34d399' : '#fb7185' },
+            ];
+            document.getElementById('pad-bars').innerHTML = rows.map(r => `
+                <div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.71rem;margin-bottom:0.16rem;">
+                        <span style="color:#cbd5e1;">${r.label}</span>
+                        <span class="mono" style="color:${r.color};">${(r.val * 100).toFixed(0)}%</span>
+                    </div>
+                    <div class="bar-track" style="height:7px;"><div class="bar-fill" style="width:${r.val * 100}%;background:${r.color};"></div></div>
+                </div>
+            `).join('');
+        }
+
+        function updateRppgReadouts() {
+            document.getElementById('val-hr').textContent = `${vState.hr} BPM`;
+            document.getElementById('val-rr').textContent = `${vState.rr.toFixed(1)} br/min`;
+            document.getElementById('val-noise').textContent = vState.noise.toFixed(2);
+            document.getElementById('hr-badge').textContent = `HR: ${vState.hr} BPM`;
+            document.getElementById('rr-badge').textContent = `RR: ${vState.rr.toFixed(1)} br/min`;
+            const methodBonus = vState.method === 'POS' ? 2.4 : vState.method === 'CHROM' ? 1.6 : 0;
+            const snrDb = Math.max(0.5, 17.5 + methodBonus - vState.noise * 18.0);
+            document.getElementById('snr-badge').textContent = `SNR: ${snrDb.toFixed(1)} dB (${vState.method})`;
+        }
+
+        document.getElementById('sl-hr').addEventListener('input', (e) => { vState.hr = Number(e.target.value); updateRppgReadouts(); });
+        document.getElementById('sl-rr').addEventListener('input', (e) => { vState.rr = Number(e.target.value); updateRppgReadouts(); });
+        document.getElementById('sl-noise').addEventListener('input', (e) => { vState.noise = Number(e.target.value); updateRppgReadouts(); });
+        document.querySelectorAll('[data-rppg-method]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-rppg-method]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                vState.method = btn.dataset.rppgMethod;
+                updateRppgReadouts();
+            });
+        });
+        document.querySelectorAll('[data-pad]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-pad]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                vState.padMode = btn.dataset.pad;
+                updatePadUi();
+            });
+        });
+        document.getElementById('btn-vis-pause').addEventListener('click', (e) => {
+            vState.paused = !vState.paused;
+            e.currentTarget.innerHTML = vState.paused ? '<i class="fa-solid fa-play"></i> Resume' : '<i class="fa-solid fa-pause"></i> Pause';
+        });
+
+        const canvas = document.getElementById('vision-canvas');
+        const ctx = canvas.getContext('2d');
+        function drawVision() {
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx < w; gx += 96) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
             }
-            draw();
-        })();
+            ctx.beginPath(); ctx.moveTo(0, h * 0.44); ctx.lineTo(w, h * 0.44); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, h * 0.78); ctx.lineTo(w, h * 0.78); ctx.stroke();
+
+            const ampScale = vState.padMode === 'live' ? 1.0 : vState.padMode === 'replay' ? 0.42 : 0.14;
+            const hrFreq = (vState.hr / 60) * 2 * Math.PI;
+            const rrFreq = (vState.rr / 60) * 2 * Math.PI;
+            const windowSec = 6.0;
+
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            let prevP = 0, prevSlope = 0;
+            for (let x = 0; x < w; x++) {
+                const sec = vState.t + (x / w) * windowSec;
+                const phase = sec * hrFreq;
+                const pulse = (Math.sin(phase) * 30 + Math.sin(phase * 2 + 0.75) * 14 - Math.sin(phase * 3) * 4) * ampScale;
+                const n = Math.sin(sec * 37.3 + x * 0.3) * vState.noise * 24 + Math.cos(sec * 19.1) * vState.noise * 12;
+                const y = h * 0.44 - pulse - n;
+                if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+
+                const curSlope = pulse - prevP;
+                if (ampScale > 0.3 && x > 4 && prevSlope > 0 && curSlope <= 0 && pulse > 20 * ampScale) {
+                    ctx.fillStyle = 'rgba(251,191,36,0.9)';
+                    ctx.fillRect(x - 1, 16, 2, 10);
+                }
+                prevP = pulse; prevSlope = curSlope;
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            for (let x = 0; x < w; x++) {
+                const sec = vState.t + (x / w) * windowSec;
+                const resp = Math.sin(sec * rrFreq) * 24 * (vState.padMode === 'photo' ? 0.08 : 1.0);
+                const y = h * 0.78 - resp;
+                if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#6ee7b7'; ctx.font = '11px JetBrains Mono, monospace';
+            ctx.fillText(`rPPG (${vState.method}) · Cardiac Peaks (amber ticks)`, 12, 16);
+            ctx.fillStyle = '#67e8f9';
+            ctx.fillText('Thoracic Respiration Envelope (0.1–0.5 Hz)', 12, h - 10);
+        }
+
+        // 2. VisionQuin 48-BYTE ABI INSPECTOR (FNV-1a 64-bit)
+        function fnv1a64(str) {
+            let h = 0xcbf29ce484222325n;
+            const prime = 0x100000001b3n;
+            const mask = 0xffffffffffffffffn;
+            for (let i = 0; i < str.length; i++) {
+                h ^= BigInt(str.charCodeAt(i));
+                h = (h * prime) & mask;
+            }
+            return h;
+        }
+        function hex64(v) {
+            return '0x' + (v & 0xffffffffffffffffn).toString(16).padStart(16, '0');
+        }
+        let vqTampered = false;
+        function renderVisionQuin() {
+            const predIri = document.getElementById('vq-predicate').value;
+            const s = fnv1a64('did:q42:sensor/roi-frame-041');
+            const p = fnv1a64(predIri);
+            const o = (0b010n << 60n) | BigInt(vState.hr * 1000000);
+            const c = fnv1a64('https://ns.webizen.org/q42/vision-observation');
+            const m = (0b01n << 61n) | (1700000042n << 32n) | 980n;
+            const expectedParity = s ^ p ^ o ^ c ^ m;
+            const storedParity = vqTampered ? (expectedParity ^ 1n) : expectedParity;
+            const valid = storedParity === expectedParity;
+
+            const badge = document.getElementById('vq-parity-badge');
+            badge.textContent = valid ? 'PARITY VALID (48B)' : 'PARITY MISMATCH ✗';
+            badge.className = `badge ${valid ? 'b-impl' : 'b-rose'}`;
+
+            const rows = [
+                ['0..8', 'subject', hex64(s), 'ROI observation entity hash'],
+                ['8..16', 'predicate', hex64(p), 'FNV-1a(predicate IRI)'],
+                ['16..24', 'object', hex64(o), `xsd:decimal HR=${vState.hr}.0 BPM`],
+                ['24..32', 'context', hex64(c), 'CTX_VISION graph'],
+                ['32..40', 'metadata', hex64(m), 'Lane + Lamport + conf=0.980'],
+                ['40..48', 'parity', hex64(storedParity), valid ? 'S^P^O^C^M matches' : `Expected ${hex64(expectedParity)}`],
+            ];
+            document.getElementById('vq-table').innerHTML = `
+                <thead><tr><th>Offset</th><th>Field</th><th>u64 LE Value</th><th>Meaning</th></tr></thead>
+                <tbody>${rows.map(([off, field, val, mean]) => `
+                    <tr>
+                        <td style="color:#94a3b8;">${off}</td>
+                        <td style="color:${field === 'parity' ? (valid ? '#6ee7b7' : '#fda4af') : '#f8fafc'};font-weight:700;">${field}</td>
+                        <td style="color:${field === 'parity' && !valid ? '#fda4af' : '#67e8f9'};">${val}</td>
+                        <td style="color:#94a3b8;font-family:'Inter',sans-serif;">${mean}</td>
+                    </tr>`).join('')}
+                </tbody>`;
+        }
+        document.getElementById('vq-predicate').addEventListener('change', () => { vqTampered = false; renderVisionQuin(); });
+        document.getElementById('btn-vq-tamper').addEventListener('click', () => { vqTampered = true; renderVisionQuin(); });
+        document.getElementById('btn-vq-reset').addEventListener('click', () => { vqTampered = false; renderVisionQuin(); });
+        document.getElementById('sl-hr').addEventListener('input', renderVisionQuin);
+
+        // 3. BIO-IMAGING VORONOI-OTSU & WATERSHED PIPELINE
+        let bioStage = 0;
+        const BW = 160, BH = 96;
+        function mulberry(seed) {
+            let a = seed >>> 0;
+            return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        }
+
+        function computeOtsu(gray) {
+            const hist = new Uint32Array(256);
+            for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+            const total = gray.length;
+            let sum = 0;
+            for (let t = 0; t < 256; t++) sum += t * hist[t];
+            let sumB = 0, wB = 0, maxVar = -1, bestT = 128;
+            for (let t = 0; t < 256; t++) {
+                wB += hist[t];
+                if (wB === 0) continue;
+                const wF = total - wB;
+                if (wF === 0) break;
+                sumB += t * hist[t];
+                const mB = sumB / wB;
+                const mF = (sum - sumB) / wF;
+                const v = wB * wF * (mB - mF) * (mB - mF);
+                if (v > maxVar) { maxVar = v; bestT = t; }
+            }
+            return bestT;
+        }
+
+        function renderBioPipeline() {
+            const nCells = Number(document.getElementById('sl-bio-cells').value);
+            const bias = Number(document.getElementById('sl-bio-bias').value);
+            document.getElementById('val-bio-cells').textContent = String(nCells);
+            document.getElementById('val-bio-bias').textContent = String(bias);
+
+            const rng = mulberry(42071);
+            const seeds = [];
+            for (let i = 0; i < nCells; i++) {
+                seeds.push({
+                    x: 14 + rng() * (BW - 28),
+                    y: 14 + rng() * (BH - 28),
+                    r: 5.5 + rng() * 5.0,
+                    hue: Math.floor((i * 137.5) % 360),
+                });
+            }
+
+            const raw = new Uint8Array(BW * BH);
+            const topHat = new Uint8Array(BW * BH);
+            for (let y = 0; y < BH; y++) {
+                for (let x = 0; x < BW; x++) {
+                    const bg = 24 + 52 * (x / BW) + 18 * Math.sin(y / BH * Math.PI);
+                    let sig = 0;
+                    for (const s of seeds) {
+                        const d2 = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
+                        sig = Math.max(sig, 185 * Math.exp(-d2 / (2 * s.r * s.r * 0.65)));
+                    }
+                    const noise = (rng() - 0.5) * 14;
+                    raw[y * BW + x] = Math.max(0, Math.min(255, Math.round(bg + sig + noise)));
+                    topHat[y * BW + x] = Math.max(0, Math.min(255, Math.round(sig + 10 + noise * 0.5)));
+                }
+            }
+
+            const otsuT = computeOtsu(topHat);
+            const effT = Math.max(5, Math.min(250, otsuT + bias));
+
+            const c = document.getElementById('bio-pipeline-canvas');
+            const bctx = c.getContext('2d');
+            const off = document.createElement('canvas');
+            off.width = BW; off.height = BH;
+            const octx = off.getContext('2d');
+            const img = octx.createImageData(BW, BH);
+
+            let fgPixels = 0;
+            for (let y = 0; y < BH; y++) {
+                for (let x = 0; x < BW; x++) {
+                    const idx = y * BW + x;
+                    const p = idx * 4;
+                    const v = bioStage === 0 ? raw[idx] : topHat[idx];
+                    if (bioStage <= 1) {
+                        img.data[p] = v;
+                        img.data[p + 1] = bioStage === 1 ? Math.min(255, Math.round(v * 1.15)) : v;
+                        img.data[p + 2] = v;
+                    } else if (bioStage === 2) {
+                        const fg = topHat[idx] >= effT;
+                        if (fg) fgPixels++;
+                        img.data[p] = fg ? 52 : 8;
+                        img.data[p + 1] = fg ? 211 : 14;
+                        img.data[p + 2] = fg ? 153 : 24;
+                    } else if (bioStage === 3) {
+                        const fg = topHat[idx] >= effT;
+                        if (fg) fgPixels++;
+                        const distFade = fg ? Math.min(255, topHat[idx]) : 12;
+                        img.data[p] = 16; img.data[p + 1] = distFade; img.data[p + 2] = Math.min(255, distFade + 40);
+                    } else {
+                        const fg = topHat[idx] >= effT;
+                        if (fg) {
+                            fgPixels++;
+                            let bestI = 0, bestD = 1e9;
+                            for (let s = 0; s < seeds.length; s++) {
+                                const dd = (x - seeds[s].x) * (x - seeds[s].x) + (y - seeds[s].y) * (y - seeds[s].y);
+                                if (dd < bestD) { bestD = dd; bestI = s; }
+                            }
+                            const hue = seeds[bestI].hue;
+                            const rad = ((hue * Math.PI) / 180);
+                            img.data[p] = Math.round(125 + 110 * Math.cos(rad));
+                            img.data[p + 1] = Math.round(125 + 110 * Math.cos(rad + 2.094));
+                            img.data[p + 2] = Math.round(125 + 110 * Math.cos(rad + 4.188));
+                        } else {
+                            img.data[p] = 7; img.data[p + 1] = 10; img.data[p + 2] = 18;
+                        }
+                    }
+                    img.data[p + 3] = 255;
+                }
+            }
+            octx.putImageData(img, 0, 0);
+            bctx.imageSmoothingEnabled = false;
+            bctx.clearRect(0, 0, c.width, c.height);
+            bctx.drawImage(off, 0, 0, c.width, c.height);
+
+            if (bioStage >= 3) {
+                const sx = c.width / BW, sy = c.height / BH;
+                bctx.fillStyle = '#fde047';
+                bctx.strokeStyle = '#000';
+                bctx.lineWidth = 1.5;
+                seeds.forEach(s => {
+                    bctx.beginPath(); bctx.arc(s.x * sx, s.y * sy, 3.5, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
+                });
+            }
+            const names = ['Raw Uneven Illumination', 'Morphological Top-Hat', 'Otsu Binary Mask', 'Extended Minima / Watershed Seeds', 'Voronoi-Otsu Instance Labels'];
+            document.getElementById('bio-stats').textContent = `Stage: ${names[bioStage]} · Otsu T* = ${otsuT} (eff=${effT}) · Nuclei = ${nCells}`;
+        }
+
+        document.querySelectorAll('[data-bio-stage]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-bio-stage]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                bioStage = Number(btn.dataset.bioStage);
+                renderBioPipeline();
+            });
+        });
+        document.getElementById('sl-bio-bias').addEventListener('input', renderBioPipeline);
+        document.getElementById('sl-bio-cells').addEventListener('input', renderBioPipeline);
+
+        updatePadUi();
+        updateRppgReadouts();
+        renderVisionQuin();
+        renderBioPipeline();
+
+        let lastTs = 0;
+        function animate(ts) {
+            const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            if (!vState.paused) vState.t += dt;
+            drawVision();
+            requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+    })();
     </script>
 </body>
 </html>

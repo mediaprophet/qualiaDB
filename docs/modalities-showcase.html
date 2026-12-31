@@ -62,6 +62,41 @@
             #mod-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-height: 220px; }
             .vibe-receipt-bar { font-size: 10px; line-height: 1.4; }
         }
+        .avail-legend {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+            gap: 0.5rem; margin-bottom: 1rem; padding: 0.6rem 0.9rem;
+            border-radius: 14px; background: rgba(15, 21, 31, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.16); font-size: 0.72rem;
+        }
+        .ev-pill {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            padding: 0.2rem 0.58rem; border-radius: 999px;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.67rem; font-weight: 600;
+        }
+        .ev-native { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.36); }
+        .ev-wasm { background: rgba(34, 211, 238, 0.14); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.36); }
+        .ev-client { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.36); }
+        .ev-lib { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.38); }
+        .ev-ver { background: rgba(148, 163, 184, 0.12); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.34); }
+        .acc-panel-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: start; }
+        .acc-btn {
+            padding: 0.36rem 0.7rem; border-radius: 9px; font-size: 0.74rem; font-weight: 600;
+            border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.35);
+            color: #cbd5e1; cursor: pointer; transition: 0.15s ease;
+        }
+        .acc-btn.active { border-color: rgba(52, 211, 153, 0.6); background: rgba(16, 185, 129, 0.18); color: #a7f3d0; }
+        .acc-canvas { width: 100%; height: auto; display: block; border-radius: 12px; background: rgba(4, 7, 13, 0.94); border: 1px solid rgba(148, 163, 184, 0.18); }
+        .acc-bar-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+        .acc-bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+        .links-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-top: 2.25rem; }
+        .mod-footer { border-top: 1px solid rgba(255,255,255,0.1); padding: 1.75rem 1.5rem; margin-top: 2.5rem; color: #94a3b8; font-size: 0.8rem; }
+        @media (max-width: 1024px) {
+            .acc-panel-grid { grid-template-columns: 1fr; }
+            .links-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 640px) {
+            .links-grid-4 { grid-template-columns: 1fr; }
+        }
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
     </style>
@@ -104,15 +139,26 @@
                 <span class="px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30"><span id="stat-count">32</span> logic modalities</span>
                 <span class="px-3 py-1.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30"><span id="stat-cats">8</span> categories</span>
                 <span class="px-3 py-1.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">48-byte NQuin ABI</span>
-                <span class="px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VibeScript 0.3 Providers</span>
+                <span class="px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">0.0.41 · 0.0.41.8</span>
+                <a href="#accrual-modality-panel" class="px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40" style="text-decoration:none;">+ Accrual Modality ↓</a>
             </div>
         </header>
 
         <!-- Orchestrator pipeline -->
-        <section class="glass rounded-2xl p-4 mb-8">
+        <section class="glass rounded-2xl p-4 mb-6">
             <div class="text-xs text-white/50 mb-3 font-semibold uppercase tracking-wide">LLM orchestrator gate chain</div>
             <div id="pipeline" class="flex flex-wrap items-center justify-center gap-1 sm:gap-2"></div>
         </section>
+
+        <!-- Availability Legend -->
+        <div class="avail-legend" aria-label="Modality availability legend">
+            <span style="color:#cbd5e1;font-weight:600;margin-right:0.2rem;">Availability Legend:</span>
+            <span class="ev-pill ev-native"><i class="fa-solid fa-microchip"></i> Native Rust (Core Engine)</span>
+            <span class="ev-pill ev-wasm"><i class="fa-solid fa-globe"></i> WASM Exported (Browser Live)</span>
+            <span class="ev-pill ev-client"><i class="fa-solid fa-flask"></i> Interactive Client-Side</span>
+            <span class="ev-pill ev-lib"><i class="fa-solid fa-plug"></i> Library-only (Callers Pending)</span>
+            <span style="color:#94a3b8;">Governance, Epistemic, Temporal, Non-Monotonic &amp; Structure run live in WASM; Accrual &amp; Socioeconomics discharge remain Native / Client-Side preview.</span>
+        </div>
 
         <!-- Category filter -->
         <div id="cat-pills" class="flex flex-wrap gap-2 mb-3 justify-center"></div>
@@ -174,25 +220,227 @@
             </div>
         </div>
 
+        <!-- 22nd Canonical Modality: Accrual Modality (Standing Stocks & Irreversibility) -->
+        <section id="accrual-modality-panel" class="glass rounded-3xl p-6 mt-8" style="border-color:rgba(52,211,153,0.28);">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1.1rem;">
+                <div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
+                        <span class="ev-pill ev-native">Native Rust · modalities/accrual.rs</span>
+                        <span class="ev-pill ev-client">Interactive Client-Side</span>
+                        <span class="ev-pill ev-ver">Verified 0.0.41.8</span>
+                    </div>
+                    <h2 style="font-size:1.45rem;font-weight:700;margin:0 0 0.25rem;color:#f8fafc;">
+                        <i class="fa-solid fa-seedling" style="color:#34d399;margin-right:0.45rem;"></i>22nd Observatory Family · Accrual Modality
+                    </h2>
+                    <p style="font-size:0.84rem;color:#94a3b8;margin:0;max-width:74ch;">
+                        Models ecological standing stocks and irreversibility bounds for physical biosphere stewardship (<code>AC-AX-1</code>..<code>AC-AX-14</code>): non-collapsible <code>AccrualProfile</code> dimensions, formation-vs-destruction <code>asymmetry_ratio</code>, and <code>eval_accrual_loss</code> critical-stock breach checks. Computational outputs are evidentiary models under <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" style="color:#67e8f9;text-decoration:underline;">WCTS-0001</a>.
+                    </p>
+                </div>
+                <a href="characterized-place-synthesis.html#accrual-lab" class="acc-btn active" style="text-decoration:none;white-space:nowrap;">
+                    Open Full STEP / STEM-E Lab <i class="fa-solid fa-arrow-right" style="margin-left:0.3rem;"></i>
+                </a>
+            </div>
+
+            <div class="acc-panel-grid">
+                <div>
+                    <canvas id="accrual-mod-canvas" class="acc-canvas" width="680" height="260"></canvas>
+                    <div id="acc-mod-bars" style="display:grid;gap:0.42rem;margin-top:0.85rem;"></div>
+                </div>
+                <div style="padding:1rem;border-radius:14px;background:rgba(5,9,16,0.72);border:1px solid rgba(148,163,184,0.14);">
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.8rem;">
+                        <button type="button" class="acc-btn active" data-am-stock="forest">Old-Growth Forest</button>
+                        <button type="button" class="acc-btn" data-am-stock="aquifer">Deep Aquifer</button>
+                        <button type="button" class="acc-btn" data-am-stock="language">Language Lineage</button>
+                    </div>
+                    <div style="margin-bottom:0.75rem;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:#cbd5e1;margin-bottom:0.22rem;">
+                            <span><code>extent_loss_pct</code></span>
+                            <span id="am-loss-val" style="font-family:'JetBrains Mono',monospace;color:#fb7185;">60%</span>
+                        </div>
+                        <input id="am-loss-slider" type="range" min="0" max="100" step="5" value="60" style="width:100%;accent-color:#10b981;">
+                    </div>
+                    <div style="margin-bottom:0.85rem;">
+                        <div style="font-size:0.74rem;color:#cbd5e1;margin-bottom:0.3rem;"><code>IrreversibilityClass</code> (4 Rust enum variants + 2 extended regimes)</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+                            <button type="button" class="acc-btn" data-am-class="Reversible">Reversible (0)</button>
+                            <button type="button" class="acc-btn" data-am-class="SlowReversible">SlowReversible (1)</button>
+                            <button type="button" class="acc-btn active" data-am-class="HorizonExceeding">HorizonExceeding (2)</button>
+                            <button type="button" class="acc-btn" data-am-class="Absolute">Absolute (3)</button>
+                            <button type="button" class="acc-btn" data-am-class="Hysteretic">Hysteretic (ext)</button>
+                            <button type="button" class="acc-btn" data-am-class="ThresholdLocked">Threshold-Locked (ext)</button>
+                        </div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:0.75rem;">
+                        <span id="am-asym-pill" class="ev-pill ev-lib">asymmetry_ratio: 21,900×</span>
+                        <span id="am-verdict-pill" class="ev-pill" style="background:rgba(244,63,94,0.16);color:#fda4af;border:1px solid rgba(244,63,94,0.42);">CRITICAL BREACH</span>
+                    </div>
+                    <pre id="am-json" style="font-family:'JetBrains Mono',monospace;font-size:0.69rem;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:0.7rem;margin:0;color:#6ee7b7;overflow-x:auto;"></pre>
+                </div>
+            </div>
+        </section>
+
         <!-- Links -->
-        <section class="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-            <a href="playground/index.html" class="glass rounded-2xl p-5 hover:border-cyan-500/30 transition-colors block">
+        <section class="links-grid-4 text-sm">
+            <a href="characterized-place-synthesis.html" class="glass rounded-2xl p-5 hover:border-emerald-500/30 transition-colors block" style="text-decoration:none;color:inherit;">
+                <i class="fa-solid fa-seedling text-emerald-400 mb-2"></i>
+                <div class="font-semibold">STEP / STEM-E Synthesis Lab</div>
+                <p class="text-white/50 text-xs mt-1">Full Accrual lab, flora Characterized Form, Boids/FEM &amp; spectral R(λ)</p>
+            </a>
+            <a href="playground/index.html" class="glass rounded-2xl p-5 hover:border-cyan-500/30 transition-colors block" style="text-decoration:none;color:inherit;">
                 <i class="fa-solid fa-play text-cyan-400 mb-2"></i>
                 <div class="font-semibold">Full Playground</div>
                 <p class="text-white/50 text-xs mt-1">Compiler, N3 &amp; SHACL tab, scientific solvers</p>
             </a>
-            <a href="logic-showcase.html" class="glass rounded-2xl p-5 hover:border-rose-500/30 transition-colors block">
+            <a href="logic-showcase.html" class="glass rounded-2xl p-5 hover:border-rose-500/30 transition-colors block" style="text-decoration:none;color:inherit;">
                 <i class="fa-solid fa-gavel text-rose-400 mb-2"></i>
                 <div class="font-semibold">Logic Showcase</div>
                 <p class="text-white/50 text-xs mt-1">Focused N3 + SHACL + VibeScript deep-dive</p>
             </a>
-            <a href="tests/" class="glass rounded-2xl p-5 hover:border-emerald-500/30 transition-colors block">
+            <a href="tests/" class="glass rounded-2xl p-5 hover:border-emerald-500/30 transition-colors block" style="text-decoration:none;color:inherit;">
                 <i class="fa-solid fa-vial-circle-check text-emerald-400 mb-2"></i>
                 <div class="font-semibold">Test Harness</div>
                 <p class="text-white/50 text-xs mt-1">Modality suites + WASM regression</p>
             </a>
         </section>
     </main>
+
+    <footer class="mod-footer">
+        <div class="max-w-screen-2xl mx-auto" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;">
+            <div>
+                <div style="color:#e2e8f0;font-weight:600;">QualiaDB 0.0.41 (0.0.41.8 updates) · Modalities Observatory</div>
+                <div style="font-size:0.72rem;margin-top:0.15rem;">Copyright (c) 2026 Timothy Charles Holborn — <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" style="color:#fda4af;text-decoration:none;">CC BY-NC-ND 4.0</a></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+                <a href="characterized-place-synthesis.html" style="color:#cbd5e1;text-decoration:none;">STEP / STEM-E Lab</a>
+                <a href="data-formats.html" style="color:#cbd5e1;text-decoration:none;">Data Formats</a>
+                <a href="audio-showcase.html" style="color:#cbd5e1;text-decoration:none;">Audio</a>
+                <a href="vision-showcase.html" style="color:#cbd5e1;text-decoration:none;">Vision</a>
+                <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" style="color:#cbd5e1;text-decoration:none;">WCTS-0001</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+    (function () {
+        'use strict';
+        const STOCKS = {
+            forest: { label: 'Old-Growth Forest', formYr: 120, destDays: 2, cls: 'HorizonExceeding', base: { biomass: 5000, structural_complexity: 85, hydrological_function: 90, genetic_distinctness: 75, custodial_depth: 95 } },
+            aquifer: { label: 'Deep Aquifer', formYr: 280, destDays: 30, cls: 'HorizonExceeding', base: { biomass: 100, structural_complexity: 65, hydrological_function: 98, genetic_distinctness: 52, custodial_depth: 90 } },
+            language: { label: 'Language Lineage', formYr: 200, destDays: 365, cls: 'Absolute', base: { biomass: 1, structural_complexity: 88, hydrological_function: 10, genetic_distinctness: 95, custodial_depth: 100 } },
+        };
+        const DIMS = [
+            { k: 'biomass', label: 'Biomass', color: '#34d399' },
+            { k: 'structural_complexity', label: 'Structure / Hollows', color: '#22d3ee' },
+            { k: 'hydrological_function', label: 'Hydrological Fn', color: '#60a5fa' },
+            { k: 'genetic_distinctness', label: 'Genetic Distinct.', color: '#a78bfa' },
+            { k: 'custodial_depth', label: 'Custodial Depth', color: '#fbbf24' },
+        ];
+        let activeKey = 'forest';
+        let activeClass = 'HorizonExceeding';
+
+        function drawAccrualModPanel() {
+            const st = STOCKS[activeKey];
+            const lossPct = Number(document.getElementById('am-loss-slider').value);
+            const frac = Math.max(0, Math.min(1, lossPct / 100));
+            document.getElementById('am-loss-val').textContent = `${lossPct}%`;
+            const ratio = Math.round((st.formYr * 365) / st.destDays);
+            document.getElementById('am-asym-pill').textContent = `asymmetry_ratio: ${ratio.toLocaleString()}×`;
+
+            const criticalCls = ['HorizonExceeding', 'Absolute', 'ThresholdLocked'].includes(activeClass);
+            const breached = criticalCls && frac >= 0.20;
+            const vp = document.getElementById('am-verdict-pill');
+            vp.textContent = breached ? 'CRITICAL BREACH' : 'WITHIN TOLERANCE';
+            vp.style.background = breached ? 'rgba(244,63,94,0.16)' : 'rgba(16,185,129,0.14)';
+            vp.style.color = breached ? '#fda4af' : '#6ee7b7';
+            vp.style.border = breached ? '1px solid rgba(244,63,94,0.42)' : '1px solid rgba(16,185,129,0.36)';
+
+            document.getElementById('acc-mod-bars').innerHTML = DIMS.map(d => {
+                const remain = Math.round((1 - frac) * 100);
+                return `<div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.7rem;margin-bottom:0.15rem;">
+                        <span style="color:#cbd5e1;">${d.label}</span>
+                        <span style="font-family:'JetBrains Mono',monospace;color:${d.color};">${(st.base[d.k] * (1 - frac)).toFixed(1)} / ${st.base[d.k]} (${remain}%)</span>
+                    </div>
+                    <div class="acc-bar-track"><div class="acc-bar-fill" style="width:${remain}%;background:${d.color};"></div></div>
+                </div>`;
+            }).join('');
+
+            const c = document.getElementById('accrual-mod-canvas');
+            const ctx = c.getContext('2d');
+            const w = c.width, h = c.height;
+            const pad = { l: 42, r: 16, t: 20, b: 28 };
+            const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillStyle = '#94a3b8';
+            for (let g = 0; g <= 4; g++) {
+                const y = pad.t + (g / 4) * ph;
+                ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+                ctx.fillText(`${100 - g * 25}%`, 6, y + 3);
+            }
+            const rate = activeClass === 'Reversible' ? 0.30 : activeClass === 'SlowReversible' ? 0.08 : activeClass === 'Hysteretic' ? 0.035 : activeClass === 'ThresholdLocked' ? 0.015 : activeClass === 'HorizonExceeding' ? 0.008 : 0.0;
+            const shockStep = 10;
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            let val = 1.0;
+            for (let t = 0; t <= 60; t++) {
+                if (t === shockStep) val = 1 - frac;
+                else if (t > shockStep) {
+                    if (activeClass === 'ThresholdLocked' && val < 0.4) val = Math.min(0.4, val + 0.004);
+                    else if (activeClass === 'Hysteretic' && val < 0.5) val += (1 - val) * rate * 0.3;
+                    else val += (1 - val) * rate;
+                }
+                const x = pad.l + (t / 60) * pw;
+                const y = pad.t + (1 - val) * ph;
+                if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = 'rgba(244,63,94,0.5)';
+            const ys = pad.t + 0.2 * ph;
+            ctx.beginPath(); ctx.moveTo(pad.l, ys); ctx.lineTo(w - pad.r, ys); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#fda4af';
+            ctx.fillText('80% remaining (20% critical-stock loss trigger)', pad.l + 8, ys - 5);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText(`${st.label} · ${activeClass} · Asymmetric shock at t=10 yr`, pad.l, 14);
+
+            document.getElementById('am-json').textContent = JSON.stringify({
+                stock: st.label,
+                irreversibility_class: activeClass,
+                extent_loss_pct: lossPct,
+                asymmetry_ratio: ratio,
+                is_critical_stock_breached: breached,
+                module: 'crates/qualia-core-db/src/modalities/accrual.rs',
+            }, null, 2);
+        }
+
+        document.querySelectorAll('[data-am-stock]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-am-stock]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeKey = btn.dataset.amStock;
+                activeClass = STOCKS[activeKey].cls;
+                document.querySelectorAll('[data-am-class]').forEach(b => b.classList.toggle('active', b.dataset.amClass === activeClass));
+                drawAccrualModPanel();
+            });
+        });
+        document.querySelectorAll('[data-am-class]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-am-class]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeClass = btn.dataset.amClass;
+                drawAccrualModPanel();
+            });
+        });
+        document.getElementById('am-loss-slider').addEventListener('input', drawAccrualModPanel);
+        drawAccrualModPanel();
+    })();
+    </script>
 
     <script type="module" src="js/modalities-showcase-app.js"></script>
 </body>
