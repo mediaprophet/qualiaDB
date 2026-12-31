@@ -57,6 +57,13 @@ pub const P_ETALON_EVAL_RADIX_MATCH: u64 = q_hash("urn:qualia:etalon:eval:radixO
 pub const P_ETALON_EVAL_PARITY_VERIFIED: u64 = q_hash("urn:qualia:etalon:eval:parityVerifiedAll");
 pub const P_ETALON_EVAL_DISQUALIFIED: u64 = q_hash("urn:qualia:etalon:eval:disqualified");
 pub const P_ETALON_ORACLE_MAX_ABS_ERR: u64 = q_hash("urn:qualia:etalon:oracle:verifiedMaxAbsError");
+pub const P_ETALON_EVAL_KERNEL_HASH: u64 = q_hash("urn:qualia:etalon:eval:kernelHash");
+pub const P_ETALON_EVAL_DURATION_NS: u64 = q_hash("urn:qualia:etalon:eval:durationNs");
+pub const P_ETALON_EVAL_VGPRS: u64 = q_hash("urn:qualia:etalon:eval:vgprs");
+pub const P_ETALON_EVAL_SLM_BYTES: u64 = q_hash("urn:qualia:etalon:eval:slmBytes");
+pub const P_ETALON_EVAL_JOULES_PER_TOKEN: u64 = q_hash("urn:qualia:etalon:eval:joulesPerToken");
+pub const P_ETALON_EVAL_TOKENS_PER_SEC: u64 = q_hash("urn:qualia:etalon:eval:tokensPerSec");
+pub const EVAL_TELEMETRY_QUIN_COUNT: usize = 6;
 pub const S_ETALON_ORACLE_CALIBRATION: u64 =
     q_hash("urn:qualia:etalon:oracle:gpu_cpu_differential");
 pub const C_IDF_CLAIM_PLANE: u64 = q_hash("urn:qualia:idf:plane:ClaimOpinion");
@@ -978,6 +985,153 @@ pub fn verify_gpu_against_cpu_oracle(
     })
 }
 
+// ── Packet NS-WP4: `urn:qualia:etalon:eval:*` Kernel Telemetry (`EGraphArena` warm-start) ──
+
+/// Observed hardware execution telemetry recorded as 6 canonical 48-byte `NQuin` records
+/// (5-field XOR parity) to warm-start `EGraphArena` cost extraction and Track 4 evaluations.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EvalTelemetryRecord {
+    pub kernel_hash: u64,
+    pub device_backend_hash: u64,
+    pub timestamp_epoch: u64,
+    pub duration_ns: u64,
+    pub vgprs: u32,
+    pub slm_bytes: u32,
+    pub joules_per_token: f32,
+    pub tokens_per_sec: f32,
+}
+
+impl EvalTelemetryRecord {
+    /// Validate telemetry invariants fail-closed before encoding or consuming in cost extraction.
+    #[inline]
+    pub fn validate(&self) -> Result<(), ForgeError> {
+        let mask = crate::frame_layout::INLINE_VALUE_MASK;
+        if self.kernel_hash == 0 || self.device_backend_hash == 0 {
+            return Err(err("etalon eval telemetry: zero kernel_hash or device_backend_hash"));
+        }
+        if self.duration_ns > mask {
+            return Err(err("etalon eval telemetry: duration_ns exceeds 60-bit inline integer"));
+        }
+        if !self.joules_per_token.is_finite() || self.joules_per_token < 0.0 {
+            return Err(err("etalon eval telemetry: joules_per_token must be finite and >= 0"));
+        }
+        if !self.tokens_per_sec.is_finite() || self.tokens_per_sec < 0.0 {
+            return Err(err("etalon eval telemetry: tokens_per_sec must be finite and >= 0"));
+        }
+        Ok(())
+    }
+
+    /// Deterministic scalar cost hint combining latency, VGPR pressure, SLM usage, and J/token.
+    #[inline]
+    pub fn egraph_cost_hint(&self) -> f64 {
+        (self.duration_ns as f64) * 1.0e-3
+            + (self.vgprs as f64) * 2.0
+            + (self.slm_bytes as f64) * 0.01
+            + (self.joules_per_token as f64) * 100.0
+    }
+}
+
+/// Zero-heap encoding of one [`EvalTelemetryRecord`] into 6 canonical 48-byte `NQuin` records
+/// under `urn:qualia:etalon:eval:*` with canonical 5-field XOR parity.
+#[inline]
+pub fn encode_eval_telemetry_nquins(
+    record: &EvalTelemetryRecord,
+) -> Result<[NQuin; EVAL_TELEMETRY_QUIN_COUNT], ForgeError> {
+    record.validate()?;
+    let (s, epoch, itag) = (record.kernel_hash, record.timestamp_epoch, crate::frame_layout::INLINE_TAG_INTEGER);
+    let p_f32 = crate::frame_layout::pack_float_object;
+    Ok([
+        make_quin(s, P_ETALON_EVAL_KERNEL_HASH, record.device_backend_hash, C_IDF_INSTRUMENT_PLANE, epoch),
+        make_quin(s, P_ETALON_EVAL_DURATION_NS, itag | record.duration_ns, C_IDF_CLAIM_PLANE, epoch),
+        make_quin(s, P_ETALON_EVAL_VGPRS, itag | (record.vgprs as u64), C_IDF_CLAIM_PLANE, epoch),
+        make_quin(s, P_ETALON_EVAL_SLM_BYTES, itag | (record.slm_bytes as u64), C_IDF_CLAIM_PLANE, epoch),
+        make_quin(s, P_ETALON_EVAL_JOULES_PER_TOKEN, p_f32(record.joules_per_token), C_IDF_CLAIM_PLANE, epoch),
+        make_quin(s, P_ETALON_EVAL_TOKENS_PER_SEC, p_f32(record.tokens_per_sec), C_IDF_CLAIM_PLANE, epoch),
+    ])
+}
+
+/// Decode `urn:qualia:etalon:eval:*` telemetry records from a slice of 48-byte `NQuin`s.
+/// Verifies canonical 5-field XOR parity on EVERY record in `quins` and fails closed on errors.
+pub fn decode_eval_telemetry_nquins(quins: &[NQuin]) -> Result<Vec<EvalTelemetryRecord>, ForgeError> {
+    use crate::frame_layout::{unpack_float_object, INLINE_TAG_FLOAT, INLINE_TAG_INTEGER, INLINE_TAG_MASK, INLINE_VALUE_MASK, MSB_FLAG};
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct Acc {
+        backend: Option<u64>,
+        duration_ns: Option<u64>,
+        vgprs: Option<u32>,
+        slm_bytes: Option<u32>,
+        joules_per_token: Option<f32>,
+        tokens_per_sec: Option<f32>,
+    }
+    fn set_once<T: Copy + PartialEq>(slot: &mut Option<T>, val: T, name: &str) -> Result<(), ForgeError> {
+        match *slot {
+            Some(prev) if prev != val => Err(err(format!("etalon eval telemetry: conflicting {name}"))),
+            _ => { *slot = Some(val); Ok(()) }
+        }
+    }
+    let dec_int = |raw: u64, name: &str| -> Result<u64, ForgeError> {
+        if (raw & MSB_FLAG) != 0 || (raw & INLINE_TAG_MASK) != INLINE_TAG_INTEGER {
+            return Err(err(format!("etalon eval telemetry: {name} must be INLINE_TAG_INTEGER")));
+        }
+        Ok(raw & INLINE_VALUE_MASK)
+    };
+    let dec_f32 = |raw: u64, name: &str| -> Result<f32, ForgeError> {
+        if (raw & MSB_FLAG) != 0 || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT {
+            return Err(err(format!("etalon eval telemetry: {name} must be INLINE_TAG_FLOAT")));
+        }
+        Ok(unpack_float_object(raw))
+    };
+
+    let mut groups: BTreeMap<(u64, u64), Acc> = BTreeMap::new();
+    for (idx, q) in quins.iter().enumerate() {
+        if !q.verify_ecc_parity() {
+            return Err(err(format!("etalon eval telemetry: NQuin {idx} failed 5-field XOR parity")));
+        }
+        let acc = match q.predicate {
+            P_ETALON_EVAL_KERNEL_HASH | P_ETALON_EVAL_DURATION_NS | P_ETALON_EVAL_VGPRS
+            | P_ETALON_EVAL_SLM_BYTES | P_ETALON_EVAL_JOULES_PER_TOKEN | P_ETALON_EVAL_TOKENS_PER_SEC => {
+                groups.entry((q.subject, q.metadata)).or_default()
+            }
+            _ => continue,
+        };
+        match q.predicate {
+            P_ETALON_EVAL_KERNEL_HASH => set_once(&mut acc.backend, q.object, "deviceBackend")?,
+            P_ETALON_EVAL_DURATION_NS => set_once(&mut acc.duration_ns, dec_int(q.object, "durationNs")?, "durationNs")?,
+            P_ETALON_EVAL_VGPRS => {
+                let v = u32::try_from(dec_int(q.object, "vgprs")?).map_err(|_| err("etalon eval telemetry: vgprs overflow"))?;
+                set_once(&mut acc.vgprs, v, "vgprs")?;
+            }
+            P_ETALON_EVAL_SLM_BYTES => {
+                let v = u32::try_from(dec_int(q.object, "slmBytes")?).map_err(|_| err("etalon eval telemetry: slmBytes overflow"))?;
+                set_once(&mut acc.slm_bytes, v, "slmBytes")?;
+            }
+            P_ETALON_EVAL_JOULES_PER_TOKEN => set_once(&mut acc.joules_per_token, dec_f32(q.object, "joulesPerToken")?, "joulesPerToken")?,
+            P_ETALON_EVAL_TOKENS_PER_SEC => set_once(&mut acc.tokens_per_sec, dec_f32(q.object, "tokensPerSec")?, "tokensPerSec")?,
+            _ => {}
+        }
+    }
+
+    let mut out = Vec::with_capacity(groups.len());
+    for ((kernel_hash, timestamp_epoch), acc) in groups {
+        let rec = EvalTelemetryRecord {
+            kernel_hash,
+            device_backend_hash: acc.backend.ok_or_else(|| err("etalon eval telemetry: missing kernelHash"))?,
+            timestamp_epoch,
+            duration_ns: acc.duration_ns.ok_or_else(|| err("etalon eval telemetry: missing durationNs"))?,
+            vgprs: acc.vgprs.ok_or_else(|| err("etalon eval telemetry: missing vgprs"))?,
+            slm_bytes: acc.slm_bytes.ok_or_else(|| err("etalon eval telemetry: missing slmBytes"))?,
+            joules_per_token: acc.joules_per_token.ok_or_else(|| err("etalon eval telemetry: missing joulesPerToken"))?,
+            tokens_per_sec: acc.tokens_per_sec.ok_or_else(|| err("etalon eval telemetry: missing tokensPerSec"))?,
+        };
+        rec.validate()?;
+        out.push(rec);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1189,5 +1343,37 @@ mod tests {
             verify_gpu_against_cpu_oracle(&cpu, &gpu_bad, 1e-5, 1e-5),
             Err(OracleVerificationError::ToleranceExceeded { mismatches: 1, .. })
         ));
+    }
+
+    #[test]
+    fn eval_telemetry_roundtrips_and_rejects_corrupted_parity_or_invalid_values() {
+        let rec = EvalTelemetryRecord {
+            kernel_hash: q_hash("gemm_substrate_16x16"),
+            device_backend_hash: q_hash("vulkan"),
+            timestamp_epoch: 1_767_169_600,
+            duration_ns: 412_500,
+            vgprs: 40,
+            slm_bytes: 2048,
+            joules_per_token: 0.0425,
+            tokens_per_sec: 118.5,
+        };
+        let mut quins = encode_eval_telemetry_nquins(&rec).expect("encode");
+        assert!(quins.iter().all(|q| q.verify_ecc_parity()));
+        let decoded = decode_eval_telemetry_nquins(&quins).expect("decode");
+        assert_eq!(decoded, vec![rec]);
+        assert!(decoded[0].egraph_cost_hint() > 0.0);
+
+        // Corrupt 5-field XOR parity -> fail closed.
+        quins[2].parity ^= 0x80;
+        assert!(decode_eval_telemetry_nquins(&quins).is_err());
+
+        // Incomplete record -> fail closed.
+        let valid_quins = encode_eval_telemetry_nquins(&rec).unwrap();
+        assert!(decode_eval_telemetry_nquins(&valid_quins[..5]).is_err());
+
+        // Negative Joules-per-token -> fail closed.
+        let mut bad = rec;
+        bad.joules_per_token = -0.1;
+        assert!(encode_eval_telemetry_nquins(&bad).is_err());
     }
 }
