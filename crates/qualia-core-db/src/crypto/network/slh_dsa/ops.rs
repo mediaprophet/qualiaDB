@@ -1,6 +1,7 @@
 //! FIPS 205 (SLH-DSA) pure + HashSLH-DSA signing, verification, and KAT hooks.
 
 use super::super::errors::CryptoError;
+#[cfg(feature = "pqc-slh-dsa")]
 use super::dispatch::{
     sign_hash_default, sign_hash_with_rng, sign_pure_default, sign_pure_with_rng, sign_raw_kat,
     verify_hash_slice, verify_pure_slice, verify_raw_kat,
@@ -96,16 +97,24 @@ pub fn sign_into(
     if out.len() < sig_len {
         return Err(CryptoError::Capacity);
     }
-    with_slh_variant!(sk.variant, m => {
-        sign_pure_default::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
-            sk.as_bytes(),
-            message,
-            ctx,
-            hedged,
-            out,
-        )?;
-    });
-    Ok(sig_len)
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        with_slh_variant!(sk.variant, m => {
+            sign_pure_default::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
+                sk.as_bytes(),
+                message,
+                ctx,
+                hedged,
+                out,
+            )?;
+        });
+        Ok(sig_len)
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = (message, hedged, sig_len);
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Pure SLH-DSA KAT signing with explicit `addrnd` of length `sk.variant().n()`.
@@ -122,20 +131,28 @@ pub fn sign_with_addrnd(
     if addrnd.len() != sk.variant.n() {
         return Err(CryptoError::Range);
     }
-    let mut out = vec![0u8; sk.variant.sig_len()];
-    with_slh_variant!(sk.variant, m => {
-        sign_pure_with_rng::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
-            sk.as_bytes(),
-            message,
-            ctx,
-            addrnd,
-            &mut out,
-        )?;
-    });
-    Ok(SlhDsaSignature {
-        variant: sk.variant,
-        bytes: out,
-    })
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let mut out = vec![0u8; sk.variant.sig_len()];
+        with_slh_variant!(sk.variant, m => {
+            sign_pure_with_rng::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
+                sk.as_bytes(),
+                message,
+                ctx,
+                addrnd,
+                &mut out,
+            )?;
+        });
+        Ok(SlhDsaSignature {
+            variant: sk.variant,
+            bytes: out,
+        })
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = message;
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Verifies a pure SLH-DSA signature fail-closed against `variant`.
@@ -166,18 +183,26 @@ pub fn verify_slice(
     if sig.len() > expected {
         return Err(CryptoError::Malformed);
     }
-    let ok = with_slh_variant!(pk.variant, m => {
-        verify_pure_slice::<m::PublicKey, { m::PK_LEN }, { m::SIG_LEN }>(
-            pk.as_bytes(),
-            message,
-            ctx,
-            sig,
-        )?
-    });
-    if ok {
-        Ok(())
-    } else {
-        Err(CryptoError::Unauthorized)
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let ok = with_slh_variant!(pk.variant, m => {
+            verify_pure_slice::<m::PublicKey, { m::PK_LEN }, { m::SIG_LEN }>(
+                pk.as_bytes(),
+                message,
+                ctx,
+                sig,
+            )?
+        });
+        if ok {
+            Ok(())
+        } else {
+            Err(CryptoError::Unauthorized)
+        }
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = message;
+        Err(CryptoError::Unsupported)
     }
 }
 
@@ -261,18 +286,26 @@ pub fn hash_sign_into(
     if out.len() < sig_len {
         return Err(CryptoError::Capacity);
     }
-    let ph = alg.to_fips205();
-    with_slh_variant!(sk.variant, m => {
-        sign_hash_default::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
-            sk.as_bytes(),
-            message,
-            ctx,
-            &ph,
-            hedged,
-            out,
-        )?;
-    });
-    Ok(sig_len)
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let ph = alg.to_fips205();
+        with_slh_variant!(sk.variant, m => {
+            sign_hash_default::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
+                sk.as_bytes(),
+                message,
+                ctx,
+                &ph,
+                hedged,
+                out,
+            )?;
+        });
+        Ok(sig_len)
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = (message, alg, hedged, sig_len);
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// `HashSLH-DSA` KAT signing with explicit `addrnd` of length `sk.variant().n()`.
@@ -290,22 +323,30 @@ pub fn hash_sign_with_addrnd(
     if addrnd.len() != sk.variant.n() {
         return Err(CryptoError::Range);
     }
-    let ph = alg.to_fips205();
-    let mut out = vec![0u8; sk.variant.sig_len()];
-    with_slh_variant!(sk.variant, m => {
-        sign_hash_with_rng::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
-            sk.as_bytes(),
-            message,
-            ctx,
-            &ph,
-            addrnd,
-            &mut out,
-        )?;
-    });
-    Ok(SlhDsaSignature {
-        variant: sk.variant,
-        bytes: out,
-    })
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let ph = alg.to_fips205();
+        let mut out = vec![0u8; sk.variant.sig_len()];
+        with_slh_variant!(sk.variant, m => {
+            sign_hash_with_rng::<m::PrivateKey, { m::SK_LEN }, { m::SIG_LEN }>(
+                sk.as_bytes(),
+                message,
+                ctx,
+                &ph,
+                addrnd,
+                &mut out,
+            )?;
+        });
+        Ok(SlhDsaSignature {
+            variant: sk.variant,
+            bytes: out,
+        })
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = (message, alg);
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Verifies a `HashSLH-DSA` signature fail-closed against `variant`.
@@ -350,20 +391,28 @@ pub fn hash_verify_slice(
     if sig.len() > expected {
         return Err(CryptoError::Malformed);
     }
-    let ph = alg.to_fips205();
-    let ok = with_slh_variant!(pk.variant, m => {
-        verify_hash_slice::<m::PublicKey, { m::PK_LEN }, { m::SIG_LEN }>(
-            pk.as_bytes(),
-            message,
-            ctx,
-            &ph,
-            sig,
-        )?
-    });
-    if ok {
-        Ok(())
-    } else {
-        Err(CryptoError::Unauthorized)
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let ph = alg.to_fips205();
+        let ok = with_slh_variant!(pk.variant, m => {
+            verify_hash_slice::<m::PublicKey, { m::PK_LEN }, { m::SIG_LEN }>(
+                pk.as_bytes(),
+                message,
+                ctx,
+                &ph,
+                sig,
+            )?
+        });
+        if ok {
+            Ok(())
+        } else {
+            Err(CryptoError::Unauthorized)
+        }
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = (message, alg);
+        Err(CryptoError::Unsupported)
     }
 }
 
@@ -381,19 +430,27 @@ pub fn raw_sign_for_kat(
             return Err(CryptoError::Range);
         }
     }
-    let mut out = vec![0u8; sk.variant.sig_len()];
-    with_slh_variant!(sk.variant, m_mod => {
-        sign_raw_kat::<m_mod::PrivateKey, { m_mod::SK_LEN }, { m_mod::SIG_LEN }>(
-            sk.as_bytes(),
-            m,
-            addrnd,
-            &mut out,
-        )?;
-    });
-    Ok(SlhDsaSignature {
-        variant: sk.variant,
-        bytes: out,
-    })
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let mut out = vec![0u8; sk.variant.sig_len()];
+        with_slh_variant!(sk.variant, m_mod => {
+            sign_raw_kat::<m_mod::PrivateKey, { m_mod::SK_LEN }, { m_mod::SIG_LEN }>(
+                sk.as_bytes(),
+                m,
+                addrnd,
+                &mut out,
+            )?;
+        });
+        Ok(SlhDsaSignature {
+            variant: sk.variant,
+            bytes: out,
+        })
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = m;
+        Err(CryptoError::Unsupported)
+    }
 }
 
 /// Raw internal FIPS 205 Algorithm 20 verification for ACVP internal-interface KATs.
@@ -409,16 +466,24 @@ pub fn raw_verify_for_kat(
     if sig.len() > expected {
         return Err(CryptoError::Malformed);
     }
-    let ok = with_slh_variant!(pk.variant, m_mod => {
-        verify_raw_kat::<m_mod::PublicKey, { m_mod::PK_LEN }, { m_mod::SIG_LEN }>(
-            pk.as_bytes(),
-            m,
-            sig,
-        )?
-    });
-    if ok {
-        Ok(())
-    } else {
-        Err(CryptoError::Unauthorized)
+    #[cfg(feature = "pqc-slh-dsa")]
+    {
+        let ok = with_slh_variant!(pk.variant, m_mod => {
+            verify_raw_kat::<m_mod::PublicKey, { m_mod::PK_LEN }, { m_mod::SIG_LEN }>(
+                pk.as_bytes(),
+                m,
+                sig,
+            )?
+        });
+        if ok {
+            Ok(())
+        } else {
+            Err(CryptoError::Unauthorized)
+        }
+    }
+    #[cfg(not(feature = "pqc-slh-dsa"))]
+    {
+        let _ = m;
+        Err(CryptoError::Unsupported)
     }
 }

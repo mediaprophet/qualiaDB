@@ -13,6 +13,10 @@ const webgl2 = readFileSync(
   new URL('../../crates/qualia-core-db/src/render/anatomy/webgl2.rs', import.meta.url),
   'utf8',
 );
+const webgl2Render = readFileSync(
+  new URL('../../crates/qualia-core-db/src/render/anatomy/webgl2_render.rs', import.meta.url),
+  'utf8',
+);
 
 assert.match(anatomy, /Deprecated as of 0\.0\.41/);
 assert.match(anatomy, /anatomy-host\.js/);
@@ -55,7 +59,7 @@ assert.match(shell, /renderer: armedRenderer/);
 assert.match(portal, /BodyRendererBackend::CpuCanvas/);
 assert.match(portal, /BodyRendererBackend::WebGl2/);
 assert.match(portal, /body_frames_presented > 0/);
-assert.match(webgl2, /draw_elements_with_i32/);
-assert.match(webgl2, /webgl2_context_lost/);
+assert.match(`${webgl2}\n${webgl2Render}`, /draw_elements_with_i32/);
+assert.match(`${webgl2}\n${webgl2Render}`, /webgl2_context_lost/);
 
 console.log('Anatomy mobile WebGL2 fallback contract tests passed.');

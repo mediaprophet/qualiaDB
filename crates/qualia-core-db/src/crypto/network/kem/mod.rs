@@ -63,10 +63,13 @@ pub fn keygen_from_seed(
     z: &[u8; 32],
 ) -> Result<(MlKemSecretKey, MlKemPublicKey), CryptoError> {
     match variant {
+        #[cfg(feature = "pqc-ml-kem-512")]
         MlKemVariant::MlKem512 => {
             let (sk, pk) = MlKem512Secret::from_seed(d, z);
             Ok((MlKemSecretKey::MlKem512(sk), MlKemPublicKey::MlKem512(pk)))
         }
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        MlKemVariant::MlKem512 => Err(CryptoError::Unsupported),
         MlKemVariant::MlKem768 => {
             let (sk, pk) = MlKem768Secret::from_seed(d, z);
             Ok((MlKemSecretKey::MlKem768(sk), MlKemPublicKey::MlKem768(pk)))

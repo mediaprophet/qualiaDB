@@ -38,6 +38,10 @@ pub fn keygen_from_seed_variant(
     variant: MlDsaVariant,
     xi: &[u8; 32],
 ) -> Result<(MlDsaSecretKey, MlDsaPublicKey), CryptoError> {
+    #[cfg(not(feature = "pqc-ml-dsa-44"))]
+    if variant == MlDsaVariant::MlDsa44 {
+        return Err(CryptoError::Unsupported);
+    }
     Ok(keygen_from_seed(variant, xi))
 }
 

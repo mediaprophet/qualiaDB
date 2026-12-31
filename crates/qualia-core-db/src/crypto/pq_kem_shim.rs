@@ -307,7 +307,10 @@ pub fn generate_keypair(variant: KemVariant) -> Result<(KemPublicKey, KemSecretK
         }};
     }
     match variant {
+        #[cfg(feature = "pqc-ml-kem-512")]
         KemVariant::MlKem512 => gen_arm!(ml_kem_512, MlKem512),
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        KemVariant::MlKem512 => Err(op_err("ML-KEM-512 requires pqc-ml-kem-512 feature")),
         KemVariant::MlKem768 => gen_arm!(ml_kem_768, MlKem768),
         KemVariant::MlKem1024 => gen_arm!(ml_kem_1024, MlKem1024),
     }
@@ -340,7 +343,10 @@ pub fn keygen_from_seed(
         }};
     }
     match variant {
+        #[cfg(feature = "pqc-ml-kem-512")]
         KemVariant::MlKem512 => seed_arm!(ml_kem_512, MlKem512),
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        KemVariant::MlKem512 => Err(op_err("ML-KEM-512 requires pqc-ml-kem-512 feature")),
         KemVariant::MlKem768 => seed_arm!(ml_kem_768, MlKem768),
         KemVariant::MlKem1024 => seed_arm!(ml_kem_1024, MlKem1024),
     }
@@ -357,7 +363,10 @@ pub fn encapsulate(public_key: &KemPublicKey) -> Result<(KemSharedSecret, KemCip
         }};
     }
     match public_key {
+        #[cfg(feature = "pqc-ml-kem-512")]
         KemPublicKey::MlKem512(pk) => enc_arm!(ml_kem_512, MlKem512, pk),
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        KemPublicKey::MlKem512(_) => Err(op_err("ML-KEM-512 requires pqc-ml-kem-512 feature")),
         KemPublicKey::MlKem768(pk) => enc_arm!(ml_kem_768, MlKem768, pk),
         KemPublicKey::MlKem1024(pk) => enc_arm!(ml_kem_1024, MlKem1024, pk),
     }
@@ -377,7 +386,10 @@ pub fn encapsulate_from_seed(
         }};
     }
     match public_key {
+        #[cfg(feature = "pqc-ml-kem-512")]
         KemPublicKey::MlKem512(pk) => enc_seed_arm!(ml_kem_512, MlKem512, pk),
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        KemPublicKey::MlKem512(_) => Err(op_err("ML-KEM-512 requires pqc-ml-kem-512 feature")),
         KemPublicKey::MlKem768(pk) => enc_seed_arm!(ml_kem_768, MlKem768, pk),
         KemPublicKey::MlKem1024(pk) => enc_seed_arm!(ml_kem_1024, MlKem1024, pk),
     }
@@ -398,7 +410,10 @@ pub fn decapsulate(
         }};
     }
     match (secret_key, ciphertext) {
+        #[cfg(feature = "pqc-ml-kem-512")]
         (KemSecretKey::MlKem512(sk), KemCiphertext::MlKem512(ct)) => dec_arm!(ml_kem_512, sk, ct),
+        #[cfg(not(feature = "pqc-ml-kem-512"))]
+        (KemSecretKey::MlKem512(_), KemCiphertext::MlKem512(_)) => Err(op_err("ML-KEM-512 requires pqc-ml-kem-512 feature")),
         (KemSecretKey::MlKem768(sk), KemCiphertext::MlKem768(ct)) => dec_arm!(ml_kem_768, sk, ct),
         (KemSecretKey::MlKem1024(sk), KemCiphertext::MlKem1024(ct)) => dec_arm!(ml_kem_1024, sk, ct),
         _ => Err(KemError::InvalidVariant),

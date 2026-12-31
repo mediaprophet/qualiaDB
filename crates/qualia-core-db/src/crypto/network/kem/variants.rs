@@ -107,6 +107,7 @@ macro_rules! define_variant_ops {
     };
 }
 
+#[cfg(feature = "pqc-ml-kem-512")]
 define_variant_ops!(
     ml_kem_512,
     ML_KEM_512_PK_LEN,
@@ -123,6 +124,51 @@ define_variant_ops!(
     encaps_det_512,
     decaps_512
 );
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn generate_512() -> Result<([u8; ML_KEM_512_SK_LEN], [u8; ML_KEM_512_PK_LEN]), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn from_seed_512(_d: &[u8; 32], _z: &[u8; 32]) -> ([u8; ML_KEM_512_SK_LEN], [u8; ML_KEM_512_PK_LEN]) {
+    panic!("ML-KEM-512 requires the `pqc-ml-kem-512` Cargo feature");
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn validate_ek_512(_pk: &[u8; ML_KEM_512_PK_LEN]) -> Result<(), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn validate_dk_512(_sk: &[u8; ML_KEM_512_SK_LEN]) -> Result<(), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn validate_ct_512(_ct: &[u8; ML_KEM_512_CT_LEN]) -> Result<(), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn extract_ek_512(_sk: &[u8; ML_KEM_512_SK_LEN]) -> Result<[u8; ML_KEM_512_PK_LEN], CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn encaps_512(_pk: &[u8; ML_KEM_512_PK_LEN]) -> Result<([u8; ML_KEM_SS_LEN], [u8; ML_KEM_512_CT_LEN]), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn encaps_det_512(_pk: &[u8; ML_KEM_512_PK_LEN], _m: &[u8; 32]) -> Result<([u8; ML_KEM_SS_LEN], [u8; ML_KEM_512_CT_LEN]), CryptoError> {
+    Err(CryptoError::Unsupported)
+}
+
+#[cfg(not(feature = "pqc-ml-kem-512"))]
+pub(super) fn decaps_512(_sk: &[u8; ML_KEM_512_SK_LEN], _ct: &[u8; ML_KEM_512_CT_LEN]) -> Result<[u8; ML_KEM_SS_LEN], CryptoError> {
+    Err(CryptoError::Unsupported)
+}
 
 define_variant_ops!(
     ml_kem_768,

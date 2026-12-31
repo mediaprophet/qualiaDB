@@ -1,6 +1,8 @@
 //! FIPS 204 HashML-DSA pre-hash signing and verification (`SHA-256`, `SHA-512`, `SHAKE128`, `SHAKE256`).
 
-use fips204::{Ph, ml_dsa_44, ml_dsa_65, ml_dsa_87};
+#[cfg(feature = "pqc-ml-dsa-44")]
+use fips204::ml_dsa_44;
+use fips204::{Ph, ml_dsa_65, ml_dsa_87};
 use zeroize::Zeroizing;
 
 use super::dispatch;
@@ -10,9 +12,11 @@ use super::variant::{
 };
 use crate::crypto::network::entropy::fill_os;
 use crate::crypto::network::errors::CryptoError;
+#[cfg(feature = "pqc-ml-dsa-44")]
+use crate::crypto::network::types::{ML_DSA_44_PK_LEN, ML_DSA_44_SIG_LEN, ML_DSA_44_SK_LEN};
 use crate::crypto::network::types::{
-    ML_DSA_44_PK_LEN, ML_DSA_44_SIG_LEN, ML_DSA_44_SK_LEN, ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN,
-    ML_DSA_65_SK_LEN, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN, ML_DSA_87_SK_LEN,
+    ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN, ML_DSA_65_SK_LEN, ML_DSA_87_PK_LEN, ML_DSA_87_SIG_LEN,
+    ML_DSA_87_SK_LEN,
 };
 
 const OID_SHA256: [u8; 11] = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
@@ -172,6 +176,7 @@ pub fn hash_sign(
     };
     let mut sig = MlDsaSignature::zeroed(sk.variant());
     match sk.variant() {
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44 => {
             dispatch::sign_hash_os::<ml_dsa_44::PrivateKey, ML_DSA_44_SK_LEN, ML_DSA_44_SIG_LEN>(
                 sk.as_bytes(),
@@ -181,6 +186,8 @@ pub fn hash_sign(
                 sig.as_bytes_mut(),
             )?;
         }
+        #[cfg(not(feature = "pqc-ml-dsa-44"))]
+        MlDsaVariant::MlDsa44 => return Err(CryptoError::Unsupported),
         MlDsaVariant::MlDsa65 => {
             dispatch::sign_hash_os::<ml_dsa_65::PrivateKey, ML_DSA_65_SK_LEN, ML_DSA_65_SIG_LEN>(
                 sk.as_bytes(),
@@ -230,6 +237,7 @@ pub fn hash_sign_with_seed(
     let mut sig = MlDsaSignature::zeroed(sk.variant());
     if let Some(ph) = alg.to_fips204_ph() {
         match sk.variant() {
+            #[cfg(feature = "pqc-ml-dsa-44")]
             MlDsaVariant::MlDsa44 => {
                 dispatch::sign_hash_seed::<
                     ml_dsa_44::PrivateKey,
@@ -237,6 +245,8 @@ pub fn hash_sign_with_seed(
                     ML_DSA_44_SIG_LEN,
                 >(sk.as_bytes(), message, ctx, &ph, rnd, sig.as_bytes_mut())?;
             }
+            #[cfg(not(feature = "pqc-ml-dsa-44"))]
+            MlDsaVariant::MlDsa44 => return Err(CryptoError::Unsupported),
             MlDsaVariant::MlDsa65 => {
                 dispatch::sign_hash_seed::<
                     ml_dsa_65::PrivateKey,
@@ -259,9 +269,12 @@ pub fn hash_sign_with_seed(
     let m_prime_len = format_shake256_m_prime(message, ctx, &mut m_prime);
     let m_prime_slice = &m_prime[..m_prime_len];
     match sk.variant() {
+        #[cfg(feature = "pqc-ml-dsa-44")]
         MlDsaVariant::MlDsa44 => {
             dispatch::sign_shake256_44(sk.as_bytes(), m_prime_slice, rnd, sig.as_bytes_mut())?;
         }
+        #[cfg(not(feature = "pqc-ml-dsa-44"))]
+        MlDsaVariant::MlDsa44 => return Err(CryptoError::Unsupported),
         MlDsaVariant::MlDsa65 => {
             dispatch::sign_shake256_65(sk.as_bytes(), m_prime_slice, rnd, sig.as_bytes_mut())?;
         }
@@ -287,6 +300,7 @@ pub fn hash_verify(
 
     let ok = if let Some(ph) = alg.to_fips204_ph() {
         match pk.variant() {
+            #[cfg(feature = "pqc-ml-dsa-44")]
             MlDsaVariant::MlDsa44 => {
                 dispatch::verify_hash_ph::<
                     ml_dsa_44::PublicKey,
@@ -294,6 +308,8 @@ pub fn hash_verify(
                     ML_DSA_44_SIG_LEN,
                 >(pk.as_bytes(), message, ctx, &ph, sig.as_bytes())?
             }
+            #[cfg(not(feature = "pqc-ml-dsa-44"))]
+            MlDsaVariant::MlDsa44 => return Err(CryptoError::Unsupported),
             MlDsaVariant::MlDsa65 => {
                 dispatch::verify_hash_ph::<
                     ml_dsa_65::PublicKey,
@@ -314,9 +330,12 @@ pub fn hash_verify(
         let m_prime_len = format_shake256_m_prime(message, ctx, &mut m_prime);
         let m_prime_slice = &m_prime[..m_prime_len];
         match pk.variant() {
+            #[cfg(feature = "pqc-ml-dsa-44")]
             MlDsaVariant::MlDsa44 => {
                 dispatch::verify_shake256_44(pk.as_bytes(), m_prime_slice, sig.as_bytes())?
             }
+            #[cfg(not(feature = "pqc-ml-dsa-44"))]
+            MlDsaVariant::MlDsa44 => return Err(CryptoError::Unsupported),
             MlDsaVariant::MlDsa65 => {
                 dispatch::verify_shake256_65(pk.as_bytes(), m_prime_slice, sig.as_bytes())?
             }

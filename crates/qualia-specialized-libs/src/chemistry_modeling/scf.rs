@@ -6,7 +6,7 @@
 //! Implements Direct Inversion in the Iterative Subspace (DIIS) to aggressively accelerate
 //! convergence, strictly bounded within the zero-heap constraints.
 
-use super::super::shared::zero_heap_algebra::ZeroHeapMatrix;
+use crate::shared::zero_heap_algebra::ZeroHeapMatrix;
 
 /// Subspace size for DIIS. Maximum historical Fock/Density/Error vectors kept.
 pub const DIIS_SUBSPACE_SIZE: usize = 8;

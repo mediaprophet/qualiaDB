@@ -321,33 +321,42 @@ mod tests {
 
     #[test]
     fn fips_length_constants_match_upstream_crates() {
-        assert_eq!(ML_KEM_512_PK_LEN, fips203::ml_kem_512::EK_LEN);
-        assert_eq!(ML_KEM_512_SK_LEN, fips203::ml_kem_512::DK_LEN);
-        assert_eq!(ML_KEM_512_CT_LEN, fips203::ml_kem_512::CT_LEN);
+        #[cfg(feature = "pqc-ml-kem-512")]
+        {
+            assert_eq!(ML_KEM_512_PK_LEN, fips203::ml_kem_512::EK_LEN);
+            assert_eq!(ML_KEM_512_SK_LEN, fips203::ml_kem_512::DK_LEN);
+            assert_eq!(ML_KEM_512_CT_LEN, fips203::ml_kem_512::CT_LEN);
+        }
 
-        assert_eq!(ML_DSA_44_PK_LEN, fips204::ml_dsa_44::PK_LEN);
-        assert_eq!(ML_DSA_44_SK_LEN, fips204::ml_dsa_44::SK_LEN);
-        assert_eq!(ML_DSA_44_SIG_LEN, fips204::ml_dsa_44::SIG_LEN);
+        #[cfg(feature = "pqc-ml-dsa-44")]
+        {
+            assert_eq!(ML_DSA_44_PK_LEN, fips204::ml_dsa_44::PK_LEN);
+            assert_eq!(ML_DSA_44_SK_LEN, fips204::ml_dsa_44::SK_LEN);
+            assert_eq!(ML_DSA_44_SIG_LEN, fips204::ml_dsa_44::SIG_LEN);
+        }
 
-        assert_eq!(SLH_DSA_128_PK_LEN, fips205::slh_dsa_sha2_128s::PK_LEN);
-        assert_eq!(SLH_DSA_128_SK_LEN, fips205::slh_dsa_sha2_128s::SK_LEN);
-        assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_sha2_128s::SIG_LEN);
-        assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_sha2_128f::SIG_LEN);
-        assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_shake_128s::SIG_LEN);
-        assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_shake_128f::SIG_LEN);
+        #[cfg(feature = "pqc-slh-dsa")]
+        {
+            assert_eq!(SLH_DSA_128_PK_LEN, fips205::slh_dsa_sha2_128s::PK_LEN);
+            assert_eq!(SLH_DSA_128_SK_LEN, fips205::slh_dsa_sha2_128s::SK_LEN);
+            assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_sha2_128s::SIG_LEN);
+            assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_sha2_128f::SIG_LEN);
+            assert_eq!(SLH_DSA_128S_SIG_LEN, fips205::slh_dsa_shake_128s::SIG_LEN);
+            assert_eq!(SLH_DSA_128F_SIG_LEN, fips205::slh_dsa_shake_128f::SIG_LEN);
 
-        assert_eq!(SLH_DSA_192_PK_LEN, fips205::slh_dsa_sha2_192s::PK_LEN);
-        assert_eq!(SLH_DSA_192_SK_LEN, fips205::slh_dsa_sha2_192s::SK_LEN);
-        assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_sha2_192s::SIG_LEN);
-        assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_sha2_192f::SIG_LEN);
-        assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_shake_192s::SIG_LEN);
-        assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_shake_192f::SIG_LEN);
+            assert_eq!(SLH_DSA_192_PK_LEN, fips205::slh_dsa_sha2_192s::PK_LEN);
+            assert_eq!(SLH_DSA_192_SK_LEN, fips205::slh_dsa_sha2_192s::SK_LEN);
+            assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_sha2_192s::SIG_LEN);
+            assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_sha2_192f::SIG_LEN);
+            assert_eq!(SLH_DSA_192S_SIG_LEN, fips205::slh_dsa_shake_192s::SIG_LEN);
+            assert_eq!(SLH_DSA_192F_SIG_LEN, fips205::slh_dsa_shake_192f::SIG_LEN);
 
-        assert_eq!(SLH_DSA_256_PK_LEN, fips205::slh_dsa_sha2_256s::PK_LEN);
-        assert_eq!(SLH_DSA_256_SK_LEN, fips205::slh_dsa_sha2_256s::SK_LEN);
-        assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_sha2_256s::SIG_LEN);
-        assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_sha2_256f::SIG_LEN);
-        assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_shake_256s::SIG_LEN);
-        assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_shake_256f::SIG_LEN);
+            assert_eq!(SLH_DSA_256_PK_LEN, fips205::slh_dsa_sha2_256s::PK_LEN);
+            assert_eq!(SLH_DSA_256_SK_LEN, fips205::slh_dsa_sha2_256s::SK_LEN);
+            assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_sha2_256s::SIG_LEN);
+            assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_sha2_256f::SIG_LEN);
+            assert_eq!(SLH_DSA_256S_SIG_LEN, fips205::slh_dsa_shake_256s::SIG_LEN);
+            assert_eq!(SLH_DSA_256F_SIG_LEN, fips205::slh_dsa_shake_256f::SIG_LEN);
+        }
     }
 }

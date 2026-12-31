@@ -5,11 +5,12 @@
 pub mod archival;
 #[macro_use]
 pub mod keys;
+#[cfg(feature = "pqc-slh-dsa")]
 mod dispatch;
 pub mod ops;
 pub mod variant;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "pqc-slh-dsa"))]
 mod tests;
 
 pub use archival::{

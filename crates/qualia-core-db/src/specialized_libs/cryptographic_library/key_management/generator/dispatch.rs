@@ -133,11 +133,20 @@ fn generate_legacy_ml_kem_1024() -> Result<Vec<u8>, CryptographicError> {
 
 #[inline(never)]
 fn generate_legacy_ml_kem_512() -> Result<Vec<u8>, CryptographicError> {
-    use fips203::ml_kem_512;
-    use fips203::traits::{KeyGen, SerDes};
-    let (_ek, dk) =
-        ml_kem_512::KG::try_keygen().map_err(|e| CryptographicError::SignatureError(e.to_string()))?;
-    Ok(dk.into_bytes().to_vec())
+    #[cfg(feature = "pqc-ml-kem-512")]
+    {
+        use fips203::ml_kem_512;
+        use fips203::traits::{KeyGen, SerDes};
+        let (_ek, dk) =
+            ml_kem_512::KG::try_keygen().map_err(|e| CryptographicError::SignatureError(e.to_string()))?;
+        Ok(dk.into_bytes().to_vec())
+    }
+    #[cfg(not(feature = "pqc-ml-kem-512"))]
+    {
+        Err(CryptographicError::UnsupportedAlgorithm(
+            "NTRU / ML-KEM-512 requires pqc-ml-kem-512 feature".to_string(),
+        ))
+    }
 }
 
 pub(super) fn derive_public_key_data(private_key: &Key) -> Result<Vec<u8>, CryptographicError> {
@@ -224,16 +233,25 @@ pub(super) fn derive_public_key_data(private_key: &Key) -> Result<Vec<u8>, Crypt
             Ok(private_key.key_data[len_dk_pke..len_dk_pke + ml_kem_1024::EK_LEN].to_vec())
         }
         KeyAlgorithm::NTRU => {
-            use fips203::ml_kem_512;
-            const K: usize = 2;
-            let len_dk_pke = 384 * K;
-            if private_key.key_data.len() != ml_kem_512::DK_LEN {
-                return Err(CryptographicError::InvalidKey(format!(
-                    "NTRU decaps key must be {} bytes",
-                    ml_kem_512::DK_LEN
-                )));
+            #[cfg(feature = "pqc-ml-kem-512")]
+            {
+                use fips203::ml_kem_512;
+                const K: usize = 2;
+                let len_dk_pke = 384 * K;
+                if private_key.key_data.len() != ml_kem_512::DK_LEN {
+                    return Err(CryptographicError::InvalidKey(format!(
+                        "NTRU decaps key must be {} bytes",
+                        ml_kem_512::DK_LEN
+                    )));
+                }
+                Ok(private_key.key_data[len_dk_pke..len_dk_pke + ml_kem_512::EK_LEN].to_vec())
             }
-            Ok(private_key.key_data[len_dk_pke..len_dk_pke + ml_kem_512::EK_LEN].to_vec())
+            #[cfg(not(feature = "pqc-ml-kem-512"))]
+            {
+                Err(CryptographicError::UnsupportedAlgorithm(
+                    "NTRU / ML-KEM-512 requires pqc-ml-kem-512 feature".to_string(),
+                ))
+            }
         }
         KeyAlgorithm::MlKem512 => derive_ml_kem_pk(MlKemVariant::MlKem512, &private_key.key_data),
         KeyAlgorithm::MlKem768 => derive_ml_kem_pk(MlKemVariant::MlKem768, &private_key.key_data),

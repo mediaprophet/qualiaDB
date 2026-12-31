@@ -11,13 +11,12 @@ use vibe::spatial_styling::{
 
 use crate::render::gpu::{CohortDescriptor, COHORT_FLAG_WIND_COUPLED};
 
-use super::wgsl_abi::validate_wgsl_source;
 use super::{
     bin_visibility_tile, match_cohort_descriptors, parse_locked_colorimetric_contract,
     validate_visibility_bin_wgsl, CohortDispatchBatch, CohortMaterialBinding,
-    GeometryPsoRegistry, VertexFormatId, VisibilityBinConfig, VisibilityCohortError,
-    VisibilityPayload, EMPTY_MATERIAL_ID, MAX_PACKED_INSTANCE_ID, MAX_PACKED_MATERIAL_ID,
-    MAX_PACKED_PRIMITIVE_ID, VISIBILITY_BIN_WGSL,
+    CoreVisibilityCohortError, GeometryPsoRegistry, VertexFormatId, VisibilityBinConfig,
+    VisibilityCohortError, VisibilityPayload, EMPTY_MATERIAL_ID, MAX_PACKED_INSTANCE_ID,
+    MAX_PACKED_MATERIAL_ID, MAX_PACKED_PRIMITIVE_ID, VISIBILITY_BIN_WGSL,
 };
 
 #[test]
@@ -31,7 +30,7 @@ fn visibility_payload_abi_and_pack_roundtrip() {
     assert!(VisibilityPayload::EMPTY.is_empty());
     assert!(matches!(
         VisibilityPayload::EMPTY.pack_u64(),
-        Err(VisibilityCohortError::PackOverflow {
+        Err(CoreVisibilityCohortError::PackOverflow {
             field: "material_id",
             value: EMPTY_MATERIAL_ID,
             max: MAX_PACKED_MATERIAL_ID,
@@ -39,24 +38,33 @@ fn visibility_payload_abi_and_pack_roundtrip() {
     ));
     assert!(matches!(
         VisibilityPayload::new(MAX_PACKED_INSTANCE_ID + 1, 0, 0).pack_u64(),
-        Err(VisibilityCohortError::PackOverflow {
+        Err(CoreVisibilityCohortError::PackOverflow {
             field: "instance_id",
             ..
         })
     ));
     assert!(matches!(
         VisibilityPayload::new(0, MAX_PACKED_PRIMITIVE_ID + 1, 0).pack_u64(),
-        Err(VisibilityCohortError::PackOverflow {
+        Err(CoreVisibilityCohortError::PackOverflow {
             field: "primitive_id",
             ..
         })
     ));
     assert!(matches!(
         VisibilityPayload::new(0, 0, MAX_PACKED_MATERIAL_ID + 1).pack_u64(),
-        Err(VisibilityCohortError::PackOverflow {
+        Err(CoreVisibilityCohortError::PackOverflow {
             field: "material_id",
             ..
         })
+    ));
+    let mapped: VisibilityCohortError = VisibilityPayload::EMPTY.pack_u64().unwrap_err().into();
+    assert!(matches!(
+        mapped,
+        VisibilityCohortError::PackOverflow {
+            field: "material_id",
+            value: EMPTY_MATERIAL_ID,
+            max: MAX_PACKED_MATERIAL_ID,
+        }
     ));
 }
 
@@ -79,7 +87,7 @@ fn geometry_pso_registry_is_o_vertex_formats() {
     );
     assert_eq!(
         reg.register_draw(formats[0], EMPTY_MATERIAL_ID),
-        Err(VisibilityCohortError::EmptyMaterialDraw)
+        Err(CoreVisibilityCohortError::EmptyMaterialDraw)
     );
 }
 
@@ -143,18 +151,7 @@ fn bin_visibility_tile_groups_and_rejects_invalid() {
 #[test]
 fn visibility_bin_wgsl_validates_abi_and_rejects_bad_cohorts_or_structs() {
     validate_visibility_bin_wgsl().unwrap();
-    assert!(matches!(
-        validate_wgsl_source("@compute @workgroup_size(1) fn noop() {}"),
-        Err(VisibilityCohortError::MissingShaderStruct { .. })
-    ));
-    let bad_offset = "struct VisibilityPixel { instance_id: u32, primitive_id: u32, @align(16) material_id: u32 } struct CohortDispatchBatch { material_id: u32, pixel_count: u32, workgroups_x: u32, pixel_offset: u32 } struct VisibilityBinParams { image_width: u32, image_height: u32, max_materials: u32, threads_per_workgroup: u32 } @compute @workgroup_size(1) fn noop() {}";
-    assert!(matches!(
-        validate_wgsl_source(bad_offset),
-        Err(VisibilityCohortError::LayoutMismatch {
-            struct_name: "VisibilityPixel",
-            ..
-        })
-    ));
+    // Negative malformed-WGSL tests execute in `etalon-render::visibility_cohorts::tests`.
     #[cfg(not(target_arch = "wasm32"))]
     {
         let module = prism::front::wgsl::parse_str(VISIBILITY_BIN_WGSL).unwrap();

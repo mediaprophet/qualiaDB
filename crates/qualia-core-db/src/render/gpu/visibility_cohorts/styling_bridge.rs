@@ -16,8 +16,10 @@ use vibe::spatial_styling::{
 
 use crate::render::gpu::CohortDescriptor;
 
-use super::core::{match_cohort_descriptors, CohortDispatchBatch};
-use super::{VisibilityCohortError, EMPTY_MATERIAL_ID, MAX_PACKED_MATERIAL_ID};
+use super::{
+    match_cohort_descriptors, CohortDispatchBatch, VisibilityCohortError, EMPTY_MATERIAL_ID,
+    MAX_PACKED_MATERIAL_ID,
+};
 
 /// Validated spatial-styling material record bound to a packed visibility cohort ID.
 #[derive(Clone, Debug, PartialEq)]

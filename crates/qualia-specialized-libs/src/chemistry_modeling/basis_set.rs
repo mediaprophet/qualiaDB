@@ -45,7 +45,7 @@
 //! }
 //! ```
 
-use super::super::category_theory::Object;
+use crate::category_theory::Object;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -1607,7 +1607,7 @@ mod tests {
 
     #[test]
     fn contracted_shell_implements_object() {
-        use super::super::super::category_theory::Object;
+        use crate::category_theory::Object;
         let shell = ContractedShell::new(
             AngularMomentum(1),
             ShellType::Cartesian,

@@ -293,6 +293,16 @@ pub struct ChemistryPerformanceMetrics {
     pub convergence_rate: f64,
 }
 
+/// Boundary types shared between phase-boundary descriptors and MD simulations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum BoundaryType {
+    Periodic,
+    NonPeriodic,
+    SemiPeriodic,
+    Ewald,
+    Boiling,
+}
+
 #[cfg(test)]
 mod constructor_tests {
     use super::*;

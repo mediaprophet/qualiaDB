@@ -4,7 +4,7 @@
 //! using Obara-Saika (OS) / Head-Gordon-Pople (HGP) for low angular momentum
 //! and Rys Quadrature for high angular momentum, enforcing zero heap allocation.
 
-use crate::specialized_libs::shared::zero_heap_algebra::ZeroHeapMatrix;
+use crate::shared::zero_heap_algebra::ZeroHeapMatrix;
 use core::f64::consts::PI;
 
 /// A simple Gaussian-Type Orbital primitive for integral evaluations
@@ -313,7 +313,7 @@ impl IntegralEngine {
             }
 
             // Build and diagonalize symmetric tridiagonal matrix T
-            let mut t_mat = crate::specialized_libs::shared::zero_heap_algebra::ZeroHeapMatrix::<
+            let mut t_mat = crate::shared::zero_heap_algebra::ZeroHeapMatrix::<
                 f64,
                 8,
                 8,
@@ -332,7 +332,7 @@ impl IntegralEngine {
             }
 
             if let Ok((evals, evecs)) =
-                crate::specialized_libs::chemistry_modeling::scf::jacobi_diagonalization(&t_mat)
+                crate::chemistry_modeling::scf::jacobi_diagonalization(&t_mat)
             {
                 for i in 0..n_roots {
                     roots[i] = evals[i];

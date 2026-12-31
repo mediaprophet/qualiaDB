@@ -165,7 +165,7 @@ criterion = "0.8.2"
 crossbeam-channel = "0.5.17"
 csv = "1.4.0"
 dhat = "0.3.3"
-aether = { version = "=0.8.0-alpha.3", git = "https://github.com/mediaprophet/Aether.git", rev = "d0fec304cbf94b0664f1872ac54c01a63dbdf463" }
+aether = { version = "=0.8.0-alpha.3", git = "https://github.com/mediaprophet/Aether.git", rev = "183d0acc005044cf08264153f98f9633bfecbdea" }
 ed25519-dalek = { version = "3.0", default-features = false }
 fast_qr = "0.13.1"
 futures-util = "0.3.34"
