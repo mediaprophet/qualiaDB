@@ -15,12 +15,10 @@ use crate::ui_msdf_text::{
     generate_procedural_msdf_atlas_into, MSDF_ATLAS_HEIGHT, MSDF_ATLAS_WIDTH,
 };
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 /// Embedded `prism`-validated WGSL source for curved vector geometry and MSDF/SDF labels.
 pub const VECTOR_OVERLAY_WGSL: &str = include_str!("vector_overlay.wgsl");
-
-const MAX_CACHED_MSDF_DEVICES: usize = 8;
 
 /// Process-wide cached RGBA8 bytes for the procedural 96-glyph MSDF atlas.
 pub fn cached_msdf_atlas_rgba8() -> &'static [u8] {
@@ -34,23 +32,10 @@ pub fn cached_msdf_atlas_rgba8() -> &'static [u8] {
         .as_slice()
 }
 
-fn get_or_upload_msdf_atlas(
+fn upload_msdf_atlas(
     device: &etalon::Device,
     queue: &etalon::Queue,
 ) -> (etalon::Texture, etalon::TextureView) {
-    static MSDF_GPU_CACHE: OnceLock<
-        Mutex<Vec<(etalon::Device, etalon::Texture, etalon::TextureView)>>,
-    > = OnceLock::new();
-    let cache = MSDF_GPU_CACHE.get_or_init(|| Mutex::new(Vec::new()));
-    if let Ok(mut guard) = cache.lock() {
-        if let Some(pos) = guard.iter().position(|(cached_dev, _, _)| cached_dev == device) {
-            let entry = guard.remove(pos);
-            let result = (entry.1.clone(), entry.2.clone());
-            guard.push(entry);
-            return result;
-        }
-    }
-
     let atlas_rgba8 = cached_msdf_atlas_rgba8();
     let texture = device.create_texture(&etalon::TextureDescriptor {
         label: Some("geo-viewport-procedural-msdf-atlas"),
@@ -86,19 +71,6 @@ fn get_or_upload_msdf_atlas(
         },
     );
     let view = texture.create_view(&etalon::TextureViewDescriptor::default());
-
-    if let Ok(mut guard) = cache.lock() {
-        if let Some(pos) = guard.iter().position(|(cached_dev, _, _)| cached_dev == device) {
-            let entry = guard.remove(pos);
-            let result = (entry.1.clone(), entry.2.clone());
-            guard.push(entry);
-            return result;
-        }
-        if guard.len() >= MAX_CACHED_MSDF_DEVICES {
-            guard.remove(0);
-        }
-        guard.push((device.clone(), texture.clone(), view.clone()));
-    }
     (texture, view)
 }
 
@@ -331,7 +303,7 @@ impl VectorOverlayPipeline {
             cache: None,
         });
 
-        let (sdf_atlas_texture, sdf_atlas_view) = get_or_upload_msdf_atlas(device, queue);
+        let (sdf_atlas_texture, sdf_atlas_view) = upload_msdf_atlas(device, queue);
         let sdf_atlas_sampler = device.create_sampler(&etalon::SamplerDescriptor {
             label: Some("geo-viewport-msdf-linear-sampler"),
             address_mode_u: etalon::AddressMode::ClampToEdge,

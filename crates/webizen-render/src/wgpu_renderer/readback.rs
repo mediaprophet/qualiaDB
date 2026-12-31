@@ -18,6 +18,12 @@ impl<'a> WgpuRenderer<'a> {
         readback_bytes: u64,
         output_bytes: usize,
     ) -> Result<&'r mut super::renderer::ReadbackSlot, String> {
+        if ring.slots[slot_idx]
+            .as_ref()
+            .is_some_and(|slot| slot.pending_rx.is_some())
+        {
+            return Err("webizen-render readback ring full (previous slot still in flight)".into());
+        }
         let needs_alloc = ring.slots[slot_idx]
             .as_ref()
             .is_none_or(|slot| slot.bytes != readback_bytes);
@@ -38,6 +44,7 @@ impl<'a> WgpuRenderer<'a> {
                 bytes: readback_bytes,
                 _reservation: reservation,
                 pending_rx: None,
+                generation: 0,
                 width,
                 height,
                 padded_bytes_per_row,
@@ -45,7 +52,10 @@ impl<'a> WgpuRenderer<'a> {
                 output_bytes,
             });
         }
+        ring.next_generation = ring.next_generation.wrapping_add(1).max(1);
+        let gen = ring.next_generation;
         let slot = ring.slots[slot_idx].as_mut().expect("slot initialized");
+        slot.generation = gen;
         slot.width = width;
         slot.height = height;
         slot.padded_bytes_per_row = padded_bytes_per_row;
@@ -115,6 +125,12 @@ impl<'a> WgpuRenderer<'a> {
             .lock()
             .map_err(|_| "webizen-render readback lock poisoned".to_string())?;
         let slot_idx = ring.next_slot % ring.slots.len();
+        if ring.slots[slot_idx]
+            .as_ref()
+            .is_some_and(|s| s.pending_rx.is_some())
+        {
+            return Err("webizen-render readback ring full (previous slot still in flight)".into());
+        }
         ring.next_slot = (slot_idx + 1) % ring.slots.len();
         let slot = self.ensure_readback_slot(
             &mut ring,
@@ -126,9 +142,6 @@ impl<'a> WgpuRenderer<'a> {
             readback_bytes,
             output_bytes,
         )?;
-        if slot.pending_rx.is_some() {
-            return Err("webizen-render readback ring full (previous slot still in flight)".into());
-        }
 
         let mut encoder = self
             .device

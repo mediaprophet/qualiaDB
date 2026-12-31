@@ -143,6 +143,7 @@ pub(super) struct ReadbackSlot {
     pub(super) _reservation: GraphicsReservation,
     pub(super) pending_rx:
         Option<std::sync::mpsc::Receiver<Result<(), etalon::BufferAsyncError>>>,
+    pub(super) generation: u64,
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) padded_bytes_per_row: u32,
@@ -155,6 +156,7 @@ pub(super) struct ReadbackSlot {
 pub(super) struct ReadbackRing {
     pub(super) slots: [Option<ReadbackSlot>; 2],
     pub(super) next_slot: usize,
+    pub(super) next_generation: u64,
     pub(super) retired_buffers: Vec<ReadbackSlot>,
     pub(super) retired_targets: Vec<(etalon::Texture, Option<GraphicsReservation>)>,
 }
