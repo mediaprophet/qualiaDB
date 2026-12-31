@@ -930,11 +930,11 @@ LIMIT 100</textarea>
         </div>
     </div>
 
-    <!-- --- TAB 7 � BROWSER LLM (integrated from benchmarks.html) --- -->
+    <!-- --- TAB 7 · BROWSER LLM (integrated from benchmarks.html) --- -->
     <div id="tab-llm" class="tab-pane">
         <div class="card rounded-2xl p-6">
             <h2 class="text-xl font-bold mb-1">Browser LLM Benchmarks</h2>
-            <p class="text-white/60 text-sm mb-4">QualiaDB's native WASM + WebGPU LLM (<code class="text-cyan-400">.q42</code> AOT, ~5.9 tok/s on SmolLM2-360M) vs WebLLM / Transformers.js. Loaded on demand � the LLM engine and comparison adapters initialise only when you open this tab.</p>
+            <p class="text-white/60 text-sm mb-4">QualiaDB's native WASM + WebGPU LLM (<code class="text-cyan-400">.q42</code> AOT, ~5.9 tok/s on SmolLM2-360M) vs WebLLM / Transformers.js. Loaded on demand — the LLM engine and comparison adapters initialise only when you open this tab.</p>
             <iframe id="llm-bench-frame" title="Browser LLM Benchmarks"
                     style="width:100%; height:1500px; border:0; border-radius:12px; background:transparent;"
                     allow="cross-origin-isolated"></iframe>
@@ -950,12 +950,12 @@ LIMIT 100</textarea>
 
 <script type="module">
     import { fetchJson, renderPlatformSuite } from './js/benchmark-shared.js';
-    import { Object3DViewer, GraphViewer, runSpatialLive, runGraphLive, runSparqlLive, runSciLive, initializeGraphBenchmarkUi } from './js/benchmark-live.js';
+    import { Object3DViewer, GraphViewer, runSpatialLive, runGraphLive, runSparqlLive, runSciLive, initializeGraphBenchmarkUi } from './js/benchmark-live.js?v=0.0.41.8';
     import { fetchWasmBinary } from './js/wasm-fetch.js?v=0.0.41-wasm-retry1';
     import { runVibeScriptVsV8Live } from './js/vibescript-bench.js';
     import { runGeometryLive, GeometryViewer } from './js/geometry-bench.js';
     import { runGeometryWithTopology } from './js/geometry-parallel-bench.js';
-    import { loadNeuroSymbolicBenchmarks, escapeHtml } from './js/neuro-symbolic-bench-view.js';
+    import { loadNeuroSymbolicBenchmarks, escapeHtml } from './js/neuro-symbolic-bench-view.js?v=0.0.41.8';
 
     // ── Live (real-WASM) Spatial & Graph tabs + interactive viewers ──
     let obj3d = null, graphViz = null, sparqlGraphViz = null, geomViewer = null;
@@ -1031,14 +1031,14 @@ LIMIT 100</textarea>
         const btn = document.getElementById('btn-sci-run');
         const output = document.getElementById('sci-output');
         if (btn) btn.disabled = true;
-        output.textContent = 'Running WASM scientific kernel�';
+        output.textContent = 'Running WASM scientific kernel…';
         try {
             const domain = document.getElementById('sci-domain').value;
             const iterations = parseInt(document.getElementById('sci-iterations').value, 10) || 32;
             const r = await runSciLive({ wasm: window.qualiaWasm, domain, iterations });
             output.textContent =
-                `WASM ${domain} � ${r.iterations} (real kernel, not a simulated ops table)\n` +
-                `elapsed ${r.elapsedMs.toFixed(2)} ms � ${Math.round(r.opsPerSec).toLocaleString()} calls/s\n` +
+                `WASM ${domain} × ${r.iterations} (real kernel, not a simulated ops table)\n` +
+                `elapsed ${r.elapsedMs.toFixed(2)} ms · ${Math.round(r.opsPerSec).toLocaleString()} calls/s\n` +
                 `sample: ${typeof r.sample === 'string' ? r.sample.slice(0, 400) : JSON.stringify(r.sample)}`;
             window.updateMetrics?.(Math.round(r.opsPerSec), r.elapsedMs.toFixed(2), 0, 0);
         } catch (e) {

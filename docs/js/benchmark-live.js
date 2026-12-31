@@ -1781,34 +1781,52 @@ export async function runSciLive({ wasm, domain, iterations }) {
     const t0 = performance.now();
     let sample = null;
     let fn = null;
+    let payload = null;
     switch (domain) {
         case 'clinical':
             fn = wasm.clinical_risk || wasm.compute_framingham_risk_wasm;
-            sample = fn
-                ? fn(JSON.stringify({ age: 65, systolic_bp: 140, smoker: true, sex: 'M' }))
-                : null;
+            payload = {
+                age: 65,
+                sex_male: true,
+                total_cholesterol_mmol: 5.8,
+                hdl_cholesterol_mmol: 1.2,
+                systolic_bp: 140,
+                bp_treated: false,
+                current_smoker: true,
+                diabetic: false,
+            };
             break;
         case 'chem':
             fn = wasm.compute_molecular_descriptors_wasm || wasm.evaluate_lipinski_wasm;
-            sample = fn ? fn(JSON.stringify({ smiles: 'CCO' })) : null;
+            payload = { smiles: 'CCO' };
             break;
         case 'bio':
             fn = wasm.align_sequences_wasm;
-            sample = fn
-                ? fn(JSON.stringify({ query: 'ATCGATCGTTAG', target: 'ATCGATCGAAAG' }))
-                : null;
+            payload = {
+                query: 'ATCGATCGTTAG',
+                target: 'ATCGATCGAAAG',
+                mode: 'nucleotide',
+            };
             break;
         case 'thermo':
             fn = wasm.compute_thermochemistry_wasm;
-            sample = fn ? fn(JSON.stringify({ smiles: 'O' })) : null;
+            payload = {
+                delta_h_j_mol: -285830.0,
+                delta_s_j_mol_k: -163.3,
+                temp_k: 298.15,
+            };
             break;
         case 'ode':
             fn = wasm.cas_evaluate_wasm;
-            sample = fn ? fn(JSON.stringify({ expr: 'x^2', x: 2 })) : null;
+            payload = { expr: 'x^2', x: 2 };
             break;
         case 'dft':
             fn = wasm.compute_thermochemistry_wasm;
-            sample = fn ? fn(JSON.stringify({ smiles: 'O', mode: 'dft' })) : null;
+            payload = {
+                delta_h_j_mol: -75300.0,
+                delta_s_j_mol_k: -44.0,
+                temp_k: 298.15,
+            };
             break;
         default:
             throw new Error(`Unknown science domain: ${domain}`);
@@ -1816,7 +1834,7 @@ export async function runSciLive({ wasm, domain, iterations }) {
     if (!fn) {
         throw new Error(`No WASM export for domain "${domain}" in this build`);
     }
-    const payload = JSON.stringify({ age: 65, systolic_bp: 140, smoker: true, smiles: 'CCO', query: 'ATCG', target: 'ATCG' });
+    sample = fn(payload);
     for (let i = 1; i < n; i++) {
         fn(payload);
     }
