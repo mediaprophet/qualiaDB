@@ -247,5 +247,43 @@ mod tests {
             decode_and_apply_turn(&mut s3, 4, conflict_er, [0.0; 3], [1.0; 3]),
             Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::ConflictingField { .. }))
         ));
+
+        // 7. Repro A: turn < store.current_turn() fails closed even when entity rev > current_turn.
+        let mut s4 = SpatialEntityStore::new();
+        let e3 = sample_entity("urn:entity:t3", RefFrame::WorldSpace, SiUnits9::RADIANCE, 3);
+        apply_turn_mutations(&mut s4, 3, &[EntityMutation::Upsert(e3)]).unwrap();
+        let e5 = sample_entity("urn:entity:t5", RefFrame::WorldSpace, SiUnits9::RADIANCE, 5);
+        assert!(matches!(
+            apply_turn_mutations(&mut s4, 2, &[EntityMutation::Upsert(e5)]),
+            Err(WorkingMemoryError::StaleTurnRevision { current: 3, attempted: 2, .. })
+        ));
+        assert_eq!(s4.current_turn(), 3);
+        assert!(query_entity_state(&s4, e5.subject_hash).is_none());
+
+        // 8. Repro B: empty batch / empty draft at stale turn fails closed.
+        assert!(matches!(
+            apply_turn_mutations(&mut s4, 1, &[]),
+            Err(WorkingMemoryError::StaleTurnRevision { current: 3, attempted: 1, .. })
+        ));
+        assert!(matches!(
+            decode_and_apply_turn(&mut s4, 1, "", [0.0; 3], [1.0; 3]),
+            Err(WorkingMemoryBridgeError::Memory(WorkingMemoryError::StaleTurnRevision { current: 3, attempted: 1, .. }))
+        ));
+
+        // 9. Signed-zero (-0.0 vs +0.0) energy_ratio mismatch rejected bitwise on restore.
+        let mut qz = snapshot_nquins(&s4).unwrap();
+        let mut neg_zero = qz.iter().copied().find(|q| q.predicate == P_WM_ENERGY_RATIO).unwrap();
+        neg_zero.object = pack_float_object(-0.0f32);
+        neg_zero.recalculate_parity();
+        let mut pos_zero = neg_zero;
+        pos_zero.object = pack_float_object(0.0f32);
+        pos_zero.recalculate_parity();
+        qz.retain(|q| q.predicate != P_WM_ENERGY_RATIO);
+        qz.push(pos_zero);
+        qz.push(neg_zero);
+        assert!(matches!(
+            restore_nquins(&qz),
+            Err(WorkingMemoryError::ConflictingField { predicate: P_WM_ENERGY_RATIO, .. })
+        ));
     }
 }

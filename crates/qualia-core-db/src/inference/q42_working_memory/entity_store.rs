@@ -317,6 +317,23 @@ fn set_unique<T: Copy + PartialEq>(
     }
 }
 
+fn set_unique_f32(
+    slot: &mut Option<f32>,
+    val: f32,
+    subject: u64,
+    predicate: u64,
+) -> Result<(), WorkingMemoryError> {
+    match *slot {
+        Some(prev) if prev.to_bits() != val.to_bits() => {
+            Err(WorkingMemoryError::ConflictingField { subject, predicate })
+        }
+        _ => {
+            *slot = Some(val);
+            Ok(())
+        }
+    }
+}
+
 fn decode_float_strict(raw: u64, subject: u64, predicate: u64) -> Result<f32, WorkingMemoryError> {
     if (raw & MSB_FLAG) != 0
         || (raw & INLINE_TAG_MASK) != INLINE_TAG_FLOAT
@@ -342,15 +359,15 @@ impl EntityBuilder {
                     .ok_or(WorkingMemoryError::InvalidEncoding { subject: s, predicate: p })?;
                 set_unique(&mut self.si_unit, u, s, p)
             }
-            P_WM_BMIN_X => set_unique(&mut self.bmin[0], decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_BMIN_Y => set_unique(&mut self.bmin[1], decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_BMIN_Z => set_unique(&mut self.bmin[2], decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_BMAX_X => set_unique(&mut self.bmax[0], decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_BMAX_Y => set_unique(&mut self.bmax[1], decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_BMAX_Z => set_unique(&mut self.bmax[2], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMIN_X => set_unique_f32(&mut self.bmin[0], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMIN_Y => set_unique_f32(&mut self.bmin[1], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMIN_Z => set_unique_f32(&mut self.bmin[2], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMAX_X => set_unique_f32(&mut self.bmax[0], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMAX_Y => set_unique_f32(&mut self.bmax[1], decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_BMAX_Z => set_unique_f32(&mut self.bmax[2], decode_float_strict(q.object, s, p)?, s, p),
             P_WM_MATERIAL_TAG => set_unique(&mut self.material_tag, q.object, s, p),
-            P_WM_ENERGY_RATIO => set_unique(&mut self.energy_ratio, decode_float_strict(q.object, s, p)?, s, p),
-            P_WM_TEMPERATURE_K => set_unique(&mut self.temperature_k, decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_ENERGY_RATIO => set_unique_f32(&mut self.energy_ratio, decode_float_strict(q.object, s, p)?, s, p),
+            P_WM_TEMPERATURE_K => set_unique_f32(&mut self.temperature_k, decode_float_strict(q.object, s, p)?, s, p),
             P_WM_TURN_REV => {
                 if (q.object & MSB_FLAG) != 0 || (q.object & INLINE_TAG_MASK) != INLINE_TAG_INTEGER {
                     return Err(WorkingMemoryError::InvalidEncoding { subject: s, predicate: p });

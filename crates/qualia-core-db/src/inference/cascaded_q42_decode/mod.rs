@@ -458,4 +458,26 @@ fn march_holographic() -> vec4<f32> {
         assert_eq!(&scan_buf[..scan_len], ast_quins.as_slice());
         assert!(scan_buf[..scan_len].iter().all(|q| q.verify_ecc_parity()));
     }
+
+    #[test]
+    fn round3_regressions_duplicate_node_and_bind_keys_fail_closed() {
+        for bad in [
+            "@node n frame=WorldSpace frame=Mars loop_max=16 depth_read=false conserve=true",
+            "@node n unit=W.m-2 unit=bogus_unit loop_max=16 depth_read=false conserve=true",
+            "@node n depth_read=true depth_read=false loop_max=16 conserve=true",
+            "@node n conserve=false conserve=true loop_max=16 depth_read=false",
+            "@node n energy_ratio=99.0 energy_ratio=0.5 loop_max=16 depth_read=false conserve=true",
+            "@node n loop_max=0 loop_max=16 depth_read=false conserve=true",
+            "@bind b src=a dst=c src_frame=WorldSpace src_frame=ViewSpace",
+            "@bind b src=a dst=c frame=WorldSpace src_frame=WorldSpace",
+        ] {
+            assert!(
+                decode_cascaded_strict(bad).is_err(),
+                "expected fail-closed rejection for: {bad}"
+            );
+        }
+        // Single unknown frame token still routes cleanly to UnknownFrame in shacl_repair.
+        let err = decode_cascaded_strict("@node n frame=Mars loop_max=16 depth_read=false conserve=true").unwrap_err();
+        assert!(matches!(err.rejected[0].violations[0], ViolationKind::UnknownFrame { .. }));
+    }
 }

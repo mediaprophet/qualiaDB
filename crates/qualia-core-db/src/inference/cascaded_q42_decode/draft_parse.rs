@@ -341,15 +341,18 @@ fn parse_bool(v: &str) -> Option<bool> {
 
 fn parse_node_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, parts: impl Iterator<Item = &'a str>) {
     let (mut target, mut frame, mut frame_raw, mut frame_aliased) = (None, None, None, false);
-    let (mut unit, mut unit_raw, mut unit_aliased) = (None, None, false);
+    let (mut unit, mut unit_raw, mut unit_aliased, mut seen) = (None, None, false, 0u8);
     let (mut steps, mut loop_max, mut depth_read, mut conserve, mut energy_ratio) = (None, None, None, None, None);
     let mut params = Vec::new();
     for kv in parts {
         let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("malformed '{kv}'")); continue; };
+        let bit = match k { "target" => 1, "frame" => 2, "unit" => 4, "steps" => 8, "loop_max" => 16, "depth_read" => 32, "conserve" => 64, "energy_ratio" => 128, _ => 0 };
+        if bit != 0 && (seen & bit) != 0 { push_err(batch, id, ln, format!("duplicate @node field '{k}'")); continue; }
+        seen |= bit;
         match k {
             "target" => target = Some(v.to_string()),
-            "frame" => { frame_raw = Some(v.to_string()); if let Some((f, a)) = RefFrame::parse_token(v) { frame = Some(f); frame_aliased = a; } }
-            "unit" => { unit_raw = Some(v.to_string()); if let Some((u, a)) = SiUnits9::parse_token(v) { unit = Some(u); unit_aliased = a; } }
+            "frame" => { frame_raw = Some(v.to_string()); match RefFrame::parse_token(v) { Some((f, a)) => { frame = Some(f); frame_aliased = a; } None => { frame = None; frame_aliased = false; } } }
+            "unit" => { unit_raw = Some(v.to_string()); match SiUnits9::parse_token(v) { Some((u, a)) => { unit = Some(u); unit_aliased = a; } None => { unit = None; unit_aliased = false; } } }
             "steps" => match v.parse::<u32>() { Ok(n) => steps = Some(n), Err(_) => push_err(batch, id, ln, format!("bad steps '{v}'")) },
             "loop_max" => match v.parse::<u32>() { Ok(n) => loop_max = Some(n), Err(_) => push_err(batch, id, ln, format!("bad loop_max '{v}'")) },
             "depth_read" => match parse_bool(v) { Some(b) => depth_read = Some(b), None => push_err(batch, id, ln, format!("bad depth_read '{v}'")) },
@@ -358,22 +361,20 @@ fn parse_node_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, part
             other => match v.parse::<f32>() { Ok(f) => params.push((other.to_string(), f)), Err(_) => push_err(batch, id, ln, format!("bad param '{kv}'")) },
         }
     }
-    push_stmt(batch, id, ln, MutationStmt::Node {
-        id: id.to_string(), target, frame, frame_raw, frame_aliased, unit, unit_raw, unit_aliased,
-        steps, loop_max, depth_read, conserve, energy_ratio, params,
-    });
+    push_stmt(batch, id, ln, MutationStmt::Node { id: id.to_string(), target, frame, frame_raw, frame_aliased, unit, unit_raw, unit_aliased, steps, loop_max, depth_read, conserve, energy_ratio, params });
 }
 
 fn parse_bind_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, parts: impl Iterator<Item = &'a str>) {
-    let (mut src, mut dst, mut transform, mut op) = (String::new(), String::new(), None, BindOp::Pass);
+    let (mut src, mut dst, mut transform, mut op, mut seen) = (String::new(), String::new(), None, BindOp::Pass, 0u16);
     let (mut sf, mut sfr, mut sfa, mut df, mut dfr, mut dfa) = (None, None, false, None, None, false);
     let (mut su, mut sur, mut sua, mut du, mut dur, mut dua) = (None, None, false, None, None, false);
     for kv in parts {
         let Some((k, v)) = kv.split_once('=') else { push_err(batch, id, ln, format!("malformed '{kv}'")); continue; };
+        let mask = match k { "src" => 1, "dst" => 2, "transform" => 4, "op" => 8, "src_frame" => 16, "dst_frame" => 32, "frame" => 48, "src_unit" => 64, "dst_unit" => 128, "unit" => 192, _ => 0 };
+        if mask != 0 && (seen & mask) != 0 { push_err(batch, id, ln, format!("duplicate @bind field '{k}'")); continue; }
+        seen |= mask;
         match k {
-            "src" => src = v.to_string(),
-            "dst" => dst = v.to_string(),
-            "transform" => transform = Some(v.to_string()),
+            "src" => src = v.to_string(), "dst" => dst = v.to_string(), "transform" => transform = Some(v.to_string()),
             "op" => match BindOp::parse_token(v) { Some(p) => op = p, None => push_err(batch, id, ln, format!("unknown op '{v}'")) },
             "frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); df = Some(f); sfr = Some(v.to_string()); dfr = Some(v.to_string()); sfa = a; dfa = a; } None => push_err(batch, id, ln, format!("unknown frame '{v}'")) },
             "src_frame" => match RefFrame::parse_token(v) { Some((f, a)) => { sf = Some(f); sfr = Some(v.to_string()); sfa = a; } None => push_err(batch, id, ln, format!("unknown src_frame '{v}'")) },
@@ -386,11 +387,9 @@ fn parse_bind_line<'a>(batch: &mut DraftMutationBatch, id: &str, ln: usize, part
     }
     if src.is_empty() || dst.is_empty() { push_err(batch, id, ln, "@bind requires src and dst".to_string()); return; }
     push_stmt(batch, id, ln, MutationStmt::Bind {
-        id: id.to_string(), src, dst, op,
-        src_frame: sf, src_frame_raw: sfr, src_frame_aliased: sfa,
+        id: id.to_string(), src, dst, op, src_frame: sf, src_frame_raw: sfr, src_frame_aliased: sfa,
         dst_frame: df, dst_frame_raw: dfr, dst_frame_aliased: dfa, transform,
-        src_unit: su, src_unit_raw: sur, src_unit_aliased: sua,
-        dst_unit: du, dst_unit_raw: dur, dst_unit_aliased: dua,
+        src_unit: su, src_unit_raw: sur, src_unit_aliased: sua, dst_unit: du, dst_unit_raw: dur, dst_unit_aliased: dua,
     });
 }
 

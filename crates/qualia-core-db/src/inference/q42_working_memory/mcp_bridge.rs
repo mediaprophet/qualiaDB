@@ -68,6 +68,13 @@ pub fn apply_turn_mutations(
     mutations: &[EntityMutation],
 ) -> Result<TurnCommitReceipt, WorkingMemoryError> {
     let mut staged = store.clone();
+    if turn < staged.current_turn() {
+        return Err(WorkingMemoryError::StaleTurnRevision {
+            subject: 0,
+            current: staged.current_turn(),
+            attempted: turn,
+        });
+    }
     let mut applied_count = 0usize;
 
     for mutation in mutations {
