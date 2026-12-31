@@ -6,8 +6,10 @@
 //! `FrameEncoderBudgetGuard` (`<= 2` command encoders per frame).
 
 use super::super::PortalGpu;
+use super::plenum_holo_pass::PlenumHoloRaymarchGpu;
 use super::post_optics::PostOpticsRuntimeGpu;
 use super::refraction_glass::RefractionGlassGpu;
+use super::tile_emf_ring0::TileEmfRing0Gpu;
 use super::volumetric_fog::VolumetricFogGpu;
 use super::wind_field::WindFieldGpu;
 #[cfg(not(target_arch = "wasm32"))]
@@ -181,6 +183,8 @@ pub(crate) struct Sota16PassesGpu {
     pub(crate) volumetric_fog: Option<VolumetricFogGpu>,
     pub(crate) refraction_glass: Option<RefractionGlassGpu>,
     pub(crate) mip_downsample: Option<MipDownsampleCache>,
+    pub(crate) tile_emf_ring0: Option<TileEmfRing0Gpu>,
+    pub(crate) plenum_holo: Option<PlenumHoloRaymarchGpu>,
     pub(crate) post_optics: PostOpticsRuntimeGpu,
     pub(crate) readback_pool: ReadbackStagingPool,
     pub(crate) encoder_guard: FrameEncoderBudgetGuard,
@@ -215,6 +219,8 @@ impl Sota16PassesGpu {
             volumetric_fog: None,
             refraction_glass: None,
             mip_downsample: None,
+            tile_emf_ring0: None,
+            plenum_holo: None,
             post_optics: PostOpticsRuntimeGpu::new(
                 device, queue, width, height, sdr_format, hdr_format,
             ),

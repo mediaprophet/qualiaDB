@@ -34,25 +34,92 @@ pub fn crc32c(data: &[u8]) -> u32 {
 /// state (also NOT yet final-XOR'd). To get the final checksum, bitwise-NOT
 /// the result (or call [`crc32c`] for the one-shot form).
 #[inline]
-pub fn crc32c_update(mut crc: u32, data: &[u8]) -> u32 {
-    let table = crc32c_table();
-    for &byte in data {
-        let idx = ((crc ^ byte as u32) & 0xFF) as usize;
-        crc = table[idx] ^ (crc >> 8);
+pub fn crc32c_update(crc: u32, data: &[u8]) -> u32 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("sse4.2") {
+            return unsafe { crc32c_update_sse42(crc, data) };
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("crc") {
+            return unsafe { crc32c_update_arm(crc, data) };
+        }
+    }
+    crc32c_update_slicing8(crc, data)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse4.2")]
+unsafe fn crc32c_update_sse42(crc: u32, data: &[u8]) -> u32 {
+    use core::arch::x86_64::{_mm_crc32_u64, _mm_crc32_u8};
+    let mut state = crc as u64;
+    let mut chunks = data.chunks_exact(8);
+    for chunk in &mut chunks {
+        let word = u64::from_le_bytes(chunk.try_into().unwrap());
+        state = _mm_crc32_u64(state, word);
+    }
+    let mut s32 = state as u32;
+    for &b in chunks.remainder() {
+        s32 = _mm_crc32_u8(s32, b);
+    }
+    s32
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "crc")]
+unsafe fn crc32c_update_arm(mut crc: u32, data: &[u8]) -> u32 {
+    use core::arch::aarch64::{__crc32cb, __crc32cd};
+    let mut chunks = data.chunks_exact(8);
+    for chunk in &mut chunks {
+        let word = u64::from_le_bytes(chunk.try_into().unwrap());
+        crc = __crc32cd(crc, word);
+    }
+    for &b in chunks.remainder() {
+        crc = __crc32cb(crc, b);
     }
     crc
 }
 
-fn crc32c_table() -> &'static [u32; 256] {
-    static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let mut t = [0u32; 256];
+fn crc32c_update_slicing8(mut crc: u32, data: &[u8]) -> u32 {
+    let t = crc32c_slicing8_tables();
+    let mut chunks = data.chunks_exact(8);
+    for chunk in &mut chunks {
+        crc ^= u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let hi = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        crc = t[7][(crc & 0xFF) as usize]
+            ^ t[6][((crc >> 8) & 0xFF) as usize]
+            ^ t[5][((crc >> 16) & 0xFF) as usize]
+            ^ t[4][((crc >> 24) & 0xFF) as usize]
+            ^ t[3][(hi & 0xFF) as usize]
+            ^ t[2][((hi >> 8) & 0xFF) as usize]
+            ^ t[1][((hi >> 16) & 0xFF) as usize]
+            ^ t[0][((hi >> 24) & 0xFF) as usize];
+    }
+    for &byte in chunks.remainder() {
+        let idx = ((crc ^ byte as u32) & 0xFF) as usize;
+        crc = t[0][idx] ^ (crc >> 8);
+    }
+    crc
+}
+
+fn crc32c_slicing8_tables() -> &'static [[u32; 256]; 8] {
+    static TABLES: OnceLock<[[u32; 256]; 8]> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let mut t = [[0u32; 256]; 8];
         for i in 0..256 {
-            let mut crc = i as u32;
+            let mut c = i as u32;
             for _ in 0..8 {
-                crc = (crc >> 1) ^ (0x82F6_3B78 & 0u32.wrapping_sub(crc & 1));
+                c = (c >> 1) ^ (0x82F6_3B78 & 0u32.wrapping_sub(c & 1));
             }
-            t[i] = crc;
+            t[0][i] = c;
+        }
+        for i in 0..256 {
+            for k in 1..8 {
+                let prev = t[k - 1][i];
+                t[k][i] = (prev >> 8) ^ t[0][(prev & 0xFF) as usize];
+            }
         }
         t
     })

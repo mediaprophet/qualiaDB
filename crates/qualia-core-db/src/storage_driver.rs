@@ -271,17 +271,28 @@ impl StorageDriver for MmapDriver {
         Ok(mmap.to_vec())
     }
 
-    /// Read the full value then slice `[offset, offset+len)` clamped at end.
+    /// Read only the requested `[offset, offset+len)` slice clamped at EOF without mapping the whole file.
     fn read_range(&self, key: &str, offset: usize, len: usize) -> Result<Vec<u8>, StorageError> {
-        let data = self.read(key)?;
-        let end = (offset + len).min(data.len());
-        if offset > data.len() {
+        use std::io::{Read, Seek, SeekFrom};
+        let path = key_path(&self.root, key);
+        let mut f = std::fs::File::open(&path).map_err(|_| StorageError::NotFound(key.to_string()))?;
+        let file_len = f.metadata().map_err(|e| StorageError::Io(e.to_string()))?.len() as usize;
+        if offset > file_len {
             return Err(StorageError::Io(format!(
-                "offset {offset} past end {}",
-                data.len()
+                "offset {offset} past end {file_len}"
             )));
         }
-        Ok(data[offset..end].to_vec())
+        let end = offset.saturating_add(len).min(file_len);
+        let want = end - offset;
+        if want == 0 {
+            return Ok(Vec::new());
+        }
+        f.seek(SeekFrom::Start(offset as u64))
+            .map_err(|e| StorageError::Io(e.to_string()))?;
+        let mut out = vec![0u8; want];
+        f.read_exact(&mut out)
+            .map_err(|e| StorageError::Io(e.to_string()))?;
+        Ok(out)
     }
 
     /// Remove the key's file; idempotent on absent keys.

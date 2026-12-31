@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Persistent HMC water geometry and depth-owned transparent rendering.
 
 use super::{depth_stencil_state_read_only, PortalGpu};
@@ -35,10 +36,10 @@ struct WaterVertex {
 }
 
 pub(super) struct WaterGpu {
-    pipeline: etalon::RenderPipeline,
-    pipeline_hdr: Option<etalon::RenderPipeline>,
-    pipeline_rev_z: etalon::RenderPipeline,
-    pipeline_hdr_rev_z: Option<etalon::RenderPipeline>,
+    hdr_supported: bool,
+    // [hdr: 0|1][reverse_z: 0|1]
+    pipelines: [[std::sync::OnceLock<etalon::RenderPipeline>; 2]; 2],
+    builder: std::sync::Arc<dyn Fn(bool, bool) -> etalon::RenderPipeline + Send + Sync>,
     uniform_layout: etalon::BindGroupLayout,
     refract_sampler: etalon::Sampler,
     uniform_buf: etalon::Buffer,
@@ -267,63 +268,40 @@ impl WaterGpu {
             label: Some("qualia-water-uniform-bind"),
             layout: &layout,
             entries: &[
-                etalon::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 1,
-                    resource: env_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 2,
-                    resource: dynamics_buf.as_entire_binding(),
-                },
-                etalon::BindGroupEntry {
-                    binding: 3,
-                    resource: etalon::BindingResource::TextureView(&refract_fallback_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 4,
-                    resource: etalon::BindingResource::TextureView(&refract_depth_view),
-                },
-                etalon::BindGroupEntry {
-                    binding: 5,
-                    resource: etalon::BindingResource::Sampler(&refract_sampler),
-                },
+                etalon::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
+                etalon::BindGroupEntry { binding: 1, resource: env_buf.as_entire_binding() },
+                etalon::BindGroupEntry { binding: 2, resource: dynamics_buf.as_entire_binding() },
+                etalon::BindGroupEntry { binding: 3, resource: etalon::BindingResource::TextureView(&refract_fallback_view) },
+                etalon::BindGroupEntry { binding: 4, resource: etalon::BindingResource::TextureView(&refract_depth_view) },
+                etalon::BindGroupEntry { binding: 5, resource: etalon::BindingResource::Sampler(&refract_sampler) },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&etalon::PipelineLayoutDescriptor {
             label: Some("qualia-water-pipeline-layout"),
-            bind_group_layouts: &[
-                Some(mesh_frame_layout),
-                Some(mesh_model_layout),
-                Some(&layout),
-            ],
+            bind_group_layouts: &[Some(mesh_frame_layout), Some(mesh_model_layout), Some(&layout)],
             immediate_size: 0,
         });
         let vertex_layout = etalon::VertexBufferLayout {
             array_stride: std::mem::size_of::<WaterVertex>() as u64,
             step_mode: etalon::VertexStepMode::Vertex,
             attributes: &[
-                etalon::VertexAttribute {
-                    format: etalon::VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: 0,
-                },
-                etalon::VertexAttribute {
-                    format: etalon::VertexFormat::Float32x2,
-                    offset: 12,
-                    shader_location: 1,
-                },
-                etalon::VertexAttribute {
-                    format: etalon::VertexFormat::Float32x2,
-                    offset: 20,
-                    shader_location: 2,
-                },
+                etalon::VertexAttribute { format: etalon::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+                etalon::VertexAttribute { format: etalon::VertexFormat::Float32x2, offset: 12, shader_location: 1 },
+                etalon::VertexAttribute { format: etalon::VertexFormat::Float32x2, offset: 20, shader_location: 2 },
             ],
         };
-        let pipeline = |target_format: etalon::TextureFormat, reverse_z: bool| {
+        let pipe_device = device.clone();
+        let pipe_layout = pipeline_layout;
+        let pipe_shader = shader;
+        let pipe_vertex_layout = vertex_layout;
+        let builder: std::sync::Arc<
+            dyn Fn(bool, bool) -> etalon::RenderPipeline + Send + Sync,
+        > = std::sync::Arc::new(move |hdr: bool, reverse_z: bool| {
+            let target_format = if hdr {
+                etalon::TextureFormat::Rgba16Float
+            } else {
+                format
+            };
             let encode_srgb = if target_format != etalon::TextureFormat::Rgba16Float
                 && !target_format.has_srgb_suffix()
             {
@@ -336,21 +314,22 @@ impl WaterGpu {
             if reverse_z {
                 ds.depth_compare = Some(etalon::CompareFunction::GreaterEqual);
             }
-            device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
-                label: Some(if reverse_z {
-                    "qualia-water-pipeline-rev-z"
-                } else {
-                    "qualia-water-pipeline"
+            pipe_device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
+                label: Some(match (hdr, reverse_z) {
+                    (true, true) => "qualia-water-pipeline-hdr-rev-z",
+                    (true, false) => "qualia-water-pipeline-hdr",
+                    (false, true) => "qualia-water-pipeline-rev-z",
+                    (false, false) => "qualia-water-pipeline",
                 }),
-                layout: Some(&pipeline_layout),
+                layout: Some(&pipe_layout),
                 vertex: etalon::VertexState {
-                    module: &shader,
+                    module: &pipe_shader,
                     entry_point: Some("vertex_main"),
                     compilation_options: Default::default(),
-                    buffers: &[Some(vertex_layout.clone())],
+                    buffers: &[Some(pipe_vertex_layout.clone())],
                 },
                 fragment: Some(etalon::FragmentState {
-                    module: &shader,
+                    module: &pipe_shader,
                     entry_point: Some("fragment_main"),
                     compilation_options: etalon::PipelineCompilationOptions {
                         constants: &frag_constants,
@@ -368,16 +347,21 @@ impl WaterGpu {
                 multiview_mask: None,
                 cache: None,
             })
-        };
-        let pipeline_hdr = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float, false));
-        let pipeline_hdr_rev_z = hdr_supported.then(|| pipeline(etalon::TextureFormat::Rgba16Float, true));
+        });
+        let pipelines: [[std::sync::OnceLock<etalon::RenderPipeline>; 2]; 2] = Default::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = pipelines[0][0].get_or_init(|| (builder)(false, false));
+            if hdr_supported {
+                let _ = pipelines[1][0].get_or_init(|| (builder)(true, false));
+            }
+        }
         let snapshot_pipelines = snapshot_supported
             .then(|| water_snapshot::WaterSnapshotPipelines::new(device, format, hdr_supported));
         Self {
-            pipeline: pipeline(format, false),
-            pipeline_hdr,
-            pipeline_rev_z: pipeline(format, true),
-            pipeline_hdr_rev_z,
+            hdr_supported,
+            pipelines,
+            builder,
             uniform_layout: layout,
             refract_sampler,
             uniform_buf,
@@ -427,12 +411,19 @@ impl WaterGpu {
         self.index_count > 0
     }
 
+    /// Selects the SDR/HDR and standard/Reverse-Z water pipeline lazily.
+    pub(super) fn select_pipeline(&self, hdr: bool, reverse_z: bool) -> &etalon::RenderPipeline {
+        let use_hdr = hdr && self.hdr_supported;
+        self.pipelines[usize::from(use_hdr)][usize::from(reverse_z)]
+            .get_or_init(|| (self.builder)(use_hdr, reverse_z))
+    }
+
     pub(super) fn debug_snapshot(&self) -> serde_json::Value {
         serde_json::json!({
             "has_geometry": self.has_geometry(),
             "index_count": self.index_count,
             "colour_alpha": self.uniform.colour_alpha,
-            "hdr_pipeline": self.pipeline_hdr.is_some(),
+            "hdr_pipeline": self.hdr_supported,
             "vertex_buffer": self.vertex_buf.is_some(),
             "index_buffer": self.index_buf.is_some(),
             "has_real_scene_copy": self.has_real_scene_copy(),

@@ -270,7 +270,7 @@ impl ZnsZoneManager {
         }
 
         // Perform zero-copy write if possible
-        let lba = zone.zone_start_lba + write_position / zone.zone_size * zone.zone_size / 4096;
+        let lba = zone.zone_start_lba + write_position / 4096;
 
         // Schedule write operation
         let operation = ZnsOperation::Write {

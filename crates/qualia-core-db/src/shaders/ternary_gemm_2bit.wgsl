@@ -58,9 +58,23 @@ fn ternary_gemm(@builtin(global_invocation_id) gid: vec3<u32>) {
     let row0 = i * params.n_in;
 
     var acc = 0.0;
-    for (var j = 0u; j < params.n_in; j = j + 1u) {
+    var j = 0u;
+    // Fast path: load each packed u32 word once for 16 consecutive aligned trits.
+    if ((row0 & 15u) == 0u) {
+        let word_end = params.n_in & ~15u;
+        while (j < word_end) {
+            let w = trit_words[(row0 + j) >> 4u];
+            for (var s = 0u; s < 16u; s = s + 1u) {
+                let code = (w >> (s * 2u)) & 3u;
+                acc = acc + (f32(code == 1u) - f32(code == 2u)) * activations[in_base + j + s];
+            }
+            j = j + 16u;
+        }
+    }
+    while (j < params.n_in) {
         // single FMA, identical across the warp
         acc = acc + trit_f32(row0 + j) * activations[in_base + j];
+        j = j + 1u;
     }
 
     ternary_output[m * out_stride + i] = params.scale * acc;

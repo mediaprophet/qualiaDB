@@ -91,6 +91,20 @@ impl WriteAheadLog {
         Ok(())
     }
 
+    /// Group-commits a batch of NQuins with a single buffered write and `sync_data()`.
+    pub fn append_mutations_batch(&mut self, quins: &[NQuin]) -> std::io::Result<()> {
+        if quins.is_empty() {
+            return Ok(());
+        }
+        let mut buf = Vec::with_capacity(quins.len() * std::mem::size_of::<NQuin>());
+        for q in quins {
+            buf.extend_from_slice(quin_as_bytes(q));
+        }
+        self.file.write_all(&buf)?;
+        self.file.sync_data()?;
+        Ok(())
+    }
+
     /// Append with volatile field scrub after durable sync (wipes transient reasoning state).
     pub fn append_mutation_volatile(&mut self, quin: &mut NQuin) -> std::io::Result<()> {
         self.file.write_all(quin_as_bytes(quin))?;
@@ -99,20 +113,37 @@ impl WriteAheadLog {
         Ok(())
     }
 
-    /// Reconstructs uncommitted NQuins from the WAL (skips the 32-byte header).
+    /// Reconstructs uncommitted NQuins from the WAL (skips the 32-byte header)
+    /// using fixed-size streaming reads instead of buffering the entire file.
     pub fn recover(&mut self) -> std::io::Result<Vec<NQuin>> {
+        let file_len = self.file.seek(SeekFrom::End(0))?;
+        if file_len <= WAL_HEADER_SIZE {
+            return Ok(Vec::new());
+        }
+        let payload_len = (file_len - WAL_HEADER_SIZE) as usize;
         self.file.seek(SeekFrom::Start(WAL_HEADER_SIZE))?;
 
-        let mut buffer = Vec::new();
-        self.file.read_to_end(&mut buffer)?;
-
         let quin_size = std::mem::size_of::<NQuin>();
-        let mut recovered = Vec::with_capacity(buffer.len() / quin_size);
+        let mut recovered = Vec::with_capacity(payload_len / quin_size);
+        let mut buf = vec![0u8; quin_size * 1024];
+        let mut carry = 0usize;
 
-        // Only read complete 48-byte chunks — partial chunks mean a mid-write crash; discard.
-        for chunk in buffer.chunks_exact(quin_size) {
-            let quin: NQuin = unsafe { std::ptr::read_unaligned(chunk.as_ptr() as *const NQuin) };
-            recovered.push(quin);
+        loop {
+            let n = self.file.read(&mut buf[carry..])?;
+            if n == 0 {
+                break;
+            }
+            let total = carry + n;
+            let complete = total / quin_size;
+            let consumed = complete * quin_size;
+            for chunk in buf[..consumed].chunks_exact(quin_size) {
+                let quin: NQuin = unsafe { std::ptr::read_unaligned(chunk.as_ptr() as *const NQuin) };
+                recovered.push(quin);
+            }
+            carry = total - consumed;
+            if carry > 0 {
+                buf.copy_within(consumed..total, 0);
+            }
         }
 
         Ok(recovered)

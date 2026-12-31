@@ -13,10 +13,11 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 wasm-bindgen = { workspace = true }
 vibe = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
-serde-wasm-bindgen = { workspace = true }
 serde_json = { workspace = true }
 js-sys = { workspace = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+serde = { workspace = true, features = ["derive"] }
+
 [package.metadata.wasm-pack.profile.release]
-wasm-opt = false
+wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]

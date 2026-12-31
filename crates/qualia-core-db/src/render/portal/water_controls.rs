@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Browser/WASM bindings for the Etalon `water.wgsl` hydrodynamics, CASE-2
 //! bio-geo-optics, EMF dispersion/Stokes polarization, river obstacles, and
 //! dynamic entity wake controls on `QualiaPortal`.
@@ -276,8 +277,27 @@ impl QualiaPortal {
             &self.graphics.temporal_execution_count().into(),
         );
         let _ = Reflect::set(&obj, &"wide_gamut_rec2020_agx".into(), &exposure_agx.into());
+        let prism_webgl2_compiled = self
+            .anatomy_webgl2
+            .as_ref()
+            .is_some_and(AnatomyWebGl2::prism_webgl2_compiled);
+        let tile_emf_active = self
+            .gpu
+            .as_ref()
+            .is_some_and(|g| g.is_tile_emf_ring0_active());
+        let plenum_holo_active = self
+            .gpu
+            .as_ref()
+            .is_some_and(|g| g.is_plenum_holo_active());
         let _ = Reflect::set(&obj, &"webgl2_es300_active".into(), &is_webgl2.into());
         let _ = Reflect::set(&obj, &"webgl2_es300_certified".into(), &true.into());
+        let _ = Reflect::set(
+            &obj,
+            &"prism_webgl2_compiled".into(),
+            &prism_webgl2_compiled.into(),
+        );
+        let _ = Reflect::set(&obj, &"etalon_tile_emf_v1_1_wgsl".into(), &tile_emf_active.into());
+        let _ = Reflect::set(&obj, &"plenum_holo_raymarch_wgsl".into(), &plenum_holo_active.into());
         let _ = Reflect::set(&obj, &"emf_sink_mode".into(), &JsValue::from_str(sink_mode));
         obj.into()
     }

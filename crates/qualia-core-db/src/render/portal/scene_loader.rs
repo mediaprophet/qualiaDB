@@ -77,6 +77,10 @@ impl QualiaPortal {
                                 actor.gpu_joint_offset as usize, total_skl2_joints, actor.skin_motors(),
                             ) { staged_skl2 = true; }
                             if !actor.morph_weights().is_empty() { gpu.set_morph_weights(actor.morph_weights()); }
+                        } else if let Some(rig) = self.slot_residency.slot_skl1_rig(id) {
+                            if let Ok(pal) = rig.evaluate_skin_palette(0, self.slot_residency.slot_skeletal_time(id).unwrap_or(0.0)) {
+                                if gpu.stage_rig_motor_palette_slice_f64(rig.gpu_joint_offset as usize, total_skl2_joints, &pal) { staged_skl2 = true; }
+                            }
                         }
                         uploaded_gpu = true;
                         cleaned.push(id.clone());
@@ -101,6 +105,10 @@ impl QualiaPortal {
                             if gl.stage_skl2_bone_palette_slice_f64(
                                 actor.gpu_joint_offset as usize, total_skl2_joints, actor.skin_motors(),
                             ) { staged_skl2 = true; }
+                        } else if let Some(rig) = self.slot_residency.slot_skl1_rig(id) {
+                            if let Ok(pal) = rig.evaluate_skin_palette(0, self.slot_residency.slot_skeletal_time(id).unwrap_or(0.0)) {
+                                if gl.stage_skl2_bone_palette_slice_f64(rig.gpu_joint_offset as usize, total_skl2_joints, &pal) { staged_skl2 = true; }
+                            }
                         }
                         uploaded_gl = true;
                         cleaned.push(id.clone());

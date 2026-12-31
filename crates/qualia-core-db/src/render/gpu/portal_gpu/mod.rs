@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Decomposed portal GPU lifecycle, pass dispatch, and execution submodules.
 
 pub(super) mod anvil_profile;
@@ -19,7 +20,7 @@ mod indirect_slab_hzb;
 mod indirect_slab_pipelines;
 mod indirect_slab_record;
 pub(super) mod init;
-mod init_pipelines;
+pub(super) mod init_pipelines;
 mod init_resources;
 pub(super) mod lighting_passes;
 pub(super) mod material_variants;
@@ -35,6 +36,7 @@ pub(super) mod msaa_foliage;
 pub(super) mod picking;
 pub(super) mod post_optics;
 pub(super) mod pso_cache;
+pub(super) mod plenum_holo_pass;
 pub(super) mod readback;
 pub(super) mod refraction_glass;
 mod refraction_glass_pipelines;
@@ -45,6 +47,7 @@ mod render_frame_sdr;
 mod section_plane;
 pub(super) mod settings;
 pub(super) mod skinning;
+pub(super) mod skinning_plan;
 pub(super) mod slot_buffers;
 pub(super) mod sota16_bundle;
 pub(super) mod svt;
@@ -55,6 +58,7 @@ pub(super) mod terrain;
 pub(super) mod terrain_rvt;
 mod terrain_textures;
 pub(super) mod thermal_emf;
+pub(super) mod tile_emf_ring0;
 pub(super) mod uniforms;
 pub(super) mod verification;
 pub(super) mod volumetric_fog;

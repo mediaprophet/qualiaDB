@@ -155,16 +155,13 @@ impl PortalGpu {
             .post_optics
             .apply_anvil_output_mode(actual.output_adaptation_mode, actual.rig_locked_exposure);
         if let Some(bloom) = self.bloom.as_mut() {
-            bloom.bloom_strength = if actual.multi_display_seam_safe {
-                0.0
+            if actual.multi_display_seam_safe {
+                bloom.bloom_strength = 0.0;
+                bloom.dither_strength = 0.0;
             } else {
-                etalon_render::bloom::BLOOM_STRENGTH
-            };
-            bloom.dither_strength = if actual.multi_display_seam_safe {
-                0.0
-            } else {
-                etalon_render::bloom::DEFAULT_BLOOM_DITHER_STRENGTH
-            };
+                bloom.bloom_strength = bloom.bloom_strength.min(0.18);
+                bloom.dither_strength = etalon_render::bloom::DEFAULT_BLOOM_DITHER_STRENGTH;
+            }
         }
         self.water
             .set_seam_safe_refraction_disabled(actual.multi_display_seam_safe);

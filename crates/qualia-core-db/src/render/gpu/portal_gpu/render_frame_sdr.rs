@@ -135,6 +135,15 @@ impl PortalGpu {
                     ),
                 );
             }
+            if !aov_bypass && !emulated_storage_backend {
+                if let Some(holo) = self.sota16.plenum_holo.as_ref() {
+                    let (eye, _f, _u, _t) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+                    let vp = self.active_camera_uniform(false).view_projection;
+                    if holo.record(&self.queue, &mut pass, vp, eye, self.camera.sun_dir, false, rev_z) {
+                        trace_counts.holographic_drew = true;
+                    }
+                }
+            }
             if let Some(slab) = self.indirect_slab.as_ref() {
                 let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, false, rev_z);
                 trace_counts.slab_opaque_draws =
@@ -339,7 +348,23 @@ impl PortalGpu {
                     false,
                     self.camera_ext.reverse_z_infinite,
                 );
-                trace_counts.holographic_drew = self.record_holographic(&mut pass, false);
+                trace_counts.holographic_drew =
+                    self.record_holographic(&mut pass, false) || trace_counts.holographic_drew;
+                if let Some(tile_emf) = self.sota16.tile_emf_ring0.as_ref() {
+                    let (eye, _f, _u, _t) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+                    let vp = self.active_camera_uniform(false).view_projection;
+                    let _ = tile_emf.record(
+                        &self.queue,
+                        &mut pass,
+                        vp,
+                        eye,
+                        self.camera.sun_dir,
+                        self.camera.sun_intensity,
+                        time,
+                        false,
+                        self.camera_ext.reverse_z_infinite,
+                    );
+                }
                 if self.tensor_projection_enabled {
                     if let (Some(tensor_bind), count) =
                         (self.projector_tensor_bind.as_ref(), self.tensor_node_count)

@@ -71,6 +71,24 @@ pub fn validate_shacl_property(
     constraints: &[ShaclConstraint],
 ) -> bool {
     let mut matching_count = 0;
+    let needs_deontic = constraints.iter().any(|c| {
+        matches!(
+            c,
+            ShaclConstraint::DeonticObligate
+                | ShaclConstraint::DeonticPermit
+                | ShaclConstraint::DeonticForbid
+        )
+    });
+    let mut deontic_verdicts = [DeonticVerdict::default(); 32];
+    let deontic_count = if needs_deontic {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as u32)
+            .unwrap_or(0);
+        evaluate_deontic_contract(quins, now, &mut deontic_verdicts).unwrap_or(0)
+    } else {
+        0
+    };
 
     for quin in quins {
         if quin.subject == target_subject && quin.predicate == target_property {
@@ -116,17 +134,17 @@ pub fn validate_shacl_property(
                         }
                     }
                     ShaclConstraint::DeonticObligate => {
-                        if !deontic_quin_matches(quins, quin, OP_OBLIGATE, DeonticStatus::Active) {
+                        if !deontic_verdict_matches(&deontic_verdicts[..deontic_count], quin, OP_OBLIGATE, DeonticStatus::Active) {
                             return false;
                         }
                     }
                     ShaclConstraint::DeonticPermit => {
-                        if !deontic_quin_matches(quins, quin, OP_PERMIT, DeonticStatus::Active) {
+                        if !deontic_verdict_matches(&deontic_verdicts[..deontic_count], quin, OP_PERMIT, DeonticStatus::Active) {
                             return false;
                         }
                     }
                     ShaclConstraint::DeonticForbid => {
-                        if deontic_quin_matches(quins, quin, OP_FORBID, DeonticStatus::Active) {
+                        if deontic_verdict_matches(&deontic_verdicts[..deontic_count], quin, OP_FORBID, DeonticStatus::Active) {
                             return false;
                         }
                     }
@@ -210,19 +228,13 @@ fn deontic_not_expired(quin: &NQuin, now_unix: u32) -> bool {
     expiry == 0 || now_unix <= expiry
 }
 
-fn deontic_quin_matches(
-    quins: &[NQuin],
+fn deontic_verdict_matches(
+    verdicts: &[DeonticVerdict],
     focus: &NQuin,
     expected_opcode: u8,
     required_status: DeonticStatus,
 ) -> bool {
-    let mut verdicts = [DeonticVerdict::default(); 32];
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as u32)
-        .unwrap_or(0);
-    let count = evaluate_deontic_contract(quins, now, &mut verdicts).unwrap_or(0);
-    for verdict in &verdicts[..count] {
+    for verdict in verdicts {
         if verdict.norm.subject == focus.subject
             && verdict.norm.predicate == focus.predicate
             && verdict.norm.object == focus.object

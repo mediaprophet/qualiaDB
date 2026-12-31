@@ -36,6 +36,7 @@ pub(crate) struct HmcTextureStreamState {
     pub(super) asset_bytes: Vec<u8>,
     pub(super) entries: Vec<HmcTextureStreamEntry>,
     pub(super) generation: u64,
+    pub(super) state_fingerprint: u64,
 }
 
 /// One member of the next texture working set. The request list is authoritative: entries not
@@ -212,15 +213,19 @@ pub fn request_texture_stream(
     })
 }
 
-fn stream_state_fingerprint(state: &HmcTextureStreamState) -> u64 {
+pub(super) fn compute_stream_state_fingerprint(
+    bundle_bytes: &[u8],
+    asset_bytes: &[u8],
+    entries: &[HmcTextureStreamEntry],
+) -> u64 {
     // This is an identity stamp, not a security digest. It prevents a plan from asset A from
     // being applied to a newly loaded asset B whose lifecycle generation also starts at zero.
     let mut fingerprint = 0xcbf29ce484222325u64;
-    for byte in state.bundle_bytes.iter().chain(&state.asset_bytes) {
+    for byte in bundle_bytes.iter().chain(asset_bytes) {
         fingerprint ^= u64::from(*byte);
         fingerprint = fingerprint.wrapping_mul(0x100000001b3);
     }
-    for entry in &state.entries {
+    for entry in entries {
         fingerprint ^= entry.semantic_id;
         fingerprint = fingerprint.wrapping_mul(0x100000001b3);
         for byte in entry.digest {
@@ -229,6 +234,10 @@ fn stream_state_fingerprint(state: &HmcTextureStreamState) -> u64 {
         }
     }
     fingerprint
+}
+
+fn stream_state_fingerprint(state: &HmcTextureStreamState) -> u64 {
+    state.state_fingerprint
 }
 
 fn mip_is_supported(entry: HmcTextureStreamEntry, mip_level: u8) -> bool {
@@ -755,14 +764,18 @@ mod tests {
             asset_bytes: vec![2],
             entries: vec![entry],
             generation: 0,
+            state_fingerprint: compute_stream_state_fingerprint(&[1], &[2], &[entry]),
         };
-        let mut second = HmcTextureStreamState {
+        let mut second_asset = first.asset_bytes.clone();
+        second_asset[0] = 3;
+        let second_fp = compute_stream_state_fingerprint(&first.bundle_bytes, &second_asset, &first.entries);
+        let second = HmcTextureStreamState {
             bundle_bytes: first.bundle_bytes.clone(),
-            asset_bytes: first.asset_bytes.clone(),
+            asset_bytes: second_asset,
             entries: first.entries.clone(),
             generation: 0,
+            state_fingerprint: second_fp,
         };
-        second.asset_bytes[0] = 3;
         assert_ne!(stream_state_fingerprint(&first), stream_state_fingerprint(&second));
     }
 }

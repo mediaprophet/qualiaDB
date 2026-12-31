@@ -408,6 +408,11 @@ fn resolve_map<'a>(
     if let Some(view) = super::texture_residency::resident_view(resident_textures, digest, color_space, mip_semantic) {
         return Ok(view);
     }
+    if let Some(view) = resident_textures.iter().find_map(|(id, res)| {
+        (id.source_digest == *digest && id.color_space == color_space).then_some(&res.view)
+    }) {
+        return Ok(view);
+    }
     let hex_digest = etalon_render::verification_telemetry::hex_digest(digest);
     fallback_counters.record_neutral_texture_fallback(hex_digest.clone());
     if super::strict_no_fallback_enabled() {

@@ -18,6 +18,43 @@ use crate::gpu_context::{global_vram_ledger, VramReservation, VramResourceClass}
 use crate::render::instance_culling::GpuInstanceRecord;
 use crate::render::skeletal::GpuSkinMorphVertex;
 
+/// Bounded CPU triangle/instance snapshot cached per resident slot for DDGI SAH BVH builds.
+pub(super) struct SlotBvhSource {
+    pub(super) positions: Vec<[f32; 3]>,
+    pub(super) indices: Vec<u32>,
+    pub(super) draws: Vec<(u32, u32, MaterialRecord)>,
+    pub(super) instance_matrices: Vec<[[f32; 4]; 4]>,
+    pub(super) culled_empty: bool,
+}
+
+impl SlotBvhSource {
+    fn from_mesh(
+        positions: &[[f32; 3]],
+        indices: &[u32],
+        materials: &[MaterialRecord],
+        ranges: &[SubmeshRange],
+    ) -> Self {
+        let mut draws = Vec::new();
+        for r in ranges {
+            let mat = materials
+                .iter()
+                .find(|m| m.id == r.material_id)
+                .copied()
+                .unwrap_or_else(MaterialRecord::legacy_default);
+            if mat.opacity_mode != OpacityMode::Blend {
+                draws.push((r.first_index, r.index_count, mat));
+            }
+        }
+        Self {
+            positions: positions.to_vec(),
+            indices: indices.to_vec(),
+            draws,
+            instance_matrices: Vec::new(),
+            culled_empty: false,
+        }
+    }
+}
+
 /// Independent GPU resource bundle owned by one resident asset slot.
 pub(super) struct ResidentSlotGpuMesh {
     pub(super) generation: u64,
@@ -25,6 +62,7 @@ pub(super) struct ResidentSlotGpuMesh {
     pub(super) material_gpu: MaterialGpu,
     pub(super) webgl2_material_bgs: Option<super::super::material_webgl2::WebGl2MaterialGpuSet>,
     pub(super) instances: GpuInstanceStream,
+    pub(super) bvh_source: SlotBvhSource,
     pub(super) resident_bytes: u64,
     pub(super) instance_bytes: u64,
     pub(super) lod_level: u8,
@@ -163,22 +201,27 @@ impl PortalGpu {
         } else {
             None
         };
+        let bvh_source = SlotBvhSource::from_mesh(positions, indices, &sorted_mats, range_slice);
         let table = &mut self.skinning.slot_buffers;
-        let (generation, instances, instance_bytes) = if let Some(prev) = table.slots.remove(id) {
+        let (generation, instances, instance_bytes, prev_inst_mats, prev_culled) = if let Some(prev) = table.slots.remove(id) {
             table.total_resident_bytes = table.total_resident_bytes.saturating_sub(prev.resident_bytes.saturating_add(prev.instance_bytes));
-            (prev.generation.saturating_add(1), prev.instances, prev.instance_bytes)
+            (prev.generation.saturating_add(1), prev.instances, prev.instance_bytes, prev.bvh_source.instance_matrices, prev.bvh_source.culled_empty)
         } else {
             let inst = GpuInstanceStream::new(&self.device, &self.mesh_instance_layout)
                 .map_err(|e| format!("slot instance stream init failed: {e:?}"))?;
-            (1, inst, std::mem::size_of::<GpuInstanceRecord>() as u64)
+            (1, inst, std::mem::size_of::<GpuInstanceRecord>() as u64, Vec::new(), false)
         };
+        let mut bvh_source = bvh_source;
+        bvh_source.instance_matrices = prev_inst_mats;
+        bvh_source.culled_empty = prev_culled;
         table.total_resident_bytes = table.total_resident_bytes.saturating_add(geom_bytes.saturating_add(instance_bytes));
         table.slots.insert(id.to_string(), ResidentSlotGpuMesh {
-            generation, buffers, material_gpu, webgl2_material_bgs, instances, resident_bytes: geom_bytes, instance_bytes, lod_level,
+            generation, buffers, material_gpu, webgl2_material_bgs, instances, bvh_source, resident_bytes: geom_bytes, instance_bytes, lod_level,
         });
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
+        self.gi_ddgi.mark_bvh_dirty();
         Ok(generation)
     }
 
@@ -201,9 +244,12 @@ impl PortalGpu {
         ).map_err(|e| format!("slot instance buffer update failed: {e:?}"))?;
         table.total_resident_bytes = table.total_resident_bytes.saturating_sub(slot.instance_bytes).saturating_add(new_inst_bytes);
         slot.instance_bytes = new_inst_bytes;
+        slot.bvh_source.instance_matrices = records.iter().map(|r| r.world_from_local).collect();
+        slot.bvh_source.culled_empty = false;
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
+        self.gi_ddgi.mark_bvh_dirty();
         Ok(slot.instances.count())
     }
 
@@ -227,8 +273,11 @@ impl PortalGpu {
             .map_err(|e| format!("slot instance cull update failed: {e:?}"))?;
         table.total_resident_bytes = table.total_resident_bytes.saturating_sub(slot.instance_bytes);
         slot.instance_bytes = 0;
+        slot.bvh_source.instance_matrices.clear();
+        slot.bvh_source.culled_empty = true;
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
+        self.gi_ddgi.mark_bvh_dirty();
         Ok(0)
     }
 
@@ -243,6 +292,7 @@ impl PortalGpu {
         self.shadow_map_dirty = true;
         self.local_shadow_dirty = true;
         self.ao_history_valid = false;
+        self.gi_ddgi.mark_bvh_dirty();
         freed
     }
 

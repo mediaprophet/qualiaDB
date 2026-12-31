@@ -601,7 +601,7 @@ pub struct PortalGpu {
     _frame_target_reservation: crate::gpu_context::VramReservation<'static>,
     _fixed_buffer_reservation: crate::gpu_context::VramReservation<'static>,
     picking_pipeline: etalon::RenderPipeline,
-    mesh_picking_pipeline: etalon::RenderPipeline,
+    mesh_picking_pipeline: portal_gpu::init_pipelines::LazyMeshPickingPipeline,
     pick_readback: etalon_render::picking_readback::PickingReadback<
         crate::gpu_context::VramReservation<'static>,
     >,

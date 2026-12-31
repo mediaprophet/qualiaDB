@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Semantic draw adaptation for canonical GPU picking ownership.
 use super::super::{picking, PortalGpu};
 use crate::render::portal_load_10d::{PickSurfaceRegion, SemanticSurfacePick};
@@ -235,7 +236,7 @@ impl PortalGpu {
                 }
 
                 if let Some(mesh) = self.mesh.as_ref().filter(|_| mesh_count > 0) {
-                    pass.set_pipeline(&self.mesh_picking_pipeline);
+                    pass.set_pipeline(self.mesh_picking_pipeline.get());
                     pass.set_bind_group(0, &self.mesh_frame_bind, &[]);
                     pass.set_bind_group(1, &self.mesh_model_bind, &[]);
                     pass.set_bind_group(3, self.visible_mesh_instances.bind_group(), &[]);

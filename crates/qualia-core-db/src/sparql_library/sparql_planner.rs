@@ -253,7 +253,7 @@ impl QueryPlanner {
                 0, // Cardinality unknown
             )?
         } else {
-            root_op
+            group_op
         };
 
         // Apply DISTINCT / REDUCED — dedup the projected solutions. (Previously
@@ -574,5 +574,30 @@ mod tests {
         let op_id = QueryPlanner::plan_pattern(pattern_id, &ctx, &mut plan).unwrap();
         assert_eq!(op_id, 0);
         assert_eq!(plan.operator_count, 1);
+    }
+
+    #[test]
+    fn test_select_star_with_group_by_retains_group_operator() {
+        let mut ctx = SparqlQueryContext::new();
+        let pat_id = ctx
+            .alloc_pattern(Pattern::Triple {
+                subject: 1,
+                predicate: 2,
+                object: 3,
+            })
+            .unwrap();
+        let mut select = SelectQuery::default();
+        select.root_pattern = pat_id;
+        select.var_count = 0;
+        select.group_by[0] = 1;
+        select.group_by_count = 1;
+
+        let plan = QueryPlanner::plan_select(&select, &ctx).unwrap();
+        let root = &plan.operators[plan.root_operator as usize];
+        assert!(
+            matches!(root.operator_type, PhysicalOperatorType::GroupBy { .. }),
+            "expected SELECT * with GROUP BY to keep GroupBy at root, got {:?}",
+            root.operator_type
+        );
     }
 }

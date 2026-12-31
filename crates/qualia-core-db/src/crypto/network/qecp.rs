@@ -202,8 +202,8 @@ pub fn verify_qecp87(
     if ed_vk.is_weak() {
         return Err(CryptoError::Unauthorized);
     }
-    mldsa87::verify(&public.mldsa87_pk, message, context, &proof.mldsa87_sig)?;
     verify_with_context(&public.ed25519_pk, message, context, &proof.ed25519_sig)?;
+    mldsa87::verify(&public.mldsa87_pk, message, context, &proof.mldsa87_sig)?;
     Ok(())
 }
 

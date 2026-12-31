@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! `.10d` v2 manifold identity and typed-field manifest codec.
 //!
 //! The `MID2` section is integrated with the v2 outer `.10d` section table and
@@ -73,10 +74,12 @@ pub const SIGNED_DISTANCE_BRICK_TAG: [u8; 4] = *b"SDFB";
 pub const FIELD_KIND_PARTICLE_SET: u16 = 0x0308;
 /// Additional field slots reserved for the morphism expansion.
 pub const RESERVED_EXPANSION_FIELD_KINDS: [u16; 2] = [0x0309, 0x030A];
+/// Texture variant hints (`TXVR`, 32 bytes per bound texture slot).
+pub const FIELD_KIND_TEXTURE_VARIANT_HINTS: u16 = 0x0412;
 
 // Registry additions preserve MID2 layout. Older readers reject unsupported kinds
 // unless their explicit supported-extension allow-list admits these semantics.
-pub const BUILTIN_FIELD_KINDS: [u16; 15] = [
+pub const BUILTIN_FIELD_KINDS: [u16; 16] = [
     FIELD_KIND_SCALAR,
     FIELD_KIND_VECTOR,
     FIELD_KIND_TENSOR,
@@ -92,10 +95,11 @@ pub const BUILTIN_FIELD_KINDS: [u16; 15] = [
     FIELD_KIND_SYMBOLIC_RDF_CBOR_LD,
     FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE,
     FIELD_KIND_SIGNED_DISTANCE_BRICK,
+    FIELD_KIND_TEXTURE_VARIANT_HINTS,
 ];
 
 /// Canonical `(kind, name)` table for built-in MID2 field kinds.
-pub const BUILTIN_FIELD_KIND_NAMES: [(u16, &str); 15] = [
+pub const BUILTIN_FIELD_KIND_NAMES: [(u16, &str); 16] = [
     (FIELD_KIND_SCALAR, "scalar"),
     (FIELD_KIND_VECTOR, "vector"),
     (FIELD_KIND_TENSOR, "tensor"),
@@ -114,7 +118,15 @@ pub const BUILTIN_FIELD_KIND_NAMES: [(u16, &str); 15] = [
     (FIELD_KIND_SYMBOLIC_RDF_CBOR_LD, "symbolic_rdf_cbor_ld"),
     (FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE, "holographic_phase_space"),
     (FIELD_KIND_SIGNED_DISTANCE_BRICK, "signed_distance_brick"),
+    (FIELD_KIND_TEXTURE_VARIANT_HINTS, "texture_variant_hints"),
 ];
+
+#[path = "manifold_identity_v2_wire.rs"]
+mod wire;
+use wire::{
+    decode_field_record, encode_field_record, get_u16, get_u32, get_u64, put_u16, put_u32, put_u64,
+    validate_encoded_fields, validate_fields,
+};
 
 /// Opaque stored continuity identifier. Issuer and uniqueness are not verified
 /// by this codec. Its bytes are never interpreted as a digest.
@@ -424,171 +436,6 @@ fn validate_identity(identity: &ManifoldIdentityV2) -> Result<(), ManifestV2Erro
     Ok(())
 }
 
-fn validate_fields(
-    fields: &[TypedFieldRecord],
-    supported_extension_kinds: &[u16],
-) -> Result<(), ManifestV2Error> {
-    if fields.len() > MANIFOLD_IDENTITY_V2_MAX_FIELDS {
-        return Err(ManifestV2Error::TooManyFields {
-            got: fields.len(),
-            max: MANIFOLD_IDENTITY_V2_MAX_FIELDS,
-        });
-    }
-    let mut previous = 0u64;
-    for (index, field) in fields.iter().enumerate() {
-        if field.field_id == 0 {
-            return Err(ManifestV2Error::InvalidFieldId);
-        }
-        if index != 0 && field.field_id <= previous {
-            return Err(ManifestV2Error::FieldsNotStrictlySorted);
-        }
-        previous = field.field_id;
-        if field.kind == 0 {
-            return Err(ManifestV2Error::InvalidFieldKind);
-        }
-        if !is_known_kind(field.kind, supported_extension_kinds) {
-            return Err(ManifestV2Error::UnsupportedFieldKind(field.kind));
-        }
-        if field.flags != 0 {
-            return Err(ManifestV2Error::InvalidFieldFlags(field.flags));
-        }
-        validate_payload_reference(field, index)?;
-    }
-    Ok(())
-}
-
-fn validate_encoded_fields(
-    records: &[u8],
-    field_count: usize,
-    extensions: &[u16],
-) -> Result<(), ManifestV2Error> {
-    let mut previous = 0u64;
-    for index in 0..field_count {
-        let start = index * MANIFOLD_IDENTITY_V2_FIELD_RECORD_SIZE;
-        let record = &records[start..start + MANIFOLD_IDENTITY_V2_FIELD_RECORD_SIZE];
-        let field = decode_field_record(record);
-        if field.field_id == 0 {
-            return Err(ManifestV2Error::InvalidFieldId);
-        }
-        if index != 0 && field.field_id <= previous {
-            return Err(ManifestV2Error::FieldsNotStrictlySorted);
-        }
-        previous = field.field_id;
-        if field.kind == 0 {
-            return Err(ManifestV2Error::InvalidFieldKind);
-        }
-        if !is_known_kind(field.kind, extensions) {
-            return Err(ManifestV2Error::UnsupportedFieldKind(field.kind));
-        }
-        if field.flags != 0 {
-            return Err(ManifestV2Error::InvalidFieldFlags(field.flags));
-        }
-        if get_u32(record, 24) != 0 || get_u32(record, 44) != 0 {
-            return Err(ManifestV2Error::NonZeroReserved { field_index: index });
-        }
-        validate_payload_reference(&field, index)?;
-    }
-    Ok(())
-}
-
-fn validate_payload_reference(
-    field: &TypedFieldRecord,
-    index: usize,
-) -> Result<(), ManifestV2Error> {
-    if field.payload_section_id == 0 {
-        if field.payload_offset != 0 || field.payload_length != 0 {
-            return Err(ManifestV2Error::InvalidPayloadReference { field_index: index });
-        }
-    } else if field
-        .payload_offset
-        .checked_add(field.payload_length)
-        .is_none()
-    {
-        return Err(ManifestV2Error::PayloadRangeOverflow { field_index: index });
-    }
-    Ok(())
-}
-
-fn is_known_kind(kind: u16, extensions: &[u16]) -> bool {
-    BUILTIN_FIELD_KINDS.contains(&kind) || extensions.contains(&kind)
-}
-
-fn encode_field_record(field: &TypedFieldRecord, out: &mut [u8]) {
-    put_u64(out, 0, field.field_id);
-    put_u16(out, 8, field.kind);
-    put_u16(out, 10, field.flags);
-    put_u64(out, 12, field.unit_id);
-    put_u32(out, 20, field.payload_section_id);
-    put_u32(out, 24, 0);
-    put_u64(out, 28, field.payload_offset);
-    put_u64(out, 36, field.payload_length);
-    put_u32(out, 44, 0);
-}
-
-fn decode_field_record(bytes: &[u8]) -> TypedFieldRecord {
-    TypedFieldRecord {
-        field_id: get_u64(bytes, 0),
-        kind: get_u16(bytes, 8),
-        flags: get_u16(bytes, 10),
-        unit_id: get_u64(bytes, 12),
-        payload_section_id: get_u32(bytes, 20),
-        payload_offset: get_u64(bytes, 28),
-        payload_length: get_u64(bytes, 36),
-    }
-}
-
-fn put_u16(out: &mut [u8], offset: usize, value: u16) {
-    out[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-}
-
-fn put_u32(out: &mut [u8], offset: usize, value: u32) {
-    out[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-fn put_u64(out: &mut [u8], offset: usize, value: u64) {
-    out[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
-}
-
-fn get_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
-}
-
-fn get_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-    ])
-}
-
-fn get_u64(bytes: &[u8], offset: usize) -> u64 {
-    u64::from_le_bytes([
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3],
-        bytes[offset + 4],
-        bytes[offset + 5],
-        bytes[offset + 6],
-        bytes[offset + 7],
-    ])
-}
-
 #[cfg(test)]
 #[path = "manifold_identity_v2_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[test]
-fn expansion_field_kinds_reserve_a_unique_nonoverlapping_range() {
-    assert_eq!(FIELD_KIND_SIGNED_DISTANCE_BRICK, 0x0307);
-    assert_eq!(FIELD_KIND_PARTICLE_SET, 0x0308);
-    assert_eq!(RESERVED_EXPANSION_FIELD_KINDS, [0x0309, 0x030A]);
-    assert!(is_known_kind(FIELD_KIND_SIGNED_DISTANCE_BRICK, &[]));
-    for tag in [FIELD_KIND_PARTICLE_SET].into_iter().chain(RESERVED_EXPANSION_FIELD_KINDS) {
-        assert!(!is_known_kind(tag, &[]));
-    }
-    assert!(BUILTIN_FIELD_KINDS.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(BUILTIN_FIELD_KINDS.iter().copied().eq(BUILTIN_FIELD_KIND_NAMES.map(|(tag, _)| tag)));
-}

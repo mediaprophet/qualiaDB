@@ -63,15 +63,40 @@ fn ternary_gemm(@builtin(global_invocation_id) gid: vec3<u32>) {
     let row0 = i * params.n_in; // linear trit base for weight row i
 
     var acc = 0.0;
-    for (var j = 0u; j < params.n_in; j = j + 1u) {
+    var j = 0u;
+    while (j < params.n_in && ((row0 + j) % 5u) != 0u) {
         let t = trit_at(row0 + j);
         let x = activations[in_base + j];
-        // add/subtract — no multiply by the weight (the §A win)
         if (t > 0) {
             acc = acc + x;
         } else if (t < 0) {
             acc = acc - x;
         }
+        j = j + 1u;
+    }
+    while (j + 5u <= params.n_in) {
+        var b = read_byte((row0 + j) / 5u);
+        for (var p = 0u; p < 5u; p = p + 1u) {
+            let t = i32(b % 3u) - 1;
+            b = b / 3u;
+            let x = activations[in_base + j + p];
+            if (t > 0) {
+                acc = acc + x;
+            } else if (t < 0) {
+                acc = acc - x;
+            }
+        }
+        j = j + 5u;
+    }
+    while (j < params.n_in) {
+        let t = trit_at(row0 + j);
+        let x = activations[in_base + j];
+        if (t > 0) {
+            acc = acc + x;
+        } else if (t < 0) {
+            acc = acc - x;
+        }
+        j = j + 1u;
     }
 
     ternary_output[m * out_stride + i] = params.scale * acc;

@@ -290,6 +290,8 @@ mod tests {
             ("emf_volumetric_stokes.wgsl", EMF_VOLUMETRIC_STOKES_WGSL),
             ("gemm_substrate.wgsl", GEMM_SUBSTRATE_WGSL),
             ("topk_reduction.wgsl", TOPK_REDUCTION_WGSL),
+            ("hud_glass_blur.wgsl", HUD_GLASS_BLUR_WGSL),
+            ("ternary_gemm.wgsl", include_str!("ternary_gemm.wgsl")),
         ] {
             let module = prism::front::wgsl::parse_str(wgsl)
                 .unwrap_or_else(|e| panic!("RM-03 shader {name} failed WGSL parse: {e}"));

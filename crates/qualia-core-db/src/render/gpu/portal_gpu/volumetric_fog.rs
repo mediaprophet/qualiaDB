@@ -151,6 +151,11 @@ impl VolumetricFogGpu {
         self.plume_dirty = true;
     }
 
+    pub(crate) fn sync_camera(&mut self, inv_view_proj: [[f32; 4]; 4], eye: [f32; 3], near_m: f32) {
+        self.uniform.inv_view_proj = inv_view_proj;
+        self.uniform.camera_pos_near = [eye[0], eye[1], eye[2], near_m.max(0.01)];
+    }
+
     pub(crate) fn set_local_emitters(&mut self, emitters: &[FroxelLocalEmitterGpu]) {
         self.local_emitters = FroxelLocalEmitterUniformGpu::from_slice(emitters);
         if self.local_emitters.counts_and_pad[0] > 0 {

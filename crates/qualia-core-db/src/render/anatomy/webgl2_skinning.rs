@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 
-//! WebGL2 `SKL2` GPU `RGBA32F` bone palette texture (`256 x 32` texels = `2,048` 4×4 matrices).
+#![cfg_attr(all(not(target_arch = "wasm32"), not(test)), allow(dead_code))]
+
+//! WebGL2 `SKL2` GPU `RGBA32F` bone palette texture (`256 x 64` texels = `4,096` 4×4 matrices).
 //!
-//! Each joint `j in 0..2048` occupies 4 contiguous RGBA32F texels (`c0, c1, c2, c3` columns of
+//! Each joint `j in 0..4096` occupies 4 contiguous RGBA32F texels (`c0, c1, c2, c3` columns of
 //! its column-major `mat4`) on row `y = j >> 6` at `x = ((j & 63) << 2) + 0..3`. WebGL2 ES 3.00
 //! samples these exact texels via `texelFetch(u_bone_palette_tex, ivec2(x + col, y), 0)` with
 //! `NEAREST` filtering (no `OES_texture_float_linear` required) so `SKL2` meshes deform 100% on
@@ -12,9 +14,9 @@ use crate::render::skeletal::Motor;
 
 /// Width of the WebGL2 `RGBA32F` bone palette texture in texels (64 `mat4`s per row).
 pub const WEBGL2_BONE_PALETTE_TEX_WIDTH: u32 = 256;
-/// Height of the WebGL2 `RGBA32F` bone palette texture in rows (`32 * 64 = 2,048` `mat4`s).
-pub const WEBGL2_BONE_PALETTE_TEX_HEIGHT: u32 = 32;
-/// Maximum 4×4 bone matrices stored in the `256 x 32` `RGBA32F` palette texture.
+/// Height of the WebGL2 `RGBA32F` bone palette texture in rows (`64 * 64 = 4,096` `mat4`s).
+pub const WEBGL2_BONE_PALETTE_TEX_HEIGHT: u32 = 64;
+/// Maximum 4×4 bone matrices stored in the `256 x 64` `RGBA32F` palette texture.
 pub const WEBGL2_BONE_PALETTE_MAX_JOINTS: usize =
     (WEBGL2_BONE_PALETTE_TEX_WIDTH as usize * WEBGL2_BONE_PALETTE_TEX_HEIGHT as usize) / 4;
 
@@ -31,7 +33,7 @@ pub const fn mat4_identity() -> [[f32; 4]; 4] {
     ]
 }
 
-/// Maps `joint_index` (`0..2048`) to its starting `(x, y)` texel in the `256 x 32` `RGBA32F`
+/// Maps `joint_index` (`0..4096`) to its starting `(x, y)` texel in the `256 x 64` `RGBA32F`
 /// bone palette texture. Columns `0..4` live at `(x + col, y)`.
 #[inline]
 pub const fn bone_matrix_texel_origin(joint_index: u32) -> [u32; 2] {
@@ -85,7 +87,7 @@ pub fn skin_motor_to_mat4_col(motor: &Motor) -> [[f32; 4]; 4] {
     ]
 }
 
-/// Packs a slice of `Motor`s into a contiguous `256 x 32` `RGBA32F` texel buffer (`8,192` `vec4`s).
+/// Packs a slice of `Motor`s into a contiguous `256 x 64` `RGBA32F` texel buffer (`16,384` `vec4`s).
 pub fn pack_bone_matrices_rgba32f(motors: &[Motor]) -> Result<Vec<[f32; 4]>, String> {
     if motors.len() > WEBGL2_BONE_PALETTE_MAX_JOINTS {
         return Err(format!(
@@ -286,20 +288,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bone_palette_texel_coords_cover_2048_4x4_matrices_without_overlap() {
-        assert_eq!(WEBGL2_BONE_PALETTE_MAX_JOINTS, 2_048);
+    fn bone_palette_texel_coords_cover_4096_4x4_matrices_without_overlap() {
+        assert_eq!(WEBGL2_BONE_PALETTE_MAX_JOINTS, 4_096);
         assert_eq!(bone_matrix_texel_origin(0), [0, 0]);
         assert_eq!(bone_matrix_texel_origin(63), [252, 0]);
         assert_eq!(bone_matrix_texel_origin(64), [0, 1]);
         assert_eq!(bone_matrix_texel_origin(2_047), [252, 31]);
+        assert_eq!(bone_matrix_texel_origin(4_095), [252, 63]);
 
-        let motors = vec![Motor::identity(); 2_048];
-        let packed = pack_bone_matrices_rgba32f(&motors).expect("2048 joints fit in 256x32");
-        assert_eq!(packed.len(), 256 * 32);
-        let last = (31 * 256 + 252) as usize;
+        let mut seen = std::collections::HashSet::with_capacity(4_096 * 4);
+        for j in 0..4_096u32 {
+            let [x, y] = bone_matrix_texel_origin(j);
+            assert!(x + 3 < WEBGL2_BONE_PALETTE_TEX_WIDTH && y < WEBGL2_BONE_PALETTE_TEX_HEIGHT);
+            for col in 0..4u32 {
+                assert!(seen.insert((x + col, y)), "overlap at joint {j} col {col}");
+            }
+        }
+        assert_eq!(seen.len(), 256 * 64);
+
+        let motors = vec![Motor::identity(); 4_096];
+        let packed = pack_bone_matrices_rgba32f(&motors).expect("4096 joints fit in 256x64");
+        assert_eq!(packed.len(), 256 * 64);
+        let last = (63 * 256 + 252) as usize;
         assert_eq!(packed[last], [1.0, 0.0, 0.0, 0.0]);
         assert_eq!(packed[last + 3], [0.0, 0.0, 0.0, 1.0]);
-        assert!(pack_bone_matrices_rgba32f(&vec![Motor::identity(); 2_049]).is_err());
+        assert!(pack_bone_matrices_rgba32f(&vec![Motor::identity(); 4_097]).is_err());
     }
 
     #[test]

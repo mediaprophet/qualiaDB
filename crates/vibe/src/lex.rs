@@ -702,7 +702,8 @@ fn is_keyword_in(text: &str, extra: &[crate::locale::Locale]) -> bool {
     if extra.is_empty() {
         return false;
     }
-    let reg = crate::locale::LocaleRegistry::default();
+    static REG: std::sync::OnceLock<crate::locale::LocaleRegistry> = std::sync::OnceLock::new();
+    let reg = REG.get_or_init(crate::locale::LocaleRegistry::default);
     for loc in extra {
         if let Some(table) = reg.table_for(*loc) {
             if table.resolve(text).is_some() {

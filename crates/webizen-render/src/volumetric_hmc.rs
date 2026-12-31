@@ -471,11 +471,17 @@ fn build_texture_stream_state(
             resident_bytes,
         });
     }
+    let state_fingerprint = volumetric_hmc_stream::compute_stream_state_fingerprint(
+        &retained_bundle,
+        &retained_asset,
+        &state_entries,
+    );
     Ok(HmcTextureStreamState {
         bundle_bytes: retained_bundle,
         asset_bytes: retained_asset,
         entries: state_entries,
         generation: 0,
+        state_fingerprint,
     })
 }
 

@@ -1,6 +1,19 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Pipeline and vertex layout builders used by `PortalGpu::from_device`.
 
 use super::super::*;
+use std::sync::{Arc, OnceLock};
+
+pub(in crate::render::gpu) struct LazyMeshPickingPipeline {
+    pipeline: OnceLock<etalon::RenderPipeline>,
+    builder: Arc<dyn Fn() -> etalon::RenderPipeline + Send + Sync>,
+}
+
+impl LazyMeshPickingPipeline {
+    pub(in crate::render::gpu) fn get(&self) -> &etalon::RenderPipeline {
+        self.pipeline.get_or_init(|| (self.builder)())
+    }
+}
 
 pub(super) const SHADOW_SPECS: [(&str, &str); 4] = [
     ("portal-sun-shadow-csm-0", "shadow_vertex_near"),
@@ -167,7 +180,7 @@ pub(super) fn create_picking_and_staging(
 ) -> Result<
     (
         etalon::RenderPipeline,
-        etalon::RenderPipeline,
+        LazyMeshPickingPipeline,
         etalon::Buffer,
         crate::gpu_context::VramReservation<'static>,
     ),
@@ -197,31 +210,44 @@ pub(super) fn create_picking_and_staging(
         multiview_mask: None,
         cache: None,
     });
-    let mesh_picking_pipeline = device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
-        label: Some("portal-mesh-semantic-picking-pipeline"),
-        layout: Some(mesh_pipeline_layout),
-        vertex: etalon::VertexState {
-            module: mesh_shader,
-            entry_point: Some("vertex_main"),
-            compilation_options: Default::default(),
-            buffers: mesh_vertex_buffers,
-        },
-        fragment: Some(etalon::FragmentState {
-            module: mesh_shader,
-            entry_point: Some("picking_fragment_main"),
-            compilation_options: Default::default(),
-            targets: &[Some(picking_color_target_state())],
+    let pick_device = device.clone();
+    let pick_layout = mesh_pipeline_layout.clone();
+    let pick_shader = mesh_shader.clone();
+    let pick_buffers: Vec<Option<etalon::VertexBufferLayout<'static>>> =
+        mesh_vertex_buffers.to_vec();
+    let pick_depth = depth_state.clone();
+    let mesh_picking_pipeline = LazyMeshPickingPipeline {
+        pipeline: OnceLock::new(),
+        builder: Arc::new(move || {
+            pick_device.create_render_pipeline(&etalon::RenderPipelineDescriptor {
+                label: Some("portal-mesh-semantic-picking-pipeline"),
+                layout: Some(&pick_layout),
+                vertex: etalon::VertexState {
+                    module: &pick_shader,
+                    entry_point: Some("vertex_main"),
+                    compilation_options: Default::default(),
+                    buffers: &pick_buffers,
+                },
+                fragment: Some(etalon::FragmentState {
+                    module: &pick_shader,
+                    entry_point: Some("picking_fragment_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(picking_color_target_state())],
+                }),
+                primitive: etalon::PrimitiveState {
+                    topology: etalon::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(pick_depth.clone()),
+                multisample: etalon::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
         }),
-        primitive: etalon::PrimitiveState {
-            topology: etalon::PrimitiveTopology::TriangleList,
-            cull_mode: None,
-            ..Default::default()
-        },
-        depth_stencil: Some(depth_state.clone()),
-        multisample: etalon::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = mesh_picking_pipeline.get();
 
     let pick_staging_size = etalon_render::picking_readback::MESH_REGION_PICK_STAGING_BYTES;
     let pick_staging_reservation = crate::gpu_context::global_vram_ledger()

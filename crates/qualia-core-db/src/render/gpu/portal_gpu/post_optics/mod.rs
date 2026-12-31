@@ -6,6 +6,7 @@
 mod auto_exposure;
 pub mod depth_mode;
 pub mod diegetic_msdf;
+mod harding_readback;
 pub mod optics_pass;
 mod output_adapt;
 
@@ -273,6 +274,12 @@ impl PostOpticsRuntimeGpu {
         self.last_summary = Some(summary);
         Some(summary)
     }
+
+    pub(crate) fn arm_pending_harding_readback(&mut self) {
+        if let Some(oa) = self.oa.as_mut() {
+            oa.arm_harding_after_submit();
+        }
+    }
 }
 
 impl PortalGpu {
@@ -358,5 +365,42 @@ impl PortalGpu {
             &self.sota16.post_optics.ae.summary_buf, 0, 16, ReadbackChannelKind::AutoExposureStats,
         )?;
         Ok(bytemuck::pod_read_unaligned(&bytes))
+    }
+
+    /// Selects ACES Filmic (`true`) or AgX (`false`) on the active bloom tonemapping chain.
+    pub fn set_tonemap_curve_aces(&mut self, enabled: bool) {
+        if let Some(bloom) = self.bloom.as_mut() {
+            bloom.tonemap_curve = if enabled {
+                etalon_render::output_adaptation::OutputTonemapCurve::AcesFilmic
+            } else {
+                etalon_render::output_adaptation::OutputTonemapCurve::Agx
+            };
+        }
+    }
+
+    /// Sets bounded emissive bloom composite strength (`[0.0, 2.0]`) when HDR bloom is allocated.
+    pub fn set_emissive_bloom_strength(&mut self, strength: f32) {
+        if strength.is_finite() {
+            if let Some(bloom) = self.bloom.as_mut() {
+                bloom.bloom_strength = strength.clamp(0.0, 2.0);
+            }
+        }
+    }
+
+    /// Non-blocking poll for the latest completed `16x16` RGBA8 (`1,024 B`) GPU Harding readback.
+    /// Returns `None` cleanly if no GPU frame readback has completed yet.
+    pub fn poll_harding_16x16_rgba8(&mut self) -> Option<Vec<u8>> {
+        if self.sota16.post_optics.oa.is_none() {
+            if let Ok(oa) = self.sota16.post_optics.ensure_output_adapt(
+                &self.device, &self.queue, self.width, self.height, self.color_format,
+            ) {
+                oa.harding_enabled = true;
+            }
+        }
+        self.sota16
+            .post_optics
+            .oa
+            .as_mut()
+            .and_then(|oa| oa.poll_harding_16x16_rgba8(&self.device))
     }
 }

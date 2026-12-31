@@ -24,25 +24,10 @@ struct TernaryParams {
 @group(0) @binding(2) var<uniform> params: TernaryParams;
 @group(0) @binding(3) var<storage, read_write> gemv_output: array<f32>;
 
-fn f16_to_f32(bits: u32) -> f32 {
-    let s = (bits >> 15u) & 1u;
-    var e = (bits >> 10u) & 0x1Fu;
-    let f = bits & 0x3FFu;
-    if (e == 0u) {
-        if (f == 0u) { return select(0.0, -0.0, s == 1u); }
-        var v = (f32(f) / 1024.0) * exp2(-14.0);
-        return select(v, -v, s == 1u);
-    }
-    if (e == 31u) { return select(1e30, -1e30, s == 1u); }
-    var v = (1.0 + f32(f) / 1024.0) * exp2(f32(i32(e) - 15));
-    return select(v, -v, s == 1u);
-}
-
-// f16 weight at linear index k (2 per u32 word).
+// f16 weight at linear index k (2 per u32 word) using hardware unpack2x16float.
 fn weight_f32(k: u32) -> f32 {
-    let w = weights[k >> 1u];
-    let bits = select(w & 0xFFFFu, w >> 16u, (k & 1u) == 1u);
-    return f16_to_f32(bits);
+    let pair = unpack2x16float(weights[k >> 1u]);
+    return select(pair.x, pair.y, (k & 1u) == 1u);
 }
 
 @compute @workgroup_size(64)

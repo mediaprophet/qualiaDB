@@ -248,6 +248,11 @@ impl PortalGpu {
         let visible_instance_indices = vec![0; crate::render::instance_culling::MAX_GPU_MESH_INSTANCES];
         let visible_instance_scratch = vec![identity_instance; crate::render::instance_culling::MAX_GPU_MESH_INSTANCES];
         let pass_timings = gpu_timing::PassTimings::new(&device, &queue);
+        wasm_yield_init().await;
+        if init_aborted() {
+            let _ = error_scope.pop().await;
+            return Err("aborted".into());
+        }
         let sota16 = super::sota16_bundle::Sota16PassesGpu::new(
             &device, &queue, width, height, format, hdr_supported.then_some(HDR_FORMAT),
         );

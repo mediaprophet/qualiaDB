@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Qualia WASM — Semantic Subjectivity Bifurcation Portal (browser surface).
 
 use js_sys::{Array, Reflect};
@@ -135,6 +136,7 @@ mod graphics;
 mod part_vertices;
 use graphics::PortalGraphicsState;
 mod recovery;
+mod realism_rig_passes;
 mod sota_passes;
 mod texture_upload;
 
@@ -3662,7 +3664,7 @@ pub fn portal_webgpu_canvas_claimed() -> bool {
     portal_gpu_canvas_claimed()
 }
 
-/// Race GPU-init `work` against a 20 s timeout; resolves to the
+/// Race GPU-init `work` against a 45 s timeout; resolves to the
 /// backend name or `"timeout"` (which also aborts the pending init).
 #[cfg(target_arch = "wasm32")]
 async fn race_init<F>(work: F) -> String
@@ -3680,7 +3682,7 @@ where
         if let Some(window) = web_sys::window() {
             let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
                 closure.as_ref().unchecked_ref(),
-                20000,
+                45000,
             );
         }
         closure.forget();

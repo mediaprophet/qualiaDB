@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Persistent HMC water geometry upload, draw recording, PortalGpu API, and tests.
 
 use super::*;
@@ -161,15 +162,7 @@ impl WaterGpu {
         else {
             return false;
         };
-        let pipeline = match (hdr, reverse_z) {
-            (true, true) => self
-                .pipeline_hdr_rev_z
-                .as_ref()
-                .unwrap_or(&self.pipeline_rev_z),
-            (false, true) => &self.pipeline_rev_z,
-            (true, false) => self.pipeline_hdr.as_ref().unwrap_or(&self.pipeline),
-            (false, false) => &self.pipeline,
-        };
+        let pipeline = self.select_pipeline(hdr, reverse_z);
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, mesh_frame_bind, &[]);
         pass.set_bind_group(1, mesh_model_bind, &[]);

@@ -73,8 +73,14 @@ impl PortalGpu {
         trace_counts.local_shadow_atlas_pass = schedule.contains(PassId::LocalShadowAtlas).then(|| self.record_local_shadow_atlas_pass(encoder)).flatten();
         let shadow_view_for_fog = self.shadow_target.as_ref().map(|t| &t.array_view).unwrap_or(&self.shadow_fallback_array_view);
         let live_csm0_vp = (self.shadows_enabled() && self.shadow_target.is_some()).then(|| self.shadow_uniform_cpu.light_view_projection[0]);
+        let (fog_eye, ..) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+        let fog_near = self.camera_ext.effective_near_plane(&self.camera).max(0.05);
+        let fog_inv_vp = super::gi_reflections_pipelines::invert_mat4(self.active_camera_uniform(self.tensor_raw_buf.is_some()).view_projection);
         trace_counts.volumetric_fog_pass = schedule.contains(PassId::VolumetricFogCompute)
-            .then(|| self.sota16.volumetric_fog.as_mut().and_then(|vf| vf.record_pass(&self.device, &self.queue, encoder, shadow_view_for_fog, &self.shadow_sampler, live_csm0_vp, wind_snapshot)))
+            .then(|| self.sota16.volumetric_fog.as_mut().and_then(|vf| {
+                vf.sync_camera(fog_inv_vp, fog_eye, fog_near);
+                vf.record_pass(&self.device, &self.queue, encoder, shadow_view_for_fog, &self.shadow_sampler, live_csm0_vp, wind_snapshot)
+            }))
             .flatten();
         self.pass_timings.marker(encoder, 2);
         trace_counts.picking_draws = schedule.contains(PassId::SemanticPicking).then(|| self.record_picking_pass(encoder)).flatten();
@@ -183,6 +189,13 @@ impl PortalGpu {
                         rev_z,
                     ),
                 );
+            }
+            if let Some(holo) = self.sota16.plenum_holo.as_ref() {
+                let (eye, _f, _u, _t) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+                let vp = self.active_camera_uniform(false).view_projection;
+                if holo.record(&self.queue, &mut pass, vp, eye, self.camera.sun_dir, true, rev_z) {
+                    trace_counts.holographic_drew = true;
+                }
             }
             if let Some(slab) = self.indirect_slab.as_ref() {
                 let (slab_op, slab_al) = slab.record(&mut pass, &self.mesh_frame_bind, true, rev_z);
@@ -376,7 +389,23 @@ impl PortalGpu {
                 true,
                 self.camera_ext.reverse_z_infinite,
             );
-            trace_counts.holographic_drew = self.record_holographic(&mut pass, true);
+            trace_counts.holographic_drew =
+                self.record_holographic(&mut pass, true) || trace_counts.holographic_drew;
+            if let Some(tile_emf) = self.sota16.tile_emf_ring0.as_ref() {
+                let (eye, _f, _u, _t) = crate::render::portal_camera_ext::effective_eye_forward_up_target(&self.camera, &self.camera_ext);
+                let vp = self.active_camera_uniform(false).view_projection;
+                let _ = tile_emf.record(
+                    &self.queue,
+                    &mut pass,
+                    vp,
+                    eye,
+                    self.camera.sun_dir,
+                    self.camera.sun_intensity,
+                    0.0,
+                    true,
+                    self.camera_ext.reverse_z_infinite,
+                );
+            }
             if self.tensor_projection_enabled {
                 if let (Some(tensor_bind), count) =
                     (self.projector_tensor_bind.as_ref(), self.tensor_node_count)

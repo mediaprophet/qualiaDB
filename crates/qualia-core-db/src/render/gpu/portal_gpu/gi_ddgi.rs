@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Real 3D Dynamic Diffuse Global Illumination (DDGI) + GPU SAH Scene Triangle BVH runtime
 //! for `PortalGpu` (`WP-SOTA-15`).
 //!
@@ -7,7 +8,8 @@
 
 use super::super::MeshGpu;
 use super::gi_ddgi_atlas::{
-    clear_ddgi_atlas_bands01, create_ddgi_atlas, extract_mesh_bvh_tris, upload_brdf_lut_band2,
+    append_slot_buffers_bvh_tris, clear_ddgi_atlas_bands01, create_ddgi_atlas,
+    extract_mesh_bvh_tris, upload_brdf_lut_band2,
 };
 use super::gi_ddgi_pipelines::{
     build_blend_pipelines, build_ddgi_warmup_uniforms, build_trace_pipeline, create_ddgi_blend_bg,
@@ -263,13 +265,14 @@ impl DdgiRuntimeGpu {
         ibl_brdf_lut_view
     }
 
-    pub(in crate::render::gpu) fn ensure_bvh_updated(
+    pub(super) fn ensure_bvh_updated(
         &mut self,
         device: &etalon::Device,
         queue: &etalon::Queue,
         mesh: Option<&MeshGpu>,
         model_matrix: [[f32; 4]; 4],
         instances: &[crate::render::instance_culling::GpuInstanceRecord],
+        slot_buffers: &super::slot_buffers::ResidentSlotTable,
     ) {
         if !self.bvh_dirty {
             return;
@@ -278,13 +281,11 @@ impl DdgiRuntimeGpu {
         let Some(ref a) = self.atlases else { return; };
         clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_a);
         clear_ddgi_atlas_bands01(queue, &self.cfg, &a.atlas_b);
-        let Some(mesh) = mesh else {
-            self.bvh_node_count = 0;
-            self.bvh_tri_count = 0;
-            self.bvh_tris_cpu.clear();
-            return;
+        let mut tris = match mesh {
+            Some(m) => extract_mesh_bvh_tris(m, model_matrix, instances),
+            None => Vec::new(),
         };
-        let tris = extract_mesh_bvh_tris(mesh, model_matrix, instances);
+        append_slot_buffers_bvh_tris(slot_buffers, &mut tris);
         if tris.is_empty() {
             self.bvh_node_count = 0;
             self.bvh_tri_count = 0;

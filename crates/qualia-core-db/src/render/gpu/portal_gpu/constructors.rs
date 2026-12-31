@@ -249,7 +249,8 @@ impl PortalGpu {
         let queue = Arc::new(queue);
 
         let config = etalon::SurfaceConfiguration {
-            usage: etalon::TextureUsages::RENDER_ATTACHMENT,
+            usage: etalon::TextureUsages::RENDER_ATTACHMENT
+                | (caps.usages & etalon::TextureUsages::COPY_SRC),
             format,
             width: width.max(1),
             height: height.max(1),
@@ -547,7 +548,8 @@ impl PortalGpu {
             .unwrap_or(caps.formats[0]);
 
         let config = etalon::SurfaceConfiguration {
-            usage: etalon::TextureUsages::RENDER_ATTACHMENT,
+            usage: etalon::TextureUsages::RENDER_ATTACHMENT
+                | (caps.usages & etalon::TextureUsages::COPY_SRC),
             format,
             width,
             height,

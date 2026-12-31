@@ -1,4 +1,4 @@
-//! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0.
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //!
 //! GLSL ES 300 (`#version 300 es`) vertex and fragment shaders for `AnatomyWebGl2`,
 //! supporting `a_uv` -> `v_uv` base-color `sampler2D` sampling, alpha-mask cutout,
@@ -32,7 +32,7 @@ out vec3 v_normal;
 out vec2 v_uv;
 
 mat4 fetch_bone_mat4(int j) {
-    int clamped = clamp(j, 0, 2047);
+    int clamped = clamp(j, 0, 4095);
     int y = clamped >> 6;
     int x = (clamped & 63) << 2;
     vec4 c0 = texelFetch(u_bone_palette_tex, ivec2(x + 0, y), 0);

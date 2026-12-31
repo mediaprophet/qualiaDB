@@ -291,6 +291,7 @@ impl PortalGpu {
         self.pass_timings.resolve(&mut encoder);
 
         let submission = self.queue.submit(std::iter::once(encoder.finish()));
+        self.sota16.post_optics.arm_pending_harding_readback();
         #[cfg(not(target_arch = "wasm32"))]
         if submission.is_none() {
             return Err("frame rendering: native queue rejected the command submission".to_string());

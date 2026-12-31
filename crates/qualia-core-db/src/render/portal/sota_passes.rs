@@ -101,4 +101,76 @@ impl QualiaPortal {
             gpu.clear_slab();
         }
     }
+
+    /// Configures and activates the live Ring-0 `30 cm` `.10d` + `.emf` spectral surface pass
+    /// executing `etalon_tile_emf_v1_1.wgsl`. Returns `true` when GPU buffers are armed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_ring0_tile_emf_pass(
+        &mut self,
+        wgsl_src: &str,
+        spectral_profiles_1024b: &[u8],
+        instances_64b: &[u8],
+        ring_origin_enu: [f32; 2],
+        ring_outer_radius_m: f32,
+        cell_size_m: f32,
+    ) -> Result<u32, String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.adopt_pending_gpu();
+            let Some(gpu) = self.gpu.as_mut() else {
+                return Ok(0);
+            };
+            gpu.set_ring0_tile_emf_pass(
+                wgsl_src,
+                spectral_profiles_1024b,
+                instances_64b,
+                ring_origin_enu,
+                ring_outer_radius_m,
+                cell_size_m,
+            )
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (
+                wgsl_src,
+                spectral_profiles_1024b,
+                instances_64b,
+                ring_origin_enu,
+                ring_outer_radius_m,
+                cell_size_m,
+            );
+            Ok(0)
+        }
+    }
+
+    /// Configures and activates the live depth-interleaved `HOLO 0x0306` `M64HoloRecord`
+    /// raymarch pass executing canonical `PLENUM_HOLO_RAYMARCH_WGSL`.
+    pub fn set_plenum_holo_raymarch_pass(
+        &mut self,
+        wgsl_src: &str,
+        records_bytes: &[u8],
+        proxy_bounds_min_max: [f32; 6],
+        harmonic_k: u32,
+        max_steps: u32,
+    ) -> Result<u32, String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.adopt_pending_gpu();
+            let Some(gpu) = self.gpu.as_mut() else {
+                return Ok(0);
+            };
+            gpu.set_plenum_holo_raymarch_pass(
+                wgsl_src,
+                records_bytes,
+                proxy_bounds_min_max,
+                harmonic_k,
+                max_steps,
+            )
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (wgsl_src, records_bytes, proxy_bounds_min_max, harmonic_k, max_steps);
+            Ok(0)
+        }
+    }
 }

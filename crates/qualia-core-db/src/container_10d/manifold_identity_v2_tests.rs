@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+use super::wire::is_known_kind;
 use super::*;
 
 fn sample_identity() -> ManifoldIdentityV2 {
@@ -225,4 +227,43 @@ fn signed_zero_has_one_canonical_address_encoding() {
         decode_manifold_identity_v2(&noncanonical[..written], &[], &mut decoded_fields),
         Err(ManifestV2Error::NonCanonicalCoordinate { axis: 4 })
     );
+}
+
+#[test]
+fn expansion_field_kinds_reserve_a_unique_nonoverlapping_range() {
+    assert_eq!(FIELD_KIND_SIGNED_DISTANCE_BRICK, 0x0307);
+    assert_eq!(FIELD_KIND_PARTICLE_SET, 0x0308);
+    assert_eq!(RESERVED_EXPANSION_FIELD_KINDS, [0x0309, 0x030A]);
+    assert_eq!(FIELD_KIND_TEXTURE_VARIANT_HINTS, 0x0412);
+    assert!(is_known_kind(FIELD_KIND_SIGNED_DISTANCE_BRICK, &[]));
+    assert!(is_known_kind(FIELD_KIND_TEXTURE_VARIANT_HINTS, &[]));
+    for tag in [FIELD_KIND_PARTICLE_SET].into_iter().chain(RESERVED_EXPANSION_FIELD_KINDS) {
+        assert!(!is_known_kind(tag, &[]));
+    }
+    assert!(BUILTIN_FIELD_KINDS.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(BUILTIN_FIELD_KINDS
+        .iter()
+        .copied()
+        .eq(BUILTIN_FIELD_KIND_NAMES.map(|(tag, _)| tag)));
+}
+
+#[test]
+fn txvr_0x0412_is_builtin_field_kind_and_round_trips() {
+    let identity = sample_identity();
+    let fields = [TypedFieldRecord {
+        field_id: 42,
+        kind: FIELD_KIND_TEXTURE_VARIANT_HINTS,
+        flags: 0,
+        unit_id: 0,
+        payload_section_id: 7,
+        payload_offset: 0,
+        payload_length: 32,
+    }];
+    let mut bytes = [0u8; MANIFOLD_IDENTITY_V2_MAX_BYTES];
+    let written = encode_manifold_identity_v2(&identity, &fields, &mut bytes).unwrap();
+    let mut decoded = [TypedFieldRecord::default(); 1];
+    let (_, count) = decode_manifold_identity_v2(&bytes[..written], &[], &mut decoded).unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(decoded[0].kind, 0x0412);
+    assert_eq!(decoded[0].payload_length, 32);
 }

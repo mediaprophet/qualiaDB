@@ -87,8 +87,6 @@ type VariantBuilder =
 
 pub(super) struct MaterialPipelines {
     is_transparent: bool,
-    primary_missing: bool,
-    primary: etalon::RenderPipeline,
     // [missing_maps: 0|1][double_sided: 0|1][msaa4_a2c: 0|1]
     variants: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2],
     // Reverse-Z (`CompareFunction::GreaterEqual`) lazy variants with identical indexing.
@@ -185,19 +183,24 @@ impl MaterialPipelines {
                     cache: None,
                 })
             });
-        let default_opacity = if is_transparent {
-            OpacityMode::Blend
-        } else {
-            OpacityMode::Opaque
-        };
-        let primary_policy = resolve_material_pipeline_policy(default_opacity, is_transparent, false);
-        let primary = (builder)(primary_missing, primary_policy, false);
         let variants: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2] = Default::default();
         let variants_rev_z: [[[OnceLock<etalon::RenderPipeline>; 2]; 2]; 2] = Default::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let default_opacity = if is_transparent {
+                OpacityMode::Blend
+            } else {
+                OpacityMode::Opaque
+            };
+            let primary_policy =
+                resolve_material_pipeline_policy(default_opacity, is_transparent, false);
+            let _ = variants[usize::from(primary_missing)][usize::from(is_transparent)][0]
+                .get_or_init(|| (builder)(primary_missing, primary_policy, false));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = primary_missing;
         Self {
             is_transparent,
-            primary_missing,
-            primary,
             variants,
             variants_rev_z,
             builder,
@@ -218,9 +221,6 @@ impl MaterialPipelines {
         };
         let policy = resolve_material_pipeline_policy(opacity_mode, double_sided, false);
         let effective_ds = policy.cull_mode.is_none();
-        if !reverse_z && missing_maps == self.primary_missing && effective_ds == self.is_transparent {
-            return &self.primary;
-        }
         let table = if reverse_z {
             &self.variants_rev_z
         } else {

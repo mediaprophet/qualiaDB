@@ -91,7 +91,7 @@ pub(super) fn build_webgl2_material_set_checked(
     material_gpu: &MaterialGpu,
     fallback_counters: &mut super::RenderFallbackCounters,
 ) -> Result<WebGl2MaterialGpuSet, String> {
-    let max_dim = device.limits().max_texture_dimension_2d.max(1);
+    let max_dim = device.limits().max_texture_dimension_2d.clamp(1, 256);
     let uniform_count = materials.len().max(1);
     let uniform_bytes = (uniform_count as u64)
         .checked_mul(MATERIAL_UNIFORM_STRIDE)
@@ -239,6 +239,13 @@ pub(super) fn build_webgl2_material_set_checked(
         _reservations: reservations,
         bind_groups,
     })
+}
+
+impl super::PortalGpu {
+    /// Returns `true` when this portal uses the 4-layer packed WebGL2 material array layout.
+    pub fn uses_webgl2_material_layout(&self) -> bool {
+        self.webgl2_material_layout.is_some()
+    }
 }
 
 #[cfg(test)]

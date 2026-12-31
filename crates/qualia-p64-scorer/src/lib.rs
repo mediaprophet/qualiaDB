@@ -98,7 +98,8 @@ impl<'a> TrunkRuleSet<'a> {
         Self {
             max_ground_gap_mm,
             required_provenance: &DEFAULT_PROVENANCE_PREDICATES,
-            forbidden_tokens: &DEFAULT_FORBIDDEN_TOKENS,
+            // DEFAULT_FORBIDDEN_TOKENS is always scanned inside detect_js_leak; avoid double-scanning.
+            forbidden_tokens: &[],
         }
     }
 }

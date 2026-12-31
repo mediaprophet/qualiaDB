@@ -59,11 +59,10 @@ pub(super) async fn create_shadow_pipelines(
             entry_point,
             shadow_vertex_buffers,
         ));
-        if is_wasm_emulated_gl {
-            wasm_yield_init().await;
-            if init_aborted() {
-                return Err("aborted".into());
-            }
+        let _ = is_wasm_emulated_gl;
+        wasm_yield_init().await;
+        if init_aborted() {
+            return Err("aborted".into());
         }
     }
     let shadow_pipelines: [etalon::RenderPipeline; 4] = shadow_vec

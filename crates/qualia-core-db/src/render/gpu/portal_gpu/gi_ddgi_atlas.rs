@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
 //! Atlas allocation, Band-0/1 clearing, Band-2 GGX BRDF LUT packing, and BVH triangle
 //! extraction helpers for `DdgiRuntimeGpu` (`WP-SOTA-15`).
 
@@ -225,6 +226,50 @@ pub(super) fn extract_mesh_bvh_tris(
     tris
 }
 
+pub(super) fn append_slot_buffers_bvh_tris(
+    slot_buffers: &super::slot_buffers::ResidentSlotTable,
+    tris: &mut Vec<SceneBvhTriGpu>,
+) {
+    if tris.len() >= MAX_BVH_TRIANGLES {
+        return;
+    }
+    let identity = [
+        [1.0f32, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    'outer: for slot in slot_buffers.slots.values() {
+        let src = &slot.bvh_source;
+        if src.culled_empty || src.positions.is_empty() || src.indices.len() < 3 {
+            continue;
+        }
+        let inst_count = src.instance_matrices.len().max(1);
+        for &(first_index, index_count, mat) in &src.draws {
+            let albedo = [mat.base_color[0], mat.base_color[1], mat.base_color[2]];
+            let start = first_index as usize;
+            let end = (start + index_count as usize).min(src.indices.len());
+            for inst_idx in 0..inst_count {
+                let xform = src.instance_matrices.get(inst_idx).copied().unwrap_or(identity);
+                let mut i = start;
+                while i + 2 < end {
+                    let (i0, i1, i2) = (src.indices[i] as usize, src.indices[i + 1] as usize, src.indices[i + 2] as usize);
+                    if let (Some(&p0), Some(&p1), Some(&p2)) = (src.positions.get(i0), src.positions.get(i1), src.positions.get(i2)) {
+                        tris.push(make_bvh_tri(
+                            transform_point(xform, p0), transform_point(xform, p1), transform_point(xform, p2),
+                            albedo, mat.emissive, mat.metallic, mat.roughness, mat.ior, mat.double_sided,
+                        ));
+                        if tris.len() >= MAX_BVH_TRIANGLES {
+                            break 'outer;
+                        }
+                    }
+                    i += 3;
+                }
+            }
+        }
+    }
+}
+
 impl super::super::PortalGpu {
     pub(super) fn refresh_mesh_frame_bind_for_gi(&mut self) {
         let (ao_view, packed_surface_view) = self
@@ -351,6 +396,7 @@ impl super::super::PortalGpu {
             self.mesh.as_ref(),
             model,
             &self.mesh_instance_source,
+            &self.skinning.slot_buffers,
         );
         let summary = self.gi_ddgi.record_ddgi_pass(
             &self.device,

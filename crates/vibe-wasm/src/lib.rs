@@ -927,6 +927,10 @@ pub fn apply_structural_edits(src: &str, edits_json: &str) -> JsValue {
 
 fn parse_edit_json(json: &str) -> Result<Edit, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    parse_edit_value(&v)
+}
+
+fn parse_edit_value(v: &serde_json::Value) -> Result<Edit, String> {
     let op = v
         .get("op")
         .and_then(|o| o.as_str())
@@ -1157,12 +1161,7 @@ fn parse_edit_json(json: &str) -> Result<Edit, String> {
 fn parse_edits_json(json: &str) -> Result<Vec<Edit>, String> {
     let arr: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let arr = arr.as_array().ok_or("expected a JSON array")?;
-    arr.iter()
-        .map(|v| {
-            let s = serde_json::to_string(v).map_err(|e| e.to_string())?;
-            parse_edit_json(&s)
-        })
-        .collect()
+    arr.iter().map(parse_edit_value).collect()
 }
 
 // ── CBOR-LD AST and Receipt Pipeline (VW-01, VW-02, VW-03) ───────────────────

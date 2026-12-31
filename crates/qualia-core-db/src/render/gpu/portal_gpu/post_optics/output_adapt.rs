@@ -39,6 +39,7 @@ pub(super) struct OutputAdaptGpu {
     pub(super) lens: ObserverLensUniform,
     pub(super) enabled: bool,
     pub(super) harding_enabled: bool,
+    pub(super) harding_readback: Option<super::harding_readback::HardingReadbackGpu>,
     frame_counter: u32,
 }
 
@@ -168,6 +169,7 @@ impl OutputAdaptGpu {
             lens,
             enabled: false,
             harding_enabled: false,
+            harding_readback: None,
             frame_counter: 0,
         })
     }
@@ -295,6 +297,7 @@ impl OutputAdaptGpu {
             return false;
         };
         let ext = etalon::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+        let can_copy_target = target_tex.usage().contains(etalon::TextureUsages::COPY_SRC);
         let (src_view, tonemap_curve) = if let Some(hdr_v) = linear_hdr_src {
             let curve = if self.lens.mode == ObserverLensMode::HumanPhotopic as u32 {
                 OutputTonemapCurve::Agx
@@ -302,11 +305,13 @@ impl OutputAdaptGpu {
                 OutputTonemapCurve::Bypass
             };
             (hdr_v, curve)
-        } else {
+        } else if can_copy_target {
             encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.scratch_tex.as_image_copy(), ext);
             (&targets.scratch_view, OutputTonemapCurve::Bypass)
+        } else {
+            return false;
         };
-        if !targets.has_prev {
+        if !targets.has_prev && can_copy_target {
             encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.prev_tex.as_image_copy(), ext);
         }
         let requested_mode = OutputAdaptationMode::from_u32(self.params.mode_flags[0]);
@@ -354,9 +359,30 @@ impl OutputAdaptGpu {
             rpass.set_bind_group(0, &bg, &[]);
             rpass.draw(0..3, 0..1);
         }
-        encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.prev_tex.as_image_copy(), ext);
-        targets.has_prev = true;
+        if self.harding_enabled {
+            let hr = self
+                .harding_readback
+                .get_or_insert_with(|| super::harding_readback::HardingReadbackGpu::new(device));
+            hr.record_downsample_and_copy(device, encoder, src_view, &self.sampler);
+        }
+        if can_copy_target {
+            encoder.copy_texture_to_texture(target_tex.as_image_copy(), targets.prev_tex.as_image_copy(), ext);
+            targets.has_prev = true;
+        }
         true
+    }
+
+    pub(super) fn arm_harding_after_submit(&mut self) {
+        if let Some(hr) = self.harding_readback.as_mut() {
+            hr.arm_after_submit();
+        }
+    }
+
+    pub(super) fn poll_harding_16x16_rgba8(&mut self, device: &etalon::Device) -> Option<Vec<u8>> {
+        self.harding_enabled = true;
+        self.harding_readback
+            .as_mut()
+            .and_then(|hr| hr.poll_latest_rgba8(device))
     }
 }
 

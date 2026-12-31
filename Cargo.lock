@@ -16381,7 +16381,6 @@ version = "0.0.41"
 dependencies = [
  "js-sys",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
  "vibe",
  "wasm-bindgen",

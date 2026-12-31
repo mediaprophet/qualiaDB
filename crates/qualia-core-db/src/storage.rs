@@ -13,6 +13,7 @@ use std::path::Path;
 pub struct SuperBlockWriter {
     file: File,
     current_offset: u64,
+    scratch: Box<QualiaSuperBlock>,
 }
 
 impl SuperBlockWriter {
@@ -25,10 +26,12 @@ impl SuperBlockWriter {
             .open(path)?;
 
         let current_offset = file.seek(SeekFrom::End(0))?;
+        let scratch = Box::new(unsafe { std::mem::zeroed::<QualiaSuperBlock>() });
 
         Ok(Self {
             file,
             current_offset,
+            scratch,
         })
     }
 
@@ -39,17 +42,14 @@ impl SuperBlockWriter {
         owner_did: u64,
         quins: &[NQuin; QUINS_PER_BLOCK],
     ) -> io::Result<()> {
-        let mut block = Box::new(unsafe { std::mem::zeroed::<QualiaSuperBlock>() });
-
+        let block = &mut *self.scratch;
         block.block_sequence_id = sequence_id;
         block.storage_owner_did = owner_did;
         block.active_quin_count = QUINS_PER_BLOCK as u64;
         block.hardware_profile_flags = 0x01; // Edge device default profile
+        block.validation_checksum = 0;
 
-        // Copy the array iteratively to avoid unaligned access panics
-        for i in 0..QUINS_PER_BLOCK {
-            block.quin_ledger[i] = quins[i];
-        }
+        block.quin_ledger.copy_from_slice(quins);
 
         // Real integrity checksum over the quin payload — CRC-32C, the same
         // routine the .10d/.hmc containers use (replaces a former mock
@@ -69,7 +69,7 @@ impl SuperBlockWriter {
         // Convert the aligned struct directly into a byte slice
         let bytes = unsafe {
             std::slice::from_raw_parts(
-                (block.as_ref() as *const QualiaSuperBlock) as *const u8,
+                (block as *const QualiaSuperBlock) as *const u8,
                 BLOCK_MULTIPLIER_SIZE,
             )
         };

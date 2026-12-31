@@ -63,6 +63,14 @@ pub const BUILTIN_EXTENSION_IRIS: &[&str] = &[
 ];
 
 impl ExtensionRegistry<'static> {
+    /// Returns a process-wide cached reference to an `ExtensionRegistry` pre-populated
+    /// with all 11 built-in Etalon and Qualia providers (for read-only lookup callers).
+    pub fn builtin_providers() -> &'static ExtensionRegistry<'static> {
+        static BUILTIN: std::sync::OnceLock<ExtensionRegistry<'static>> =
+            std::sync::OnceLock::new();
+        BUILTIN.get_or_init(ExtensionRegistry::with_builtin_providers)
+    }
+
     /// Constructs an `ExtensionRegistry` pre-populated with all 11 built-in Etalon and Qualia providers:
     /// - `mech` (`DeterministicMechanicsProvider`)
     /// - `gpu` (`EtalonGpuComputeProvider`)
