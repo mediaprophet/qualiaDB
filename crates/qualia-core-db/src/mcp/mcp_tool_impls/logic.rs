@@ -420,7 +420,7 @@ pub fn evaluate_logic_rules(args: &[u8]) -> Result<String, McpSystemError> {
         object,
         context,
         metadata: 0,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: NQuin::calculate_parity(subject, predicate, object, context, 0),
     };
 
     let results = engine.evaluate(&quin);

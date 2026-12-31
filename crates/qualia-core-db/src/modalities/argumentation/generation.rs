@@ -22,7 +22,7 @@ pub fn framework_from_trace(entries: &[(u64, u64, bool)]) -> ArgumentationFramew
             metadata: 0,
             parity: 0,
         };
-        concl.parity = concl.subject ^ concl.predicate ^ concl.object ^ concl.context;
+        concl.recalculate_parity();
         af.add_argument(Argument::new(id, String::new(), Vec::new(), concl));
     }
     for (i, &(id_a, lit_a, pos_a)) in entries.iter().enumerate() {

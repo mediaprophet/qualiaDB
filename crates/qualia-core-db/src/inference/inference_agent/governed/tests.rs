@@ -54,7 +54,7 @@ fn proposal(value: u64, position: u64) -> TokenProposal {
             object: value,
             context: 44,
             metadata: 0,
-            parity: 9 ^ 12 ^ value ^ 44,
+            parity: crate::NQuin::calculate_parity(9, 12, value, 44, 0),
         },
     }
 }

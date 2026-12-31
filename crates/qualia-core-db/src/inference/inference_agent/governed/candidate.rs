@@ -20,7 +20,7 @@ pub struct TokenProposal {
 impl TokenProposal {
     pub(crate) fn encode(self) -> Result<[u8; TOKEN_EVIDENCE_BYTES], PolicyError> {
         let q = self.observation;
-        if !self.logit.is_finite() || q.parity != q.subject ^ q.predicate ^ q.object ^ q.context {
+        if !self.logit.is_finite() || !q.verify_ecc_parity() {
             return Err(PolicyError::InvalidCandidate);
         }
         let mut out = [0; TOKEN_EVIDENCE_BYTES];

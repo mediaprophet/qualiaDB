@@ -107,14 +107,16 @@ pub mod qualia_integration {
         // Combine hashes for multivector representation
         let combined_hash = scalar_hash ^ vector_hash;
         let scalar_bits = mv.get_scalar().to_bits() as u64;
-        let parity = combined_hash ^ q_hash("q42:multivector") ^ scalar_bits ^ context;
+        let predicate = q_hash("q42:multivector");
+        let metadata = mv.grade_mask() as u64;
+        let parity = NQuin::calculate_parity(combined_hash, predicate, scalar_bits, context, metadata);
 
         NQuin {
             subject: combined_hash,
-            predicate: q_hash("q42:multivector"),
+            predicate,
             object: scalar_bits,
             context,
-            metadata: mv.grade_mask() as u64,
+            metadata,
             parity,
         }
     }

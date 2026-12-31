@@ -116,14 +116,16 @@ impl Constraint {
 
     /// Encode as an NQuin.
     pub fn to_quin(&self) -> NQuin {
-        NQuin {
+        let mut q = NQuin {
             subject: self.subject,
             predicate: (self.predicate << 8) | self.opcode as u64,
             object: self.object,
             context: self.context,
             metadata: if self.pinned { 1 } else { 0 },
-            parity: self.subject ^ self.predicate ^ self.object ^ self.context,
-        }
+            parity: 0,
+        };
+        q.recalculate_parity();
+        q
     }
 
     /// Decode from an NQuin.

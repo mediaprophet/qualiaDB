@@ -220,7 +220,7 @@ fn synthesize_nquin_for_tensor(index: usize, subject: u64, tensor: &Tensor10D) -
         object,
         context,
         metadata,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: NQuin::calculate_parity(subject, predicate, object, context, metadata),
     }
 }
 

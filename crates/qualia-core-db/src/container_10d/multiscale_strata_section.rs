@@ -920,7 +920,13 @@ mod tests {
             object: 0xCCCC_0003,
             context: 0xDDDD_0004,
             metadata: 1u64 << 32,
-            parity: 0xAAAA_0001 ^ 0xBBBB_0002 ^ 0xCCCC_0003 ^ 0xDDDD_0004,
+            parity: NQuin::calculate_parity(
+                0xAAAA_0001,
+                0xBBBB_0002,
+                0xCCCC_0003,
+                0xDDDD_0004,
+                1u64 << 32,
+            ),
         };
         payload.push_nquin(&quin);
 

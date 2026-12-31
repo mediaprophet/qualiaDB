@@ -107,7 +107,7 @@ fn join_premise(
                 metadata: 1,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             pending[*pending_count] = q;
             *pending_count += 1;
         }
@@ -279,8 +279,7 @@ impl SlgArena {
             if q.subject == 0 {
                 continue;
             }
-            let expected = q.subject ^ q.predicate ^ q.object ^ q.context;
-            if q.parity != expected {
+            if !q.verify_ecc_parity() {
                 continue;
             }
             if n < out.len() {

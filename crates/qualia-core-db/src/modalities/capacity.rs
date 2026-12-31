@@ -625,7 +625,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q1.parity = q1.subject ^ q1.predicate ^ q1.object ^ q1.context;
+        q1.recalculate_parity();
 
         let mut q2 = crate::NQuin {
             subject: testator,
@@ -635,7 +635,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q2.parity = q2.subject ^ q2.predicate ^ q2.object ^ q2.context;
+        q2.recalculate_parity();
 
         let mut out = [crate::NQuin::default(); 4];
         let n = filter_surviving_claims(&[q1, q2], testator, &mut out);

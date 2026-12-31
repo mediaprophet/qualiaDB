@@ -410,7 +410,7 @@ mod tests {
         let mut q = quin(object);
         q.set_sensitivity_byte(NQuin::SENSITIVITY_CLASSIFIED);
         q.set_sensitivity_tier(NQuin::SENSITIVITY_TIER_MEDICAL);
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 

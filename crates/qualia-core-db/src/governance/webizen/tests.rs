@@ -16,7 +16,7 @@ fn zk_consume_fact_gates_resource_exhaustion_on_verified_proof() {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     };
     let ops = [SlgOpcode::ZkConsumeFact];
@@ -190,7 +190,7 @@ fn unify_binds_frame_from_arena_fact() {
         object: 30,
         context: 40,
         metadata: 0,
-        parity: 10 ^ 20 ^ 30 ^ 40,
+        parity: NQuin::calculate_parity(10, 20, 30, 40, 0),
     };
     arena.write_table(fact);
 
@@ -298,7 +298,7 @@ fn values_guard_g1_corporate_capture_fires() {
             object: o,
             context: 0,
             metadata: 0,
-            parity: s ^ p ^ o,
+            parity: NQuin::calculate_parity(s, p, o, 0, 0),
         });
     };
     let flag = vh(&format!("{B}flag"));
@@ -500,7 +500,7 @@ fn cml_concept_temporal_and_shacl_firewall() {
         object: o,
         context: concept,
         metadata: 0,
-        parity: s ^ p ^ o ^ concept,
+        parity: NQuin::calculate_parity(s, p, o, concept, 0),
     };
 
     // A compliant entity conforms; an exploitative one violates — but only because the norm binds now.
@@ -591,7 +591,7 @@ fn agency_n3_file_parses_and_g1_fires_end_to_end() {
             object: o,
             context: 0,
             metadata: 0,
-            parity: s ^ p ^ o,
+            parity: NQuin::calculate_parity(s, p, o, 0, 0),
         });
     };
     let acme = h("ex:AcmeCorp");
@@ -651,7 +651,7 @@ fn values_remedy_pillar_contrary_to_duty() {
         object: o,
         context: 0,
         metadata: 0,
-        parity: s ^ p ^ o,
+        parity: NQuin::calculate_parity(s, p, o, 0, 0),
     };
     assert!(
         evaluate_contrary_to_duty(&[], party, primary, remedy),
@@ -819,7 +819,7 @@ fn values_conflicting_instruments_isolated_not_exploded() {
         object: o,
         context: ctx,
         metadata: 0,
-        parity: s ^ p ^ o ^ ctx,
+        parity: NQuin::calculate_parity(s, p, o, ctx, 0),
     };
     let act = h("ex:someAct");
     let status = h("q42:normativeStatus");
@@ -862,7 +862,7 @@ fn values_identity_classification_via_dl_subsumption() {
             object: o,
             context: 0,
             metadata: 0,
-            parity: s ^ sub ^ o,
+            parity: NQuin::calculate_parity(s, sub, o, 0, 0),
         }
     };
     let tbox = [
@@ -910,7 +910,7 @@ fn values_identity_is_modal() {
         object: t,
         context: 0,
         metadata: 0,
-        parity: f ^ accesses ^ t,
+        parity: NQuin::calculate_parity(f, accesses, t, 0, 0),
     };
     let lab = |w: u64, p: u64| NQuin {
         subject: w,
@@ -918,7 +918,7 @@ fn values_identity_is_modal() {
         object: p,
         context: 0,
         metadata: 0,
-        parity: w ^ holds ^ p,
+        parity: NQuin::calculate_parity(w, holds, p, 0, 0),
     };
     let (here, w1, w2) = (0u64, 1u64, 2u64);
     let pbl = h("values:personBeforeLaw");
@@ -951,7 +951,7 @@ fn values_identity_as_known_epistemic() {
         object: o,
         context: 0,
         metadata: 0,
-        parity: s ^ p ^ o,
+        parity: NQuin::calculate_parity(s, p, o, 0, 0),
     };
     let verifier = h("did:webizen:verifier");
     let known = mk(
@@ -1051,7 +1051,7 @@ fn values_but_for_causation_dialectical() {
         object: ef,
         context: 0,
         metadata: 0,
-        parity: c ^ causes ^ ef,
+        parity: NQuin::calculate_parity(c, causes, ef, 0, 0),
     };
     let (operator, breach, harm) = (h("ex:operator"), h("ex:breachOfDuty"), h("ex:harmToPerson"));
     let chain = [e(operator, breach), e(breach, harm)];
@@ -1086,7 +1086,7 @@ fn values_obligations_over_futures_ctl() {
         object: t,
         context: 0,
         metadata: 0,
-        parity: f ^ next ^ t,
+        parity: NQuin::calculate_parity(f, next, t, 0, 0),
     };
     let lab = |s: u64, p: u64| NQuin {
         subject: s,
@@ -1094,7 +1094,7 @@ fn values_obligations_over_futures_ctl() {
         object: p,
         context: 0,
         metadata: 0,
-        parity: s ^ holds ^ p,
+        parity: NQuin::calculate_parity(s, holds, p, 0, 0),
     };
     let remedy = h("values:remedyProvided");
     let g = [nx(0, 1), nx(1, 2), lab(2, remedy)];
@@ -1189,7 +1189,7 @@ fn values_relationship_network_graph_theory() {
         object: o,
         context: 0,
         metadata: 0,
-        parity: s ^ rel ^ o,
+        parity: NQuin::calculate_parity(s, rel, o, 0, 0),
     };
     let g = QualiaGraph::from_quins(&[e(1, 2), e(2, 3)]); // alice—bob—carol
     let d = g.density();
@@ -1321,7 +1321,7 @@ fn vc9_arena_write_table_wraps_at_max_slots() {
         object: 3,
         context: 0,
         metadata: 0,
-        parity: 1 ^ 2 ^ 3,
+        parity: NQuin::calculate_parity(1, 2, 3, 0, 0),
     };
     arena.write_table(q1);
     // Verify it's there.
@@ -1334,7 +1334,7 @@ fn vc9_arena_write_table_wraps_at_max_slots() {
             object: 300,
             context: 0,
             metadata: 0,
-            parity: (100 + i) ^ 200 ^ 300,
+            parity: NQuin::calculate_parity(100 + i, 200, 300, 0, 0),
         };
         arena.write_table(q);
     }
@@ -1347,7 +1347,7 @@ fn vc9_arena_write_table_wraps_at_max_slots() {
         object: 300,
         context: 0,
         metadata: 0,
-        parity: 199 ^ 200 ^ 300,
+        parity: NQuin::calculate_parity(199, 200, 300, 0, 0),
     };
     arena.write_table(q_check);
     assert!(arena.check_table(199, 200, 300).is_some());
@@ -1381,4 +1381,54 @@ fn vc9_e400_is_the_sentinel_error_code() {
         DiagCode::E300,
         "E400 must be distinct from E300"
     );
+}
+
+#[test]
+fn arena_retains_five_field_metadata_and_rejects_corrupt_or_legacy_parity() {
+    let mut arena = SlgArena::new();
+    let metadata = (0b11u64 << 61) | (77u64 << 32) | 0xCAFE;
+    let mut canonical = NQuin {
+        subject: 0x1111,
+        predicate: 0x2222,
+        object: 0x3333,
+        context: 0x4444,
+        metadata,
+        parity: 0,
+    };
+    canonical.recalculate_parity();
+
+    let legacy = NQuin {
+        subject: 0x5555,
+        predicate: 0x2222,
+        object: 0x3333,
+        context: 0x4444,
+        metadata,
+        parity: 0x5555 ^ 0x2222 ^ 0x3333 ^ 0x4444,
+    };
+
+    let mut corrupt = canonical;
+    corrupt.subject = 0x6666;
+    corrupt.recalculate_parity();
+    corrupt.parity ^= 1;
+
+    arena.write_table(canonical);
+    arena.write_table(legacy);
+    arena.write_table(corrupt);
+
+    let mut out = [NQuin::default(); 8];
+    let n = arena.collect_active_quins(&mut out);
+    assert_eq!(n, 1, "only canonical 5-field quin must survive collect_active_quins");
+    assert_eq!(out[0], canonical);
+    assert!(out[0].verify_ecc_parity());
+
+    // VM frame return stamps canonical 5-field parity over metadata=1.
+    let mut frame = VmFrame {
+        subject_reg: 0x7777,
+        predicate_reg: 0x8888,
+        object_reg: 0x9999,
+        context_reg: 0xAAAA,
+    };
+    let returned = execute_vm_frame(&mut arena, &[SlgOpcode::Return], &mut frame).unwrap();
+    assert_eq!(returned.metadata, 1);
+    assert!(returned.verify_ecc_parity());
 }

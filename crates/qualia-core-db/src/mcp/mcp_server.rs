@@ -864,7 +864,7 @@ unsafe fn execute_paraconsistent_injection(
         parity: 0,
     };
     let mut q = candidate;
-    q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+    q.recalculate_parity();
 
     let mut consistent = [NQuin::default(); 8];
     let mut isolated = [NQuin::default(); 8];

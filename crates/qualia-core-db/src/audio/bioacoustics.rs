@@ -208,7 +208,7 @@ pub fn compile_vocalizations_to_sparql_mm(
                 metadata: meta,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
 

@@ -278,7 +278,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 
@@ -384,10 +384,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        edge_testamentary.parity = edge_testamentary.subject
-            ^ edge_testamentary.predicate
-            ^ edge_testamentary.object
-            ^ edge_testamentary.context;
+        edge_testamentary.recalculate_parity();
 
         let edges = [edge(root, decedent), edge_normal, edge_testamentary];
 

@@ -89,9 +89,7 @@ pub fn query_graph_into(
             receipt.rejected_sensitivity = receipt.rejected_sensitivity.saturating_add(1);
             continue;
         }
-        if policy.require_valid_parity
-            && quin.parity != (quin.subject ^ quin.predicate ^ quin.object ^ quin.context)
-        {
+        if policy.require_valid_parity && !quin.verify_ecc_parity() {
             receipt.rejected_parity = receipt.rejected_parity.saturating_add(1);
             continue;
         }
@@ -187,9 +185,7 @@ pub fn query_graph_indexed_into(
             receipt.rejected_sensitivity = receipt.rejected_sensitivity.saturating_add(1);
             continue;
         }
-        if policy.require_valid_parity
-            && quin.parity != (quin.subject ^ quin.predicate ^ quin.object ^ quin.context)
-        {
+        if policy.require_valid_parity && !quin.verify_ecc_parity() {
             receipt.rejected_parity = receipt.rejected_parity.saturating_add(1);
             continue;
         }
@@ -221,7 +217,7 @@ mod unit_tests {
             object,
             context,
             metadata: 0,
-            parity: subject ^ predicate ^ object ^ context,
+            parity: NQuin::calculate_parity(subject, predicate, object, context, 0),
         }
     }
 

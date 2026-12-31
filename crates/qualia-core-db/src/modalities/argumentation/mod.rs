@@ -428,7 +428,7 @@ pub fn framework_to_quins(framework: &ArgumentationFramework, context: u64) -> V
             metadata: ARGUMENT_BIT | ((argument.strength as u64) << 32),
             parity: 0,
         };
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.recalculate_parity();
         quins.push(quin);
     }
 
@@ -442,7 +442,7 @@ pub fn framework_to_quins(framework: &ArgumentationFramework, context: u64) -> V
             metadata: ATTACK_BIT | ((attack.strength as u64) << 32),
             parity: 0,
         };
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.recalculate_parity();
         quins.push(quin);
     }
 

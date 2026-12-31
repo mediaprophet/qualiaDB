@@ -109,7 +109,7 @@ pub fn compile_observation_to_quins(obs: &SdmxObservation, out: &mut [NQuin]) ->
             metadata,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     };
 
@@ -759,7 +759,7 @@ pub fn compile_observation_v2_to_quins(obs: &SdmxObservationV2, out: &mut [NQuin
             metadata: certainty_u16,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     };
 

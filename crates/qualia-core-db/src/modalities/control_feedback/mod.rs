@@ -423,7 +423,7 @@ pub fn controller_to_quin(controller: &FeedbackController, context: u64) -> NQui
         metadata: CONTROL_BIT | if controller.enabled { 1 } else { 0 },
         parity: 0,
     };
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     quin
 }
 

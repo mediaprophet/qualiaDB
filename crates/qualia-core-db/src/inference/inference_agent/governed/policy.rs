@@ -165,7 +165,7 @@ impl PolicyDocument {
             self.rules.trace.as_slice(),
         ] {
             for q in quins {
-                if q.parity != q.subject ^ q.predicate ^ q.object ^ q.context {
+                if !q.verify_ecc_parity() {
                     return Err(PolicyError::InvalidPolicy);
                 }
             }

@@ -22,7 +22,7 @@ fn frame_to_quin(frame: &VmFrame) -> NQuin {
         metadata: 1,
         parity: 0,
     };
-    q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+    q.recalculate_parity();
     q
 }
 

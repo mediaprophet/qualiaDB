@@ -195,11 +195,15 @@ impl SemanticModelBuilder {
             let context = u64::from_le_bytes(raw[24..32].try_into().unwrap());
             let metadata = u64::from_le_bytes(raw[32..40].try_into().unwrap());
             let wire_parity = u64::from_le_bytes(raw[40..48].try_into().unwrap());
-            if wire_parity != (subject ^ predicate ^ object ^ context)
-                && wire_parity != NQuin::calculate_parity(subject, predicate, object, context, metadata)
-            {
-                return Err(invalid("Q42LOGIC record failed parity check"));
-            }
+            crate::governance::webizen::classify_parity(
+                wire_parity,
+                subject,
+                predicate,
+                object,
+                context,
+                metadata,
+            )
+            .map_err(|_| invalid("Q42LOGIC record failed parity check"))?;
             for (role, hash) in [("s", subject), ("p", predicate), ("o", object), ("c", context)] {
                 if hash != 0 && !self.lex.contains_key(&hash) {
                     self.register_spelling(hash, &format!("urn:qualia:q42logic:{role}:{hash:016x}"))?;

@@ -98,13 +98,20 @@ pub fn compile_descriptor_to_deontic_norm(desc: &N3RuleDescriptor) -> NQuin {
     let (opcode, is_defeater) = parse_deontic_modality(desc.property_path_hash, desc.rule_type);
     let mut pred = ((desc.property_path_hash & 0x007F_FFFF_FFFF_FFFF) << 8) | (opcode as u64);
     if is_defeater || desc.rule_type == RuleType::Defeater { pred |= DEFEATER_BIT; }
-    let parity = desc.party_did_hash ^ pred ^ desc.action_object_hash ^ desc.contract_hash;
+    let metadata = desc.expiry_unix32 as u64;
+    let parity = NQuin::calculate_parity(
+        desc.party_did_hash,
+        pred,
+        desc.action_object_hash,
+        desc.contract_hash,
+        metadata,
+    );
     NQuin {
         subject: desc.party_did_hash,
         predicate: pred,
         object: desc.action_object_hash,
         context: desc.contract_hash,
-        metadata: desc.expiry_unix32 as u64,
+        metadata,
         parity,
     }
 }
@@ -115,13 +122,20 @@ pub fn compile_descriptor_to_epistemic_quin(desc: &N3RuleDescriptor, opcode: u8)
         None => if opcode == OP_BELIEVES { 200 } else { 255 },
     };
     let pred = (opcode as u64) | ((certainty as u64) << CERTAINTY_BIT_SHIFT);
-    let parity = desc.party_did_hash ^ pred ^ desc.action_object_hash ^ desc.contract_hash;
+    let metadata = (desc.expiry_unix32 as u64) | (certainty as u64);
+    let parity = NQuin::calculate_parity(
+        desc.party_did_hash,
+        pred,
+        desc.action_object_hash,
+        desc.contract_hash,
+        metadata,
+    );
     NQuin {
         subject: desc.party_did_hash,
         predicate: pred,
         object: desc.action_object_hash,
         context: desc.contract_hash,
-        metadata: (desc.expiry_unix32 as u64) | (certainty as u64),
+        metadata,
         parity,
     }
 }
@@ -162,13 +176,14 @@ pub fn compile_agreement_structure_quins_to_deontic_norms(
     for i in 0..num_agents {
         let agent = agents[i];
         let predicate = ((HAS_DOMAIN_SCOPE & 0x007F_FFFF_FFFF_FFFF) << 8) | (OP_OBLIGATE as u64);
-        let parity = agent ^ predicate ^ domain_id ^ agreement_id;
+        let metadata = (expiry_epoch as u64) | BILATERAL_MICROCOMMONS_LANE;
+        let parity = NQuin::calculate_parity(agent, predicate, domain_id, agreement_id, metadata);
         out[i] = NQuin {
             subject: agent,
             predicate,
             object: domain_id,
             context: agreement_id,
-            metadata: (expiry_epoch as u64) | BILATERAL_MICROCOMMONS_LANE,
+            metadata,
             parity,
         };
     }
@@ -189,13 +204,20 @@ pub fn compile_agreement_did_to_deontic_norms(
     for i in 0..n {
         let agent = agreement.agents[i];
         let predicate = ((HAS_DOMAIN_SCOPE & 0x007F_FFFF_FFFF_FFFF) << 8) | (OP_OBLIGATE as u64);
-        let parity = agent ^ predicate ^ agreement.domain_id ^ agreement.agreement_id;
+        let metadata = (expiry_epoch as u64) | BILATERAL_MICROCOMMONS_LANE;
+        let parity = NQuin::calculate_parity(
+            agent,
+            predicate,
+            agreement.domain_id,
+            agreement.agreement_id,
+            metadata,
+        );
         out[i] = NQuin {
             subject: agent,
             predicate,
             object: agreement.domain_id,
             context: agreement.agreement_id,
-            metadata: (expiry_epoch as u64) | BILATERAL_MICROCOMMONS_LANE,
+            metadata,
             parity,
         };
     }

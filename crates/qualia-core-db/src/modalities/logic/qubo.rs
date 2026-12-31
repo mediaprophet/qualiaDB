@@ -227,13 +227,14 @@ pub fn rehydrate_solution(
         let predicate = crate::q_hash("q42:quantumAssignment");
         let context = crate::q_hash("q42:rehydrated");
         let object = if val == 1 { 1 } else { 0 };
+        let metadata = 0xC000_0000_0000_0003;
         let q = NQuin {
             subject: entity,
             predicate,
             object,
             context,
-            metadata: 0xC000_0000_0000_0003,
-            parity: entity ^ predicate ^ object ^ context,
+            metadata,
+            parity: NQuin::calculate_parity(entity, predicate, object, context, metadata),
         };
         out[count] = q;
         count += 1;

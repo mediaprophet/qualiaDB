@@ -61,8 +61,7 @@ pub fn route_paraconsistent(
             }
             let mut isolated_q = *q;
             isolated_q.context = ISOLATED_CONTEXT_PREFIX ^ q.context;
-            isolated_q.parity =
-                isolated_q.subject ^ isolated_q.predicate ^ isolated_q.object ^ isolated_q.context;
+            isolated_q.recalculate_parity();
             out_isolated[isolated_count] = isolated_q;
             isolated_count += 1;
         } else {

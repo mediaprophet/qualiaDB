@@ -94,7 +94,7 @@ pub fn cascade_recheck_flags(
         if q.context == record.entity_id || q.subject == record.entity_id {
             if (q.metadata & RECHECKABLE_FLAG) == 0 {
                 q.metadata |= RECHECKABLE_FLAG;
-                q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+                q.recalculate_parity();
                 updated += 1;
             }
         }

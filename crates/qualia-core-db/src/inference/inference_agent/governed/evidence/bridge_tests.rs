@@ -50,7 +50,7 @@ fn proposal(bytes: &[u8]) -> Proposal<'_> {
             object: 11,
             context: 29,
             metadata: 0,
-            parity: 17 ^ 23 ^ 11 ^ 29,
+            parity: NQuin::calculate_parity(17, 23, 11, 29, 0),
         },
         provenance_digest: [9; 32],
     }
@@ -392,7 +392,7 @@ fn actual_vm_and_graph_evaluation_are_preserved_with_zero_allocation() {
         );
 
         p.observation.object = 12;
-        p.observation.parity = 17 ^ 23 ^ 12 ^ 29;
+        p.observation.recalculate_parity();
         let denied = bind(p, None);
         assert_eq!(denied.evaluate(&verified, actor(), 20), Ok(Decision::Deny));
         assert!(BoundArtifact::bind(p, ExecutionMode::GovernedApplication, None, 0).is_err());

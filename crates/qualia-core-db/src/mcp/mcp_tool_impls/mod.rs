@@ -120,7 +120,7 @@ pub fn parse_quin_slice(v: &Value, key: &str) -> Result<Vec<NQuin>, McpSystemErr
 
 fn ensure_parity(q: &mut NQuin) {
     if q.parity == 0 {
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
     }
 }
 

@@ -331,7 +331,7 @@ impl WorkerCell {
         }
 
         // Recompute parity fold
-        job.quin.parity = job.quin.subject ^ job.quin.predicate ^ job.quin.object ^ job.quin.context;
+        job.quin.recalculate_parity();
 
         log::trace!(
             "Worker {} processed job (opcode=0x{:02x}, offset/state={})",
@@ -1180,10 +1180,7 @@ mod tests {
         assert!(y1.is_finite());
         assert_ne!(y0, y1);
         // Parity must be valid
-        assert_eq!(
-            job.quin.parity,
-            job.quin.subject ^ job.quin.predicate ^ job.quin.object ^ job.quin.context
-        );
+        assert!(job.quin.verify_ecc_parity());
     }
 
     #[test]

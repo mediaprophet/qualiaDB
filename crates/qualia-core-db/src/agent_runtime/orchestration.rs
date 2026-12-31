@@ -258,7 +258,7 @@ impl crate::poet_host::invoke::agent::dag_executor::NodeExecutor for RosterNodeE
                 for q in &mut processed {
                     // Stamp node execution into Lamport clock / metadata tracking
                     q.metadata = (q.metadata & !0xFFFF_u64) | (node_id as u64 & 0xFFFF);
-                    q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+                    q.recalculate_parity();
                 }
                 outputs.push((channel.clone(), processed));
             }
@@ -270,7 +270,7 @@ impl crate::poet_host::invoke::agent::dag_executor::NodeExecutor for RosterNodeE
             let object = node_id as u64;
             let context = 0;
             let metadata = node_id as u64;
-            let parity = subject ^ predicate ^ object ^ context;
+            let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
             outputs.push((
                 format!("{node_name}_out"),

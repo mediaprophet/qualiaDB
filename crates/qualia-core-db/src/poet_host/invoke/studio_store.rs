@@ -123,7 +123,7 @@ impl StudioArtifact {
 
         let make_quin = |pred_iri: &str, opcode: u8, obj_val: u64| -> NQuin {
             let predicate = (q_hash(pred_iri) << 8) | (opcode as u64);
-            let parity = subject ^ predicate ^ obj_val ^ context;
+            let parity = NQuin::calculate_parity(subject, predicate, obj_val, context, metadata);
             NQuin {
                 subject,
                 predicate,
@@ -175,7 +175,7 @@ impl StudioArtifact {
             "q42" | "quins" => {
                 let quins = self.compile_to_quins();
                 let entries: Vec<String> = quins.iter().map(|q| {
-                    let ok = q.parity == (q.subject ^ q.predicate ^ q.object ^ q.context);
+                    let ok = q.verify_ecc_parity();
                     format!(r#"{{"subject":"0x{:016x}","predicate":"0x{:016x}","object":"0x{:016x}","context":"0x{:016x}","metadata":"0x{:016x}","parity":"0x{:016x}","parity_valid":{}}}"#, q.subject, q.predicate, q.object, q.context, q.metadata, q.parity, ok)
                 }).collect();
                 let json = format!(
@@ -580,7 +580,7 @@ mod tests {
         let quins = art.compile_to_quins();
         assert!(!quins.is_empty());
         for q in &quins {
-            assert_eq!(q.parity, q.subject ^ q.predicate ^ q.object ^ q.context);
+            assert!(q.verify_ecc_parity());
         }
 
         upsert_artifact(art);

@@ -40,7 +40,7 @@ pub fn build_breach_record(verdict: &DeonticVerdict, instrument: u64, now: u32) 
         metadata: now as u64,
         parity: 0,
     };
-    rec.parity = rec.subject ^ rec.predicate ^ rec.object ^ rec.context;
+    rec.recalculate_parity();
     Some(rec)
 }
 
@@ -143,7 +143,7 @@ pub fn translate_norm_across_jurisdictions(
         .map(|(_, t)| *t)?;
     let mut out = *norm;
     out.object = target;
-    out.parity = out.subject ^ out.predicate ^ out.object ^ out.context;
+    out.recalculate_parity();
     Some(out)
 }
 
@@ -163,7 +163,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        norm.parity = norm.subject ^ norm.predicate ^ norm.object ^ norm.context;
+        norm.recalculate_parity();
         // _pad is private to the deontic module — construct via Default, set public fields.
         let mut v = DeonticVerdict::default();
         v.norm = norm;
@@ -188,10 +188,7 @@ mod tests {
             "record is anchored to its instrument"
         );
         assert_eq!(rec.predicate, breach_predicate());
-        assert_eq!(
-            rec.parity,
-            rec.subject ^ rec.predicate ^ rec.object ^ rec.context
-        );
+        assert!(rec.verify_ecc_parity());
 
         // A non-violation produces no record.
         let mut active = violated_verdict(party, content);
@@ -310,14 +307,14 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        norm.parity = norm.subject ^ norm.predicate ^ norm.object ^ norm.context;
+        norm.recalculate_parity();
         let mapping = [(iccpr_art7, domestic)];
 
         // Attested + mapped → content remapped to the domestic provision.
         let t = translate_norm_across_jurisdictions(&norm, &mapping, true)
             .expect("attested mapping applies");
         assert_eq!(t.object, domestic);
-        assert_eq!(t.parity, t.subject ^ t.predicate ^ t.object ^ t.context);
+        assert!(t.verify_ecc_parity());
         // Unattested → None (no machine-flattening across jurisdictions).
         assert!(translate_norm_across_jurisdictions(&norm, &mapping, false).is_none());
         // Unmapped content → None.

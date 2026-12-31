@@ -332,7 +332,7 @@ mod tests {
             u32::MAX,
             false,
         );
-        norm.parity = norm.subject ^ norm.predicate ^ norm.object ^ norm.context;
+        norm.recalculate_parity();
 
         let constraints = [ShaclConstraint::DeonticObligate];
         assert!(validate_shacl_property(
@@ -355,7 +355,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        knows.parity = knows.subject ^ knows.predicate ^ knows.object ^ knows.context;
+        knows.recalculate_parity();
 
         let prop = knows.predicate;
         let constraints = [ShaclConstraint::EpistemicKnowledge { min_certainty: 128 }];

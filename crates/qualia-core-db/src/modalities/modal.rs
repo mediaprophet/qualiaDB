@@ -278,7 +278,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
     fn label(world: u64, prop: u64) -> NQuin {
@@ -290,7 +290,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 
@@ -383,7 +383,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         // From w0: Alice accesses only w1 (where p holds); Bob accesses w1 and w2 (p fails at w2).

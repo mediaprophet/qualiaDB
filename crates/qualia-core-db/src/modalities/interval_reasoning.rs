@@ -424,7 +424,7 @@ pub fn interval_to_quin(interval: &TemporalInterval, context: u64) -> NQuin {
         parity: 0,
     };
 
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     quin
 }
 

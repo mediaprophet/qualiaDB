@@ -395,7 +395,7 @@ fn fact(subject: u64, predicate: u64, object: u64) -> NQuin {
         metadata: 0,
         parity: 0,
     };
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     quin
 }
 

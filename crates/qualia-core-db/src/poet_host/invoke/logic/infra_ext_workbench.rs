@@ -102,7 +102,7 @@ fn agency(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
         .map(|claim| {
             let mut quin = quin(author, q_hash("q42:claims"), q_hash(claim));
             quin.context = author;
-            quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+            quin.recalculate_parity();
             quin
         })
         .collect();
@@ -385,7 +385,7 @@ fn quin(subject: u64, predicate: u64, object: u64) -> NQuin {
         metadata: 0,
         parity: 0,
     };
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     quin
 }
 

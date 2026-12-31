@@ -109,7 +109,7 @@ pub fn nets_parse_smiles(smiles: &str) -> Option<crate::NQuin> {
     let predicate = crate::q_hash("IS_SMILES");
     let context = 0;
     let metadata = 0b01 << 61;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = crate::NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     Some(crate::NQuin {
         subject,

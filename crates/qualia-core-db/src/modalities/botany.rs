@@ -59,7 +59,7 @@ pub fn pack_botany_metamer_quin(
     let object = ((organ_type as u64) << 32) | ((active_pipes as u64) << 16) | (retired_pipes as u64);
     let context = world_did;
     let metadata = ((lamport as u64 & 0x1FFF_FFFF) << 32) | (active_pipes as u64 & 0xFFFF);
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,
@@ -84,7 +84,7 @@ pub fn pack_botany_turgor_quin(
     let object = ((turgor_kpa as u64) << 16) | ((water_potential_kpa as u16) as u64);
     let context = world_did;
     let metadata = ((lamport as u64 & 0x1FFF_FFFF) << 32) | (turgor_kpa as u64);
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,
@@ -111,7 +111,7 @@ pub fn pack_botany_phenology_quin(
     let object = ((gdd_u32 as u64) << 32) | (chill_u32 as u64);
     let context = world_did;
     let metadata = (lamport as u64 & 0x1FFF_FFFF) << 32;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,
@@ -225,8 +225,7 @@ mod tests {
         assert_eq!(unpacked, (2, 42, 108));
 
         // Parity ECC check
-        let parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
-        assert_eq!(quin.parity, parity);
+        assert!(quin.verify_ecc_parity());
     }
 
     #[test]

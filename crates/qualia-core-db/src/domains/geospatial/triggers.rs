@@ -205,8 +205,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        loc_quin.parity =
-            loc_quin.subject ^ loc_quin.predicate ^ loc_quin.object ^ loc_quin.context;
+        loc_quin.recalculate_parity();
 
         let mut arena: Vec<NQuin> = region_quins.to_vec();
         arena.push(loc_quin);
@@ -225,7 +224,7 @@ mod tests {
             metadata: seq as u64,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 }

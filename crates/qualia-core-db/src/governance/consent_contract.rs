@@ -175,7 +175,7 @@ impl ConsentGrant {
         let context =
             u64::from_le_bytes(self.grant_id[0..8].try_into().unwrap()) & 0x7FFF_FFFF_FFFF_FFFF;
         let metadata = self.expires_at.min(0xFFFF_FFFF);
-        let parity = subject ^ predicate ^ object ^ context;
+        let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
         NQuin {
             subject,
             predicate,
@@ -270,7 +270,7 @@ impl RevocationReceipt {
         let context =
             u64::from_le_bytes(self.grant_id[0..8].try_into().unwrap()) & 0x7FFF_FFFF_FFFF_FFFF;
         let metadata = self.revoked_at.min(0xFFFF_FFFF);
-        let parity = subject ^ predicate ^ object ^ context;
+        let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
         NQuin {
             subject,
             predicate,

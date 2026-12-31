@@ -30,7 +30,7 @@ pub fn evaluate(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
         quin.predicate = PRED_HAS_CONDITION;
         quin.object = condition_hash;
         quin.context = patient_hash;
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.recalculate_parity();
         graph_count += 1;
     }
     if let (Some(ante), Some(consequent)) = (

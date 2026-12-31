@@ -22,7 +22,7 @@ pub fn encode_scalar_result(
     out.object = value.to_bits() & 0x0FFF_FFFF_FFFF_FFFF; // mask to 60 bit as per lexicon
     out.context = provenance_hash;
     out.metadata = 0; // lamport etc caller
-    out.parity = out.subject ^ out.predicate ^ out.object ^ out.context;
+    out.recalculate_parity();
 }
 
 /// Encode a vector result (e.g. nquin vector components) into multiple Quins.
@@ -43,7 +43,7 @@ pub fn encode_vector_result(
         out[i].object = v.to_bits() & 0x0FFF_FFFF_FFFF_FFFF;
         out[i].context = context;
         out[i].metadata = 0;
-        out[i].parity = out[i].subject ^ out[i].predicate ^ out[i].object ^ out[i].context;
+        out[i].recalculate_parity();
     }
     Ok(values.len())
 }
@@ -63,8 +63,7 @@ mod tests {
             parity: 0,
         };
         encode_scalar_result(0x111, 0x222, 42.0, 0x333, &mut q);
-        let expected_parity = q.subject ^ q.predicate ^ q.object ^ q.context;
-        assert_eq!(q.parity, expected_parity);
+        assert!(q.verify_ecc_parity());
     }
 }
 

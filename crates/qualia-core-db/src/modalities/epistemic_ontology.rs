@@ -130,7 +130,7 @@ pub enum EpistemicOntologyError {
 /// - `object`: 60-bit synset hash token
 /// - `context`: World or scenario context DID hash
 /// - `metadata`: bits 0..15 contain `confidence`
-/// - `parity`: XOR fold of subject ^ predicate ^ object ^ context
+/// - `parity`: canonical 5-field XOR fold via [`NQuin::calculate_parity`]
 #[inline]
 pub fn compile_epistemic_stance_quin(
     claim_subject: u64,
@@ -140,7 +140,13 @@ pub fn compile_epistemic_stance_quin(
 ) -> NQuin {
     let clean_object = synset_hash & 0x0FFF_FFFF_FFFF_FFFF;
     let metadata = confidence as u64;
-    let parity = claim_subject ^ PRED_EPISTEMIC_STANCE ^ clean_object ^ context_hash;
+    let parity = NQuin::calculate_parity(
+        claim_subject,
+        PRED_EPISTEMIC_STANCE,
+        clean_object,
+        context_hash,
+        metadata,
+    );
 
     NQuin {
         subject: claim_subject,
@@ -456,7 +462,7 @@ mod tests {
             object: SYNSET_HYPOTHESIS,
             context: 0,
             metadata: 0,
-            parity: custom_synset ^ PRED_SUB_CLASS_OF ^ SYNSET_HYPOTHESIS ^ 0,
+            parity: NQuin::calculate_parity(custom_synset, PRED_SUB_CLASS_OF, SYNSET_HYPOTHESIS, 0, 0),
         };
 
         let mut out = [EpistemicStanceRecord {

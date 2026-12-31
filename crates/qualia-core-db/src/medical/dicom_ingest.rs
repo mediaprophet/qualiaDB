@@ -223,7 +223,7 @@ pub(super) fn compile_semantic_quins(
     q0.object = series_hash;
     q0.context = study_ctx;
     q0.metadata = pack_volume_metadata(meta.rows, meta.columns, blob_length);
-    q0.parity = q0.subject ^ q0.predicate ^ q0.object ^ q0.context;
+    q0.recalculate_parity();
     out[count] = q0;
     count += 1;
 
@@ -232,7 +232,7 @@ pub(super) fn compile_semantic_quins(
     q1.predicate = pred_modality;
     q1.object = modality_hash;
     q1.context = study_ctx;
-    q1.parity = q1.subject ^ q1.predicate ^ q1.object ^ q1.context;
+    q1.recalculate_parity();
     out[count] = q1;
     count += 1;
 
@@ -242,7 +242,7 @@ pub(super) fn compile_semantic_quins(
         q2.predicate = pred_body_part;
         q2.object = q_hash(&meta.body_part_examined);
         q2.context = study_ctx;
-        q2.parity = q2.subject ^ q2.predicate ^ q2.object ^ q2.context;
+        q2.recalculate_parity();
         out[count] = q2;
         count += 1;
     }
@@ -253,7 +253,7 @@ pub(super) fn compile_semantic_quins(
     q3.object = encode_blob_pointer(blob_offset);
     q3.context = study_ctx;
     q3.metadata = pack_volume_metadata(meta.rows, meta.columns, blob_length);
-    q3.parity = q3.subject ^ q3.predicate ^ q3.object ^ q3.context;
+    q3.recalculate_parity();
     out[count] = q3;
     count += 1;
 
