@@ -144,6 +144,7 @@
         <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-amber-300">31u TDR cap</div><div class="text-white/60"><code>holographic*.wgsl</code> + separable blur (34 vs 867)</div></div>
         <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-200">1.89× / 2.06×</div><div class="text-white/60">Fused INT4 / INT8 CPU microbench (<code>NS-WP4</code>)</div></div>
       </div>
+      <p class="text-white/70 text-xs mb-2">Source provenance: <code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code> (<code>55,296 → 16,384 B</code> SLM aliasing; <code>1.89× / 2.06×</code> fused INT4/INT8 CPU microbench).</p>
       <p class="text-white/70 text-sm">Explore: <a class="text-violet-300 underline" href="neuro-symbolic-synthesis.html">Neuro-Symbolic Synthesis v3.0 Hub</a> · <a class="text-emerald-300 underline" href="forge-showcase.html">WGSL Forge</a> · <a class="text-cyan-300 underline" href="capabilities.html">Ecosystem Capabilities Map</a>.</p>
     </section>
 
@@ -603,7 +604,7 @@ let custody_quins = bridge.enumerate_verified_observation(
               <i class="fa-solid fa-box-archive"></i> Container10D (<code>.10d</code>)
             </div>
             <p class="text-xs text-white/65 leading-relaxed">
-              64-byte aligned living spatial container uniting <code>PROC1</code> (CSG/SDF procedural synthesis), <code>EONT1</code> (embedded 48-byte <code>NQuin</code> ontological rules &amp; custodial affordances), <code>MRP1</code> (quantized morph deltas), and <code>SKL1</code> (Projective Geometric Algebra $\mathbf{Cl}(3,0,1)$ motor rigs).
+              64-byte aligned characterized spatial container uniting <code>PROC1</code> (CSG/SDF procedural synthesis), <code>EONT1</code> (embedded 48-byte <code>NQuin</code> ontological rules &amp; custodial affordances), <code>MRP1</code> (quantized morph deltas), and <code>SKL1</code> (Projective Geometric Algebra $\mathbf{Cl}(3,0,1)$ motor rigs).
             </p>
           </div>
           <div class="glass-panel p-5 rounded-2xl border border-cyan-500/20">
@@ -902,8 +903,8 @@ HrtfFilter::synthesize_binaural(
   </main>
 
   <!-- Global Footer -->
-  <footer class="border-t border-white/10 py-10 text-center text-white/40 text-xs">
-    QualiaDB &amp; Webizen · Release v0.0.41 · Etalon Pure-Rust GPU &amp; Multi-Physics Architecture · Zero-Heap Hot Paths.
+  <footer class="border-t border-white/10 py-10 px-6 text-center text-white/45 text-xs">
+    QualiaDB &amp; Webizen · Release v0.0.41 (0.0.41.8 Wave 1–4) · Etalon GPU, Multi-Physics &amp; Neuro-Symbolic Synthesis v3.0 · Zero-Heap Hot Paths · Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
   </footer>
 
   <script>
@@ -1993,8 +1994,5 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 
     bootGfxStudio();
   </script>
-  <footer class="border-t border-white/10 py-6 px-6 text-center text-xs text-white/45">
-    QualiaDB / Webizen 0.0.41 · Etalon GPU &amp; Neuro-Symbolic Synthesis v3.0 · Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
-  </footer>
 </body>
 </html>
