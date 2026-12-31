@@ -52,6 +52,19 @@
             cursor: crosshair;
             display: block;
         }
+        .forge-studio-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+            gap: 1.5rem;
+        }
+        .forge-canvas-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+        }
+        @media (max-width: 1100px) {
+            .forge-studio-grid, .forge-canvas-grid { grid-template-columns: 1fr !important; }
+        }
         @media (max-width: 900px) {
             .forge-page-wrap { padding-left: 1rem !important; padding-right: 1rem !important; padding-top: 1.5rem !important; }
             .glass-strong { padding: 1.25rem !important; border-radius: 1.25rem !important; }
@@ -160,13 +173,13 @@
             </div>
 
             <p class="text-white/70 text-sm mb-6 leading-relaxed">
-                Configure orthogonal tiling, workgroup geometry, vectorization width, and cooperative subgroup matrix acceleration below. Every parameter change synthesizes deterministic shader code (<strong>WGSL</strong> for WebGPU or <strong><code>#version 300 es</code> GLSL</strong> for mobile WebGL2), evaluates the schedule verification contract via <code class="text-cyan-300">eval_program_with_receipt_wasm</code> (<code class="text-cyan-300">forge.shader.*</code>, <code class="text-cyan-300">gpu.compute.*</code>, <code class="text-cyan-300">p64.runtime.*</code>, <code class="text-cyan-300">nquin.wire.*</code>), plots the operational intensity on the hardware Roofline model, and diffs a $16 \times 16$ output tile against the independent CPU reference oracle.
+                Configure orthogonal tiling, workgroup geometry, vectorization width, and cooperative subgroup matrix acceleration below. Every parameter change synthesizes deterministic shader code (<strong>WGSL</strong> for WebGPU or <strong><code>#version 300 es</code> GLSL</strong> for mobile WebGL2), evaluates the schedule verification contract via <code class="text-cyan-300">eval_program_with_receipt_wasm</code> (<code class="text-cyan-300">forge.shader.*</code>, <code class="text-cyan-300">gpu.compute.*</code>, <code class="text-cyan-300">p64.runtime.*</code>, <code class="text-cyan-300">nquin.wire.*</code>), plots the operational intensity on the hardware Roofline model, and diffs a 16&times;16 output tile against the independent CPU reference oracle.
             </p>
 
             <!-- Interactive Controls Grid -->
-            <div class="forge-studio-grid grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+            <div class="forge-studio-grid mb-8">
                 <!-- Left Column: Kernel & Schedule Controls (5 cols) -->
-                <div class="lg:col-span-5 glass-panel rounded-2xl p-5 flex flex-col justify-between">
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between">
                     <div>
                         <h3 class="text-sm font-semibold text-cyan-300 uppercase tracking-wider mb-4 flex items-center gap-2">
                             <i class="fas fa-sliders"></i> 1. KernelSpec &amp; Schedule Parameters
@@ -185,7 +198,7 @@
 
                         <div class="param-grid-3 grid grid-cols-3 gap-3 mb-4">
                             <div>
-                                <label for="forge-tile-m" class="block text-xs text-white/60 mb-1">Tile $M$</label>
+                                <label for="forge-tile-m" class="block text-xs text-white/60 mb-1">Tile <em>M</em></label>
                                 <select id="forge-tile-m" class="ctrl-select font-mono">
                                     <option value="16">16</option>
                                     <option value="32">32</option>
@@ -194,7 +207,7 @@
                                 </select>
                             </div>
                             <div>
-                                <label for="forge-tile-n" class="block text-xs text-white/60 mb-1">Tile $N$</label>
+                                <label for="forge-tile-n" class="block text-xs text-white/60 mb-1">Tile <em>N</em></label>
                                 <select id="forge-tile-n" class="ctrl-select font-mono">
                                     <option value="16">16</option>
                                     <option value="32">32</option>
@@ -203,7 +216,7 @@
                                 </select>
                             </div>
                             <div>
-                                <label for="forge-tile-k" class="block text-xs text-white/60 mb-1">Tile $K$</label>
+                                <label for="forge-tile-k" class="block text-xs text-white/60 mb-1">Tile <em>K</em></label>
                                 <select id="forge-tile-k" class="ctrl-select font-mono">
                                     <option value="8">8</option>
                                     <option value="16" selected>16</option>
@@ -214,7 +227,7 @@
 
                         <div class="param-grid-3 grid grid-cols-3 gap-3 mb-4">
                             <div>
-                                <label for="forge-wg-x" class="block text-xs text-white/60 mb-1">Workgroup $X$</label>
+                                <label for="forge-wg-x" class="block text-xs text-white/60 mb-1">Workgroup <em>X</em></label>
                                 <select id="forge-wg-x" class="ctrl-select font-mono">
                                     <option value="8">8</option>
                                     <option value="16" selected>16</option>
@@ -223,7 +236,7 @@
                                 </select>
                             </div>
                             <div>
-                                <label for="forge-wg-y" class="block text-xs text-white/60 mb-1">Workgroup $Y$</label>
+                                <label for="forge-wg-y" class="block text-xs text-white/60 mb-1">Workgroup <em>Y</em></label>
                                 <select id="forge-wg-y" class="ctrl-select font-mono">
                                     <option value="1">1</option>
                                     <option value="4">4</option>
@@ -232,7 +245,7 @@
                                 </select>
                             </div>
                             <div>
-                                <label for="forge-wg-z" class="block text-xs text-white/60 mb-1">Workgroup $Z$</label>
+                                <label for="forge-wg-z" class="block text-xs text-white/60 mb-1">Workgroup <em>Z</em></label>
                                 <select id="forge-wg-z" class="ctrl-select font-mono">
                                     <option value="1" selected>1</option>
                                     <option value="2">2</option>
@@ -243,7 +256,7 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                             <div>
-                                <label for="forge-vec-width" class="block text-xs text-white/60 mb-1">Vector Width ($\text{vec}N$)</label>
+                                <label for="forge-vec-width" class="block text-xs text-white/60 mb-1">Vector Width (<code>vec<em>N</em></code>)</label>
                                 <select id="forge-vec-width" class="ctrl-select font-mono">
                                     <option value="1">1 (scalar f32)</option>
                                     <option value="2">2 (vec2&lt;f32&gt;)</option>
@@ -274,14 +287,14 @@
                             <div id="kpi-occupancy" class="font-mono font-semibold text-violet-300 mt-0.5">25.0%</div>
                         </div>
                         <div class="bg-black/30 rounded-xl p-2.5 border border-white/5">
-                            <div class="text-white/40 text-[10px]">Max $|\Delta|$ vs CPU</div>
+                            <div class="text-white/40 text-[10px]">Max |&Delta;| vs CPU</div>
                             <div id="kpi-delta" class="font-mono font-semibold text-amber-300 mt-0.5">2.38e-7</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Right Column: Editable VibeScript Schedule Verifier (7 cols) -->
-                <div class="lg:col-span-7 glass-panel rounded-2xl p-5 flex flex-col">
+                <div class="glass-panel rounded-2xl p-5 flex flex-col">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <h3 class="text-sm font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-2">
                             <i class="fas fa-code"></i> 2. Editable VibeScript Schedule Verifier (<code class="text-xs">vibe:0.3/{forge,gpu,p64,nquin}</code>)
@@ -305,7 +318,7 @@
             </div>
 
             <!-- Dual Interactive Visual Canvases -->
-            <div class="forge-canvas-grid grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="forge-canvas-grid">
                 <!-- Canvas 1: Workgroup Tile Hierarchy & Roofline Visualizer -->
                 <div class="glass-panel rounded-2xl p-5 border border-cyan-500/20">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -314,7 +327,7 @@
                                 <i class="fas fa-border-all text-cyan-400"></i>
                                 Workgroup Tile Hierarchy &amp; GPU Roofline Visualizer
                             </h3>
-                            <p class="text-xs text-white/55">Tap/drag on the matrix grid to select active workgroup tile $(T_Y, T_X)$ · Right: Log-Log Roofline plot</p>
+                            <p class="text-xs text-white/55">Tap/drag on the matrix grid to select active workgroup tile (<em>T</em><sub>Y</sub>, <em>T</em><sub>X</sub>) · Right: Log-Log Roofline plot</p>
                         </div>
                         <span id="forge-bound-badge" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
                             Compute-Bound
@@ -329,9 +342,9 @@
                         <div>
                             <h3 class="text-base font-semibold text-white flex items-center gap-2">
                                 <i class="fas fa-check-double text-emerald-400"></i>
-                                CPU Reference vs. GPU Oracle Parity ($16 \times 16$ Tile)
+                                CPU Reference vs. GPU Oracle Parity (16&times;16 Tile)
                             </h3>
-                            <p class="text-xs text-white/55">Tap/hover cells to inspect $|\Delta| = |\text{GPU} - \text{CPU}|$ ($\max |\Delta| &lt; 10^{-6}$) &amp; live lowered shader</p>
+                            <p class="text-xs text-white/55">Tap/hover cells to inspect |&Delta;| = |GPU &minus; CPU| (max |&Delta;| &lt; 10<sup>&minus;6</sup>) &amp; live lowered shader</p>
                         </div>
                         <span id="forge-oracle-seal" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                             ORACLE CERTIFIED
@@ -416,7 +429,7 @@
                     <div class="text-xs font-mono text-amber-300 mb-1">ETA-15 · FDTD &amp; CONTINUUM ORACLE</div>
                     <h3 class="font-semibold text-white mb-2">Maxwell CFL &amp; Poynting Balance</h3>
                     <p class="text-white/75 text-xs leading-relaxed">
-                        3D FDTD electromagnetic and 2D SWE hydrodynamic kernels in <code class="text-amber-300">etalon-sim</code> enforce the Courant–Friedrichs–Lewy condition ($c\Delta t\sqrt{\Delta x^{-2}+\Delta y^{-2}+\Delta z^{-2}} \le 1$) prior to dispatch and verify discrete Poynting energy conservation against the 64-bit CPU reference integrator.
+                        3D FDTD electromagnetic and 2D SWE hydrodynamic kernels in <code class="text-amber-300">etalon-sim</code> enforce the Courant–Friedrichs–Lewy condition (<em>c</em>&Delta;<em>t</em>&radic;(&Delta;<em>x</em><sup>&minus;2</sup> + &Delta;<em>y</em><sup>&minus;2</sup> + &Delta;<em>z</em><sup>&minus;2</sup>) &le; 1) prior to dispatch and verify discrete Poynting energy conservation against the 64-bit CPU reference integrator.
                     </p>
                 </div>
                 <div class="bg-cyan-500/10 border border-cyan-500/20 rounded-2xl p-5">
