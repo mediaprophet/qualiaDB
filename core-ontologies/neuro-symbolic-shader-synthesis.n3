@@ -59,7 +59,7 @@ ns3:MembranePort a rdfs:Class ;
 
 ns3:WireframeStub a rdfs:Class ;
     rdfs:label "Streaming .hmc Wireframe Stub"@en ;
-    rdfs:comment "Unloaded streaming placeholder pruned cleanly by Stage 1 ShEx validation."@en .
+    rdfs:comment "Unloaded streaming placeholder pruned cleanly by Stage 1 ShEx validation; must never be dual-typed with active capsule or surrogate classes."@en .
 
 ns3:LoadedHmcPayload a rdfs:Class ;
     rdfs:label "Loaded .hmc Payload"@en .
@@ -158,15 +158,18 @@ ns3:TangentSpace   a ns3:CoordFrame ; rdfs:label "Surface Tangent-Space Frame (c
 ns3:GeocentricECEF a ns3:CoordFrame ; rdfs:label "Geocentric Earth-Centered Earth-Fixed Frame (code 4)"@en .
 
 # ===========================================================================
-# 4. Canonical Predicate Registry (Mirrored via q_hash("urn:qualia:ns3:*"))
+# 4. Canonical Predicate & Resource Registry (Mirrored via q_hash("urn:qualia:ns3:*"))
 # ===========================================================================
 
+# ShEx / Membrane ports
 ns3:containsCapsule       a rdf:Property ; rdfs:comment "urn:qualia:ns3:containsCapsule" .
 ns3:hasMembranePort       a rdf:Property ; rdfs:comment "urn:qualia:ns3:hasMembranePort" .
 ns3:portDirection         a rdf:Property ; rdfs:comment "urn:qualia:ns3:portDirection (1=In,2=Out,3=Bi)" .
 ns3:portChannel           a rdf:Property ; rdfs:comment "urn:qualia:ns3:portChannel" .
 ns3:portAllowed           a rdf:Property ; rdfs:comment "urn:qualia:ns3:portAllowed" .
 ns3:injectsChannel        a rdf:Property ; rdfs:comment "urn:qualia:ns3:injectsChannel" .
+
+# SI Units & Coordinate Frames
 ns3:siUnit                a rdf:Property ; rdfs:comment "urn:qualia:ns3:siUnit" .
 ns3:unitOp                a rdf:Property ; rdfs:comment "urn:qualia:ns3:unitOp (1=Add,2=Sub,3=Mul,4=Div)" .
 ns3:unitLhs               a rdf:Property ; rdfs:comment "urn:qualia:ns3:unitLhs" .
@@ -176,23 +179,76 @@ ns3:frameOp               a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameOp 
 ns3:frameLhs              a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameLhs" .
 ns3:frameRhs              a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameRhs" .
 ns3:frameTransformTo      a rdf:Property ; rdfs:comment "urn:qualia:ns3:frameTransformTo" .
+
+# Provenance & Model Checkpoint
 ns3:modelCheckpointDigest a rdf:Property ; rdfs:comment "urn:qualia:ns3:modelCheckpointDigest" .
+
+# Isolation & Colorimetry
 ns3:requestsSceneDepth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:requestsSceneDepth" .
 ns3:requestsBuffer        a rdf:Property ; rdfs:comment "urn:qualia:ns3:requestsBuffer" .
+ns3:bufferSceneDepth      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:buffer:sceneDepth" .
+ns3:bufferGlobalFB        a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:buffer:globalFramebuffer" .
 ns3:hasUnboundedLoop      a rdf:Property ; rdfs:comment "urn:qualia:ns3:hasUnboundedLoop" .
 ns3:loopBound             a rdf:Property ; rdfs:comment "urn:qualia:ns3:loopBound" .
 ns3:maxRaymarchSteps      a rdf:Property ; rdfs:comment "urn:qualia:ns3:maxRaymarchSteps (strictly < 32)" .
 ns3:instructionCount      a rdf:Property ; rdfs:comment "urn:qualia:ns3:instructionCount" .
 ns3:overridesColorimetric a rdf:Property ; rdfs:comment "urn:qualia:ns3:overridesColorimetric" .
-ns3:workingColorSpace     a rdf:Property ; rdfs:comment "urn:qualia:ns3:workingColorSpace (ACEScg)" .
-ns3:displayTransform      a rdf:Property ; rdfs:comment "urn:qualia:ns3:displayTransform (AgX)" .
+ns3:workingColorSpace     a rdf:Property ; rdfs:comment "urn:qualia:ns3:workingColorSpace" .
+ns3:colorSpaceACEScg      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:colorSpace:ACEScg" .
+ns3:displayTransform      a rdf:Property ; rdfs:comment "urn:qualia:ns3:displayTransform" .
+ns3:displayTransformAgX   a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:displayTransform:AgX" .
 ns3:peakNits              a rdf:Property ; rdfs:comment "urn:qualia:ns3:peakNits" .
+
+# .emf Electromagnetic Wave-State Predicates
+ns3:emfBandCount          a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfBandCount" .
+ns3:emfWavelengthNm       a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfWavelengthNm" .
 ns3:bandwidthNm           a rdf:Property ; rdfs:comment "urn:qualia:ns3:bandwidthNm" .
 ns3:isMonochromatic       a rdf:Property ; rdfs:comment "urn:qualia:ns3:isMonochromatic" .
+ns3:emfCoherentPhase      a rdf:Property ; rdfs:comment "urn:qualia:ns3:emfCoherentPhase" .
 ns3:stokesMode            a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesMode" .
+ns3:stokesS0              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS0" .
+ns3:stokesS1              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS1" .
+ns3:stokesS2              a rdfs:Property ; rdfs:comment "urn:qualia:ns3:stokesS2" .
+ns3:stokesS3              a rdf:Property ; rdfs:comment "urn:qualia:ns3:stokesS3" .
+
+# .m64 Thermodynamic & Optical Dispersion Predicates (distinct indices avoid NQuin.metadata collision)
+ns3:dispersionModel       a rdf:Property ; rdfs:comment "urn:qualia:ns3:dispersionModel" .
+ns3:sellmeierB0           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB0" .
+ns3:sellmeierB1           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB1" .
+ns3:sellmeierB2           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierB2" .
+ns3:sellmeierC0           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC0" .
+ns3:sellmeierC1           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC1" .
+ns3:sellmeierC2           a rdf:Property ; rdfs:comment "urn:qualia:ns3:sellmeierC2" .
+ns3:cauchyC0              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC0" .
+ns3:cauchyC1              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC1" .
+ns3:cauchyC2              a rdf:Property ; rdfs:comment "urn:qualia:ns3:cauchyC2" .
+ns3:extinctionKappa       a rdf:Property ; rdfs:comment "urn:qualia:ns3:extinctionKappa" .
+ns3:solarAbsorptance      a rdf:Property ; rdfs:comment "urn:qualia:ns3:solarAbsorptance" .
+ns3:thermalConductivity   a rdf:Property ; rdfs:comment "urn:qualia:ns3:thermalConductivity" .
+ns3:specificHeat          a rdf:Property ; rdfs:comment "urn:qualia:ns3:specificHeat" .
+ns3:matterDensityKgM3     a rdf:Property ; rdfs:comment "urn:qualia:ns3:matterDensityKgM3" .
+
+# .qac Acoustic Wave Predicates
+ns3:coupledMatter         a rdf:Property ; rdfs:comment "urn:qualia:ns3:coupledMatter" .
+ns3:qacSoundSpeed         a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacSoundSpeed" .
+ns3:qacImpedance          a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacImpedance" .
+ns3:qacAbsorptionBands    a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacAbsorptionBands" .
+ns3:qacImpulseResponseTaps a rdf:Property ; rdfs:comment "urn:qualia:ns3:qacImpulseResponseTaps" .
+
+# .10d Holographic v2 (HOLO 0x0306) Predicates
 ns3:holoSectionKind       a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoSectionKind (must equal 0x0306)" .
+ns3:holoSimdSliceWidth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoSimdSliceWidth" .
+ns3:holoPackedBitDepth    a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoPackedBitDepth" .
+ns3:holoHighOrderDerivatives a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoHighOrderDerivatives" .
+ns3:holoStrainTensor      a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoStrainTensor" .
+ns3:holoCurvature         a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoCurvature" .
+ns3:holoPhaseSpaceTrajectory a rdf:Property ; rdfs:comment "urn:qualia:ns3:holoPhaseSpaceTrajectory" .
+
+# .p64 Tier-4 Neural Surrogate Predicates
+ns3:p64SurrogateKind      a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64SurrogateKind" .
 ns3:p64WeightBytes        a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64WeightBytes (L1 I-cache / weight guard)" .
 ns3:p64InstructionUnits   a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64InstructionUnits" .
+ns3:p64LowRankR           a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64LowRankR" .
 
 # Required W3C Dublin Core & PROV lineage predicates:
 #   dcterms:creator       <http://purl.org/dc/terms/creator>
@@ -207,14 +263,14 @@ ns3:p64InstructionUnits   a rdf:Property ; rdfs:comment "urn:qualia:ns3:p64Instr
 # 5. Shadow-Boundary Membrane Channel Vocabulary
 # ===========================================================================
 
-ns3:ChannelAcoustics          a rdfs:Resource ; rdfs:label "Acoustic pressure & IR propagation"@en .
-ns3:ChannelAmbientRadiance    a rdfs:Resource ; rdfs:label "ACEScg ambient radiance envelope"@en .
-ns3:ChannelThermalOffset      a rdfs:Resource ; rdfs:label "Ambient thermal offset (K)"@en .
-ns3:ChannelMoistureFilm       a rdfs:Resource ; rdfs:label "Surface moisture film coupling"@en .
-ns3:ChannelPrecipitation      a rdfs:Resource ; rdfs:label "Outdoor precipitation event (blocked indoors)"@en .
-ns3:ChannelWindField          a rdfs:Resource ; rdfs:label "Botanical / aero wind field"@en .
-ns3:ChannelGeometryProxy      a rdfs:Resource ; rdfs:label "Bounding-box / SDF proxy"@en .
-ns3:ChannelSpectralIrradiance a rdfs:Resource ; rdfs:label "Solar-sky spectral irradiance"@en .
+ns3:ChannelAcoustics          a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelAcoustics" ; rdfs:label "Acoustic pressure & IR propagation"@en .
+ns3:ChannelAmbientRadiance    a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelAmbientRadiance" ; rdfs:label "ACEScg ambient radiance envelope"@en .
+ns3:ChannelThermalOffset      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelThermalOffset" ; rdfs:label "Ambient thermal offset (K)"@en .
+ns3:ChannelMoistureFilm       a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelMoistureFilm" ; rdfs:label "Surface moisture film coupling"@en .
+ns3:ChannelPrecipitation      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelPrecipitation" ; rdfs:label "Outdoor precipitation event (blocked indoors)"@en .
+ns3:ChannelWindField          a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelWindField" ; rdfs:label "Botanical / aero wind field"@en .
+ns3:ChannelGeometryProxy      a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelGeometryProxy" ; rdfs:label "Bounding-box / SDF proxy"@en .
+ns3:ChannelSpectralIrradiance a rdfs:Resource ; rdfs:comment "urn:qualia:ns3:ChannelSpectralIrradiance" ; rdfs:label "Solar-sky spectral irradiance"@en .
 
 # ===========================================================================
 # 6. N3Logic Axiomatic Specialization & Guard Rules (=>)
@@ -278,12 +334,13 @@ ns3:ChannelSpectralIrradiance a rdfs:Resource ; rdfs:label "Solar-sky spectral i
     ?c ns3:requiresTdrCapCheck ?s .
 } .
 
-# Rule 8 — Indoor/sealed capsule blocking precipitation rejects injected rain channel.
+# Rule 8 — Contained indoor/sealed capsule blocking precipitation rejects injected rain channel.
 {
-    ?child ns3:hasMembranePort ?port .
-    ?port  ns3:portChannel ns3:ChannelPrecipitation ;
-           ns3:portAllowed false .
-    ?parent ns3:injectsChannel ns3:ChannelPrecipitation .
+    ?parent ns3:containsCapsule ?child ;
+            ns3:injectsChannel ns3:ChannelPrecipitation .
+    ?child  ns3:hasMembranePort ?port .
+    ?port   ns3:portChannel ns3:ChannelPrecipitation ;
+            ns3:portAllowed false .
 } => {
     ?child ns3:membraneViolation ns3:ViolationDeniedChannelInjection .
 } .

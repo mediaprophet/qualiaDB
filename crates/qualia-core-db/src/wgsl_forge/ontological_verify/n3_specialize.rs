@@ -1,40 +1,31 @@
 //! Coupled 5-container N3Logic specialization (`.emf`, `.m64`, `.qac`, `.10d`, `.p64`).
 //!
 //! Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
-//! Zero-heap Stage 2 specialization enforcing Stokes admissibility, monochromatic collapse,
-//! Sellmeier/Cauchy complex IOR dispersion, acoustic density coupling, `HOLO 0x0306` SIMD slice
-//! unpacking metadata, and Tier-4 `.p64` L1 I-cache/weight budgets.
+//! Zero-heap per-subject Stage 2 specialization rejecting conflicting duplicates, untyped `.p64`,
+//! unphysical Stokes vectors, non-finite impedance, and per-surrogate/aggregate budget overflows.
 
 use crate::NQuin;
 
 use super::{predicates as P, unpack_bool, unpack_float, unpack_int};
 
-/// Holographic 10D v2 section kind (`HOLO = 0x0306`).
 pub const HOLO_SECTION_KIND: u64 = 0x0306;
+pub const MAX_SPEC_SUBJECTS: usize = 8;
 pub const CONTAINER_BIT_EMF: u8 = 1 << 0;
 pub const CONTAINER_BIT_M64: u8 = 1 << 1;
 pub const CONTAINER_BIT_QAC: u8 = 1 << 2;
 pub const CONTAINER_BIT_10D: u8 = 1 << 3;
 pub const CONTAINER_BIT_P64: u8 = 1 << 4;
 
-/// Complex index of refraction `n(λ) + i·κ(λ)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ComplexIor {
-    pub n: f64,
-    pub kappa: f64,
-}
+pub struct ComplexIor { pub n: f64, pub kappa: f64 }
 
-/// Optical dispersion law carried by a `.m64` matter binding.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DispersionModel {
-    /// Three-term Sellmeier law: `n²(λ_μm) = 1 + Σ B_j λ² / (λ² - C_j)`.
     Sellmeier { b: [f64; 3], c_um2: [f64; 3] },
-    /// Cauchy polynomial: `n(λ_μm) = A + B/λ² + C/λ⁴`.
     Cauchy { a: f64, b_um2: f64, c_um4: f64 },
 }
 
 impl DispersionModel {
-    /// Evaluate real and imaginary index of refraction at `wavelength_nm` (with optional `kappa`).
     pub fn evaluate_complex_ior(self, wavelength_nm: f64, kappa: f64) -> Result<ComplexIor, SpecializeError> {
         if !wavelength_nm.is_finite() || wavelength_nm <= 0.0 || !kappa.is_finite() || kappa < 0.0 {
             return Err(SpecializeError::InvalidDispersionParameters);
@@ -54,9 +45,7 @@ impl DispersionModel {
                     }
                     n2 += (b[j] * lam2) / denom;
                 }
-                if !n2.is_finite() || n2 < 0.0 {
-                    return Err(SpecializeError::InvalidDispersionParameters);
-                }
+                if !n2.is_finite() || n2 < 0.0 { return Err(SpecializeError::InvalidDispersionParameters); }
                 n2.sqrt()
             }
             Self::Cauchy { a, b_um2, c_um4 } => {
@@ -64,9 +53,7 @@ impl DispersionModel {
                     return Err(SpecializeError::InvalidDispersionParameters);
                 }
                 let n_val = a + b_um2 / lam2 + c_um4 / (lam2 * lam2);
-                if !n_val.is_finite() || n_val < 0.0 {
-                    return Err(SpecializeError::InvalidDispersionParameters);
-                }
+                if !n_val.is_finite() || n_val < 0.0 { return Err(SpecializeError::InvalidDispersionParameters); }
                 n_val
             }
         };
@@ -101,12 +88,8 @@ pub struct M64LoweringPlan {
 }
 
 impl M64LoweringPlan {
-    /// Compute absorbed solar heat flux `α · E_incident` (`W·m⁻²`).
     pub fn absorbed_solar_heat_flux(&self, incident_irradiance_w_m2: f64) -> Result<f64, SpecializeError> {
-        if !incident_irradiance_w_m2.is_finite()
-            || incident_irradiance_w_m2 < 0.0
-            || !(0.0..=1.0).contains(&self.solar_absorptance)
-        {
+        if !incident_irradiance_w_m2.is_finite() || incident_irradiance_w_m2 < 0.0 || !(0.0..=1.0).contains(&self.solar_absorptance) {
             return Err(SpecializeError::InvalidThermalParameters);
         }
         Ok(f64::from(self.solar_absorptance) * incident_irradiance_w_m2)
@@ -173,6 +156,10 @@ pub struct CoupledPhysicsPlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpecializeError {
     MalformedValue { predicate: u64 },
+    ConflictingDeclaration { subject: u64, predicate: u64 },
+    MissingContainerType { subject: u64, predicate: u64 },
+    SubjectTableFull { kind: &'static str, capacity: usize },
+    InvalidSpectralParameters,
     UnphysicalStokesVector,
     InvalidDispersionParameters,
     DispersionSingularity,
@@ -184,189 +171,223 @@ pub enum SpecializeError {
     P64InstructionBudgetExceeded { units: u32, max_units: u32 },
 }
 
-fn req_f(raw: u64, pred: u64) -> Result<f32, SpecializeError> {
-    unpack_float(raw).ok_or(SpecializeError::MalformedValue { predicate: pred })
+#[derive(Clone, Copy, Default)]
+struct EmfSubj { id: u64, bands: Option<u16>, lam: Option<f32>, bw: Option<f32>, mono: Option<bool>, coh: Option<bool>, s: [Option<f32>; 4] }
+#[derive(Clone, Copy, Default)]
+struct M64Subj { id: u64, sb: [Option<f32>; 3], sc: [Option<f32>; 3], cc: [Option<f32>; 3], kappa: Option<f32>, alpha: Option<f32>, k: Option<f32>, cp: Option<f32>, rho: Option<f32> }
+#[derive(Clone, Copy, Default)]
+struct QacSubj { id: u64, c: Option<f32>, z: Option<f32>, bands: Option<u16>, taps: Option<u32> }
+#[derive(Clone, Copy, Default)]
+struct HoloSubj { id: u64, kind: Option<u64>, w: Option<u16>, bd: Option<u8>, d: Option<bool>, st: Option<bool>, cv: Option<bool>, tr: Option<bool> }
+#[derive(Clone, Copy, Default)]
+struct P64Subj { id: u64, typed: bool, kind: Option<u8>, bytes: Option<u32>, units: Option<u32>, rank: Option<u16>, first_pred: u64 }
+
+trait HasId: Copy + Default { fn id(&self) -> u64; fn set_id(&mut self, id: u64); }
+impl HasId for EmfSubj { fn id(&self) -> u64 { self.id } fn set_id(&mut self, id: u64) { self.id = id; } }
+impl HasId for M64Subj { fn id(&self) -> u64 { self.id } fn set_id(&mut self, id: u64) { self.id = id; } }
+impl HasId for QacSubj { fn id(&self) -> u64 { self.id } fn set_id(&mut self, id: u64) { self.id = id; } }
+impl HasId for HoloSubj { fn id(&self) -> u64 { self.id } fn set_id(&mut self, id: u64) { self.id = id; } }
+impl HasId for P64Subj { fn id(&self) -> u64 { self.id } fn set_id(&mut self, id: u64) { self.id = id; } }
+
+fn slot_for<T: HasId>(tbl: &mut [T; MAX_SPEC_SUBJECTS], len: &mut usize, id: u64, kind: &'static str) -> Result<usize, SpecializeError> {
+    if let Some(i) = (0..*len).find(|&i| tbl[i].id() == id) { return Ok(i); }
+    if *len >= MAX_SPEC_SUBJECTS { return Err(SpecializeError::SubjectTableFull { kind, capacity: MAX_SPEC_SUBJECTS }); }
+    let i = *len;
+    tbl[i] = T::default();
+    tbl[i].set_id(id);
+    *len += 1;
+    Ok(i)
 }
-fn req_u32(raw: u64, pred: u64) -> Result<u32, SpecializeError> {
-    let v = unpack_int(raw).ok_or(SpecializeError::MalformedValue { predicate: pred })?;
-    u32::try_from(v).map_err(|_| SpecializeError::MalformedValue { predicate: pred })
+fn set_once<T: Copy + PartialEq>(slot: &mut Option<T>, val: T, subject: u64, predicate: u64) -> Result<(), SpecializeError> {
+    match *slot {
+        Some(prev) if prev != val => Err(SpecializeError::ConflictingDeclaration { subject, predicate }),
+        _ => { *slot = Some(val); Ok(()) }
+    }
 }
-fn req_u16(raw: u64, pred: u64) -> Result<u16, SpecializeError> {
-    u16::try_from(req_u32(raw, pred)?).map_err(|_| SpecializeError::MalformedValue { predicate: pred })
+fn set_f(slot: &mut Option<f32>, raw: u64, s: u64, p: u64) -> Result<(), SpecializeError> {
+    set_once(slot, unpack_float(raw).ok_or(SpecializeError::MalformedValue { predicate: p })?, s, p)
 }
-fn req_u8(raw: u64, pred: u64) -> Result<u8, SpecializeError> {
-    u8::try_from(req_u32(raw, pred)?).map_err(|_| SpecializeError::MalformedValue { predicate: pred })
+fn set_b(slot: &mut Option<bool>, raw: u64, s: u64, p: u64) -> Result<(), SpecializeError> {
+    set_once(slot, unpack_bool(raw).ok_or(SpecializeError::MalformedValue { predicate: p })?, s, p)
 }
-fn req_b(raw: u64, pred: u64) -> Result<bool, SpecializeError> {
-    unpack_bool(raw).ok_or(SpecializeError::MalformedValue { predicate: pred })
+fn req_u32(raw: u64, p: u64) -> Result<u32, SpecializeError> {
+    u32::try_from(unpack_int(raw).ok_or(SpecializeError::MalformedValue { predicate: p })?)
+        .map_err(|_| SpecializeError::MalformedValue { predicate: p })
 }
-fn req_coeff_idx(meta: u64, pred: u64) -> Result<usize, SpecializeError> {
-    if meta <= 2 { Ok(meta as usize) } else { Err(SpecializeError::MalformedValue { predicate: pred }) }
+fn set_u32(slot: &mut Option<u32>, raw: u64, s: u64, p: u64) -> Result<(), SpecializeError> { set_once(slot, req_u32(raw, p)?, s, p) }
+fn set_u16(slot: &mut Option<u16>, raw: u64, s: u64, p: u64) -> Result<(), SpecializeError> {
+    set_once(slot, u16::try_from(req_u32(raw, p)?).map_err(|_| SpecializeError::MalformedValue { predicate: p })?, s, p)
+}
+fn set_u8(slot: &mut Option<u8>, raw: u64, s: u64, p: u64) -> Result<(), SpecializeError> {
+    set_once(slot, u8::try_from(req_u32(raw, p)?).map_err(|_| SpecializeError::MalformedValue { predicate: p })?, s, p)
 }
 
-/// Lower and validate coupled `.emf`, `.m64`, `.qac`, `.10d`, and `.p64` descriptors zero-heap.
-pub fn specialize_coupled_physics(
-    quins: &[NQuin],
-    policy: &SpecializePolicy,
-) -> Result<CoupledPhysicsPlan, SpecializeError> {
-    let (mut emf_on, mut band_count, mut wavelength_nm, mut bandwidth_nm) = (false, 16u16, 550.0f32, 300.0f32);
-    let (mut is_mono, mut coherent_phase, mut stokes) = (false, false, [1.0f32, 0.0, 0.0, 0.0]);
-    let (mut m64_on, mut has_sell, mut has_cauchy) = (false, false, false);
-    let (mut sell_b, mut sell_c, mut cauchy) = ([0.0f64; 3], [0.0f64; 3], [0.0f64; 3]);
-    let (mut kappa, mut absorptance, mut therm_k, mut c_p, mut rho) = (0.0f32, 0.0f32, 1.0f32, 800.0f32, 2500.0f32);
-    let (mut qac_on, mut sound_speed, mut impedance, mut abs_bands, mut ir_taps) = (false, 343.0f32, 0.0f32, 0u16, 0u32);
-    let (mut holo_on, mut holo_kind, mut simd_w, mut bit_d) = (false, 0u64, 8u16, 16u8);
-    let (mut h_deriv, mut h_strain, mut h_curv, mut h_traj) = (false, false, false, false);
-    let (mut p64_on, mut p64_kind, mut p64_bytes, mut p64_units, mut p64_rank) = (false, 1u8, 0u32, 0u32, 0u16);
+/// Lower and validate coupled `.emf`, `.m64`, `.qac`, `.10d`, and `.p64` descriptors per subject.
+pub fn specialize_coupled_physics(quins: &[NQuin], policy: &SpecializePolicy) -> Result<CoupledPhysicsPlan, SpecializeError> {
+    let (mut emfs, mut elen) = ([EmfSubj::default(); MAX_SPEC_SUBJECTS], 0usize);
+    let (mut m64s, mut mlen) = ([M64Subj::default(); MAX_SPEC_SUBJECTS], 0usize);
+    let (mut qacs, mut qlen) = ([QacSubj::default(); MAX_SPEC_SUBJECTS], 0usize);
+    let (mut holos, mut hlen) = ([HoloSubj::default(); MAX_SPEC_SUBJECTS], 0usize);
+    let (mut p64s, mut plen) = ([P64Subj::default(); MAX_SPEC_SUBJECTS], 0usize);
 
     for q in quins {
-        let p = q.predicate;
+        let (s, p, o) = (q.subject, q.predicate, q.object);
         match p {
-            P::RDF_TYPE => match q.object {
-                P::CLASS_EMF_BINDING => emf_on = true,
-                P::CLASS_M64_BINDING => m64_on = true,
-                P::CLASS_QAC_BINDING => qac_on = true,
-                P::CLASS_HOLO_10D_BINDING => holo_on = true,
-                P::CLASS_P64_SURROGATE => p64_on = true,
+            P::RDF_TYPE => match o {
+                P::CLASS_EMF_BINDING => { slot_for(&mut emfs, &mut elen, s, "emf")?; }
+                P::CLASS_M64_BINDING => { slot_for(&mut m64s, &mut mlen, s, "m64")?; }
+                P::CLASS_QAC_BINDING => { slot_for(&mut qacs, &mut qlen, s, "qac")?; }
+                P::CLASS_HOLO_10D_BINDING => { slot_for(&mut holos, &mut hlen, s, "10d")?; }
+                P::CLASS_P64_SURROGATE => { let i = slot_for(&mut p64s, &mut plen, s, "p64")?; p64s[i].typed = true; }
                 _ => {}
             },
-            P::EMF_BAND_COUNT => { emf_on = true; band_count = req_u16(q.object, p)?; }
-            P::EMF_WAVELENGTH_NM => { emf_on = true; wavelength_nm = req_f(q.object, p)?; }
-            P::BANDWIDTH_NM => { emf_on = true; bandwidth_nm = req_f(q.object, p)?; }
-            P::IS_MONOCHROMATIC => { emf_on = true; is_mono = req_b(q.object, p)?; }
-            P::EMF_COHERENT_PHASE => { emf_on = true; coherent_phase = req_b(q.object, p)?; }
-            P::EMF_STOKES_S0 => { emf_on = true; stokes[0] = req_f(q.object, p)?; }
-            P::EMF_STOKES_S1 => { emf_on = true; stokes[1] = req_f(q.object, p)?; }
-            P::EMF_STOKES_S2 => { emf_on = true; stokes[2] = req_f(q.object, p)?; }
-            P::EMF_STOKES_S3 => { emf_on = true; stokes[3] = req_f(q.object, p)?; }
-            P::M64_SELLMEIER_B => { m64_on = true; has_sell = true; sell_b[req_coeff_idx(q.metadata, p)?] = f64::from(req_f(q.object, p)?); }
-            P::M64_SELLMEIER_C => { m64_on = true; has_sell = true; sell_c[req_coeff_idx(q.metadata, p)?] = f64::from(req_f(q.object, p)?); }
-            P::M64_CAUCHY_COEFF => { m64_on = true; has_cauchy = true; cauchy[req_coeff_idx(q.metadata, p)?] = f64::from(req_f(q.object, p)?); }
-            P::M64_KAPPA => { m64_on = true; kappa = req_f(q.object, p)?; }
-            P::M64_SOLAR_ABSORPTANCE => { m64_on = true; absorptance = req_f(q.object, p)?; }
-            P::M64_THERMAL_COND => { m64_on = true; therm_k = req_f(q.object, p)?; }
-            P::M64_SPECIFIC_HEAT => { m64_on = true; c_p = req_f(q.object, p)?; }
-            P::M64_DENSITY => { m64_on = true; rho = req_f(q.object, p)?; }
-            P::QAC_SOUND_SPEED => { qac_on = true; sound_speed = req_f(q.object, p)?; }
-            P::QAC_IMPEDANCE => { qac_on = true; impedance = req_f(q.object, p)?; }
-            P::QAC_ABSORPTION_BANDS => { qac_on = true; abs_bands = req_u16(q.object, p)?; }
-            P::QAC_IR_TAPS => { qac_on = true; ir_taps = req_u32(q.object, p)?; }
-            P::HOLO_SECTION_KIND => { holo_on = true; holo_kind = unpack_int(q.object).unwrap_or(q.object); }
-            P::HOLO_SIMD_WIDTH => { holo_on = true; simd_w = req_u16(q.object, p)?; }
-            P::HOLO_BIT_DEPTH => { holo_on = true; bit_d = req_u8(q.object, p)?; }
-            P::HOLO_DERIVATIVES => { holo_on = true; h_deriv = req_b(q.object, p)?; }
-            P::HOLO_STRAIN => { holo_on = true; h_strain = req_b(q.object, p)?; }
-            P::HOLO_CURVATURE => { holo_on = true; h_curv = req_b(q.object, p)?; }
-            P::HOLO_TRAJECTORY => { holo_on = true; h_traj = req_b(q.object, p)?; }
-            P::P64_SURROGATE_KIND => { p64_on = true; p64_kind = req_u8(q.object, p)?; }
-            P::P64_WEIGHT_BYTES => { p64_on = true; p64_bytes = req_u32(q.object, p)?; }
-            P::P64_INSTRUCTION_UNITS => { p64_on = true; p64_units = req_u32(q.object, p)?; }
-            P::P64_LOW_RANK_R => { p64_on = true; p64_rank = req_u16(q.object, p)?; }
+            P::EMF_BAND_COUNT => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_u16(&mut emfs[i].bands, o, s, p)?; }
+            P::EMF_WAVELENGTH_NM => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].lam, o, s, p)?; }
+            P::BANDWIDTH_NM => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].bw, o, s, p)?; }
+            P::IS_MONOCHROMATIC => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_b(&mut emfs[i].mono, o, s, p)?; }
+            P::EMF_COHERENT_PHASE => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_b(&mut emfs[i].coh, o, s, p)?; }
+            P::EMF_STOKES_S0 => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].s[0], o, s, p)?; }
+            P::EMF_STOKES_S1 => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].s[1], o, s, p)?; }
+            P::EMF_STOKES_S2 => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].s[2], o, s, p)?; }
+            P::EMF_STOKES_S3 => { let i = slot_for(&mut emfs, &mut elen, s, "emf")?; set_f(&mut emfs[i].s[3], o, s, p)?; }
+            P::M64_SELLMEIER_B0 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sb[0], o, s, p)?; }
+            P::M64_SELLMEIER_B1 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sb[1], o, s, p)?; }
+            P::M64_SELLMEIER_B2 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sb[2], o, s, p)?; }
+            P::M64_SELLMEIER_C0 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sc[0], o, s, p)?; }
+            P::M64_SELLMEIER_C1 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sc[1], o, s, p)?; }
+            P::M64_SELLMEIER_C2 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].sc[2], o, s, p)?; }
+            P::M64_CAUCHY_C0 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].cc[0], o, s, p)?; }
+            P::M64_CAUCHY_C1 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].cc[1], o, s, p)?; }
+            P::M64_CAUCHY_C2 => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].cc[2], o, s, p)?; }
+            P::M64_KAPPA => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].kappa, o, s, p)?; }
+            P::M64_SOLAR_ABSORPTANCE => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].alpha, o, s, p)?; }
+            P::M64_THERMAL_COND => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].k, o, s, p)?; }
+            P::M64_SPECIFIC_HEAT => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].cp, o, s, p)?; }
+            P::M64_DENSITY => { let i = slot_for(&mut m64s, &mut mlen, s, "m64")?; set_f(&mut m64s[i].rho, o, s, p)?; }
+            P::QAC_SOUND_SPEED => { let i = slot_for(&mut qacs, &mut qlen, s, "qac")?; set_f(&mut qacs[i].c, o, s, p)?; }
+            P::QAC_IMPEDANCE => { let i = slot_for(&mut qacs, &mut qlen, s, "qac")?; set_f(&mut qacs[i].z, o, s, p)?; }
+            P::QAC_ABSORPTION_BANDS => { let i = slot_for(&mut qacs, &mut qlen, s, "qac")?; set_u16(&mut qacs[i].bands, o, s, p)?; }
+            P::QAC_IR_TAPS => { let i = slot_for(&mut qacs, &mut qlen, s, "qac")?; set_u32(&mut qacs[i].taps, o, s, p)?; }
+            P::HOLO_SECTION_KIND => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_once(&mut holos[i].kind, unpack_int(o).unwrap_or(o), s, p)?; }
+            P::HOLO_SIMD_WIDTH => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_u16(&mut holos[i].w, o, s, p)?; }
+            P::HOLO_BIT_DEPTH => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_u8(&mut holos[i].bd, o, s, p)?; }
+            P::HOLO_DERIVATIVES => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_b(&mut holos[i].d, o, s, p)?; }
+            P::HOLO_STRAIN => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_b(&mut holos[i].st, o, s, p)?; }
+            P::HOLO_CURVATURE => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_b(&mut holos[i].cv, o, s, p)?; }
+            P::HOLO_TRAJECTORY => { let i = slot_for(&mut holos, &mut hlen, s, "10d")?; set_b(&mut holos[i].tr, o, s, p)?; }
+            P::P64_SURROGATE_KIND => { let i = slot_for(&mut p64s, &mut plen, s, "p64")?; if p64s[i].first_pred == 0 { p64s[i].first_pred = p; } set_u8(&mut p64s[i].kind, o, s, p)?; }
+            P::P64_WEIGHT_BYTES => { let i = slot_for(&mut p64s, &mut plen, s, "p64")?; if p64s[i].first_pred == 0 { p64s[i].first_pred = p; } set_u32(&mut p64s[i].bytes, o, s, p)?; }
+            P::P64_INSTRUCTION_UNITS => { let i = slot_for(&mut p64s, &mut plen, s, "p64")?; if p64s[i].first_pred == 0 { p64s[i].first_pred = p; } set_u32(&mut p64s[i].units, o, s, p)?; }
+            P::P64_LOW_RANK_R => { let i = slot_for(&mut p64s, &mut plen, s, "p64")?; if p64s[i].first_pred == 0 { p64s[i].first_pred = p; } set_u16(&mut p64s[i].rank, o, s, p)?; }
             _ => {}
         }
     }
 
     let mut plan = CoupledPhysicsPlan::default();
-    if emf_on {
+    let mut active_wavelengths = [589.3_f64; MAX_SPEC_SUBJECTS];
+    let mut wl_count = 0usize;
+
+    for e in &emfs[..elen] {
+        let bands = e.bands.unwrap_or(16);
+        let lam = e.lam.unwrap_or(589.3);
+        let bw = e.bw.unwrap_or(300.0);
+        if bands == 0 || !lam.is_finite() || lam <= 0.0 || !bw.is_finite() || bw < 0.0 {
+            return Err(SpecializeError::InvalidSpectralParameters);
+        }
+        let stokes = [e.s[0].unwrap_or(1.0), e.s[1].unwrap_or(0.0), e.s[2].unwrap_or(0.0), e.s[3].unwrap_or(0.0)];
         let [s0, s1, s2, s3] = stokes;
         let pol_sq = s1 * s1 + s2 * s2 + s3 * s3;
-        if s0 < 0.0 || !pol_sq.is_finite() || pol_sq > s0 * s0 + 1.0e-4 || bandwidth_nm < 0.0 {
-            return Err(SpecializeError::UnphysicalStokesVector);
-        }
-        let collapse = is_mono || bandwidth_nm <= policy.narrowband_threshold_nm || band_count <= 1;
-        let mode = if collapse {
-            EmfEvalMode::MonochromaticScalar { wavelength_nm, scalar_radiance: s0 }
-        } else {
-            EmfEvalMode::SpectralStokes { band_count, coherent_phase }
-        };
-        plan.monochromatic_collapsed = collapse;
+        let stokes_ok = s0.is_finite() && s0 >= 0.0 && pol_sq.is_finite()
+            && if s0 == 0.0 { pol_sq == 0.0 } else { pol_sq <= s0 * s0 * (1.0 + 1.0e-5) };
+        if !stokes_ok { return Err(SpecializeError::UnphysicalStokesVector); }
+        let collapse = e.mono.unwrap_or(false) || bw <= policy.narrowband_threshold_nm || bands <= 1;
+        let mode = if collapse { EmfEvalMode::MonochromaticScalar { wavelength_nm: lam, scalar_radiance: s0 } }
+                   else { EmfEvalMode::SpectralStokes { band_count: bands, coherent_phase: e.coh.unwrap_or(false) } };
+        active_wavelengths[wl_count] = f64::from(lam);
+        wl_count += 1;
+        plan.monochromatic_collapsed |= collapse;
         plan.active_container_mask |= CONTAINER_BIT_EMF;
-        plan.emf = Some(EmfLoweringPlan {
-            mode,
-            stokes_sample: stokes,
-            stokes_collapsed_to_scalar: collapse,
-            saved_spectral_bands: if collapse { band_count.saturating_sub(1) } else { 0 },
-            bandwidth_nm,
-        });
+        if plan.emf.is_none() {
+            plan.emf = Some(EmfLoweringPlan {
+                mode, stokes_sample: stokes, stokes_collapsed_to_scalar: collapse,
+                saved_spectral_bands: if collapse { bands.saturating_sub(1) } else { 0 }, bandwidth_nm: bw,
+            });
+        }
     }
-    if m64_on {
-        if !(0.0..=1.0).contains(&absorptance) || therm_k <= 0.0 || c_p <= 0.0 || rho <= 0.0 || kappa < 0.0 {
+    let eval_wls = if wl_count > 0 { &active_wavelengths[..wl_count] } else { &[589.3_f64][..] };
+
+    for m in &m64s[..mlen] {
+        let (alpha, therm_k, c_p, rho, kappa) = (m.alpha.unwrap_or(0.0), m.k.unwrap_or(1.0), m.cp.unwrap_or(800.0), m.rho.unwrap_or(2500.0), m.kappa.unwrap_or(0.0));
+        if !(0.0..=1.0).contains(&alpha) || therm_k <= 0.0 || c_p <= 0.0 || rho <= 0.0 || kappa < 0.0 {
             return Err(SpecializeError::InvalidThermalParameters);
         }
-        let dispersion = if has_sell {
-            let d = DispersionModel::Sellmeier { b: sell_b, c_um2: sell_c };
-            let _ = d.evaluate_complex_ior(589.3, f64::from(kappa))?;
+        let has_s = m.sb.iter().chain(m.sc.iter()).any(Option::is_some);
+        let has_c = m.cc.iter().any(Option::is_some);
+        if has_s && has_c { return Err(SpecializeError::InvalidDispersionParameters); }
+        let dispersion = if has_s {
+            let d = DispersionModel::Sellmeier { b: m.sb.map(|x| f64::from(x.unwrap_or(0.0))), c_um2: m.sc.map(|x| f64::from(x.unwrap_or(0.0))) };
+            for &wl in eval_wls { let _ = d.evaluate_complex_ior(wl, f64::from(kappa))?; }
             Some(d)
-        } else if has_cauchy {
-            let d = DispersionModel::Cauchy { a: cauchy[0], b_um2: cauchy[1], c_um4: cauchy[2] };
-            let _ = d.evaluate_complex_ior(589.3, f64::from(kappa))?;
+        } else if has_c {
+            let d = DispersionModel::Cauchy { a: f64::from(m.cc[0].unwrap_or(0.0)), b_um2: f64::from(m.cc[1].unwrap_or(0.0)), c_um4: f64::from(m.cc[2].unwrap_or(0.0)) };
+            for &wl in eval_wls { let _ = d.evaluate_complex_ior(wl, f64::from(kappa))?; }
             Some(d)
-        } else {
-            None
-        };
+        } else { None };
         plan.active_container_mask |= CONTAINER_BIT_M64;
-        plan.m64 = Some(M64LoweringPlan {
-            dispersion,
-            kappa_base: kappa,
-            solar_absorptance: absorptance,
-            thermal_conductivity_w_mk: therm_k,
-            specific_heat_j_kgk: c_p,
-            density_kg_m3: rho,
-            unified_optical_thermal_pass: dispersion.is_some() && absorptance > 0.0,
-        });
-    }
-    if qac_on {
-        if sound_speed <= 0.0 {
-            return Err(SpecializeError::InvalidAcousticParameters);
+        if plan.m64.is_none() {
+            plan.m64 = Some(M64LoweringPlan { dispersion, kappa_base: kappa, solar_absorptance: alpha, thermal_conductivity_w_mk: therm_k, specific_heat_j_kgk: c_p, density_kg_m3: rho, unified_optical_thermal_pass: dispersion.is_some() && alpha > 0.0 });
         }
-        let (boundary_impedance_rayl, coupled_to_m64_density) = match plan.m64 {
-            Some(ref m) => (m.density_kg_m3 * sound_speed, true),
-            None if impedance > 0.0 => (impedance, false),
-            None => return Err(SpecializeError::InvalidAcousticParameters),
+    }
+
+    for q in &qacs[..qlen] {
+        let c = q.c.unwrap_or(343.0);
+        if !c.is_finite() || c <= 0.0 { return Err(SpecializeError::InvalidAcousticParameters); }
+        let (z, coupled) = match plan.m64 {
+            Some(ref m) => (m.density_kg_m3 * c, true),
+            None => match q.z { Some(zv) if zv.is_finite() && zv > 0.0 => (zv, false), _ => return Err(SpecializeError::InvalidAcousticParameters) },
         };
+        if !z.is_finite() || z <= 0.0 { return Err(SpecializeError::InvalidAcousticParameters); }
         plan.active_container_mask |= CONTAINER_BIT_QAC;
-        plan.qac = Some(QacLoweringPlan {
-            sound_speed_m_s: sound_speed,
-            boundary_impedance_rayl,
-            absorption_band_count: abs_bands,
-            impulse_response_taps: ir_taps,
-            coupled_to_m64_density,
-        });
-    }
-    if holo_on {
-        if holo_kind != HOLO_SECTION_KIND {
-            return Err(SpecializeError::InvalidHoloSectionKind { actual: holo_kind });
+        if plan.qac.is_none() {
+            plan.qac = Some(QacLoweringPlan { sound_speed_m_s: c, boundary_impedance_rayl: z, absorption_band_count: q.bands.unwrap_or(0), impulse_response_taps: q.taps.unwrap_or(0), coupled_to_m64_density: coupled });
         }
-        if !matches!(simd_w, 1 | 4 | 8 | 16 | 32) || !matches!(bit_d, 8 | 10 | 12 | 16 | 32) {
-            return Err(SpecializeError::InvalidSimdSliceLayout { width: simd_w, bit_depth: bit_d });
+    }
+
+    for h in &holos[..hlen] {
+        let kind = h.kind.unwrap_or(0);
+        let (w, bd) = (h.w.unwrap_or(8), h.bd.unwrap_or(16));
+        if kind != HOLO_SECTION_KIND { return Err(SpecializeError::InvalidHoloSectionKind { actual: kind }); }
+        if !matches!(w, 1 | 4 | 8 | 16 | 32) || !matches!(bd, 8 | 10 | 12 | 16 | 32) {
+            return Err(SpecializeError::InvalidSimdSliceLayout { width: w, bit_depth: bd });
         }
         plan.active_container_mask |= CONTAINER_BIT_10D;
-        plan.holo_10d = Some(Holo10dLoweringPlan {
-            section_kind: holo_kind, simd_slice_width: simd_w, packed_bit_depth: bit_d,
-            has_high_order_derivatives: h_deriv, has_strain_tensor: h_strain,
-            has_curvature: h_curv, has_phase_space_trajectory: h_traj,
-        });
+        if plan.holo_10d.is_none() {
+            plan.holo_10d = Some(Holo10dLoweringPlan { section_kind: kind, simd_slice_width: w, packed_bit_depth: bd, has_high_order_derivatives: h.d.unwrap_or(false), has_strain_tensor: h.st.unwrap_or(false), has_curvature: h.cv.unwrap_or(false), has_phase_space_trajectory: h.tr.unwrap_or(false) });
+        }
     }
-    if p64_on {
-        let kind = match p64_kind {
+
+    let (mut total_bytes, mut total_units, mut any_inhibited) = (0u32, 0u32, false);
+    for p in &p64s[..plen] {
+        if !p.typed { return Err(SpecializeError::MissingContainerType { subject: p.id, predicate: p.first_pred }); }
+        let kind = match p.kind.unwrap_or(1) {
             1 => SurrogateKind::VolumetricTransmittance,
             2 => SurrogateKind::HighFreqBrdfLobe,
             3 => SurrogateKind::CoupledOperator,
             _ => return Err(SpecializeError::MalformedValue { predicate: P::P64_SURROGATE_KIND }),
         };
-        let (over_w, over_i) = (p64_bytes > policy.max_p64_weight_bytes, p64_units > policy.max_p64_instruction_units);
-        if policy.strict_p64_inline_budget && over_w {
-            return Err(SpecializeError::P64WeightBudgetExceeded { weight_bytes: p64_bytes, max_bytes: policy.max_p64_weight_bytes });
-        }
-        if policy.strict_p64_inline_budget && over_i {
-            return Err(SpecializeError::P64InstructionBudgetExceeded { units: p64_units, max_units: policy.max_p64_instruction_units });
-        }
-        let inhibited = over_w || over_i;
+        let (wb, iu) = (p.bytes.unwrap_or(0), p.units.unwrap_or(0));
+        total_bytes = total_bytes.checked_add(wb).ok_or(SpecializeError::P64WeightBudgetExceeded { weight_bytes: u32::MAX, max_bytes: policy.max_p64_weight_bytes })?;
+        total_units = total_units.checked_add(iu).ok_or(SpecializeError::P64InstructionBudgetExceeded { units: u32::MAX, max_units: policy.max_p64_instruction_units })?;
+        let over_w = wb > policy.max_p64_weight_bytes || total_bytes > policy.max_p64_weight_bytes;
+        let over_i = iu > policy.max_p64_instruction_units || total_units > policy.max_p64_instruction_units;
+        if policy.strict_p64_inline_budget && over_w { return Err(SpecializeError::P64WeightBudgetExceeded { weight_bytes: total_bytes.max(wb), max_bytes: policy.max_p64_weight_bytes }); }
+        if policy.strict_p64_inline_budget && over_i { return Err(SpecializeError::P64InstructionBudgetExceeded { units: total_units.max(iu), max_units: policy.max_p64_instruction_units }); }
+        any_inhibited |= over_w || over_i;
         plan.active_container_mask |= CONTAINER_BIT_P64;
         plan.p64 = Some(P64SurrogatePlan {
-            kind, weight_bytes: p64_bytes, instruction_units: p64_units, low_rank_r: p64_rank,
-            inline_mode: if inhibited { P64InlineMode::SubroutineFallbackTier2 } else { P64InlineMode::InlinedTier4 },
-            inlining_inhibited: inhibited,
+            kind, weight_bytes: total_bytes, instruction_units: total_units, low_rank_r: p.rank.unwrap_or(0),
+            inline_mode: if any_inhibited { P64InlineMode::SubroutineFallbackTier2 } else { P64InlineMode::InlinedTier4 },
+            inlining_inhibited: any_inhibited,
         });
     }
     Ok(plan)
@@ -375,17 +396,53 @@ pub fn specialize_coupled_physics(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wgsl_forge::ontological_verify::{make_ns3_quin as mq, pack_float, pack_int};
+
+    fn pol() -> SpecializePolicy {
+        SpecializePolicy { narrowband_threshold_nm: 10.0, max_p64_weight_bytes: 65_536, max_p64_instruction_units: 2048, strict_p64_inline_budget: true }
+    }
 
     #[test]
-    fn sellmeier_bk7_and_cauchy_dispersion_sanity() {
-        let bk7 = DispersionModel::Sellmeier {
-            b: [1.03961212, 0.231792344, 1.01046945],
-            c_um2: [0.00600069867, 0.0200179144, 103.560653],
-        };
+    fn sellmeier_bk7_cauchy_and_round2_regressions() {
+        let bk7 = DispersionModel::Sellmeier { b: [1.03961212, 0.231792344, 1.01046945], c_um2: [0.00600069867, 0.0200179144, 103.560653] };
         assert!((bk7.evaluate_complex_ior(587.6, 0.0).unwrap().n - 1.5168).abs() < 1e-3);
-        let cauchy = DispersionModel::Cauchy { a: 1.5046, b_um2: 0.0042, c_um4: 0.0 };
-        let c = cauchy.evaluate_complex_ior(587.6, 0.01).unwrap();
+        let c = (DispersionModel::Cauchy { a: 1.5046, b_um2: 0.0042, c_um4: 0.0 }).evaluate_complex_ior(587.6, 0.01).unwrap();
         assert!((c.n - 1.5168).abs() < 2e-3 && (c.kappa - 0.01).abs() < 1e-9);
-        assert!(bk7.evaluate_complex_ior(-10.0, 0.0).is_err());
+
+        // Zero-intensity nonzero polarization Stokes [0.0, 0.009, 0.0, 0.0] MUST fail closed.
+        let bad_stokes = [mq(1, P::RDF_TYPE, P::CLASS_EMF_BINDING, 1, 0), mq(1, P::EMF_STOKES_S0, pack_float(0.0), 1, 0), mq(1, P::EMF_STOKES_S1, pack_float(0.009), 1, 0)];
+        assert!(matches!(specialize_coupled_physics(&bad_stokes, &pol()), Err(SpecializeError::UnphysicalStokesVector)));
+
+        // Non-finite acoustic impedance (rho * c overflow) rejected.
+        let bad_z = [mq(1, P::RDF_TYPE, P::CLASS_M64_BINDING, 1, 0), mq(1, P::M64_DENSITY, pack_float(f32::MAX), 1, 0), mq(2, P::RDF_TYPE, P::CLASS_QAC_BINDING, 1, 0), mq(2, P::QAC_SOUND_SPEED, pack_float(2.0), 1, 0)];
+        assert!(matches!(specialize_coupled_physics(&bad_z, &pol()), Err(SpecializeError::InvalidAcousticParameters)));
+
+        // Dual-subject aggregate .p64 budget exceeded (40k + 40k > 64k).
+        let dual_p64 = [
+            mq(1, P::RDF_TYPE, P::CLASS_P64_SURROGATE, 1, 0), mq(1, P::P64_WEIGHT_BYTES, pack_int(40_000), 1, 0),
+            mq(2, P::RDF_TYPE, P::CLASS_P64_SURROGATE, 1, 0), mq(2, P::P64_WEIGHT_BYTES, pack_int(40_000), 1, 0),
+        ];
+        assert!(matches!(specialize_coupled_physics(&dual_p64, &pol()), Err(SpecializeError::P64WeightBudgetExceeded { .. })));
+
+        // Untyped .p64 rejected & dual-subject bad HOLO 0x0306 caught.
+        assert!(matches!(specialize_coupled_physics(&[mq(5, P::P64_WEIGHT_BYTES, pack_int(128), 1, 0)], &pol()), Err(SpecializeError::MissingContainerType { subject: 5, .. })));
+        let dual_holo = [
+            mq(1, P::RDF_TYPE, P::CLASS_HOLO_10D_BINDING, 1, 0), mq(1, P::HOLO_SECTION_KIND, pack_int(HOLO_SECTION_KIND), 1, 0),
+            mq(2, P::RDF_TYPE, P::CLASS_HOLO_10D_BINDING, 1, 0), mq(2, P::HOLO_SECTION_KIND, pack_int(0x0305), 1, 0),
+        ];
+        assert!(matches!(specialize_coupled_physics(&dual_holo, &pol()), Err(SpecializeError::InvalidHoloSectionKind { actual: 0x0305 })));
+
+        // Dual-subject bad Stokes caught + active .emf wavelength validates Sellmeier resonance.
+        let dual_emf = [
+            mq(1, P::RDF_TYPE, P::CLASS_EMF_BINDING, 1, 0), mq(1, P::EMF_STOKES_S0, pack_float(1.0), 1, 0),
+            mq(2, P::RDF_TYPE, P::CLASS_EMF_BINDING, 1, 0), mq(2, P::EMF_STOKES_S0, pack_float(1.0), 1, 0), mq(2, P::EMF_STOKES_S1, pack_float(1.5), 1, 0),
+        ];
+        assert!(matches!(specialize_coupled_physics(&dual_emf, &pol()), Err(SpecializeError::UnphysicalStokesVector)));
+
+        let res_wl = [
+            mq(1, P::RDF_TYPE, P::CLASS_EMF_BINDING, 1, 0), mq(1, P::EMF_WAVELENGTH_NM, pack_float(1000.0), 1, 0),
+            mq(2, P::RDF_TYPE, P::CLASS_M64_BINDING, 1, 0), mq(2, P::M64_SELLMEIER_B0, pack_float(1.0), 1, 0x2000_0000_0000_0042), mq(2, P::M64_SELLMEIER_C0, pack_float(1.0), 1, 0x4000_0000_0000_0099),
+        ];
+        assert!(matches!(specialize_coupled_physics(&res_wl, &pol()), Err(SpecializeError::DispersionSingularity)));
     }
 }

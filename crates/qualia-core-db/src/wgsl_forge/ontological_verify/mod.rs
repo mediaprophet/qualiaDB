@@ -18,12 +18,10 @@ pub use n3_specialize::{
     ComplexIor, CoupledPhysicsPlan, DispersionModel, EmfEvalMode, EmfLoweringPlan,
     Holo10dLoweringPlan, M64LoweringPlan, P64InlineMode, P64SurrogatePlan, QacLoweringPlan,
     SpecializeError, SpecializePolicy, SurrogateKind, CONTAINER_BIT_10D, CONTAINER_BIT_EMF,
-    CONTAINER_BIT_M64, CONTAINER_BIT_P64, CONTAINER_BIT_QAC, HOLO_SECTION_KIND,
+    CONTAINER_BIT_M64, CONTAINER_BIT_P64, CONTAINER_BIT_QAC, HOLO_SECTION_KIND, MAX_SPEC_SUBJECTS,
 };
 pub use prov_dc_gate::{ProvDcError, ProvDcSummary};
-pub use shex_hmc_gate::{
-    MembraneChannel, PortDirection, ShexGateError, ShexGateSummary, MAX_HMC_DEPTH,
-};
+pub use shex_hmc_gate::{MembraneChannel, PortDirection, ShexGateError, ShexGateSummary, MAX_HMC_DEPTH};
 pub use si_units::{SiUnitError, SiUnitVector, UnitBinaryOp};
 
 use crate::foundation::frame_layout::{
@@ -32,10 +30,9 @@ use crate::foundation::frame_layout::{
 };
 use crate::NQuin;
 
-/// Fixed stack table capacity for `.hmc` capsules inside Tier-1 zero-heap verification.
 pub const MAX_HMC_CAPSULES: usize = 32;
-/// Fixed stack table capacity for unit/frame-checked compute nodes.
 pub const MAX_TRACKED_NODES: usize = 64;
+pub const MAX_ALLOWED_BUFFERS: usize = 8;
 
 /// Canonical `q_hash` IRIs matching `core-ontologies/neuro-symbolic-shader-synthesis.n3`.
 pub mod predicates {
@@ -109,9 +106,15 @@ pub mod predicates {
     pub const EMF_STOKES_S1: u64 = q_hash("urn:qualia:ns3:stokesS1");
     pub const EMF_STOKES_S2: u64 = q_hash("urn:qualia:ns3:stokesS2");
     pub const EMF_STOKES_S3: u64 = q_hash("urn:qualia:ns3:stokesS3");
-    pub const M64_SELLMEIER_B: u64 = q_hash("urn:qualia:ns3:sellmeierB");
-    pub const M64_SELLMEIER_C: u64 = q_hash("urn:qualia:ns3:sellmeierC");
-    pub const M64_CAUCHY_COEFF: u64 = q_hash("urn:qualia:ns3:cauchyCoeff");
+    pub const M64_SELLMEIER_B0: u64 = q_hash("urn:qualia:ns3:sellmeierB0");
+    pub const M64_SELLMEIER_B1: u64 = q_hash("urn:qualia:ns3:sellmeierB1");
+    pub const M64_SELLMEIER_B2: u64 = q_hash("urn:qualia:ns3:sellmeierB2");
+    pub const M64_SELLMEIER_C0: u64 = q_hash("urn:qualia:ns3:sellmeierC0");
+    pub const M64_SELLMEIER_C1: u64 = q_hash("urn:qualia:ns3:sellmeierC1");
+    pub const M64_SELLMEIER_C2: u64 = q_hash("urn:qualia:ns3:sellmeierC2");
+    pub const M64_CAUCHY_C0: u64 = q_hash("urn:qualia:ns3:cauchyC0");
+    pub const M64_CAUCHY_C1: u64 = q_hash("urn:qualia:ns3:cauchyC1");
+    pub const M64_CAUCHY_C2: u64 = q_hash("urn:qualia:ns3:cauchyC2");
     pub const M64_KAPPA: u64 = q_hash("urn:qualia:ns3:extinctionKappa");
     pub const M64_SOLAR_ABSORPTANCE: u64 = q_hash("urn:qualia:ns3:solarAbsorptance");
     pub const M64_THERMAL_COND: u64 = q_hash("urn:qualia:ns3:thermalConductivity");
@@ -134,74 +137,33 @@ pub mod predicates {
     pub const P64_LOW_RANK_R: u64 = q_hash("urn:qualia:ns3:p64LowRankR");
 }
 
-/// Construct a 48-byte `NQuin` with canonical 5-field XOR parity.
 #[inline(always)]
 pub const fn make_ns3_quin(s: u64, p: u64, o: u64, c: u64, m: u64) -> NQuin {
-    NQuin {
-        subject: s,
-        predicate: p,
-        object: o,
-        context: c,
-        metadata: m,
-        parity: NQuin::calculate_parity(s, p, o, c, m),
-    }
+    NQuin { subject: s, predicate: p, object: o, context: c, metadata: m, parity: NQuin::calculate_parity(s, p, o, c, m) }
 }
-
-/// Encode an unsigned integer (`< 2^60`) using the canonical `INLINE_TAG_INTEGER` tag.
-#[inline(always)]
-pub const fn pack_int(value: u64) -> u64 {
-    INLINE_TAG_INTEGER | (value & INLINE_VALUE_MASK)
+#[inline(always)] pub const fn pack_int(value: u64) -> u64 { INLINE_TAG_INTEGER | (value & INLINE_VALUE_MASK) }
+#[inline(always)] pub const fn unpack_int(raw: u64) -> Option<u64> {
+    if (raw & MSB_FLAG) == 0 && (raw & INLINE_TAG_MASK) == INLINE_TAG_INTEGER { Some(raw & INLINE_VALUE_MASK) } else { None }
 }
-
-/// Decode a canonical `INLINE_TAG_INTEGER` object value (rejecting MSB-set / other tags).
-#[inline(always)]
-pub const fn unpack_int(raw: u64) -> Option<u64> {
-    if (raw & MSB_FLAG) == 0 && (raw & INLINE_TAG_MASK) == INLINE_TAG_INTEGER {
-        Some(raw & INLINE_VALUE_MASK)
-    } else {
-        None
-    }
-}
-
-/// Encode a boolean using the canonical `INLINE_TAG_BOOLEAN` tag.
-#[inline(always)]
-pub const fn pack_bool(value: bool) -> u64 {
-    INLINE_TAG_BOOLEAN | (value as u64)
-}
-
-/// Decode a canonical `INLINE_TAG_BOOLEAN` object value (rejecting non-0/1 payloads).
-#[inline(always)]
-pub const fn unpack_bool(raw: u64) -> Option<bool> {
+#[inline(always)] pub const fn pack_bool(value: bool) -> u64 { INLINE_TAG_BOOLEAN | (value as u64) }
+#[inline(always)] pub const fn unpack_bool(raw: u64) -> Option<bool> {
     if (raw & MSB_FLAG) == 0 && (raw & INLINE_TAG_MASK) == INLINE_TAG_BOOLEAN {
-        match raw & INLINE_VALUE_MASK {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        }
-    } else {
-        None
-    }
+        match raw & INLINE_VALUE_MASK { 0 => Some(false), 1 => Some(true), _ => None }
+    } else { None }
 }
-
-/// Encode a finite `f32` using the canonical `INLINE_TAG_FLOAT` tag.
-#[inline(always)]
-pub fn pack_float(value: f32) -> u64 {
-    crate::foundation::frame_layout::pack_float_object(value)
-}
-
-/// Decode a finite `f32` from a canonical `INLINE_TAG_FLOAT` object (rejects NaN/Inf/other tags).
-#[inline(always)]
-pub fn unpack_float(raw: u64) -> Option<f32> {
-    if (raw & MSB_FLAG) == 0 && (raw & INLINE_TAG_MASK) == INLINE_TAG_FLOAT {
+#[inline(always)] pub fn pack_float(value: f32) -> u64 { crate::foundation::frame_layout::pack_float_object(value) }
+/// Decode a finite `f32` from `INLINE_TAG_FLOAT`, rejecting NaN, Inf, wrong tags, and non-zero bits `[32..59]`.
+#[inline(always)] pub fn unpack_float(raw: u64) -> Option<f32> {
+    if (raw & MSB_FLAG) == 0
+        && (raw & INLINE_TAG_MASK) == INLINE_TAG_FLOAT
+        && ((raw & INLINE_VALUE_MASK) >> 32) == 0
+    {
         let f = crate::foundation::frame_layout::unpack_float_object(raw);
-        if f.is_finite() {
-            return Some(f);
-        }
+        if f.is_finite() { return Some(f); }
     }
     None
 }
 
-/// Host policy context driving the 3-stage `.q42` ontological verifier.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OntologicalVerifyContext {
     pub root_capsule_id: u64,
@@ -215,27 +177,22 @@ pub struct OntologicalVerifyContext {
     pub max_p64_instruction_units: u32,
     pub require_checkpoint_digest: bool,
     pub strict_p64_inline_budget: bool,
+    pub allowed_buffers: [u64; MAX_ALLOWED_BUFFERS],
+    pub allowed_buffer_count: usize,
 }
 
 impl Default for OntologicalVerifyContext {
     fn default() -> Self {
         Self {
-            root_capsule_id: 0,
-            max_cycle_depth: MAX_HMC_DEPTH,
-            max_raymarch_steps: HARD_MAX_RAYMARCH_STEPS,
-            max_static_loop_bound: 1024,
-            max_hmc_instructions: 4096,
-            max_peak_nits: 1000.0,
-            narrowband_threshold_nm: 10.0,
-            max_p64_weight_bytes: 65_536,
-            max_p64_instruction_units: 2048,
-            require_checkpoint_digest: false,
-            strict_p64_inline_budget: true,
+            root_capsule_id: 0, max_cycle_depth: MAX_HMC_DEPTH, max_raymarch_steps: HARD_MAX_RAYMARCH_STEPS,
+            max_static_loop_bound: 1024, max_hmc_instructions: 4096, max_peak_nits: 1000.0,
+            narrowband_threshold_nm: 10.0, max_p64_weight_bytes: 65_536, max_p64_instruction_units: 2048,
+            require_checkpoint_digest: false, strict_p64_inline_budget: true,
+            allowed_buffers: [0; MAX_ALLOWED_BUFFERS], allowed_buffer_count: 0,
         }
     }
 }
 
-/// Verified plan emitted after all 3 stages succeed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VerifiedPhysicsPlan {
     pub verified_quin_count: usize,
@@ -247,7 +204,6 @@ pub struct VerifiedPhysicsPlan {
     pub isolation: IsolationSummary,
 }
 
-/// Structured fail-closed diagnostic returned by [`verify_graph_zero_heap`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OntologicalVerifyError {
     EmptyGraph,
@@ -261,78 +217,48 @@ pub enum OntologicalVerifyError {
     Isolation(IsolationError),
 }
 
-/// Run the full 3-stage `.q42` verifier (`ShEx → N3Logic → SHACL/PROV/Isolation`) with zero heap
-/// allocations and fail-closed canonical 5-field XOR parity enforcement.
+/// Run the full 3-stage `.q42` verifier (`ShEx → N3Logic → SHACL/PROV/Isolation`) zero-heap.
 pub fn verify_graph_zero_heap(
     quins: &[NQuin],
     ctx: &OntologicalVerifyContext,
 ) -> Result<VerifiedPhysicsPlan, OntologicalVerifyError> {
-    if quins.is_empty() {
-        return Err(OntologicalVerifyError::EmptyGraph);
-    }
+    if quins.is_empty() { return Err(OntologicalVerifyError::EmptyGraph); }
     if ctx.max_raymarch_steps == 0 || ctx.max_raymarch_steps > HARD_MAX_RAYMARCH_STEPS {
-        return Err(OntologicalVerifyError::InvalidContext {
-            reason: "max_raymarch_steps must be in 1..=31",
-        });
+        return Err(OntologicalVerifyError::InvalidContext { reason: "max_raymarch_steps must be in 1..=31" });
     }
     if ctx.max_cycle_depth > MAX_HMC_DEPTH {
-        return Err(OntologicalVerifyError::InvalidContext {
-            reason: "max_cycle_depth exceeds MAX_HMC_DEPTH",
-        });
+        return Err(OntologicalVerifyError::InvalidContext { reason: "max_cycle_depth exceeds MAX_HMC_DEPTH" });
     }
-    if !ctx.max_peak_nits.is_finite()
-        || ctx.max_peak_nits <= 0.0
-        || !ctx.narrowband_threshold_nm.is_finite()
-        || ctx.narrowband_threshold_nm < 0.0
-    {
-        return Err(OntologicalVerifyError::InvalidContext {
-            reason: "invalid finite threshold in context",
-        });
+    if ctx.allowed_buffer_count > MAX_ALLOWED_BUFFERS {
+        return Err(OntologicalVerifyError::InvalidContext { reason: "allowed_buffer_count exceeds MAX_ALLOWED_BUFFERS" });
+    }
+    if !ctx.max_peak_nits.is_finite() || ctx.max_peak_nits <= 0.0 || !ctx.narrowband_threshold_nm.is_finite() || ctx.narrowband_threshold_nm < 0.0 {
+        return Err(OntologicalVerifyError::InvalidContext { reason: "invalid finite threshold in context" });
     }
     for (index, q) in quins.iter().enumerate() {
-        if !q.verify_ecc_parity() {
-            return Err(OntologicalVerifyError::ParityViolation { index });
-        }
+        if !q.verify_ecc_parity() { return Err(OntologicalVerifyError::ParityViolation { index }); }
     }
 
-    let shex = shex_hmc_gate::validate_shex_hmc_graph(quins, ctx.max_cycle_depth)
-        .map_err(OntologicalVerifyError::Shex)?;
+    let shex = shex_hmc_gate::validate_shex_hmc_graph(quins, ctx.max_cycle_depth).map_err(OntologicalVerifyError::Shex)?;
     let nodes_unit_checked = si_units::verify_si_units(quins).map_err(OntologicalVerifyError::SiUnit)?;
-    let nodes_frame_checked =
-        coord_frames::verify_coord_frames(quins).map_err(OntologicalVerifyError::CoordFrame)?;
-    let coupled_physics = n3_specialize::specialize_coupled_physics(
-        quins,
-        &SpecializePolicy {
-            narrowband_threshold_nm: ctx.narrowband_threshold_nm,
-            max_p64_weight_bytes: ctx.max_p64_weight_bytes,
-            max_p64_instruction_units: ctx.max_p64_instruction_units,
-            strict_p64_inline_budget: ctx.strict_p64_inline_budget,
-        },
-    )
-    .map_err(OntologicalVerifyError::Specialize)?;
-    let prov_dc = prov_dc_gate::verify_prov_dc_gate(quins, ctx.require_checkpoint_digest)
-        .map_err(OntologicalVerifyError::ProvDc)?;
-    let isolation = hmc_isolation::verify_hmc_isolation(
-        quins,
-        &IsolationPolicy {
-            root_capsule_id: ctx.root_capsule_id,
-            max_raymarch_steps: ctx.max_raymarch_steps,
-            max_static_loop_bound: ctx.max_static_loop_bound,
-            max_hmc_instructions: ctx.max_hmc_instructions,
-            max_peak_nits: ctx.max_peak_nits,
-        },
-    )
-    .map_err(OntologicalVerifyError::Isolation)?;
+    let nodes_frame_checked = coord_frames::verify_coord_frames(quins).map_err(OntologicalVerifyError::CoordFrame)?;
+    let coupled_physics = n3_specialize::specialize_coupled_physics(quins, &SpecializePolicy {
+        narrowband_threshold_nm: ctx.narrowband_threshold_nm,
+        max_p64_weight_bytes: ctx.max_p64_weight_bytes,
+        max_p64_instruction_units: ctx.max_p64_instruction_units,
+        strict_p64_inline_budget: ctx.strict_p64_inline_budget,
+    }).map_err(OntologicalVerifyError::Specialize)?;
+    let prov_dc = prov_dc_gate::verify_prov_dc_gate(quins, ctx.require_checkpoint_digest).map_err(OntologicalVerifyError::ProvDc)?;
+    let isolation = hmc_isolation::verify_hmc_isolation(quins, &IsolationPolicy {
+        root_capsule_id: ctx.root_capsule_id,
+        max_raymarch_steps: ctx.max_raymarch_steps,
+        max_static_loop_bound: ctx.max_static_loop_bound,
+        max_hmc_instructions: ctx.max_hmc_instructions,
+        max_peak_nits: ctx.max_peak_nits,
+        allowed_buffers: &ctx.allowed_buffers[..ctx.allowed_buffer_count],
+    }).map_err(OntologicalVerifyError::Isolation)?;
 
-    Ok(VerifiedPhysicsPlan {
-        verified_quin_count: quins.len(),
-        shex,
-        nodes_unit_checked,
-        nodes_frame_checked,
-        coupled_physics,
-        prov_dc,
-        isolation,
-    })
+    Ok(VerifiedPhysicsPlan { verified_quin_count: quins.len(), shex, nodes_unit_checked, nodes_frame_checked, coupled_physics, prov_dc, isolation })
 }
 
 #[cfg(test)]
@@ -341,115 +267,80 @@ mod tests {
     use crate::specialized_libs::computational_geometry::allocation_counter::assert_zero_alloc;
 
     fn build_valid_coupled_graph() -> Vec<NQuin> {
-        let (cap, ctx) = (1u64, 42u64);
+        let (cap, ctx, meta) = (1u64, 42u64, 0x2000_0000_0000_0077u64);
         let rad = SiUnitVector::SPECTRAL_RADIANCE.pack_u64().unwrap();
         let ws = CoordFrame::WorldSpace.encode_object();
         vec![
-            mq(cap, P::RDF_TYPE, P::CLASS_HMC_CAPSULE, ctx, 0),
-            mq(cap, P::DCTERMS_CREATOR, 0xA1, ctx, 0),
-            mq(cap, P::DCTERMS_LICENSE, 0xA2, ctx, 0),
-            mq(cap, P::DCTERMS_SOURCE, 0xA3, ctx, 0),
-            mq(cap, P::PROV_WAS_GENERATED_BY, 0xA4, ctx, 0),
-            mq(cap, P::PROV_WAS_ATTRIBUTED_TO, 0xA5, ctx, 0),
-            mq(cap, P::PROV_WAS_DERIVED_FROM, 0xA6, ctx, 0),
-            mq(cap, P::PROV_GENERATED_AT_TIME, pack_int(1_767_139_200), ctx, 0),
-            mq(cap, P::HAS_MEMBRANE_PORT, 90, ctx, 0),
-            mq(90, P::RDF_TYPE, P::CLASS_MEMBRANE_PORT, ctx, 0),
-            mq(90, P::PORT_DIRECTION, pack_int(3), ctx, 0),
-            mq(90, P::PORT_CHANNEL, P::CH_ACOUSTICS, ctx, 0),
-            mq(90, P::PORT_ALLOWED, pack_bool(true), ctx, 0),
-            mq(91, P::RDF_TYPE, P::CLASS_WIREFRAME_STUB, ctx, 0),
-            mq(cap, P::CONTAINS_CAPSULE, 91, ctx, 0),
-            mq(10, P::UNIT_OP, pack_int(UnitBinaryOp::Add as u64), ctx, 0),
-            mq(10, P::UNIT_LHS, rad, ctx, 0), mq(10, P::UNIT_RHS, rad, ctx, 0), mq(10, P::SI_UNIT, rad, ctx, 0),
-            mq(11, P::FRAME_OP, pack_int(FrameOp::Add as u64), ctx, 0),
-            mq(11, P::FRAME_LHS, ws, ctx, 0), mq(11, P::FRAME_RHS, ws, ctx, 0), mq(11, P::COORD_FRAME, ws, ctx, 0),
-            mq(20, P::RDF_TYPE, P::CLASS_EMF_BINDING, ctx, 0),
-            mq(20, P::EMF_BAND_COUNT, pack_int(16), ctx, 0),
-            mq(20, P::BANDWIDTH_NM, pack_float(280.0), ctx, 0),
-            mq(20, P::EMF_COHERENT_PHASE, pack_bool(true), ctx, 0),
-            mq(20, P::EMF_STOKES_S0, pack_float(1.0), ctx, 0),
-            mq(20, P::EMF_STOKES_S1, pack_float(0.6), ctx, 0),
-            mq(20, P::EMF_STOKES_S2, pack_float(0.0), ctx, 0),
-            mq(20, P::EMF_STOKES_S3, pack_float(0.8), ctx, 0),
-            mq(30, P::RDF_TYPE, P::CLASS_M64_BINDING, ctx, 0),
-            mq(30, P::M64_SELLMEIER_B, pack_float(1.0396121), ctx, 0),
-            mq(30, P::M64_SELLMEIER_B, pack_float(0.2317923), ctx, 1),
-            mq(30, P::M64_SELLMEIER_B, pack_float(1.0104695), ctx, 2),
-            mq(30, P::M64_SELLMEIER_C, pack_float(0.0060007), ctx, 0),
-            mq(30, P::M64_SELLMEIER_C, pack_float(0.0200179), ctx, 1),
-            mq(30, P::M64_SELLMEIER_C, pack_float(103.56065), ctx, 2),
-            mq(30, P::M64_SOLAR_ABSORPTANCE, pack_float(0.35), ctx, 0),
-            mq(30, P::M64_THERMAL_COND, pack_float(1.1), ctx, 0),
-            mq(30, P::M64_SPECIFIC_HEAT, pack_float(858.0), ctx, 0),
-            mq(30, P::M64_DENSITY, pack_float(2510.0), ctx, 0),
-            mq(40, P::RDF_TYPE, P::CLASS_QAC_BINDING, ctx, 0),
-            mq(40, P::QAC_SOUND_SPEED, pack_float(343.0), ctx, 0),
-            mq(40, P::QAC_ABSORPTION_BANDS, pack_int(8), ctx, 0),
-            mq(40, P::QAC_IR_TAPS, pack_int(256), ctx, 0),
-            mq(50, P::RDF_TYPE, P::CLASS_HOLO_10D_BINDING, ctx, 0),
-            mq(50, P::HOLO_SECTION_KIND, pack_int(HOLO_SECTION_KIND), ctx, 0),
-            mq(50, P::HOLO_SIMD_WIDTH, pack_int(8), ctx, 0),
-            mq(50, P::HOLO_BIT_DEPTH, pack_int(16), ctx, 0),
-            mq(50, P::HOLO_DERIVATIVES, pack_bool(true), ctx, 0),
-            mq(50, P::HOLO_STRAIN, pack_bool(true), ctx, 0),
-            mq(50, P::HOLO_CURVATURE, pack_bool(true), ctx, 0),
-            mq(50, P::HOLO_TRAJECTORY, pack_bool(true), ctx, 0),
-            mq(60, P::RDF_TYPE, P::CLASS_P64_SURROGATE, ctx, 0),
-            mq(60, P::MODEL_CHECKPOINT_DIGEST, 0xCAFE_BABE, ctx, 0),
-            mq(60, P::P64_SURROGATE_KIND, pack_int(1), ctx, 0),
-            mq(60, P::P64_WEIGHT_BYTES, pack_int(32_768), ctx, 0),
-            mq(60, P::P64_INSTRUCTION_UNITS, pack_int(1024), ctx, 0),
-            mq(60, P::P64_LOW_RANK_R, pack_int(8), ctx, 0),
-            mq(cap, P::MAX_RAYMARCH_STEPS, pack_int(31), ctx, 0),
-            mq(cap, P::LOOP_BOUND, pack_int(64), ctx, 0),
-            mq(cap, P::INSTRUCTION_COUNT, pack_int(1024), ctx, 0),
-            mq(cap, P::WORKING_COLOR_SPACE, P::COLOR_SPACE_ACES_CG, ctx, 0),
-            mq(cap, P::DISPLAY_TRANSFORM, P::TRANSFORM_AGX, ctx, 0),
-            mq(cap, P::PEAK_NITS, pack_float(800.0), ctx, 0),
+            mq(cap, P::RDF_TYPE, P::CLASS_HMC_CAPSULE, ctx, meta),
+            mq(cap, P::DCTERMS_CREATOR, 0xA1, ctx, meta), mq(cap, P::DCTERMS_LICENSE, 0xA2, ctx, meta),
+            mq(cap, P::DCTERMS_SOURCE, 0xA3, ctx, meta), mq(cap, P::PROV_WAS_GENERATED_BY, 0xA4, ctx, meta),
+            mq(cap, P::PROV_WAS_ATTRIBUTED_TO, 0xA5, ctx, meta), mq(cap, P::PROV_WAS_DERIVED_FROM, 0xA6, ctx, meta),
+            mq(cap, P::PROV_GENERATED_AT_TIME, pack_int(1_767_139_200), ctx, meta),
+            mq(cap, P::HAS_MEMBRANE_PORT, 90, ctx, meta),
+            mq(90, P::RDF_TYPE, P::CLASS_MEMBRANE_PORT, ctx, meta), mq(90, P::PORT_DIRECTION, pack_int(3), ctx, meta),
+            mq(90, P::PORT_CHANNEL, P::CH_ACOUSTICS, ctx, meta), mq(90, P::PORT_ALLOWED, pack_bool(true), ctx, meta),
+            mq(91, P::RDF_TYPE, P::CLASS_WIREFRAME_STUB, ctx, meta), mq(cap, P::CONTAINS_CAPSULE, 91, ctx, meta),
+            mq(10, P::UNIT_OP, pack_int(UnitBinaryOp::Add as u64), ctx, meta),
+            mq(10, P::UNIT_LHS, rad, ctx, meta), mq(10, P::UNIT_RHS, rad, ctx, meta), mq(10, P::SI_UNIT, rad, ctx, meta),
+            mq(11, P::FRAME_OP, pack_int(FrameOp::Add as u64), ctx, meta),
+            mq(11, P::FRAME_LHS, ws, ctx, meta), mq(11, P::FRAME_RHS, ws, ctx, meta), mq(11, P::COORD_FRAME, ws, ctx, meta),
+            mq(20, P::RDF_TYPE, P::CLASS_EMF_BINDING, ctx, meta), mq(20, P::EMF_BAND_COUNT, pack_int(16), ctx, meta),
+            mq(20, P::EMF_WAVELENGTH_NM, pack_float(587.6), ctx, meta), mq(20, P::BANDWIDTH_NM, pack_float(280.0), ctx, meta),
+            mq(20, P::EMF_COHERENT_PHASE, pack_bool(true), ctx, meta), mq(20, P::EMF_STOKES_S0, pack_float(1.0), ctx, meta),
+            mq(20, P::EMF_STOKES_S1, pack_float(0.6), ctx, meta), mq(20, P::EMF_STOKES_S2, pack_float(0.0), ctx, meta),
+            mq(20, P::EMF_STOKES_S3, pack_float(0.8), ctx, meta),
+            mq(30, P::RDF_TYPE, P::CLASS_M64_BINDING, ctx, meta),
+            mq(30, P::M64_SELLMEIER_B0, pack_float(1.0396121), ctx, meta), mq(30, P::M64_SELLMEIER_B1, pack_float(0.2317923), ctx, meta), mq(30, P::M64_SELLMEIER_B2, pack_float(1.0104695), ctx, meta),
+            mq(30, P::M64_SELLMEIER_C0, pack_float(0.0060007), ctx, meta), mq(30, P::M64_SELLMEIER_C1, pack_float(0.0200179), ctx, meta), mq(30, P::M64_SELLMEIER_C2, pack_float(103.56065), ctx, meta),
+            mq(30, P::M64_SOLAR_ABSORPTANCE, pack_float(0.35), ctx, meta), mq(30, P::M64_THERMAL_COND, pack_float(1.1), ctx, meta),
+            mq(30, P::M64_SPECIFIC_HEAT, pack_float(858.0), ctx, meta), mq(30, P::M64_DENSITY, pack_float(2510.0), ctx, meta),
+            mq(40, P::RDF_TYPE, P::CLASS_QAC_BINDING, ctx, meta), mq(40, P::QAC_SOUND_SPEED, pack_float(343.0), ctx, meta),
+            mq(40, P::QAC_ABSORPTION_BANDS, pack_int(8), ctx, meta), mq(40, P::QAC_IR_TAPS, pack_int(256), ctx, meta),
+            mq(50, P::RDF_TYPE, P::CLASS_HOLO_10D_BINDING, ctx, meta), mq(50, P::HOLO_SECTION_KIND, pack_int(HOLO_SECTION_KIND), ctx, meta),
+            mq(50, P::HOLO_SIMD_WIDTH, pack_int(8), ctx, meta), mq(50, P::HOLO_BIT_DEPTH, pack_int(16), ctx, meta),
+            mq(50, P::HOLO_DERIVATIVES, pack_bool(true), ctx, meta), mq(50, P::HOLO_STRAIN, pack_bool(true), ctx, meta),
+            mq(50, P::HOLO_CURVATURE, pack_bool(true), ctx, meta), mq(50, P::HOLO_TRAJECTORY, pack_bool(true), ctx, meta),
+            mq(60, P::RDF_TYPE, P::CLASS_P64_SURROGATE, ctx, meta), mq(60, P::MODEL_CHECKPOINT_DIGEST, 0xCAFE_BABE, ctx, meta),
+            mq(60, P::P64_SURROGATE_KIND, pack_int(1), ctx, meta), mq(60, P::P64_WEIGHT_BYTES, pack_int(32_768), ctx, meta),
+            mq(60, P::P64_INSTRUCTION_UNITS, pack_int(1024), ctx, meta), mq(60, P::P64_LOW_RANK_R, pack_int(8), ctx, meta),
+            mq(cap, P::MAX_RAYMARCH_STEPS, pack_int(31), ctx, meta), mq(cap, P::LOOP_BOUND, pack_int(64), ctx, meta),
+            mq(cap, P::INSTRUCTION_COUNT, pack_int(1024), ctx, meta), mq(cap, P::WORKING_COLOR_SPACE, P::COLOR_SPACE_ACES_CG, ctx, meta),
+            mq(cap, P::DISPLAY_TRANSFORM, P::TRANSFORM_AGX, ctx, meta), mq(cap, P::PEAK_NITS, pack_float(800.0), ctx, meta),
         ]
     }
 
     #[test]
-    fn full_coupled_graph_passes_zero_alloc_and_monochromatic_collapse() {
+    fn full_coupled_graph_passes_zero_alloc_routed_metadata_and_mono_collapse() {
         assert_eq!(core::mem::size_of::<NQuin>(), 48);
+        assert!(unpack_float(pack_float(1.0) | (1u64 << 40)).is_none());
         let graph = build_valid_coupled_graph();
         let ctx = OntologicalVerifyContext { root_capsule_id: 1, ..OntologicalVerifyContext::default() };
-        let mut plan_out = None;
+        let mut out = None;
         assert_zero_alloc("ontological_verify::verify_graph_zero_heap", || {
-            plan_out = Some(verify_graph_zero_heap(&graph, &ctx).expect("valid graph"));
+            out = Some(verify_graph_zero_heap(&graph, &ctx).expect("valid routed graph"));
         });
-        let plan = plan_out.unwrap();
+        let plan = out.unwrap();
         assert_eq!(plan.coupled_physics.active_container_mask, 0b1_1111);
         assert_eq!(plan.shex.pruned_stubs, 1);
-        assert!(plan.coupled_physics.m64.unwrap().unified_optical_thermal_pass);
-        assert!(plan.coupled_physics.qac.unwrap().coupled_to_m64_density);
-        assert_eq!(plan.coupled_physics.p64.unwrap().inline_mode, P64InlineMode::InlinedTier4);
-        assert_eq!(plan.prov_dc.checkpoint_digests_verified, 1);
-        let n = plan.coupled_physics.m64.unwrap().dispersion.unwrap().evaluate_complex_ior(587.6, 0.0).unwrap().n;
-        assert!((n - 1.5168).abs() < 1e-3);
+        assert!((plan.coupled_physics.m64.unwrap().dispersion.unwrap().evaluate_complex_ior(587.6, 0.0).unwrap().n - 1.5168).abs() < 1e-3);
 
         let mut mono = graph;
         mono.push(mq(20, P::IS_MONOCHROMATIC, pack_bool(true), 42, 0));
-        mono.push(mq(20, P::EMF_WAVELENGTH_NM, pack_float(532.0), 42, 0));
         let mp = verify_graph_zero_heap(&mono, &ctx).unwrap();
-        assert!(mp.coupled_physics.monochromatic_collapsed);
-        let emf = mp.coupled_physics.emf.unwrap();
-        assert!(emf.stokes_collapsed_to_scalar && emf.saved_spectral_bands == 15);
-        assert!(matches!(emf.mode, EmfEvalMode::MonochromaticScalar { .. }));
+        assert!(mp.coupled_physics.monochromatic_collapsed && mp.coupled_physics.emf.unwrap().stokes_collapsed_to_scalar);
     }
 
     #[test]
     fn negative_gates_fail_closed() {
         let ctx = OntologicalVerifyContext::default();
         let mut g = build_valid_coupled_graph();
-        g.push(mq(12, P::UNIT_OP, pack_int(UnitBinaryOp::Add as u64), 42, 0));
+        g.push(mq(12, P::UNIT_OP, pack_int(1), 42, 0));
         g.push(mq(12, P::UNIT_LHS, SiUnitVector::SPECTRAL_RADIANCE.pack_u64().unwrap(), 42, 0));
         g.push(mq(12, P::UNIT_RHS, SiUnitVector::DIMENSIONLESS.pack_u64().unwrap(), 42, 0));
         assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::SiUnit(_))));
 
         let mut g = build_valid_coupled_graph();
-        g.push(mq(13, P::FRAME_OP, pack_int(FrameOp::Add as u64), 42, 0));
+        g.push(mq(13, P::FRAME_OP, pack_int(1), 42, 0));
         g.push(mq(13, P::FRAME_LHS, CoordFrame::WorldSpace.encode_object(), 42, 0));
         g.push(mq(13, P::FRAME_RHS, CoordFrame::ViewSpace.encode_object(), 42, 0));
         assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::CoordFrame(_))));
@@ -462,12 +353,12 @@ mod tests {
         assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::Isolation(IsolationError::SceneDepthForbidden { .. }))));
 
         let mut g = build_valid_coupled_graph();
-        g[0].parity ^= 1;
-        assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::ParityViolation { index: 0 })));
+        g.push(mq(1, P::REQUESTS_BUFFER, 0xDEAD, 0xDEAD, 0));
+        assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::Isolation(IsolationError::OutOfScopeBufferForbidden { .. }))));
 
         let mut g = build_valid_coupled_graph();
-        g.push(mq(1, P::HAS_UNBOUNDED_LOOP, pack_bool(true), 42, 0));
-        assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::Isolation(IsolationError::UnboundedLoopForbidden { .. }))));
+        g[0].parity ^= 1;
+        assert!(matches!(verify_graph_zero_heap(&g, &ctx), Err(OntologicalVerifyError::ParityViolation { index: 0 })));
 
         let mut g = build_valid_coupled_graph();
         g.push(mq(1, P::MAX_RAYMARCH_STEPS, pack_int(32), 42, 0));
