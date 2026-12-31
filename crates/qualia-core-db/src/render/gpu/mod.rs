@@ -53,6 +53,7 @@ pub use etalon_render::verification_telemetry::{
 };
 pub mod cluster_sync;
 pub mod multi_gpu;
+pub mod visibility_cohorts;
 pub use five_band_substrate::*;
 pub use portal_gpu::cohort_deform::CohortDeformPassSummary;
 pub use portal_gpu::indirect_slab::{SlabAssetInput, SlabInstanceInput, SLAB_REP_BREP};
