@@ -187,7 +187,7 @@ pub fn wind_flutter(
         return Err(SelectorError::NegativeParameter("wind_flutter"));
     }
     let omega_t = core::f64::consts::TAU * (frequency_hz as f64) * (time_s as f64);
-    if !omega_t.is_finite() || omega_t > f32::MAX as f64 {
+    if !omega_t.is_finite() || omega_t.abs() > 1e12 {
         return Err(SelectorError::NonFiniteParameter("wind_flutter"));
     }
     let h = fnv1a_64(&entity_id.to_le_bytes());

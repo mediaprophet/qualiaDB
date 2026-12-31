@@ -430,6 +430,14 @@ mod tests {
         assert!(locked_day.solar_direct_irradiance.iter().all(|v| v.is_finite()));
 
         assert!(matches!(wind_flutter(1e20, 1e20, 0, 1.0), Err(SelectorError::NonFiniteParameter("wind_flutter"))));
+        assert!(matches!(wind_flutter(1e20, -1e20, 0, 1.0), Err(SelectorError::NonFiniteParameter("wind_flutter"))));
+        assert!(matches!(wind_flutter(f32::MAX, -1.0, 0, 1.0), Err(SelectorError::NonFiniteParameter("wind_flutter"))));
+        assert!(matches!(wind_flutter(1e18, 1.0, 0, 1.0), Err(SelectorError::NonFiniteParameter("wind_flutter"))));
+        s.dielectric_base.ior = 0.5;
+        assert!(matches!(s.eval_symmetric_lobe(0.5, 0.5), Err(OpenPbrError::InvalidIor { .. })));
+        s.dielectric_base.ior = 1.5;
+        s.dielectric_base.roughness = 1.5;
+        assert!(matches!(s.eval_symmetric_lobe(0.5, 0.5), Err(OpenPbrError::UnitParamOutOfRange { field: "dielectric_base.roughness", .. })));
 
         let mut idx = SpatialIndex::new();
         idx.register_surface(SurfacePlane::normalized("far", [-f32::MAX, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap()).unwrap();

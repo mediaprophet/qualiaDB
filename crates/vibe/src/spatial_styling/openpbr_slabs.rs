@@ -304,10 +304,11 @@ impl OpenPbrSlabStack {
 
     /// Symmetric microfacet reciprocity probe `f(wi, wo)` over `n·i` and `n·o`.
     pub fn eval_symmetric_lobe(&self, n_dot_i: f32, n_dot_o: f32) -> Result<f32, OpenPbrError> {
-        if !n_dot_i.is_finite() || !n_dot_o.is_finite()
-            || !self.dielectric_base.roughness.is_finite() || !self.dielectric_base.ior.is_finite() {
+        if !n_dot_i.is_finite() || !n_dot_o.is_finite() {
             return Err(OpenPbrError::NonFiniteParameter("eval_symmetric_lobe"));
         }
+        check_unit(self.dielectric_base.roughness, "dielectric_base.roughness")?;
+        check_ior(self.dielectric_base.ior, "dielectric_base.ior")?;
         if n_dot_i > 1.0 { return Err(OpenPbrError::UnitParamOutOfRange { field: "n_dot_i", value: n_dot_i }); }
         if n_dot_o > 1.0 { return Err(OpenPbrError::UnitParamOutOfRange { field: "n_dot_o", value: n_dot_o }); }
         if n_dot_i <= 0.0 || n_dot_o <= 0.0 { return Ok(0.0); }
