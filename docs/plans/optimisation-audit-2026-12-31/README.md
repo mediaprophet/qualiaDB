@@ -179,3 +179,26 @@ All post-Wave-4 follow-up code packets and documentation/benchmark upgrades pass
 - **Menu & Layout Upgrade (`DOCS-MENU-LAYOUT`, `20757fbc`, R3 `ACCEPT`):** Reorganized all 88 navigation items (0 dropped) into 6 balanced 2-column mega-menu pillars (`Overview`, `Engine & Data`, `Graphics & Studio`, `VibeScript & AI`, `Trust & Network`, `Labs & Bench`), self-contained `.qnav-*`/`.qcmd-*` styling, edge-clamped scrollable panels, `⌘K` / `Ctrl+K` / `/` Command Palette, searchable mobile drawer, XSS-hardened `resolveHref()`, W3C APG disclosure ARIA, and redesigned `docs/index.html` with filterable 33-card Showcase Directory & semantic 4-column footer. Verified **10/10 pages PASS** at `1280×800` and `390×844` in live browser.
 - **Comprehensive Benchmarks (`DOCS-BENCHMARKS`, `c5c79fd4`, R4 `ACCEPT`):** Added genuine `synth-audit neuro-symbolic --json` capture (`docs/neuro_symbolic_benchmark_results.json`), zero-dependency offline Canvas 2D `chart-fallback.js`, XSS/overflow-hardened `neuro-symbolic-bench-view.js`, **Run All Live Browser Probes** + JSON export on `benchmark.html`, 4th `?view=neurosymbolic` tab on `comparative_benchmarks.html`, and unified 6-pillar nav + `CC BY-NC-ND 4.0` footers across `wasm-bench-compare.html`, `playground/benchmark.html`, `geometry-10d-showcase.html`, and `benchmarks.html`. **14/14 `qualiaDB/docs` tests PASS (`20/20` `node --test`).**
 
+---
+
+## 8. Revision 7 — Wave 3 `qualia-core-db` Tarjan SCC Extraction (`OPT-BLD-04`, `0.0.41.8`)
+
+All 8 Wave 3 SCC extraction packets (`SCC-W3A`–`SCC-W3H`) passed independent fresh-context adversarial verification (`VERDICT: ACCEPT`, 0 blocking findings) and are committed and pushed on `0.0.41.8`, bringing the workspace from `66` to **`78` crates** with **0 non-trivial normal-dependency SCCs (pure DAG)**.
+
+| Packet ID | Commit SHA | Crates Extracted / Key Changes | Files / LOC Moved | Adversarial Gate |
+|---|---|---|---|---|
+| `SCC-W3A-SHIMS` | `ceb56d56` | 76 files, 302 1:1 external-crate shim rewrites (6 directed top-level edges cut) | 76 files modified | R1 `ACCEPT` |
+| `SCC-W3B-NLP-TENSOR` | `6a1cd002` | `qualia-nlp` (0 deps) + `qualia-tensor` (`generate_60bit_token` -> `qualia-core-types`) | `28` (5.3k) + `16` (3.9k) | R1 `ACCEPT` |
+| `SCC-W3C-CV-GEOM` | `d53d2d27` | `qualia-computer-vision` + `qualia-geometry` (881/881 re-exports preserved) | `102` (11.1k) + `168` (100.3k) | R1 `ACCEPT` |
+| `SCC-W3D-SOLVERS-MEDICAL` | `c627e194` | `qualia-solvers` + `qualia-medical` (`paraconsistent.rs` -> `qualia-core-types`, device-policy & WAL callbacks) | `170` (34.9k) + `92` (20.8k) | R1 `ACCEPT` |
+| `SCC-W3E-CRYPTO-QDNF` | `22c22239` | `#![no_std]` `qualia-qdnf-types` + `qualia-crypto` (severed `crypto <-> net`) | 2 crates extracted | R2 `ACCEPT` |
+| `SCC-W3F-SPEC-LIBS-WAL` | `40064566` | `qualia-crypto-library` + `qualia-sci-libs` + `wal_intent.rs` -> `qualia-crypto` | `44` (11.3k) + `79` (37.4k) | R2 `ACCEPT` |
+| `SCC-W3G-AUDIO-DSP` | `413d5907` | `qualia-audio-dsp` (severed `audio <-> render::acoustic`) | `40` (7.7k) | R1 `ACCEPT` |
+| `SCC-W3H-POET-HOST` | `2f811a03` | `qualia-poet-host` (`cdylib`+`rlib`, `device-harness` WASM, `TheatreLocalHost` fallback for `portal` WASM, native-only `qualia-crypto-library` dep, `vibescript-abi` & `vibe-host-full` shed from `qualia-core-db`) | `347` `.rs` (`87,428` LOC total; `331` / `83,709` in `src/`) | R2 `ACCEPT` |
+
+### Measured Deltas (Wave 1 Baseline vs. Wave 3 `2f811a03`)
+- **`crates/qualia-core-db/src/`:** `4,063` files / `1,109,241` LOC -> **`2,864` `.rs` files / `759,449` LOC** (**`-1,199` files / `-29.5%`, `-349,792` LOC / `-31.5%`**; `70` top-level modules).
+- **Top-level module Tarjan SCC (production refs):** `43` -> **`32`** (`-11` modules / `-25.6%`; single remaining SCC).
+- **Workspace crates & graph:** `66` -> **`78` crates**, **0 non-trivial normal-dependency SCCs** (pure DAG).
+- **`webizen-host` release peak RSS (`qualia-core-db --lib`, `CARGO_INCREMENTAL=0`, `CARGO_BUILD_JOBS=2`):** `11.805 GiB` -> **`5.933 GiB`** (`VmHWM`, **`-5.872 GiB` / `-49.7%`**, clearing the `<= 7 GiB` CI runner target; produced `270M` `libqualia_core_db.rlib`).
+- **Protected cores preserved untouched:** `crates/qualia-core-db/src/governance/webizen/` (42 MiB Prolog Sentinel / Webizen core), `crates/qualia-core-db/src/wal.rs` (`WriteAheadLog`), `crates/qualia-audio/`, and `prism/` were 100% untouched across all Wave 3 packets.
