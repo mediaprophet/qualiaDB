@@ -175,6 +175,47 @@ for (const page of requiredNewPages) {
   assert.ok(html.includes('@media (max-width:'), `${page} must include @media (max-width: responsive breakpoint`);
 }
 
+const allowedPillars = new Set([
+  'Overview',
+  'Engine & Data',
+  'Graphics & Studio',
+  'VibeScript & AI',
+  'Trust & Network',
+  'Labs & Bench',
+]);
+const observedPillars = new Set();
+const navHrefs = new Set();
+for (const item of menu.navigation) {
+  assert.ok(allowedPillars.has(item.group), `menu.json unexpected pillar "${item.group}" for ${item.href}`);
+  observedPillars.add(item.group);
+  assert.ok(typeof item.section === 'string' && item.section.trim().length > 0, `menu.json missing section for ${item.href}`);
+  assert.ok(typeof item.desc === 'string' && item.desc.trim().length > 0, `menu.json missing desc for ${item.href}`);
+  assert.ok(item.desc.length <= 65, `menu.json desc exceeds 65 chars (${item.desc.length}) for ${item.href}: "${item.desc}"`);
+  navHrefs.add(item.href);
+}
+assert.equal(observedPillars.size, 6, 'menu.json must contain all 6 top-level pillars');
+
+assert.ok(Array.isArray(menu.quickJump) && menu.quickJump.length === 6, 'menu.json must define 6 quickJump targets');
+for (const qj of menu.quickJump) {
+  assert.ok(navHrefs.has(qj), `menu.json quickJump target "${qj}" must exist in navigation`);
+}
+
+const menuLoaderSource = read('js/menu-loader.js');
+assert.ok(menuLoaderSource.includes('qcmd-modal'), 'docs/js/menu-loader.js must include qcmd-modal command palette');
+assert.ok(menuLoaderSource.includes('escapeHtml'), 'docs/js/menu-loader.js must include escapeHtml XSS helper');
+
+const indexHtml = read('index.html');
+assert.ok(!indexHtml.includes('$B_{total}$'), 'docs/index.html must not contain raw LaTeX $B_{total}$');
+let anchorDepth = 0;
+for (const tagMatch of indexHtml.matchAll(/<(\/?)a\b[^>]*>/gi)) {
+  if (tagMatch[1] === '/') {
+    anchorDepth = Math.max(0, anchorDepth - 1);
+  } else {
+    assert.equal(anchorDepth, 0, `docs/index.html contains invalid nested <a> tag near "${tagMatch[0]}"`);
+    anchorDepth += 1;
+  }
+}
+
 console.log(
-  `Site integrity & WCTS-0001 checks passed (${menu.navigation.length} menu entries, ${topLevelHtml.length} top-level HTML pages, ${requiredNewPages.length} new 0.0.41.8 hub pages).`,
+  `Site integrity & WCTS-0001 checks passed (${menu.navigation.length} menu entries across ${observedPillars.size} pillars, ${topLevelHtml.length} top-level HTML pages, ${requiredNewPages.length} new 0.0.41.8 hub pages).`,
 );
