@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="release-038">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QualiaDB 0.0.41 — Ecosystem Capabilities Map</title>
+  <meta name="description" content="Searchable, filterable capability map for QualiaDB &amp; Webizen 0.0.41 (0.0.41.8 Wave 1–4): 48B NQuin, 22 modalities incl. Accrual, Neuro-Symbolic Synthesis v3.0, Characterized Place (STEP) &amp; Form (STEM-E) Synthesis, Audio 1,502 fn, PQC M1–M5, Anchors S1–S6, QDNF/QBDL, VibeScript 32 B VM, Etalon GPU, Poet/Aether, and Synth 1,300 morphisms.">
+  <link rel="stylesheet" href="css/tailwind-built.css">
+  <link rel="stylesheet" href="css/site-nav.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <script src="js/menu-loader.js"></script>
+  <style>
+    :root {
+      --cap-bg: #05070c;
+      --cap-surface: rgba(15, 23, 42, 0.72);
+      --cap-border: rgba(255, 255, 255, 0.1);
+      --cap-ink: #e8eef7;
+      --cap-muted: rgba(232, 238, 247, 0.68);
+      --cap-emerald: #34d399;
+      --cap-cyan: #22d3ee;
+      --cap-violet: #a78bfa;
+      --cap-amber: #fbbf24;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 15% -5%, rgba(34, 211, 238, 0.12), transparent 60%),
+        radial-gradient(ellipse 70% 45% at 88% 5%, rgba(167, 139, 250, 0.12), transparent 60%),
+        var(--cap-bg);
+      color: var(--cap-ink);
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; }
+    .font-mono-tech { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .glass-card {
+      background: var(--cap-surface);
+      border: 1px solid var(--cap-border);
+      backdrop-filter: blur(18px);
+      border-radius: 1.25rem;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .glass-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(52, 211, 153, 0.38);
+      box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.55);
+    }
+    .cap-card[hidden] { display: none !important; }
+    .evidence-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.62rem;
+      border-radius: 9999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .ev-verified { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.38); }
+    .ev-implemented { background: rgba(34, 211, 238, 0.14); color: #22d3ee; border: 1px solid rgba(34, 211, 238, 0.35); }
+    .ev-library { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.38); }
+    .ev-partial { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.38); }
+    .ev-filter-btn {
+      padding: 0.4rem 0.85rem;
+      border-radius: 9999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--cap-muted);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .ev-filter-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .ev-filter-btn.active { background: rgba(52, 211, 153, 0.18); border-color: rgba(52, 211, 153, 0.5); color: #34d399; }
+    .cap-input {
+      background: rgba(5, 7, 12, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 0.75rem;
+      color: var(--cap-ink);
+      padding: 0.55rem 0.85rem;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .cap-input:focus { border-color: rgba(34, 211, 238, 0.55); }
+    .cap-input option { background: #0f172a; color: #e8eef7; }
+    .cap-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.28rem 0.65rem;
+      border-radius: 0.6rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #bae6fd;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .cap-link:hover { background: rgba(34, 211, 238, 0.14); border-color: rgba(34, 211, 238, 0.42); color: #fff; }
+    .kpi-tile {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 1rem;
+      padding: 1rem 1.15rem;
+    }
+    .cap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1.25rem;
+    }
+    @media (max-width: 900px) {
+      .cap-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+      .filter-controls { flex-direction: column; align-items: stretch !important; }
+    }
+    @media (max-width: 640px) {
+      main { padding-left: 1rem !important; padding-right: 1rem !important; }
+      .cap-grid { grid-template-columns: 1fr; }
+      .hero-title { font-size: 2.05rem !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <nav class="sticky top-0 z-50 border-b border-white/10" style="background:rgba(5,7,12,0.88);backdrop-filter:blur(28px)">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-8">
+      <div class="flex items-center justify-between gap-3 min-h-[4rem] py-2">
+        <a href="index.html" class="flex items-center gap-3 shrink-0">
+          <div class="w-8 h-8 bg-gradient-to-br from-emerald-400 via-cyan-400 to-violet-500 rounded-xl flex items-center justify-center">
+            <span class="text-black font-bold text-xl">Q</span>
+          </div>
+          <div class="hidden sm:block"><span class="font-semibold tracking-tight text-xl">Webizen</span><span class="text-emerald-400 text-xl"> / QualiaDB</span></div>
+        </a>
+        <div id="dynamic-nav" class="relative flex items-center text-sm min-w-0 flex-1 justify-center lg:justify-start px-2"></div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="release-showcase-0.0.41.html" class="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-semibold hover:bg-emerald-500/20 transition">
+            <i class="fa-solid fa-compass"></i> 0.0.41 Showcase
+          </a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-screen-2xl mx-auto px-6 sm:px-8 pt-12 pb-20">
+    <header class="mb-10">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-xs font-semibold mb-4">
+        <i class="fa-solid fa-sitemap"></i>
+        <span>Release 0.0.41 · 0.0.41.8 Wave 1–4 Complete · 66 Workspace Crates</span>
+      </div>
+      <h1 class="hero-title font-display text-4xl sm:text-5xl font-semibold tracking-tight text-white mb-4">
+        QualiaDB 0.0.41 Ecosystem Capabilities Map
+      </h1>
+      <p class="text-base sm:text-lg max-w-4xl leading-relaxed" style="color:var(--cap-muted)">
+        One honest, searchable index spanning every domain across <code>qualiaDB</code>, <code>etalon</code>, <code>hypermedia-production</code>, <code>synth</code>, <code>Aether</code>, <code>vibe-script</code>, and <code>qap-compiler</code>. Each capability declares its explicit evidence level so verified Wave 1–4 benchmarks, implemented libraries, and open network gates remain sharply separated.
+      </p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-7">
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-emerald-400">66</div>
+          <div class="text-xs" style="color:var(--cap-muted)">Workspace crates (+8 split)</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-cyan-400">22</div>
+          <div class="text-xs" style="color:var(--cap-muted)">Logical modalities (incl. Accrual)</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-violet-300">1,300</div>
+          <div class="text-xs" style="color:var(--cap-muted)">Synth morphisms (84 cats)</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-emerald-300">32 B</div>
+          <div class="text-xs" style="color:var(--cap-muted)">VibeScript Value (from 104 B)</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-amber-300">818 ns</div>
+          <div class="text-xs" style="color:var(--cap-muted)">#![no_std] RLVR scorer median</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="font-mono-tech text-2xl font-semibold text-cyan-300">5 / 5</div>
+          <div class="text-xs" style="color:var(--cap-muted)">synth-audit neuro-symbolic</div>
+        </div>
+      </div>
+      <p class="text-xs mt-3" style="color:var(--cap-muted)">Metric provenance: <code>55,296 → 16,384 B</code> SLM aliasing and <code>1.89× / 2.06×</code> fused INT4/INT8 CPU microbench sourced from <code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code>.</p>
+    </header>
+
+    <!-- Evidence Legend -->
+    <section class="glass-card p-5 mb-7" aria-label="Evidence level legend">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-white/80">Evidence-Level Taxonomy</h2>
+        <span class="text-xs" style="color:var(--cap-muted)">Local tests never imply public-network or human-review completion.</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="rounded-xl bg-black/30 border border-emerald-500/25 p-3">
+          <span class="evidence-badge ev-verified mb-1.5"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          <p style="color:var(--cap-muted)">Wave 1–4 packet passed independent adversarial review (<code>ACCEPT</code>) with recorded SHA and test/bench telemetry.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-cyan-500/25 p-3">
+          <span class="evidence-badge ev-implemented mb-1.5"><i class="fa-solid fa-cube"></i> Implemented</span>
+          <p style="color:var(--cap-muted)">Complete in-tree implementation with unit/showcase coverage across native and/or browser WASM targets.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-violet-500/25 p-3">
+          <span class="evidence-badge ev-library mb-1.5"><i class="fa-solid fa-code"></i> Library-only</span>
+          <p style="color:var(--cap-muted)">Rust crate and API surface implemented; interactive browser harness or end-to-end host workflow remains scoped.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-amber-500/25 p-3">
+          <span class="evidence-badge ev-partial mb-1.5"><i class="fa-solid fa-hourglass-half"></i> Partial</span>
+          <p style="color:var(--cap-muted)">Proven in-process slices landed; named external gates (e.g., two-host PhysicalNetwork or browser mux) stay open.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Search & Filters -->
+    <section class="glass-card p-5 mb-8" role="search" aria-label="Filter capabilities">
+      <div class="filter-controls flex flex-wrap items-center gap-3 mb-4">
+        <label class="flex-1 min-w-[220px]">
+          <span class="sr-only">Search capabilities</span>
+          <input id="cap-search" type="search" class="cap-input w-full" placeholder="Search domains, crates, opcodes, metrics (e.g. NQuin, Accrual, SLM, RLVR, PQC, HRTF)…" autocomplete="off">
+        </label>
+        <label>
+          <span class="sr-only">Filter by domain group</span>
+          <select id="cap-domain" class="cap-input">
+            <option value="all">All domains</option>
+            <option value="core">Core &amp; Storage</option>
+            <option value="logic">Logic, Modalities &amp; Crypto</option>
+            <option value="synthesis">Neuro-Symbolic &amp; GPU</option>
+            <option value="biosphere">Biosphere &amp; Science</option>
+            <option value="media">Audio, Vision &amp; Studio</option>
+            <option value="network">QDNF, QBDL &amp; Identity</option>
+            <option value="runtime">VM, Poet &amp; Hosts</option>
+          </select>
+        </label>
+        <button id="cap-reset" type="button" class="ev-filter-btn"><i class="fa-solid fa-rotate-left mr-1"></i> Reset</button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filter by evidence level">
+          <button type="button" class="ev-filter-btn active" data-evidence="all">All evidence (<span id="cnt-all">20</span>)</button>
+          <button type="button" class="ev-filter-btn" data-evidence="verified">Verified 0.0.41.8 (<span id="cnt-verified">0</span>)</button>
+          <button type="button" class="ev-filter-btn" data-evidence="implemented">Implemented (<span id="cnt-implemented">0</span>)</button>
+          <button type="button" class="ev-filter-btn" data-evidence="library">Library-only (<span id="cnt-library">0</span>)</button>
+          <button type="button" class="ev-filter-btn" data-evidence="partial">Partial (<span id="cnt-partial">0</span>)</button>
+        </div>
+        <div id="cap-count" class="font-mono-tech text-xs text-cyan-300" role="status" aria-live="polite">Showing 20 of 20 capabilities</div>
+      </div>
+    </section>
+
+    <!-- Capability Cards Grid -->
+    <section id="cap-grid" class="cap-grid" aria-label="Ecosystem capability cards">
+
+      <!-- 1. Core 48B NQuin / .q42 v4 -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="core" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">CORE &amp; STORAGE · OPT-P2-QDB-NQUIN / ARENA</div>
+              <h3 class="text-lg font-semibold text-white">48B <code>NQuin</code> &amp; <code>.q42</code> v4 Unified Volumes</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Immutable 48-byte <code>NQuin</code> ABI (six <code>u64</code> fields) with unified 5-field XOR parity (<code>S ^ P ^ O ^ C ^ M</code>), 42 MiB zero-heap <code>SlgArena</code> Sentinel, power-of-two slots + SoA SIMD slabs, CSR + FxHash <code>QuinIndex</code>, block/hash Q42 join, <code>Q42LEX</code> v4, <code>PCAT</code>, and 256-bit CRT <code>ExactnessProfile</code>.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">8-crate core split (-58,105 LOC) · HW CRC-32C · 23 ns point p50</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="data-formats.html">Data Formats ↗</a>
+          <a class="cap-link" href="integrity.html">Q42 Integrity ↗</a>
+          <a class="cap-link" href="zero-heap-compliance.html">Zero-Heap ↗</a>
+          <a class="cap-link" href="sparql-showcase.html">SPARQL ↗</a>
+        </div>
+      </article>
+
+      <!-- 2. 22 Modalities incl. Accrual -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="logic" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">LOGIC &amp; REASONING · §GAP-11</div>
+              <h3 class="text-lg font-semibold text-white">22 Logical Modalities (incl. Accrual)</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Deontic (<code>0x10–0x12</code>), Epistemic (<code>0x20–0x22</code>), Paraconsistent (<code>0x30–0x32</code>), LTL (<code>0x40–0x44</code>), ASP, Allen Interval Algebra, SHACL, N3 (<code>=&gt;</code>, <code>~&gt;</code>, <code>^&gt;</code>, <code>-o</code>), and the 22nd <strong>Accrual</strong> modality (<code>modalities/accrual.rs</code>) modeling non-collapsible slow variables and irreversible loss.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">Zero-heap slice evaluators · Millennial soil &amp; custodial lineage</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="modalities-showcase.html">Modalities ↗</a>
+          <a class="cap-link" href="logic-showcase.html">Logic &amp; SHACL ↗</a>
+          <a class="cap-link" href="characterized-place-synthesis.html">Place Synthesis (STEP) ↗</a>
+        </div>
+      </article>
+
+      <!-- 3. Neuro-Symbolic Synthesis v3.0 (NS-WP1..6) -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="synthesis" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-violet-300 mb-1">NEURO-SYMBOLIC · NS-WP1..NS-WP6</div>
+              <h3 class="text-lg font-semibold text-white">Neuro-Symbolic Synthesis v3.0</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Single-source Rust-WGSL <code>AbiStructSchema</code>, consolidated <code>.wesl</code> leaves, <code>etalon-forge</code> arena linker, 3-stage <code>ShEx → N3Logic → SHACL/PROV</code> physical verifier, bounded <code>EGraphArena</code>, cascaded <code>.q42</code> LLM decode (<code>11.06×–13.36×</code> full / <code>38.72×–40.90×</code> delta), ACEScg/AgX <code>.hmc</code> cascade, checkpointed JVP/VJP adjoint IR, and Inverse Semantic Polish.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">5/5 synth-audit tracks PASS · 120 → 37 VGPRs · 2 → 6 waves/SIMD</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="neuro-symbolic-synthesis.html">Neuro-Symbolic Hub ↗</a>
+          <a class="cap-link" href="forge-showcase.html">WGSL Forge ↗</a>
+          <a class="cap-link" href="progress-0.0.41.html#release-0-0-41-8">Wave 1–4 Notes ↗</a>
+        </div>
+      </article>
+
+      <!-- 4. Characterized Place (STEP) & Form (STEM-E) Synthesis -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="biosphere" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">BIOSPHERE &amp; FLORA · STEP / STEM-E</div>
+              <h3 class="text-lg font-semibold text-white">Characterized Place (STEP) &amp; Form (STEM-E) Synthesis</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            39 IntentEco (<code>eco-intent</code>) biosphere species Characterized Forms (<code>STEM-E</code>) + 14 Qualia Poiesis Engineered Twins (human-made structures/tools) packaged as Holographic 10D v2 (<code>HOLO 0x0306</code>) repos, paired with 18 EcoPunk continuum capabilities (<code>LSystemCanopy</code>, <code>XylemHydraulicFlow</code>, <code>MycorrhizalCarbonTrade</code>, <code>HillMuscleFiber</code>, <code>WatershedHydrology</code>) and Accrual slow-variable conservation.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">HOLO 0x0306 · AREF/IOVR/INST · 17-system anatomical Characterized Form</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="characterized-place-synthesis.html">Place-Synthesis Lab ↗</a>
+          <a class="cap-link" href="assets-showcase.html">53 Form Repos ↗</a>
+          <a class="cap-link" href="playground/anatomy.html">Anatomical Form ↗</a>
+        </div>
+      </article>
+
+      <!-- 5. Audio (1,502 fn) -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="media" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">AUDIO &amp; ACOUSTICS · etalon-signal</div>
+              <h3 class="text-lg font-semibold text-white">Audio &amp; Holosonic Spatial Acoustics (1,502 fn)</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            1,502 audio/acoustic functions across <code>etalon-signal</code> and <code>qualia-core-db::holosonic_audio</code>: binaural HRTF, ACN/SN3D Ambisonics, modal impact resonances, Woodhouse bow-string friction, BS.1770-5 loudness metering, room ray-tracing, and 8-mode <code>.qac</code> v1 containers.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">64B aligned .qac v1 · VibeScript DSP bindings</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="audio-showcase.html">Qualia-Audio ↗</a>
+          <a class="cap-link" href="emf-qac-showcase.html">EMF &amp; QAC ↗</a>
+        </div>
+      </article>
+
+      <!-- 6. Vision & Bio-Imaging -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="media" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">VISION &amp; BIO-IMAGING · qualia-vision</div>
+              <h3 class="text-lg font-semibold text-white">Qualia-Vision, rPPG &amp; Bio-Imaging</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Contactless POS rPPG cardiac and respiration extraction, liveness presentation attack detection (PAD), DICOM sinogram and tomographic reconstruction, plus plane-separated sensing sidecar custody via <code>qualia-etalon-sensing-bridge</code> (<code>Plane::Instrument</code> vs <code>Plane::Claim</code>).
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">Zero-heap ROI kernels · DICOM / Bio-imaging</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="vision-showcase.html">Qualia-Vision ↗</a>
+          <a class="cap-link" href="emf-qac-showcase.html">DICOM Observatory ↗</a>
+          <a class="cap-link" href="scientific-computing.html">Anatomical Calibration ↗</a>
+        </div>
+      </article>
+
+      <!-- 7. Physics & Engineering -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="biosphere" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">PHYSICS &amp; ENGINEERING · etalon-sim</div>
+              <h3 class="text-lg font-semibold text-white">Multi-Physics, Chemistry &amp; Engineering Solvers</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Substepped 3D SDF XPBD with rank-2 Cauchy stress tensor cleavage, PGA <code>Cl(3,0,1)</code> motor skinning, Two-Bone/FABRIK IK, 3D Yee-grid FDTD Maxwell solver (strict CFL guard), 2D SWE hydrology, FEM/LBM continuum dispatch, Clifford GA, RK4 ODEs, MCMC thermodynamics, quantum HF/DFT, and <code>OCS-10..13</code> cosmic geodesy (27 opcodes).
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">SI-unit &amp; frame checks · Flat ΛCDM G7/K15</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="compute-engine.html">Compute Engine ↗</a>
+          <a class="cap-link" href="science-playground.html">Science Lab ↗</a>
+          <a class="cap-link" href="spatial.html">Spatial &amp; OCS ↗</a>
+          <a class="cap-link" href="domains-solvers.html">Domains &amp; Solvers ↗</a>
+        </div>
+      </article>
+
+      <!-- 8. Computational Economics -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="biosphere" data-evidence="library">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-violet-300 mb-1">ECONOMICS &amp; GOVERNANCE · CashVM &amp; Guilds</div>
+              <h3 class="text-lg font-semibold text-white">Computational Economics &amp; Commons Ledgers</h3>
+            </div>
+            <span class="evidence-badge ev-library"><i class="fa-solid fa-code"></i> Library-only</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Monte Carlo VaR native dispatch, CashVM 70/20/10 (<code>MuSig2</code> + <code>FROST</code> DKG + <code>QL42</code> anchor + <code>expected_policy_hash</code>), Bio-PoUW guilds (<code>qualia-pouw-guilds</code>), dual-2027 CARF/DCRR <code>HDCW</code>, FIBO vocabulary packs, and bilateral agreement ledgers honoring human dignity and natural-person agency.
+          </p>
+          <div class="text-xs font-mono-tech text-violet-300/90 mb-4">qualia-pouw-guilds · master_v25_pipeline 4/4</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="domains-solvers.html">Domains &amp; Solvers ↗</a>
+          <a class="cap-link" href="agreement-instruments.html">Agreements ↗</a>
+          <a class="cap-link" href="agreement-ledger.html">Agreement Ledger ↗</a>
+        </div>
+      </article>
+
+      <!-- 9. PQC M1-M5 -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="logic" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">CRYPTOGRAPHY · PQC-1..PQC-10</div>
+              <h3 class="text-lg font-semibold text-white">Post-Quantum Cryptography Suite (M1–M5)</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Pure-Rust FIPS 203 (<code>ML-KEM-512/768/1024</code>), FIPS 204 (<code>ML-DSA-44/65/87</code> + <code>HashML-DSA</code>), FIPS 205 (<code>SLH-DSA</code>), X-Wing &amp; CNSA 2.0 Hybrid KEM, <code>CRY-02</code> PQ Handshake (no 0-RTT), RFC 9180 HPKE, FN-DSA/HQC/LMS, PQ COSE, threshold custody, <code>pq_sd</code> selective disclosure, and transparent <code>zk_pq</code> STARKs.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">ZeroizeOnDrop · ConstantTimeEq · 48B sidecar handles</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="pqc-suite-showcase.html">PQC Suite ↗</a>
+          <a class="cap-link" href="integrity.html">Integrity ↗</a>
+        </div>
+      </article>
+
+      <!-- 10. Visual/Physical Anchors S1-S6 -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="logic" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">ANCHORS &amp; BIOMETRICS · WP-ANCHOR-00..11</div>
+              <h3 class="text-lg font-semibold text-white">Visual, Physical (S1–S6) &amp; Biometric Anchors</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            <code>#![no_std]</code> <code>CA-Polar(256,112)</code> SCL-8 decoder (<code>6.03 KiB</code> stack, <code>120/256</code> scratch erasures), <code>S1–S6</code> 3D-printed carriers with polymer fail-closed gates, zero-heap <code>mmap</code> 12-bit <code>KAnonShardView</code> (<em>k</em> &ge; 1,024), cancelable LWE <code>BioSeal</code>, &lt; 30 ms Live Photon-Loop anti-deepfake shield, and SHACL Natural-Order Jurisprudence.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">12/12 WP-ANCHOR packets · 0 B heap shard lookup</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="visual-physical-anchors.html">Anchor Studio ↗</a>
+        </div>
+      </article>
+
+      <!-- 11. QDNF / QBDL -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="network" data-evidence="partial">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-amber-300 mb-1">NETWORKING · NET-18..23 &amp; QBDL</div>
+              <h3 class="text-lg font-semibold text-white">QDNF, 384-Bit QSR &amp; QBDL Streaming</h3>
+            </div>
+            <span class="evidence-badge ev-partial"><i class="fa-solid fa-hourglass-half"></i> Partial</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            384-bit radix-16 QSR, Bellman–Ford dual shortest-path witnesses, <code>SHA-384</code>/<code>HKDF-SHA384</code> <code>CSCP</code> sessions, 40-scenario <code>QPolicy</code> egress matrix, Four-Plane Identifier Fabric (<code>did:q42:</code>, <code>did:webizen:</code>, <code>did:qi:</code>), and QBDL mixed-HMC streaming (<code>ProtectedSession</code> 17/17 proven).
+          </p>
+          <div class="text-xs font-mono-tech text-amber-300/90 mb-4">Open gates: two-host PhysicalNetwork · MASQUE · browser mux</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="qdnf.html">QDNF Map ↗</a>
+          <a class="cap-link" href="qdnf-status.html">QDNF Status ↗</a>
+          <a class="cap-link" href="qbdl-streaming.html">QBDL Streaming ↗</a>
+          <a class="cap-link" href="qdnf-did-qi.html">did:qi ↗</a>
+        </div>
+      </article>
+
+      <!-- 12. VibeScript 32 B VM -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="runtime" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">LANGUAGE &amp; VM · OPT-P2-VIBE-VM</div>
+              <h3 class="text-lg font-semibold text-white">VibeScript <code>32 B</code> VM, <code>VBC1</code> &amp; <code>vibe-wasm</code></h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Boxed compact <code>Value</code> (<code>104 B → 32 B</code>, ~3.25× smaller VM stack, locals, and lists), iterative <code>call_user</code> frame stack, <code>VerifiedChunk</code> cache, explicit <code>effect fn</code> host boundaries, reusable <code>CompiledCell</code> execution, <code>vibe-lsp</code> diagnostics (<code>NS-WP1</code>), and compile-time <code>.hmc</code> VibeScript quotas + W3C PROV headers (<code>NS-WP6</code>).
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">wasm-opt optimized · CBOR-LD Tag 4200 receipts</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="vibe/index.html">VibeScript Hub ↗</a>
+          <a class="cap-link" href="vibe/playground.html">Playground ↗</a>
+          <a class="cap-link" href="vibe-host-native-bridge.html">Host Profiles ↗</a>
+          <a class="cap-link" href="benchmark.html#vibescript">Clocks ↗</a>
+        </div>
+      </article>
+
+      <!-- 13. Etalon GPU / etalon-forge -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="synthesis" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">GPU &amp; RENDERING · NS-WP2 / TRACK A&amp;C</div>
+              <h3 class="text-lg font-semibold text-white">Etalon GPU, <code>etalon-forge</code> &amp; WebGPU</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Pure-Rust <code>wgpu 30.0.0-etalon</code>, <code>etalon-forge</code> arena linker (<code>55,296 → 16,384 B</code> SLM aliasing, Uniformity Lattice, BLAKE3 cache, <code>ETALPLCH</code> <code>PipelineCache</code>), <code>31u</code> TDR cap on <code>holographic*.wgsl</code>, separable <code>hud_glass_blur</code> (<code>34</code> vs <code>867</code> loads), <code>QMSH v2</code>, <code>MAT6</code>, ReSTIR DI/VSM/VisBuffer/RC, 4D Stokes, and <code>O(delta)</code> residency.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">RTX 5070: 39.4 FPS WebGL2 · 33.8 FPS WebGPU</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="graphics.html">Graphics &amp; GPU ↗</a>
+          <a class="cap-link" href="forge-showcase.html">WGSL Forge ↗</a>
+          <a class="cap-link" href="geometry-10d-showcase.html">10D Benchmarks ↗</a>
+          <a class="cap-link" href="playground/etalon-vibe-harness.html">Device Harness ↗</a>
+        </div>
+      </article>
+
+      <!-- 14. Edge LLM / .p64 v5.0 / RLVR Scorer -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="synthesis" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">INFERENCE &amp; RLVR · NS-WP4 / OPT-QDB-10g</div>
+              <h3 class="text-lg font-semibold text-white">Edge LLM, <code>.p64</code> v5.0 &amp; <code>818 ns</code> RLVR Scorer</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            64B-aligned <code>.p64</code> v5.0 weight vaults, <code>Arc&lt;HugePageF32&gt;</code> weight cache, 256-thread argmax with pooled <code>metal_lane</code> buffers, microsecond <code>#![no_std]</code> 4-Rung RLVR/GRPO reward ladder (<code>qualia-p64-scorer</code>), and Anvil-fused INT4/INT8/FP8/O-LoRA kernels.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">818 ns median scorer · 1.89× INT4 / 2.06× INT8 CPU</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="edge-llm.html">Edge LLM Hub ↗</a>
+          <a class="cap-link" href="online-llm-demo.html">Online LLM ↗</a>
+          <a class="cap-link" href="benchmark.html#llm">LLM Bench ↗</a>
+        </div>
+      </article>
+
+      <!-- 15. Poet / Aether -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="runtime" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">HABITAT &amp; UI · AETHER &amp; POET (NS-WP5)</div>
+              <h3 class="text-lg font-semibold text-white">Poet Creative Host &amp; Aether Native UI</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Pure <code>aether-native</code> + <code>etalon</code> Vulkan/GLES UI toolkit (zero WebKit2GTK) with <code>style_dirty</code> cascade guard, <code>O(1)</code> <code>lookup_radii</code>, 512-entry <code>PaintTextCache</code>, zero-clone <code>DisplayList</code>, and Poet Two-Speed Live Polish (<code>60–120 Hz</code>, <strong>0 PSO hitches</strong>) across 6 canonical <code>debian:bookworm</code> profiles.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">0 PSO hitches · 6 Debian profiles · WSL2/Lima &amp; IoT</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="poet-app/index.html">Poet WASM ↗</a>
+          <a class="cap-link" href="release-matrix.html#debian-native-profiles">6 Debian Profiles ↗</a>
+          <a class="cap-link" href="human-centric-authoring.html">Identity Planes ↗</a>
+        </div>
+      </article>
+
+      <!-- 16. Synth 1,300 Morphisms -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="media" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">STUDIO &amp; COMPILER · SYNTH v0.0.41.35</div>
+              <h3 class="text-lg font-semibold text-white">Synth 1,300 Morphisms &amp; <code>qap-compiler</code></h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            84 ontological categories, 1,300 morphisms (3,900 <code>NQuin48</code> triples, 63 QUDT v3.5.3 units), <code>[HandlerFn; N]</code> dispatch, single-pass produce + <code>CATALOG_SHA256</code> / <code>FILE_SHA_CACHE</code>, 256 WESL <code>.emf</code> wave-optics kernels, 8-stage Story Studio, 5/5 <code>synth-audit</code> tracks PASS, and streaming <code>.qap</code>/<code>.qar</code> packaging.
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">QECP-87 signatures · Track B art pending human review</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="hypermedia-studio.html">Hypermedia Studio ↗</a>
+          <a class="cap-link" href="wesl-emf-storytelling-studio.html">WESL &amp; Story Studio ↗</a>
+          <a class="cap-link" href="neuro-symbolic-synthesis.html">Audit 5/5 ↗</a>
+        </div>
+      </article>
+
+      <!-- 17. Knowledge Universe & Geospatial -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="biosphere" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">KNOWLEDGE &amp; GIS · locus-geospatial-codecs</div>
+              <h3 class="text-lg font-semibold text-white">Knowledge Universe, GeoTIFF/JP2 &amp; Benchmarks</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Bundled Schema.org 30.0 (2.65 ms ingest, 7.11 MB RSS, 23 ns point p50), WordNet 3.1, W3C/FIBO/CODATA vaults, Hilbert 3D DEMs, and UTF-8/UTF-16 GeoTIFF/BigTIFF/COG/JPEG2000 codecs (<code>locus-geospatial-codecs</code> 42/42) enforcing the No-ASCII policy.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">12.3× faster &amp; 7.5× leaner than Oxigraph (Schema.org)</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="universe.html">Knowledge Universe ↗</a>
+          <a class="cap-link" href="ontology.html">Ontology Browser ↗</a>
+          <a class="cap-link" href="comparative_benchmarks.html">Comparative Bench ↗</a>
+        </div>
+      </article>
+
+      <!-- 18. Semantic Instruments & Prompt Precision -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="runtime" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">INSTRUMENTS &amp; AUTHORING · SI-01..SI-12</div>
+              <h3 class="text-lg font-semibold text-white">Semantic Instruments &amp; Prompt Precision</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Inspectable computational instruments held by human operators (never autonomous peers) with explicit dependency manifests and cryptographic receipts, alongside 6-zone token algebra (<code>B_total</code>), <code>ModelPrecisionOptimizer</code> B0–B5, DocuQuin pipeline, and CML Studio.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">SI-01..SI-12 · 14 cross-cutting precision invariants</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="semantic-instruments.html">Semantic Instruments ↗</a>
+          <a class="cap-link" href="prompt-precision.html">Prompt Precision ↗</a>
+          <a class="cap-link" href="docuquin-pipeline.html">DocuQuin ↗</a>
+        </div>
+      </article>
+
+      <!-- 19. Container Standards (.10d / .hmc / .emf / .qac / .qap / .qar) -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="core" data-evidence="implemented">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-cyan-300 mb-1">CONTAINERS · QAP_ENTRY_ALIGN = 64</div>
+              <h3 class="text-lg font-semibold text-white">64-Byte Aligned Container Ecosystem</h3>
+            </div>
+            <span class="evidence-badge ev-implemented"><i class="fa-solid fa-cube"></i> Implemented</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Unified zero-copy <code>mmap</code> container family: <code>.q42</code> v4 (knowledge), <code>.10d</code> v2 (<code>HOLO 0x0306</code>, <code>AREF</code>/<code>IOVR</code>/<code>INST</code>), <code>.hmc</code> (QBDL/Tier-B mux), <code>.emf</code> v4 (8 wavefield modes), <code>.qac</code> v1 (8 acoustic modes), <code>.m64</code> v3, <code>.p64</code> v5.0, <code>.qap</code>, and <code>.qar</code> bitemporal evidentiary cold-storage archives.
+          </p>
+          <div class="text-xs font-mono-tech text-cyan-300/90 mb-4">CBOR-LD CBLD sections · Evidence Act bitemporal timestamps</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="data-formats.html">Container Specs ↗</a>
+          <a class="cap-link" href="emf-qac-architecture.html">EMF/QAC Arch ↗</a>
+          <a class="cap-link" href="qbdl-streaming.html">QBDL Mux ↗</a>
+        </div>
+      </article>
+
+      <!-- 20. Cross-Stack Build, Unified Pins & WASM Profiles -->
+      <article class="glass-card p-6 cap-card flex flex-col justify-between" data-domain="core" data-evidence="verified">
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-xs font-mono-tech text-emerald-300 mb-1">BUILD &amp; VERIFICATION · OPT-BLD-01 / 04</div>
+              <h3 class="text-lg font-semibold text-white">7-Repo Unified Pins &amp; WASM Profiles</h3>
+            </div>
+            <span class="evidence-badge ev-verified"><i class="fa-solid fa-circle-check"></i> Verified 0.0.41.8</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-3" style="color:var(--cap-muted)">
+            Strictly one canonical git revision per shared dependency across all 7 repositories (<code>qualiaDB</code>, <code>etalon</code>, <code>hypermedia-production</code>, <code>synth</code>, <code>Aether</code>, <code>vibe-script</code>, <code>qap-compiler</code>), 66-crate workspace (8 extracted crates), restored <code>opt-level=3</code>/<code>cgu=1</code>/ThinLTO on lean core, and gated WASM profiles (800 KiB lite / 16 MiB portal).
+          </p>
+          <div class="text-xs font-mono-tech text-emerald-300/90 mb-4">Zero duplicated git pins · Single-device GPU sharing</div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-white/10">
+          <a class="cap-link" href="progress-0.0.41.html">0.0.41 Architecture ↗</a>
+          <a class="cap-link" href="wasm-engine.html">WASM Profiles ↗</a>
+          <a class="cap-link" href="benchmark.html">Benchmark Hub ↗</a>
+        </div>
+      </article>
+
+    </section>
+
+    <p id="cap-empty" class="glass-card p-8 text-center text-sm mt-6" hidden style="color:var(--cap-muted)">
+      No capabilities match your current search and filters. <button id="cap-empty-reset" type="button" class="text-cyan-300 underline ml-1 cursor-pointer">Reset all filters</button>.
+    </p>
+
+    <!-- WCTS-0001 v1.9.0 Nomenclature & Anti-Dissociative Boundary -->
+    <section id="wcts-0001-boundary" class="glass-card p-6 sm:p-8 mt-10 border border-emerald-500/30" aria-labelledby="wcts-heading">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <span class="evidence-badge ev-verified mb-2"><i class="fa-solid fa-scale-balanced"></i> WCTS-0001 v1.9.0 · Normative Specification</span>
+          <h2 id="wcts-heading" class="font-display text-2xl font-semibold text-white">Nomenclature &amp; Anti-Dissociative Boundary</h2>
+        </div>
+        <a class="cap-link" href="read.html?doc=manuals/standards/human-centric-nomenclature.md">Read WCTS-0001 Spec ↗</a>
+      </div>
+      <p class="text-sm leading-relaxed mb-5 max-w-4xl" style="color:var(--cap-muted)">
+        Only physical people, flora, fauna, cells, and ecosystems in the biosphere are alive. Computational outputs in QualiaDB are evidentiary syntheses, characterized models, and expressive communications media — never replacements for physical life. Automated VibeScript diagnostics (<code>N001</code>–<code>N007</code>) enforce this boundary across UI, schemas, and prose alongside non-weaponized §3.3 terms (<code>parcel</code>, <code>safeguard_halt</code>, <code>impact_horizon</code>, <code>orphaned_process</code>).
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-emerald-300 font-semibold mb-1">STEM-E</div>
+          <div class="text-white font-semibold mb-1">Characterized Form</div>
+          <p style="color:var(--cap-muted)">Provenanced model of an organism, taxon, or natural feature. Never conflated with living biology.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-cyan-300 font-semibold mb-1">Engineered Twin</div>
+          <div class="text-white font-semibold mb-1">Human-Made Only</div>
+          <p style="color:var(--cap-muted)">Reserved strictly for manufactured structures, tools, bridges, and vessels — never organisms.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-emerald-300 font-semibold mb-1">STEP</div>
+          <div class="text-white font-semibold mb-1">Characterized Place</div>
+          <p style="color:var(--cap-muted)">Multi-temporal ecological and civics domain synthesis grounded in physical coordinates and provenance.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-violet-300 font-semibold mb-1">CTH · Weave</div>
+          <div class="text-white font-semibold mb-1">Account Weave</div>
+          <p style="color:var(--cap-muted)">Causal-temporal hypergraph expressing unfolding events, causes, and multiple human perspectives.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-cyan-300 font-semibold mb-1">SPP · Spatial Lens</div>
+          <div class="text-white font-semibold mb-1">Perceptual Projection</div>
+          <p style="color:var(--cap-muted)">Observer-bounded projection alongside Page Lens, Map Lens, and Assistive Micro Lens.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4">
+          <div class="font-mono-tech text-amber-300 font-semibold mb-1">HMC · Chronicle</div>
+          <div class="text-white font-semibold mb-1">Hypermedia Container</div>
+          <p style="color:var(--cap-muted)">Verifiable multi-modal synthesis container (<code>.hmc</code> QBDL v1) preserving primary archives for posterity.</p>
+        </div>
+        <div class="rounded-xl bg-black/30 border border-white/10 p-4 sm:col-span-2">
+          <div class="font-mono-tech text-violet-300 font-semibold mb-1">QCF · Continuum Substrate</div>
+          <div class="text-white font-semibold mb-1">Qualia Continuum Framework (M¹⁰ × E¹⁰)</div>
+          <p style="color:var(--cap-muted)">10D physical + 10D epistemological substrate stewarded around the human principal as permanent nucleus — enforcing human dignity, human agency, guardianship, fiduciary care, and <code>EnumeratedIdentityState</code> (EIS).</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/10 py-8 px-6 text-center text-xs" style="color:var(--cap-muted)">
+    <div class="max-w-screen-2xl mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+      <span>Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</span>
+      <span>·</span>
+      <a href="index.html" class="text-cyan-300 hover:underline">Home</a>
+      <a href="progress-0.0.41.html" class="text-cyan-300 hover:underline">0.0.41 Architecture</a>
+      <a href="release-showcase-0.0.41.html" class="text-cyan-300 hover:underline">0.0.41 Showcase</a>
+      <a href="neuro-symbolic-synthesis.html" class="text-cyan-300 hover:underline">Neuro-Symbolic Synthesis</a>
+      <a href="characterized-place-synthesis.html" class="text-cyan-300 hover:underline">Place-Synthesis Lab (STEP)</a>
+      <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" class="text-emerald-300 hover:underline">WCTS-0001 v1.9.0</a>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const search = document.getElementById('cap-search');
+      const domain = document.getElementById('cap-domain');
+      const countEl = document.getElementById('cap-count');
+      const emptyEl = document.getElementById('cap-empty');
+      const resetBtn = document.getElementById('cap-reset');
+      const emptyResetBtn = document.getElementById('cap-empty-reset');
+      const evButtons = [...document.querySelectorAll('.ev-filter-btn[data-evidence]')];
+      const cards = [...document.querySelectorAll('.cap-card')].map((el) => ({
+        el,
+        domain: el.dataset.domain,
+        evidence: el.dataset.evidence,
+        text: el.textContent.toLocaleLowerCase('en'),
+      }));
+
+      let activeEvidence = 'all';
+
+      const counts = { all: cards.length, verified: 0, implemented: 0, library: 0, partial: 0 };
+      for (const c of cards) {
+        if (c.evidence in counts) counts[c.evidence]++;
+      }
+      for (const [k, v] of Object.entries(counts)) {
+        const span = document.getElementById(`cnt-${k}`);
+        if (span) span.textContent = String(v);
+      }
+
+      function applyFilters() {
+        const terms = search.value.trim().toLocaleLowerCase('en').split(/\s+/).filter(Boolean);
+        const selectedDomain = domain.value;
+        let visible = 0;
+        for (const c of cards) {
+          const okDomain = selectedDomain === 'all' || c.domain === selectedDomain;
+          const okEvidence = activeEvidence === 'all' || c.evidence === activeEvidence;
+          const okSearch = terms.every((t) => c.text.includes(t));
+          const show = okDomain && okEvidence && okSearch;
+          c.el.hidden = !show;
+          if (show) visible++;
+        }
+        countEl.textContent = `Showing ${visible} of ${cards.length} capabilities`;
+        emptyEl.hidden = visible > 0;
+      }
+
+      function resetAll() {
+        search.value = '';
+        domain.value = 'all';
+        activeEvidence = 'all';
+        evButtons.forEach((b) => b.classList.toggle('active', b.dataset.evidence === 'all'));
+        applyFilters();
+      }
+
+      evButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeEvidence = btn.dataset.evidence;
+          evButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          applyFilters();
+        });
+      });
+
+      search.addEventListener('input', applyFilters);
+      domain.addEventListener('change', applyFilters);
+      resetBtn.addEventListener('click', resetAll);
+      emptyResetBtn.addEventListener('click', resetAll);
+      applyFilters();
+    })();
+  </script>
+</body>
+</html>

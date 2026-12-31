@@ -202,50 +202,50 @@
             </p>
             <div style="display: flex; gap: 0.85rem; flex-wrap: wrap; margin-top: 1.5rem;">
                 <a href="release-showcase-0.0.41.html" class="btn btn-primary" style="text-decoration: none;">Open 0.0.41 Demos &amp; Showcases →</a>
-                <a href="#ecosystem" class="btn btn-primary" style="text-decoration: none;">Explore Tri-Source Ecosystem →</a>
-                <a href="#migration-closeout" class="btn btn-primary" style="text-decoration: none;">Qualification &amp; Architecture Summary →</a>
-                <a href="wasm-engine.html" class="btn" style="text-decoration: none; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8;">WASM Volumetric &amp; Portal SDK →</a>
-                <a href="vibe/index.html" class="btn" style="text-decoration: none; background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc;">VibeScript (vibe-0.03) →</a>
+                <a href="capabilities.html" class="btn btn-primary" style="text-decoration: none;">Capabilities Map (All Domains) →</a>
+                <a href="neuro-symbolic-synthesis.html" class="btn" style="text-decoration: none; background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.35); color: #c084fc;">Neuro-Symbolic Synthesis v3.0 →</a>
+                <a href="characterized-place-synthesis.html" class="btn" style="text-decoration: none; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399;">Place-Synthesis Lab (STEP) →</a>
+                <a href="#ecosystem" class="btn" style="text-decoration: none; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8;">Tri-Source Ecosystem →</a>
                 <a href="progress-0.0.40.html" class="btn" style="text-decoration: none; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1;">View v0.0.40 Baseline →</a>
             </div>
         </div>
 
         <div class="metric-strip" aria-label="0.0.41 Key Architectural Metrics">
             <div class="metric-tile">
-                <div class="val">31 Crates</div>
-                <div class="lbl">QualiaDB workspace synchronized at v0.0.41 (v0.0.41.12)</div>
+                <div class="val">66 Crates</div>
+                <div class="lbl">58 + 8 extracted from qualia-core-db (-58,105 LOC)</div>
             </div>
             <div class="metric-tile">
-                <div class="val">PQC M1–M5</div>
-                <div class="lbl">FIPS 203/204/205, X-Wing, CRY-02, pq_sd &amp; zk_pq STARKs</div>
+                <div class="val">32 B Value</div>
+                <div class="lbl">VibeScript VM compact Value (down from 104 B)</div>
+            </div>
+            <div class="metric-tile">
+                <div class="val">818 ns</div>
+                <div class="lbl">#![no_std] 4-Rung RLVR scorer median (OPT-QDB-10g)</div>
+            </div>
+            <div class="metric-tile">
+                <div class="val">5 / 5 PASS</div>
+                <div class="lbl">synth-audit neuro-symbolic tracks (NS-WP1–NS-WP6)</div>
+            </div>
+            <div class="metric-tile">
+                <div class="val">22 Modalities</div>
+                <div class="lbl">Includes Accrual slow-variable &amp; irreversible loss</div>
             </div>
             <div class="metric-tile">
                 <div class="val">1,300 Morphisms</div>
                 <div class="lbl">84 categories · 3,900 NQuin48 · 63 QUDT v3.5.3 units</div>
             </div>
             <div class="metric-tile">
-                <div class="val">WP-ANCHOR 12/12</div>
-                <div class="lbl">CA-Polar(256,112), S1–S6 carriers, BioSeal &amp; &lt;30 ms Photon Loop</div>
-            </div>
-            <div class="metric-tile">
                 <div class="val">48 B / 5-Field</div>
                 <div class="lbl">NQuin XOR parity (S ^ P ^ O ^ C ^ M) in .q42 v4</div>
             </div>
             <div class="metric-tile">
-                <div class="val">4 Planes</div>
-                <div class="lbl">Entity · Claim · Handle · Instrument firewall</div>
-            </div>
-            <div class="metric-tile">
-                <div class="val">27 Opcodes</div>
-                <div class="lbl">Omni-Scale Coordinate System (OCS) &amp; 10D</div>
+                <div class="val">PQC M1–M5</div>
+                <div class="lbl">FIPS 203/204/205, X-Wing, CRY-02, pq_sd &amp; zk_pq STARKs</div>
             </div>
             <div class="metric-tile">
                 <div class="val">384-Bit QSR</div>
                 <div class="lbl">Radix-16 source routing &amp; SHA-384 CSCP</div>
-            </div>
-            <div class="metric-tile">
-                <div class="val">6 Debian Profiles</div>
-                <div class="lbl">debian:bookworm (glibc 2.36), WSL2/Lima &amp; Local IoT</div>
             </div>
         </div>
 
@@ -254,7 +254,7 @@
             <h2>Core Capabilities in 0.0.41</h2>
             <p>Each capability below pairs deterministic zero-heap hot-path execution in Rust with thin semantic adapters in QualiaDB and interactive browser surfaces.</p>
             <div class="grid">
-                <article class="card"><h3>Build 10D Worlds &amp; Living Scenes</h3><p>Combine <code>etalon-sim</code> (PGA motor skinning, 3D SDF XPBD fracture, EcoPunk continuum) and <code>etalon-render</code> (volumetric raymarching, EMF slicing, Flexbox HUD) with QualiaDB semantic adapters and WebGPU device-loss recovery.</p><a href="release-showcase-0.0.41.html">Explore spatial and creative demos →</a></article>
+                <article class="card"><h3>Build 10D Characterized Places (STEP)</h3><p>Combine <code>etalon-sim</code> (PGA motor skinning, 3D SDF XPBD fracture, EcoPunk continuum) and <code>etalon-render</code> (volumetric raymarching, EMF slicing, Flexbox HUD) with QualiaDB semantic adapters and WebGPU device-loss recovery.</p><a href="release-showcase-0.0.41.html">Explore spatial and creative demos →</a></article>
                 <article class="card"><h3>Omni-Scale Coordinates &amp; Science</h3><p>Transform seamlessly from sub-millimeter local frames to relativistic cosmological horizons using <code>USRI</code> / <code>CB-USRI</code>, 27 cosmic opcodes, exact Lorentz boosts, IAU 2006/2000B <code>ICRS → ITRS</code>, and flat &Lambda;CDM Gauss–Kronrod <em>G</em><sub>7</sub>/<em>K</em><sub>15</sub> integration.</p><a href="spatial.html">Open Spatial &amp; OCS Explorer →</a> · <a href="science-playground.html">Science Playground →</a></article>
                 <article class="card"><h3>Checked Authoring with VibeScript</h3><p>Author deterministic functional programs with explicit <code>effect fn</code> boundaries, reusable <code>CompiledCell</code> bytecode (<code>VBC1</code>), value-producing <code>if-else</code> expressions, and 18 biological/ecological continuum capabilities.</p><a href="poet-app/index.html">Open Poet →</a> · <a href="vibe/playground.html">Try VibeScript →</a></article>
                 <article class="card"><h3>Reusable Etalon GPU &amp; Signal Stack</h3><p>Develop and certify GPU shaders, radix sorters, forward tensor arenas, 3D FDTD electromagnetic solvers, and Holosonic HRTF spatial audio in dedicated Etalon crates with standalone test harnesses.</p><a href="forge-showcase.html">Explore WGSL Forge →</a> · <a href="playground/etalon-vibe-harness.html">Device Harness →</a></article>
@@ -272,7 +272,7 @@
             <h2>Three Repositories, Clear Ownership Boundaries</h2>
             <p>Release 0.0.41 organizes the ecosystem into three focused repositories so low-level GPU/physics kernels, semantic graph governance, and language tooling can be developed, tested, and audited with clean dependency boundaries.</p>
             <div class="grid">
-                <article class="card"><h3>1. QualiaDB · Semantic Graph &amp; Habitat</h3><p>Owns the 48-byte <code>NQuin</code> graph engine, 21 logical modalities, <code>.q42</code> v4 Unified Volumes, Four-Plane Identifier Fabric, Omni-Scale Coordinate System (<code>OCS</code>), QDNF networking, Webizen desktop habitat, Poet host, and MCP server across 29 workspace crates.</p><a href="https://github.com/mediaprophet/qualiaDB">Explore QualiaDB →</a></article>
+                <article class="card"><h3>1. QualiaDB · Semantic Graph &amp; Habitat</h3><p>Owns the 48-byte <code>NQuin</code> graph engine, 22 logical modalities (incl. Accrual), <code>.q42</code> v4 Unified Volumes, Four-Plane Identifier Fabric, Omni-Scale Coordinate System (<code>OCS</code>), QDNF networking, Webizen desktop habitat, Poet host, and MCP server across 66 workspace crates (58 + 8 extracted via <code>OPT-P3-CORE-SPLIT</code>).</p><a href="https://github.com/mediaprophet/qualiaDB">Explore QualiaDB →</a></article>
                 <article class="card"><h3>2. Etalon · Pure-Rust GPU, Sim &amp; Signal</h3><p>Owns <code>wgpu 30.0.0-etalon</code>, <code>etalon-render</code>, <code>etalon-sim</code>, <code>etalon-signal</code>, <code>etalon-nquin</code>, <code>etalon-tensor</code>, <code>etalon-wgsl-forge</code>, <code>etalon-agent</code>, and <code>etalon-wasm</code>. QualiaDB consumes pinned revisions through thin semantic adapters and <code>qualia-etalon-sensing-bridge</code>.</p><a href="https://github.com/mediaprophet/etalon">Explore Etalon →</a> · <a href="forge-showcase.html">Explore Compute →</a></article>
                 <article class="card"><h3>3. VibeScript · Language &amp; Tooling</h3><p>The <code>vibe-script</code> repository provides language specifications, grammar, editor integration, and authoring guides, paired with the in-tree compiler/VM packages (<code>crates/vibe</code>, <code>crates/vibe-wasm</code>, <code>crates/vibe-lsp</code>, and <code>crates/qualia-vibe-compiler</code>).</p><a href="https://github.com/mediaprophet/vibe-script">Explore VibeScript Tooling →</a> · <a href="vibe/playground.html">Try Checked Authoring →</a></article>
             </div>
@@ -460,14 +460,14 @@ try {
         <!-- PILLAR 3: 10-EPIC GAME ENGINE & ECOPUNK BIOLOGICAL CONTINUUM -->
         <section style="margin-bottom: 4rem;">
             <span class="pillar-badge pillar-3">Pillar III · Etalon Simulation, Spatial Audio &amp; EcoPunk Continuum</span>
-            <h2><code>.10d</code> Living Containers, PGA Motor Skinning, XPBD Fracture &amp; 18 Vibe-0.03 Capabilities</h2>
+            <h2><code>.10d</code> Spatial Containers (STEM-E), PGA Motor Skinning, XPBD Fracture &amp; 18 Vibe-0.03 Capabilities</h2>
             <p>
-                Canonical simulation and wavefield crates in Etalon (<code>etalon-sim</code>, <code>etalon-signal</code>, and <code>etalon-render</code>) provide the 10D spatial scene graph, skeletal kinematics, XPBD fracture, Holosonic audio, and ecological world-building kernels, surfaced in QualiaDB through thin semantic adapters in <code>qualia-core-db</code>, <code>qualia-etalon-sensing-bridge</code>, and <code>qualia-vibe-compiler</code>:
+                Canonical simulation and wavefield crates in Etalon (<code>etalon-sim</code>, <code>etalon-signal</code>, and <code>etalon-render</code>) provide the 10D spatial scene graph, skeletal kinematics, XPBD fracture, Holosonic audio, and ecological characterization kernels, surfaced in QualiaDB through thin semantic adapters in <code>qualia-core-db</code>, <code>qualia-etalon-sensing-bridge</code>, and <code>qualia-vibe-compiler</code>:
             </p>
 
             <div class="grid">
                 <div class="card">
-                    <h3><code>.10d</code> Living Containers (<code>etalon-sim</code> + <code>qualia-core-db</code>)</h3>
+                    <h3><code>.10d</code> Spatial Containers (<code>etalon-sim</code> + <code>qualia-core-db</code>)</h3>
                     <p>
                         Canonical <code>etalon_sim::scene_graph_10d</code> container primitives paired with <code>qualia_core_db::scene_graph_10d</code> semantic adapters extend 64-byte aligned <code>P64</code> containers with four procedural 10D chunk types:
                     </p>
@@ -519,10 +519,10 @@ try {
 
         <!-- PILLAR 4: WORKSPACE, QAPPS & MCP 2.0 -->
         <section style="margin-bottom: 3rem;">
-            <span class="pillar-badge pillar-4">Pillar IV · 29-Crate Workspace, QApps &amp; Agent Protocol</span>
-            <h2>29-Crate Workspace Architecture &amp; Continuous Verification</h2>
+            <span class="pillar-badge pillar-4">Pillar IV · 66-Crate Workspace, QApps &amp; Agent Protocol</span>
+            <h2>66-Crate Workspace Architecture &amp; Continuous Verification</h2>
             <p>
-                The QualiaDB workspace synchronizes 29 member crates at version <code>0.0.41</code> with shared metadata, zero-heap hot-path enforcement, and automated native and WASM verification:
+                The QualiaDB workspace synchronizes 66 member crates at version <code>0.0.41</code> (58 + 8 extracted from <code>qualia-core-db</code> in <code>OPT-P3-CORE-SPLIT</code>) with shared metadata, zero-heap hot-path enforcement, and automated native and WASM verification:
             </p>
             <ul>
                 <li><strong><code>qualia-qapps</code>:</strong> Portable Semantic Application Manifest registry, capability readiness inspector, and surface schema verifier for human-centric QApps.</li>
@@ -588,7 +588,7 @@ try {
                 <tbody>
                     <tr><td><code>etalon</code> &amp; <code>etalon-agent</code></td><td><code>wgpu 30.0.0-etalon</code> WebGPU/Vulkan/DX12/Metal backend, <code>HalComputeLane</code>, <code>QualiaSlabAllocator</code>, <code>SubmissionLease</code> foreign-queue rejection, and retained-device liveness checks.</td><td>Bound through <code>SharedGpuContext</code> and <code>PortalGpu</code> while preserving the 42 MiB Sentinel ceiling and explicit cold-construction budgets.</td></tr>
                     <tr><td><code>etalon-render</code> &amp; <code>etalon-wasm</code></td><td><code>VolumetricPipeline</code>, <code>EmfPipeline</code>, 128-node zero-heap Flexbox <code>UiLayoutTree</code>, <code>WorkerSteward</code> transport negotiation (<code>SharedArrayBufferRing</code> vs. <code>TransferableMessageTransport</code>), and generation-tracked device-loss recovery.</td><td>Integrated into <code>qualia-core-db::render</code>, <code>webizen-render</code>, and <code>webizen-web::QualiaPortal</code> with verified DOM canvas replacement and WebGPU recovery.</td></tr>
-                    <tr><td><code>etalon-sim</code> &amp; <code>etalon-signal</code></td><td>Canonical <code>scene_graph_10d</code> (<code>.10d</code> living containers), <code>pga_skinning</code> (Motor dual-quaternions, ABSM, Two-Bone/FABRIK IK), <code>physics_3d_xpbd</code> (rank-2 Cauchy stress cleavage), <code>ecopunk_world</code>, <code>holosonic_audio</code> (HRTF/modal/Woodhouse), and 3D FDTD CFL electromagnetics.</td><td>Adapted into QualiaDB semantic graphs and simulation loops via <code>qualia-core-db</code>, <code>qualia-sim</code>, and <code>qualia-etalon-sensing-bridge</code>.</td></tr>
+                    <tr><td><code>etalon-sim</code> &amp; <code>etalon-signal</code></td><td>Canonical <code>scene_graph_10d</code> (<code>.10d</code> spatial containers), <code>pga_skinning</code> (Motor dual-quaternions, ABSM, Two-Bone/FABRIK IK), <code>physics_3d_xpbd</code> (rank-2 Cauchy stress cleavage), <code>ecopunk_world</code>, <code>holosonic_audio</code> (HRTF/modal/Woodhouse), and 3D FDTD CFL electromagnetics.</td><td>Adapted into QualiaDB semantic graphs and simulation loops via <code>qualia-core-db</code>, <code>qualia-sim</code>, and <code>qualia-etalon-sensing-bridge</code>.</td></tr>
                     <tr><td><code>etalon-nquin</code>, <code>etalon-tensor</code> &amp; <code>etalon-wgsl-forge</code></td><td>Single-submit 8-pass GPU LSD radix sort, warp-transposed <code>uvec4</code> 48-byte Quin sieve, device-guarded <code>ForwardArena</code> / <code>PagedKvBlockTable</code>, <code>FusedAttentionPipeline</code>, and Prism-certified WGSL/SPIR-V/PTX/HLSL kernel generation.</td><td>Wired through <code>query::graph_accel::gpu</code>, <code>inference::etalon_tensor_bridge</code>, and <code>wgsl_forge::etalon_bridge</code>.</td></tr>
                 </tbody>
             </table></div>
@@ -619,7 +619,7 @@ try {
                     <tr><td><code>NET-18</code> – <code>NET-21</code> · 384-Bit QSR &amp; CSCP</td><td>384-bit radix-16 Qualia Source Routing (<code>QSR</code>), Bellman–Ford dual shortest-path witness verification, and <code>SHA-384</code> / <code>HKDF-SHA384</code> <code>CSCP</code> authenticated session framing.</td><td>Deterministic loop-free path attestation, sub-context quarantine on routing anomalies, and authenticated local and transition-bearer transport.</td></tr>
                     <tr><td><code>NET-22</code> – <code>NET-23</code> · Replication &amp; Egress Policy</td><td>Chunk-to-SuperBlock <code>.q42</code> v4 differential volume replication (<code>QSync</code>) and a 40-scenario egress policy matrix (<code>QPolicy</code>).</td><td>Fail-closed Sanctuary boundaries ensure private context graphs never leak across public or bilateral commons lanes.</td></tr>
                     <tr><td>QBDL mixed HMC streaming · in-tree source</td><td>Selective disclosure of a heterogeneous QBDL-profile Hyper Media Container over QDNF: Describe / DescriptorPage, planner mux of many entries per family, EMF/QAC/P64 stream views, Q42 authenticated HTTP Range, native IPC plus labelled HTTP/WSS bearers.</td><td>ProtectedSession 17/17 cargo-proven. Mixed mux, Range, and <code>write_leaf</code> stage-drop await the next locked <code>qualia-core-db --lib</code> pass. ZIP <code>.hmc</code> and PhysicalNetwork two-host stay later. See <a href="qbdl-streaming.html">QBDL streaming</a>.</td></tr>
-                    <tr><td><code>EVAL-24</code> · Tri-Source Suite &amp; Browser Harness</td><td>End-to-end verification across the <code>etalon</code> test suite (4,810 passed tests), native Vulkan/DX12 GPU lifecycle checks, locked 29-crate <code>qualiaDB</code> workspace compilation, and isolated browser device diagnostics.</td><td>Interactive browser verification is available via the <a href="playground/etalon-vibe-harness.html">Etalon + Vibe Device Harness</a>, <a href="qdnf-status.html">QDNF Status Matrix</a>, and <a href="release-matrix.html">0.0.41 Release Matrix</a>.</td></tr>
+                    <tr><td><code>EVAL-24</code> · Tri-Source Suite &amp; Browser Harness</td><td>End-to-end verification across the <code>etalon</code> test suite (4,810 passed tests), native Vulkan/DX12 GPU lifecycle checks, locked 66-crate <code>qualiaDB</code> workspace compilation (up from historical 29-crate <code>v0.0.41.0</code> baseline), and isolated browser device diagnostics.</td><td>Interactive browser verification is available via the <a href="playground/etalon-vibe-harness.html">Etalon + Vibe Device Harness</a>, <a href="qdnf-status.html">QDNF Status Matrix</a>, and <a href="release-matrix.html">0.0.41 Release Matrix</a>.</td></tr>
                     <tr><td><code>DEBIAN-01</code> – <code>DEBIAN-06</code> · Six Canonical Debian Native Profiles &amp; Local IoT</td><td>6 Cargo <code>[profile.webizen-*]</code> &amp; <code>webizen-native-*</code> feature bundles, <code>qapc check-env --profile</code> 6-profile capability matrix, <code>webizen-ua-os</code> 6-target <code>.deb</code> tree synthesis (<code>Depends: libc6 (&ge; 2.36)</code>), <code>.wsl</code> Second-OS rootfs builder, and local <code>PairedIotEdgeInstrumentRecord</code> GPIO/CAN/signage stewardship.</td><td>Verified across all 18 QAP profile compatibility cells (<code>wellfair.qap</code>, <code>cooperative-projects.qap</code>, <code>poet.qap</code>, <code>iot-robotics-headless.qap</code>, and <code>iot-shop-signage-display.qap</code>) and 107/107 <code>webizen-os-shell</code> tests. See <a href="release-matrix.html#debian-native-profiles">6 Debian Profiles</a>.</td></tr>
                     <tr><td><code>WESL-256</code> &amp; <code>STORY-V3</code> · 4-Layer <code>.emf</code> Wave-Optics, Mobile WebGL2 &amp; Storytelling Studio</td><td>4-lane HWSS <code>SpectralPacket</code> + 3-Tier Boundary Collapse (<code>Sink 0/1/2</code>), 256 1:1 callable WESL kernels (<code>0x00..0xFF</code>), Mobile WebGL2 <code>#version 300 es</code> (&le; 14 TUs), zero-heap <code>QECP-87</code> Story Bible Vault, and 8-tool Synth Storytelling pipeline (binary <code>OpenEXR 2.0</code>, <code>.qac</code> v1, <code>StoryMaster.hmc</code>, <code>EPUB 3.3</code>, <code>PDF/X-4</code>).</td><td>Verified across 40/40 <code>etalon</code> CI jobs, 1,300/1,300 <code>hypermedia-production</code> morphisms (3,900 <code>NQuin48</code> triples), zero-heap <code>story_bible_sentinel</code>, and 6-panel Poet Story Studio. See <a href="wesl-emf-storytelling-studio.html">WESL &amp; Story Studio</a>.</td></tr>
                 </tbody>
@@ -653,9 +653,34 @@ try {
             </table></div>
         </section>
 
+        <section id="release-0-0-41-8" class="card" style="margin-top:2rem;border-color:rgba(167,139,250,0.45);scroll-margin-top:6rem;">
+            <span class="pillar-badge pillar-3"><i class="fa-solid fa-wand-magic-sparkles"></i> Release Line 0.0.41.8 · Wave 1–4 Complete · 31 December 2026</span>
+            <h2 style="font-size:1.65rem;font-weight:700;margin-bottom:0.75rem;">0.0.41.8: Neuro-Symbolic Synthesis v3.0, Characterized Place (STEP) Synthesis &amp; Cross-Stack Optimisations</h2>
+            <p style="color:#cbd5e1;line-height:1.65;margin-bottom:1rem;">
+                All 11/11 charter packets across <code>qualiaDB</code>, <code>etalon</code>, <code>hypermedia-production</code>, <code>synth</code>, <code>Aether</code>, <code>vibe-script</code>, and <code>qap-compiler</code> passed independent adversarial review (<code>VERDICT: ACCEPT</code>) with unified single-revision <code>Cargo.lock</code> git pins. Explore the dedicated hubs:
+                <a href="neuro-symbolic-synthesis.html" style="color:#c084fc;text-decoration:underline;">Neuro-Symbolic Synthesis v3.0</a> ·
+                <a href="characterized-place-synthesis.html" style="color:#34d399;text-decoration:underline;">Characterized Place (STEP) &amp; Form (STEM-E) Synthesis</a> ·
+                <a href="capabilities.html" style="color:#22d3ee;text-decoration:underline;">Ecosystem Capabilities Map</a>.
+            </p>
+            <div class="table-scroll" role="region" aria-label="0.0.41.8 Wave 1-4 Milestone Summary" tabindex="0"><table>
+                <thead><tr><th scope="col">Wave / Workstream</th><th scope="col">Key Delivered Capabilities</th><th scope="col">Verified Evidence</th></tr></thead>
+                <tbody>
+                    <tr><td><strong>Neuro-Symbolic Synthesis v3.0 (<code>NS-WP1</code>–<code>NS-WP6</code>)</strong></td><td>Single-source Rust-WGSL <code>AbiStructSchema</code>, consolidated <code>.wesl</code> leaves (<code>holographic</code>, separable <code>hud_glass_blur</code>, <code>ddgi_blend</code>, <code>qmsh_v2_unpack</code>), <code>etalon-forge</code> arena linker &amp; <code>ETALPLCH</code> <code>PipelineCache</code>, 3-stage <code>ShEx → N3Logic → SHACL/PROV</code> physical verifier + <code>EGraphArena</code>, cascaded <code>.q42</code> LLM decode (<code>11.06×–13.36×</code> full / <code>38.72×–40.90×</code> delta), ACEScg/AgX <code>.hmc</code> cascade, checkpointed JVP/VJP adjoint IR, Inverse Semantic Polish, and deterministic <code>.hmc</code> VibeScript quotas.</td><td><strong>5/5 <code>synth-audit</code> tracks PASS</strong>; <code>55,296 → 16,384 B</code> SLM aliasing; <code>120 → 37</code> VGPRs (<code>2 → 6</code> waves/SIMD); <code>0</code> PSO hitches Poet Live Polish; <code>31u</code> TDR cap.</td></tr>
+                    <tr><td><strong>Characterized Place (STEP) &amp; Accrual Modality</strong></td><td>22nd logical modality (<code>crates/qualia-core-db/src/modalities/accrual.rs</code>) tracking non-collapsible slow variables, continuous accrual age, and irreversible loss evaluation; paired with 18 EcoPunk continuum capabilities and 53 IntentEco Characterized Form (<code>STEM-E</code>) / Qualia Poiesis Engineered Twin <code>HOLO 0x0306</code> repositories.</td><td>Zero-heap slice contracts; linked to <a href="characterized-place-synthesis.html" style="color:#34d399;text-decoration:underline;">characterized-place-synthesis.html</a> &amp; <a href="assets-showcase.html" style="color:#22d3ee;text-decoration:underline;">assets-showcase.html</a>.</td></tr>
+                    <tr><td><strong>Cross-Stack Runtime &amp; Core Split (<code>OPT-P2-*</code>, <code>OPT-P3-CORE-SPLIT</code>)</strong></td><td>Compact boxed VibeScript <code>Value</code> (<code>104 B → 32 B</code>), iterative <code>call_user</code> &amp; <code>VerifiedChunk</code> cache; unified 5-field <code>NQuin</code> XOR parity; power-of-two <code>SlgArena</code> + SoA SIMD slabs + CSR <code>QuinIndex</code> + hash Q42 join; 8-crate extraction from <code>qualia-core-db</code> (<code>-58,105</code> LOC, 66 workspace crates); batched <code>webizen-render</code>; single-pass Synth produce; <code>[HandlerFn; N]</code> dispatch; streaming <code>qap-compiler</code>.</td><td><code>818 ns</code> median <code>#![no_std]</code> RLVR scorer (<code>OPT-QDB-10g</code>); <code>1.89×</code>/<code>2.06×</code> fused INT4/INT8 CPU microbench; <code>opt-level=3</code>, <code>cgu=1</code>, ThinLTO restored on lean core.</td></tr>
+                    <tr><td><strong>Unified 7-Repo <code>Cargo.lock</code> Pins (<code>OPT-BLD-01</code>)</strong></td><td>Strictly one canonical git revision per shared dependency (<code>etalon</code>, <code>hypermedia-production</code>, <code>qualiaDB</code>, <code>Aether</code>) across all 7 repositories, eliminating duplicate GPU device graphs and duplicate compilations.</td><td>Verified across <code>qualiaDB</code>, <code>etalon</code>, <code>hypermedia-production</code>, <code>synth</code>, <code>Aether</code>, <code>vibe-script</code>, and <code>qap-compiler</code>.</td></tr>
+                </tbody>
+            </table></div>
+            <p style="color:#94a3b8;font-size:0.8rem;margin-top:0.75rem;">
+                Metric provenance: <code>55,296 → 16,384 B</code> SLM aliasing and <code>1.89× / 2.06×</code> fused INT4/INT8 CPU microbench sourced from <code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code>.
+            </p>
+        </section>
+
     </main>
 
-    <footer></footer>
+    <footer style="border-top:1px solid rgba(255,255,255,0.08);padding:2rem 1.5rem;text-align:center;color:#94a3b8;font-size:0.8rem;">
+        QualiaDB &amp; Webizen 0.0.41 · 0.0.41.8 Wave 1–4 Complete · Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
+    </footer>
     <script>
         function revealReleaseRecord() {
             if (location.hash === '#migration-closeout') document.getElementById('migration-closeout').open = true;

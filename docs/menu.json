@@ -34,6 +34,13 @@
       "group": "Core"
     },
     {
+      "label": "Capabilities Map",
+      "href": "capabilities.html",
+      "icon": "fa-sitemap",
+      "highlight": true,
+      "group": "Core"
+    },
+    {
       "label": "0.0.40 Baseline",
       "href": "progress-0.0.40.html",
       "icon": "fa-wand-magic-sparkles",
@@ -71,6 +78,13 @@
       "label": "WESL .emf & Story Studio (256)",
       "href": "wesl-emf-storytelling-studio.html",
       "icon": "fa-film",
+      "highlight": true,
+      "group": "Studio"
+    },
+    {
+      "label": "Neuro-Symbolic Synthesis",
+      "href": "neuro-symbolic-synthesis.html",
+      "icon": "fa-wand-magic-sparkles",
       "highlight": true,
       "group": "Studio"
     },
@@ -384,6 +398,13 @@
       "group": "Sciences"
     },
     {
+      "label": "Place-Synthesis Lab (STEP)",
+      "href": "characterized-place-synthesis.html",
+      "icon": "fa-leaf",
+      "highlight": true,
+      "group": "Sciences"
+    },
+    {
       "label": "Phone Console",
       "href": "phone-console.html",
       "icon": "fa-mobile-screen",
@@ -461,6 +482,13 @@
       "label": "DocuQuin pipeline",
       "href": "docuquin-pipeline.html",
       "icon": "fa-file-lines",
+      "group": "Tools"
+    },
+    {
+      "label": "WGSL Forge",
+      "href": "forge-showcase.html",
+      "icon": "fa-fire-flame-curved",
+      "highlight": true,
       "group": "Tools"
     },
     {

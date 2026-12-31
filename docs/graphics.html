@@ -92,7 +92,7 @@
       <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-emerald-300 to-violet-300">Zero heap allocation in frame loops.</span>
     </h1>
     <p class="text-lg sm:text-xl text-white/70 max-w-3xl mb-8 leading-relaxed">
-      QualiaDB's graphics pipeline combines temporal anti-aliasing reconstruction, image-based lighting, multi-format compressed texture transcoding, and physical secondary motion with the pure-Rust <strong>Etalon</strong> GPU, multi-physics, and signal-processing ecosystem. In <strong>v0.0.41</strong>, native Vulkan/DX12/Metal and browser WebGPU (<code>wasm32-unknown-unknown</code>) share unified volumetric pipelines, 3D FDTD electromagnetics, plane-separated sensing custody, and 10D living containers.
+      QualiaDB's graphics pipeline combines temporal anti-aliasing reconstruction, image-based lighting, multi-format compressed texture transcoding, and physical secondary motion with the pure-Rust <strong>Etalon</strong> GPU, multi-physics, and signal-processing ecosystem. In <strong>v0.0.41</strong>, native Vulkan/DX12/Metal and browser WebGPU (<code>wasm32-unknown-unknown</code>) share unified volumetric pipelines, 3D FDTD electromagnetics, plane-separated sensing custody, and 10D spatial containers (<code>STEM-E</code> / <code>STEP</code>).
     </p>
 
     <!-- Key Engine Metrics Grid -->
@@ -132,6 +132,20 @@
       <h2 id="track-c-graphics" class="text-2xl font-semibold mb-3 text-cyan-300">0.0.41.7 Track C Rendering Pipelines (<code>R1</code>–<code>R5</code>) &amp; <code>O(delta)</code> Slot Residency</h2>
       <p class="text-white/75 mb-3">Across <code>etalon</code>, <code>qualia-core-db</code>, and <code>webizen-website</code>, release <code>0.0.41.7</code> adds: <strong><code>QMSH v2</code></strong> bit-level delta/Zstd meshlet arena with WGSL unpack; <strong><code>MAT6</code></strong> 6-layer spectral/thermal materials; the <strong>Certified Unicode WESL Effect Graph</strong> sandbox (validated via <code>prism</code> with full Unicode graph identifiers); <strong>ReSTIR DI</strong>, Virtual Shadow Maps (<strong>VSM</strong>), <strong>VisBuffer</strong>, and <strong>Radiance Cascades</strong>; <strong>4D Stokes</strong> polarized transport, FDTD, and Plenoptic fields; <strong>NTC</strong>, <strong>4DGS</strong> autodiff, and topology-agnostic <strong><code>H6MultiDisplay</code></strong>; astronomical/aurora/diagnostic lenses; and <strong>VRS</strong>, stereo/foveated XR, and fulldome projections.</p>
       <p class="text-white/75"><strong>Measured RTX 5070 <code>O(delta)</code> <code>SlotResidencyStore</code> Residency Fix:</strong> Splitting <code>dirty: bool</code> into <code>mesh_dirty</code>, <code>instances_dirty</code>, and <code>instances_explicit</code> (plus <code>O(instances)</code> culled instance sync and removing per-frame <code>gl.get_error()</code>) raised live animated <code>SKL2</code> frame rates from <strong>2.0 &rarr; 39.4 FPS</strong> on WebGL2 (70 actors, 1,644/2,048 joints) and <strong>15.1 &rarr; 33.8 FPS</strong> on WebGPU (76 actors, 1,692/4,096 joints). See <a class="text-emerald-300 underline" href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md">0.0.41.7 Release Report</a>.</p>
+    </section>
+
+    <section class="glass-strong rounded-3xl p-6 mb-8 border border-violet-500/35" aria-labelledby="neuro-symbolic-gpu-0418">
+      <h2 id="neuro-symbolic-gpu-0418" class="text-2xl font-semibold mb-3 text-violet-300">0.0.41.8 Neuro-Symbolic Synthesis (<code>NS-WP1</code>–<code>NS-WP6</code>) &amp; GPU Optimisations</h2>
+      <p class="text-white/75 mb-4">Wave 1–4 across <code>etalon</code>, <code>qualiaDB</code>, <code>Aether</code>, and <code>synth</code> passed all <strong>5/5 <code>synth-audit neuro-symbolic</code> tracks</strong> with unified single-revision <code>Cargo.lock</code> pins:</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4 text-xs">
+        <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-300">55,296 → 16,384 B</div><div class="text-white/60">SLM aliasing (<code>etalon-forge</code>, <code>NS-WP2</code>)</div></div>
+        <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-violet-300">120 → 37 VGPRs</div><div class="text-white/60">Adjoint IR (<code>2 → 6</code> waves/SIMD, <code>NS-WP6</code>)</div></div>
+        <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-emerald-300">0 PSO hitches</div><div class="text-white/60">Poet Live Polish (<code>60–120 Hz</code>, <code>NS-WP5</code>)</div></div>
+        <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-amber-300">31u TDR cap</div><div class="text-white/60"><code>holographic*.wgsl</code> + separable blur (34 vs 867)</div></div>
+        <div class="glass-panel rounded-xl p-3"><div class="font-mono text-lg font-bold text-cyan-200">1.89× / 2.06×</div><div class="text-white/60">Fused INT4 / INT8 CPU microbench (<code>NS-WP4</code>)</div></div>
+      </div>
+      <p class="text-white/70 text-xs mb-2">Source provenance: <code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code> (<code>55,296 → 16,384 B</code> SLM aliasing; <code>1.89× / 2.06×</code> fused INT4/INT8 CPU microbench).</p>
+      <p class="text-white/70 text-sm">Explore: <a class="text-violet-300 underline" href="neuro-symbolic-synthesis.html">Neuro-Symbolic Synthesis v3.0 Hub</a> · <a class="text-emerald-300 underline" href="forge-showcase.html">WGSL Forge</a> · <a class="text-cyan-300 underline" href="capabilities.html">Ecosystem Capabilities Map</a>.</p>
     </section>
 
     <!-- Tab Controls -->
@@ -590,7 +604,7 @@ let custody_quins = bridge.enumerate_verified_observation(
               <i class="fa-solid fa-box-archive"></i> Container10D (<code>.10d</code>)
             </div>
             <p class="text-xs text-white/65 leading-relaxed">
-              64-byte aligned living spatial container uniting <code>PROC1</code> (CSG/SDF procedural synthesis), <code>EONT1</code> (embedded 48-byte <code>NQuin</code> ontological rules &amp; custodial affordances), <code>MRP1</code> (quantized morph deltas), and <code>SKL1</code> (Projective Geometric Algebra $\mathbf{Cl}(3,0,1)$ motor rigs).
+              64-byte aligned characterized spatial container uniting <code>PROC1</code> (CSG/SDF procedural synthesis), <code>EONT1</code> (embedded 48-byte <code>NQuin</code> ontological rules &amp; custodial affordances), <code>MRP1</code> (quantized morph deltas), and <code>SKL1</code> (Projective Geometric Algebra $\mathbf{Cl}(3,0,1)$ motor rigs).
             </p>
           </div>
           <div class="glass-panel p-5 rounded-2xl border border-cyan-500/20">
@@ -664,7 +678,7 @@ hud.layout_items_flex(viewport_w, viewport_h, &amp;layout_tree);</div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div class="glass-panel p-5 rounded-2xl border border-white/10">
             <div class="text-cyan-400 text-sm font-semibold mb-1 flex items-center gap-2">
-              <i class="fa-solid fa-box-archive"></i> .10d Living Containers
+              <i class="fa-solid fa-box-archive"></i> .10d Spatial Containers (STEM-E)
             </div>
             <p class="text-xs text-white/60 leading-relaxed">
               64-byte aligned container with <code>PROC1</code> (CSG/SDF procedural ops), <code>EONT1</code> (embedded 48-byte <code>NQuin</code> ontology rules), <code>MRP1</code> (quantized morph targets), and <code>SKL1</code> (PGA motor skeleton rigs).
@@ -826,7 +840,7 @@ HrtfFilter::synthesize_binaural(
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
         <div>
           <span class="text-xs font-bold px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">ETALON GPU SUBSTRATE · 10-EPIC SUPERIOR ENGINE · ECOPUNK CONTINUUM</span>
-          <h2 class="text-2xl sm:text-3xl font-semibold mt-2 text-white">Etalon Silicon Steward, 10D Living Containers &amp; EcoPunk Biological Continuum</h2>
+          <h2 class="text-2xl sm:text-3xl font-semibold mt-2 text-white">Etalon Silicon Steward, 10D Spatial Containers (STEP/STEM-E) &amp; EcoPunk Continuum</h2>
         </div>
         <div class="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-cyan-300">
           etalon 0.0.2 · Prism 0.0.2 · vibe-0.1 (.qbc VBC1)
@@ -889,8 +903,8 @@ HrtfFilter::synthesize_binaural(
   </main>
 
   <!-- Global Footer -->
-  <footer class="border-t border-white/10 py-10 text-center text-white/40 text-xs">
-    QualiaDB &amp; Webizen · Release v0.0.41 · Etalon Pure-Rust GPU &amp; Multi-Physics Architecture · Zero-Heap Hot Paths.
+  <footer class="border-t border-white/10 py-10 px-6 text-center text-white/45 text-xs">
+    QualiaDB &amp; Webizen · Release v0.0.41 (0.0.41.8 Wave 1–4) · Etalon GPU, Multi-Physics &amp; Neuro-Symbolic Synthesis v3.0 · Zero-Heap Hot Paths · Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0
   </footer>
 
   <script>

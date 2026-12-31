@@ -114,12 +114,20 @@
                     <i class="fa-solid fa-film"></i>
                     <span>WESL .emf (256) &amp; Story Studio</span>
                 </a>
+                <a href="capabilities.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 font-semibold text-sm transition">
+                    <i class="fa-solid fa-sitemap"></i>
+                    <span>Capabilities Map (All Domains)</span>
+                </a>
                 <a href="release-matrix.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 font-semibold text-sm transition">
                     <i class="fa-solid fa-table-cells"></i>
                     <span>0.0.41 Release Matrix</span>
                 </a>
             </div>
             <p class="mt-4 text-xs sm:text-sm text-white/55">
+                <a href="neuro-symbolic-synthesis.html" class="text-violet-300 hover:underline font-semibold">Neuro-Symbolic Synthesis v3.0 →</a>
+                <span class="text-white/30 mx-2">·</span>
+                <a href="characterized-place-synthesis.html" class="text-emerald-300 hover:underline font-semibold">Place-Synthesis Lab (STEP) &amp; Accrual →</a>
+                <span class="text-white/30 mx-2">·</span>
                 <a href="progress-0.0.40.html" class="text-emerald-300 hover:underline font-semibold">0.0.40 Baseline Archive →</a>
                 <span class="text-white/30 mx-2">·</span>
                 <a href="spatial.html" class="text-sky-300 hover:underline font-semibold">Geospatial &amp; OCS Engine →</a>
@@ -206,7 +214,7 @@
                         </div>
                         <h3 class="font-semibold text-lg text-white mb-2">Application &amp; VibeScript Developers</h3>
                         <p class="text-white/70 text-sm mb-4">
-                            Write checked VibeScript cells, compile SPARQL/N3/SHACL rules into Webizen bytecode, and integrate with the 31-crate Rust API and JSON-RPC 2.0 MCP server.
+                            Write checked VibeScript cells, compile SPARQL/N3/SHACL rules into Webizen bytecode, and integrate with the 66-crate Rust API and JSON-RPC 2.0 MCP server.
                         </p>
                     </div>
                     <div class="role-links flex flex-wrap gap-2 pt-2 border-t border-white/10">
@@ -365,6 +373,39 @@
                     </p>
                 </a>
 
+                <!-- Pillar H: Neuro-Symbolic Physical & Compute Synthesis v3.0 (0.0.41.8) -->
+                <a href="neuro-symbolic-synthesis.html" class="feature-card glass-strong rounded-3xl p-6 block border border-violet-500/45 bg-gradient-to-br from-violet-950/45 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-violet-300">Neuro-Symbolic Synthesis v3.0</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">0.0.41.8 · NS-WP1..6</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        Single-source Rust-WGSL <code>AbiStructSchema</code>, <code>etalon-forge</code> SLM aliasing (<code>55,296 → 16,384 B</code>), SHACL physical verifier + <code>EGraphArena</code>, cascaded <code>.q42</code> decode, <code>818 ns</code> <code>#![no_std]</code> RLVR scorer, Poet Live Polish (<code>0</code> PSO hitches), checkpointed adjoint IR (<code>120 → 37</code> VGPRs, <code>2 → 6</code> waves/SIMD), and <strong>5/5 <code>synth-audit</code> tracks PASS</strong>.
+                    </p>
+                </a>
+
+                <!-- Pillar I: Characterized Place (STEP) & Form (STEM-E) Synthesis (0.0.41.8) -->
+                <a href="characterized-place-synthesis.html" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/45 bg-gradient-to-br from-emerald-950/45 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-emerald-300">Characterized Place (STEP) &amp; Form (STEM-E)</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">22ND MODALITY</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        Non-collapsible slow variables and irreversible loss via <code>modalities/accrual.rs</code>, 18 EcoPunk continuum capabilities, 39 IntentEco biosphere species Characterized Forms (<code>STEM-E</code>) + 14 Qualia Poiesis Engineered Twins (<code>HOLO 0x0306</code>), and 17-system anatomical Characterized Forms.
+                    </p>
+                </a>
+
+                <!-- Pillar J: Cross-Stack Optimisations & Capabilities Map (0.0.41.8) -->
+                <a href="capabilities.html" class="feature-card glass-strong rounded-3xl p-6 block border border-cyan-500/45 bg-gradient-to-br from-cyan-950/45 to-slate-900/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-cyan-200">0.0.41.8 Optimisations &amp; Map</div>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">WAVE 1–4 COMPLETE</span>
+                    </div>
+                    <p class="text-white/80 text-sm leading-relaxed">
+                        <code>32 B</code> VibeScript <code>Value</code> (from <code>104 B</code>), 8-crate <code>qualia-core-db</code> split (<code>-58,105</code> LOC across 66 workspace crates), unified 7-repo single-rev <code>Cargo.lock</code> pins, and <code>1.89&times;</code>/<code>2.06&times;</code> fused INT4/INT8 CPU microbench (<code>synth-audit neuro-symbolic --json</code> Tracks 1 &amp; 4 on <code>0.0.41.8</code>). Explore all domains with explicit evidence badges.
+                    </p>
+                </a>
+
                 <!-- Pillar G: 6 Canonical Debian Native Profiles, WSL2/Lima Second-OS & Local IoT Stewardship -->
                 <a href="release-matrix.html#debian-native-profiles" class="feature-card glass-strong rounded-3xl p-6 block border border-rose-500/40 bg-gradient-to-br from-rose-950/40 via-slate-900/60 to-zinc-900/60 md:col-span-2 lg:col-span-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -385,7 +426,7 @@
                     <i class="fa-solid fa-flask"></i> Workbenches, Reference &amp; Archives
                 </span>
                 <h2 id="workbenches-heading" class="text-2xl sm:text-3xl font-semibold text-white">Interactive Laboratories &amp; Documentation</h2>
-                <p class="text-white/60 text-sm mt-1">Run browser-native WebAssembly engines, inspect benchmarks, test 21 logical modalities, or browse previous milestone records.</p>
+                <p class="text-white/60 text-sm mt-1">Run browser-native WebAssembly engines, inspect benchmarks, test 22 logical modalities (incl. Accrual), or browse previous milestone records.</p>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -458,7 +499,7 @@
 
                 <a href="modalities-showcase.html" class="feature-card glass-strong rounded-3xl p-6 block">
                     <div class="font-semibold text-xl mb-2">Modalities Observatory</div>
-                    <p class="text-white/70 text-sm">Interactive verification of all 21 logical modalities—including deontic, epistemic, temporal LTL, paraconsistent, ASP, Allen interval algebra, SHACL, and N3.</p>
+                    <p class="text-white/70 text-sm">Interactive verification of all 22 logical modalities (incl. Accrual)—including deontic, epistemic, temporal LTL, paraconsistent, ASP, Allen interval algebra, SHACL, N3, and slow-variable loss.</p>
                 </a>
 
                 <a href="playground/index.html" class="feature-card glass-strong rounded-3xl p-6 block">
@@ -523,13 +564,21 @@
 
                 <a href="api.html" class="feature-card glass-strong rounded-3xl p-6 block">
                     <div class="font-semibold text-xl mb-2">Rust API Reference</div>
-                    <p class="text-white/70 text-sm">Complete <code>rustdoc</code> documentation across the 58-crate workspace: Core DB, Webizen VM, Etalon GPU bridges, Geospatial, Simulation, v2.5 Bio-PoUW/Guilds/CashVM, <code>.p64</code> v5.0 runtime, and MCP.</p>
+                    <p class="text-white/70 text-sm">Complete <code>rustdoc</code> documentation across the 66-crate workspace: Core DB (+8 extracted crates), Webizen VM, Etalon GPU bridges, Geospatial, Simulation, v2.5 Bio-PoUW/Guilds/CashVM, <code>.p64</code> v5.0 runtime, and MCP.</p>
                 </a>
 
-                <a href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/30 hover:border-emerald-400/60">
+                <a href="progress-0.0.41.html#release-0-0-41-8" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/40 hover:border-emerald-400/70">
                     <div class="flex items-center justify-between mb-2">
-                        <div class="font-semibold text-xl text-emerald-300">0.0.41.7 Release Report</div>
+                        <div class="font-semibold text-xl text-emerald-300">0.0.41.8 Wave 1–4 Complete</div>
                         <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">LATEST</span>
+                    </div>
+                    <p class="text-white/70 text-sm">Neuro-Symbolic Synthesis v3.0 (<code>NS-WP1</code>–<code>NS-WP6</code>, 5/5 <code>synth-audit</code> PASS), Characterized Place (STEP) &amp; Form (STEM-E) Synthesis + Accrual Modality, <code>32 B</code> VibeScript <code>Value</code>, 8-crate <code>qualia-core-db</code> split (<code>-58,105</code> LOC), unified 7-repo <code>Cargo.lock</code> pins, and <code>818 ns</code> <code>#![no_std]</code> RLVR scorer.</p>
+                </a>
+
+                <a href="read.html?doc=releases/0.0.41.7-sota-v25-p64v5-release.md" class="feature-card glass-strong rounded-3xl p-6 block border border-emerald-500/25 hover:border-emerald-400/50">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="font-semibold text-xl text-emerald-200">0.0.41.7 Release Report</div>
+                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/60">0.0.41.7</span>
                     </div>
                     <p class="text-white/70 text-sm">QualiaDB v2.5 (24-round Poseidon-M31 RLN-ZK, Bio-PoUW guilds, CashVM 70/20/10), Multi-Host <code>.p64</code> v5.0, Synth <code>v0.0.41.35</code> (1,300 morphisms), UTF-8/UTF-16 GeoTIFF/BigTIFF/COG/JPEG2000, <code>QMSH v2</code>, <code>MAT6</code>, and <code>O(delta)</code> GPU slot residency (39.4 FPS WebGL2 / 33.8 FPS WebGPU).</p>
                 </a>
@@ -569,7 +618,8 @@
         </section>
 
         <div class="mt-12 text-center text-white/50 text-sm">
-            Built for dignity. Designed for the edge. Powered by human agency.
+            <p>Built for dignity. Designed for the edge. Powered by human agency.</p>
+            <p class="mt-2 text-xs text-white/40">Copyright (c) 2026 Timothy Charles Holborn — CC BY-NC-ND 4.0</p>
         </div>
     </div>
 
