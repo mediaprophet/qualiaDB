@@ -3,10 +3,10 @@
 //! Visual: `portal_spectral::sigma_to_cie_xyz` / `spectral.wgsl` (λ ≈ 400–700 nm).
 //! Audio: `sigma_to_center_frequency_hz` folds the same λ band into audible Hz for parametric synth.
 
-use crate::audio::acoustic_plane::AcousticParams;
-use crate::audio::audio_spectral_sheet::{preview_bins_from_tensor, SPECTRAL_PREVIEW_BINS};
-use crate::audio::dsp_kernel::epistemic_fm_index;
-use crate::tensor::Tensor10D;
+use crate::acoustic_params::AcousticParams;
+use crate::audio_spectral_sheet::{preview_bins_from_tensor, SPECTRAL_PREVIEW_BINS};
+use crate::dsp_kernel::epistemic_fm_index;
+use qualia_tensor::Tensor10D;
 
 /// Flat uniform scalar count pushed to AudioWorklet (`acoustic_uniform_floats`).
 pub const ACOUSTIC_UNIFORM_SCALAR_COUNT: usize = 18;
@@ -58,7 +58,7 @@ pub fn phenomenal_acoustic_params(t: &Tensor10D) -> AcousticParams {
 pub fn phenomenal_voice_frequency_hz(t: &Tensor10D) -> f32 {
     let sigma_hz = sigma_to_center_frequency_hz(t.sigma);
     let bin_hz =
-        crate::audio::dsp_kernel::sigma_dominant_frequency(&preview_bins_from_tensor(t), 220.0);
+        crate::dsp_kernel::sigma_dominant_frequency(&preview_bins_from_tensor(t), 220.0);
     sigma_hz * 0.72 + bin_hz * 0.28
 }
 

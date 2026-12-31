@@ -2,7 +2,7 @@
 //!
 //! Runs at ingest only (heap OK in caller buffer). Hot U3 reads mmap or preview bins.
 
-use crate::audio::audio_spectral_sheet::{
+use crate::audio_spectral_sheet::{
     AudioSpectralSidecarHeader, SIDECAR_KIND_STFT, SPECTRAL_PREVIEW_BINS, SPECTRAL_SIDECAR_MAGIC,
 };
 
@@ -75,9 +75,9 @@ pub fn bake_tensor_stft_sidecar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::audio_spectral_sheet::parse_sidecar_header;
-    use crate::audio::audio_spectral_sheet::preview_bins_from_tensor;
-    use crate::tensor::Tensor10D;
+    use crate::audio_spectral_sheet::parse_sidecar_header;
+    use crate::audio_spectral_sheet::preview_bins_from_tensor;
+    use qualia_tensor::Tensor10D;
 
     #[test]
     fn bake_produces_valid_header() {

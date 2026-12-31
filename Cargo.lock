@@ -12074,6 +12074,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qualia-audio-dsp"
+version = "0.0.41"
+dependencies = [
+ "bytemuck",
+ "etalon-signal",
+ "etalon-sim",
+ "etalon-wgsl-forge",
+ "qualia-core-types",
+ "qualia-tensor",
+]
+
+[[package]]
 name = "qualia-authority"
 version = "0.0.41"
 dependencies = [
@@ -12367,6 +12379,7 @@ dependencies = [
  "proptest",
  "qualia-acoustic-ble-mesh",
  "qualia-audio",
+ "qualia-audio-dsp",
  "qualia-computer-vision",
  "qualia-cooperative-core",
  "qualia-core-types",

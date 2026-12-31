@@ -55,6 +55,7 @@ gpu-runtime = [
     "etalon-wasm/gpu-readback",
     "dep:raw-window-handle",
     "qualia-solvers/gpu-runtime",
+    "qualia-audio-dsp/gpu-runtime",
 ]
 # DX12 remains enabled in the default Windows build. The portable native profile
 # can omit it and use the renderer-only GLES/Vulkan selection path instead.
@@ -188,6 +189,7 @@ qualia-qdnf-types = { workspace = true }
 qualia-crypto = { workspace = true }
 qualia-crypto-library = { workspace = true }
 qualia-sci-libs = { workspace = true }
+qualia-audio-dsp = { workspace = true }
 qualia-nlp = { path = "../qualia-nlp" }
 qualia-tensor = { path = "../qualia-tensor" }
 qualia-computer-vision = { path = "../qualia-computer-vision" }

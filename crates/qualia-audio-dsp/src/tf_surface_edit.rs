@@ -351,7 +351,7 @@ pub fn fade_out(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
+    use crate::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
 
     fn make_surface() -> (Vec<f32>, usize, usize) {
         let frames = 4;

@@ -8,7 +8,7 @@
 
 /// Cross-platform measured capability evidence and fail-closed acceptance gates.
 pub mod acceptance_contract;
-pub mod acoustic;
+pub use qualia_audio_dsp::acoustic;
 /// Browser Anatomy render backends. Shared pack metadata remains in `anatomy_pack`.
 pub mod anatomy;
 /// Shared metadata schema for a `.hmc` anatomy asset pack (per-organ system /

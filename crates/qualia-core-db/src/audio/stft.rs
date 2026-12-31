@@ -292,4 +292,51 @@ mod tests {
             bytemuck::cast_slice(&buf[payload_off..payload_off + SPECTRAL_PREVIEW_BINS * 4]);
         assert!(frame0.iter().any(|&v| v > 0.0), "real STFT energy present");
     }
+
+    /// GOLDEN round trip: `forward_stft` → `inverse_stft` reconstructs the original
+    /// signal over the steady-state (fully-overlapped) interior with a COLA Hann at
+    /// hop = N/2 (mean-abs-error < 1e-2). Also proves no conjugate fix is needed.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn istft_round_trip_reconstructs_interior() {
+        use crate::audio::istft::inverse_stft;
+        use core::f32::consts::TAU;
+        const N: usize = 256;
+        const HOP: usize = N / 2; // COLA Hann
+        let fs = 16_000.0f32;
+        let len = 4096usize;
+        let signal: Vec<f32> = (0..len)
+            .map(|i| {
+                let t = i as f32 / fs;
+                0.6 * (TAU * 440.0 * t).sin() + 0.35 * (TAU * 1234.0 * t).cos()
+            })
+            .collect();
+
+        let spec = forward_stft(&signal, N, HOP).expect("forward stft");
+        let recon = inverse_stft(&spec, N, HOP).expect("inverse stft");
+
+        // Steady-state interior [N, out_len - N): every sample seen by full overlap.
+        let out_len = recon.len();
+        assert!(out_len >= 2 * N + 1, "not enough overlap for interior test");
+        let (lo, hi) = (N, out_len - N);
+        let mut mae = 0.0f64;
+        for k in lo..hi {
+            mae += (recon[k] - signal[k]).abs() as f64;
+        }
+        mae /= (hi - lo) as f64;
+        assert!(mae < 1e-2, "round-trip steady-state MAE {mae} exceeds 1e-2");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn istft_output_length_matches_formula() {
+        use crate::audio::istft::inverse_stft;
+        const N: usize = 64;
+        const HOP: usize = 32;
+        let signal = vec![0.2f32; N * 5];
+        let spec = forward_stft(&signal, N, HOP).expect("forward");
+        let num_frames = spec.len();
+        let recon = inverse_stft(&spec, N, HOP).expect("inverse");
+        assert_eq!(recon.len(), (num_frames - 1) * HOP + N);
+    }
 }

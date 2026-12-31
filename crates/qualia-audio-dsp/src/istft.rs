@@ -1,5 +1,5 @@
-//! Real inverse STFT — resynthesise a time-domain signal from the two-sided
-//! complex frames produced by [`crate::audio::stft::forward_stft`].
+//! Real inverse STFT — resynthesise a time-domain signal from two-sided
+//! complex frames (such as `qualia_core_db::audio::stft::forward_stft` output).
 //!
 //! This is the cold-path inverse companion to the forward STFT: it delegates to
 //! the caller-buffered WOLA resynthesiser in
@@ -11,25 +11,25 @@
 //! Heap allocation is fine here: ISTFT runs at ingest / edit (cold path), never
 //! in the zero-heap U3 hot worklet.
 
-use crate::audio::stft_bake::StftBakeError;
+use crate::stft_bake::StftBakeError;
 use etalon_signal::{
     audio::{hann_window_sample, istft_overlap_add_into},
     SignalError,
 };
 
 /// Hann window coefficient `w[i] = 0.5*(1 - cos(2π·i/(N-1)))` for a length-`n`
-/// frame — identical to [`crate::audio::stft`]'s analysis window, so the same
+/// frame — identical to `qualia_core_db::audio::stft`'s analysis window, so the same
 /// window drives both the analysis and synthesis args of the WOLA resynthesis.
 #[inline]
 fn hann(i: usize, n: usize) -> f32 {
     hann_window_sample(i, n)
 }
 
-/// Inverse STFT of the two-sided complex frames from
-/// [`crate::audio::stft::forward_stft`] back into a single time-domain signal.
+/// Inverse STFT of two-sided complex frames (such as
+/// `qualia_core_db::audio::stft::forward_stft` output) back into a single time-domain signal.
 ///
 /// - `spec`: `num_frames` frames, each a length-`frame_size` two-sided spectrum
-///   of \[re, im\] bins (exactly the [`crate::audio::stft::forward_stft`] output).
+///   of \[re, im\] bins.
 /// - `frame_size`: `N`, a power of two; the analysis/synthesis frame length.
 /// - `hop`: sample advance between frames (`> 0`). A COLA Hann at `hop = N/2`
 ///   gives exact interior reconstruction.
@@ -110,56 +110,12 @@ fn map_signal_err(e: SignalError) -> StftBakeError {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::audio::stft::forward_stft;
-    use core::f32::consts::TAU;
-
-    /// GOLDEN round trip: `forward_stft` → `inverse_stft` reconstructs the original
-    /// signal over the steady-state (fully-overlapped) interior with a COLA Hann at
-    /// hop = N/2 (mean-abs-error < 1e-2). Also proves no conjugate fix is needed.
-    #[test]
-    fn istft_round_trip_reconstructs_interior() {
-        const N: usize = 256;
-        const HOP: usize = N / 2; // COLA Hann
-        let fs = 16_000.0f32;
-        let len = 4096usize;
-        let signal: Vec<f32> = (0..len)
-            .map(|i| {
-                let t = i as f32 / fs;
-                0.6 * (TAU * 440.0 * t).sin() + 0.35 * (TAU * 1234.0 * t).cos()
-            })
-            .collect();
-
-        let spec = forward_stft(&signal, N, HOP).expect("forward stft");
-        let recon = inverse_stft(&spec, N, HOP).expect("inverse stft");
-
-        // Steady-state interior [N, out_len - N): every sample seen by full overlap.
-        let out_len = recon.len();
-        assert!(out_len >= 2 * N + 1, "not enough overlap for interior test");
-        let (lo, hi) = (N, out_len - N);
-        let mut mae = 0.0f64;
-        for k in lo..hi {
-            mae += (recon[k] - signal[k]).abs() as f64;
-        }
-        mae /= (hi - lo) as f64;
-        assert!(mae < 1e-2, "round-trip steady-state MAE {mae} exceeds 1e-2");
-    }
 
     #[test]
     fn istft_empty_spec_yields_empty() {
         let empty: Vec<Vec<[f32; 2]>> = Vec::new();
         let out = inverse_stft(&empty, 256, 128).expect("empty ok");
         assert!(out.is_empty());
-    }
-
-    #[test]
-    fn istft_output_length_matches_formula() {
-        const N: usize = 64;
-        const HOP: usize = 32;
-        let signal = vec![0.2f32; N * 5];
-        let spec = forward_stft(&signal, N, HOP).expect("forward");
-        let num_frames = spec.len();
-        let recon = inverse_stft(&spec, N, HOP).expect("inverse");
-        assert_eq!(recon.len(), (num_frames - 1) * HOP + N);
     }
 
     #[test]

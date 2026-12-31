@@ -11,7 +11,7 @@ const workspaceMembers = [...rootManifest.matchAll(/^\s*"([^"]+)",?\s*$/gm)]
   .map((match) => match[1])
   .filter((member) => member.startsWith('crates/'));
 
-assert.equal(workspaceMembers.length, 76, 'expected all 76 workspace crates');
+assert.equal(workspaceMembers.length, 77, 'expected all 77 workspace crates');
 
 const workspacePackageNames = [];
 for (const member of workspaceMembers) {

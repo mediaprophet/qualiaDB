@@ -1,0 +1,27 @@
+[package]
+name = "qualia-audio-dsp"
+version = "0.0.41"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+description = "Acyclic pure audio DSP, spectral sheet, HRTF, bioacoustics, time-frequency surface, spatial HOA, and continuum acoustic solver core for QualiaDB"
+repository = "https://github.com/mediaprophet/qualiaDB"
+license-file.workspace = true
+publish = false
+
+[features]
+default = []
+gpu-runtime = [
+    "dep:etalon-wgsl-forge",
+    "etalon-wgsl-forge/std",
+    "etalon-wgsl-forge/wgsl",
+    "etalon-wgsl-forge/prism-validate",
+    "etalon-wgsl-forge/runtime",
+]
+
+[dependencies]
+qualia-core-types = { workspace = true }
+qualia-tensor = { path = "../qualia-tensor" }
+bytemuck = { workspace = true, features = ["derive"] }
+etalon-signal = { workspace = true }
+etalon-sim = { workspace = true }
+etalon-wgsl-forge = { workspace = true, optional = true }

@@ -4,8 +4,8 @@
 //! (`mm:TemporalFragment`, `qualia:AcousticObservation`). Enables species call detection,
 //! spectral bounding, confidence scoring, and zero-heap conversion into queryable Quins.
 
-use crate::audio::tf_surface::TfSurface;
-use crate::{q_hash, NQuin};
+use crate::tf_surface::TfSurface;
+use qualia_core_types::{q_hash, NQuin};
 
 /// SPARQL-MM and Media Annotation Ontology predicate URIs.
 pub const MM_TEMPORAL_FRAGMENT: &str = "http://www.w3.org/ns/ma-ont#MediaFragment";

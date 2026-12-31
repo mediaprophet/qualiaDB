@@ -2,7 +2,7 @@
 //!
 //! Hot path: stack `ParametricVoiceState`; no heap. Worklet mirrors this logic in JS.
 
-use crate::audio::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
+use crate::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
 
 /// Single-voice state for parametric sonification (stack-allocated).
 #[derive(Debug, Clone, Copy, PartialEq)]

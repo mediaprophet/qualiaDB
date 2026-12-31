@@ -76,6 +76,7 @@ members = [
     "crates/qualia-crypto",
     "crates/qualia-crypto-library",
     "crates/qualia-sci-libs",
+    "crates/qualia-audio-dsp",
 ]
 resolver = "2"
 exclude = ["crates/qualia-etalon-sensing-bridge", "applications/sensing-inspect", "tools/accelerator-harness"]
@@ -138,6 +139,7 @@ qualia-qdnf-types = { path = "crates/qualia-qdnf-types" }
 qualia-crypto = { path = "crates/qualia-crypto", default-features = false }
 qualia-crypto-library = { path = "crates/qualia-crypto-library", default-features = false }
 qualia-sci-libs = { path = "crates/qualia-sci-libs", default-features = false }
+qualia-audio-dsp = { path = "crates/qualia-audio-dsp", default-features = false }
 
 # v2.2 + v2.5 Master Plan pinned #![no_std] dependencies (Volume V §2.1)
 ml-dsa = { version = "0.1.3", default-features = false, features = ["zeroize"] }

@@ -1,9 +1,9 @@
 //! Constant-Q transform sidecar bake — log-spaced bins for timbral integrity (cold path).
 
-use crate::audio::audio_spectral_sheet::{
+use crate::audio_spectral_sheet::{
     AudioSpectralSidecarHeader, SIDECAR_KIND_CQT, SPECTRAL_PREVIEW_BINS, SPECTRAL_SIDECAR_MAGIC,
 };
-use crate::audio::stft_bake::StftBakeError;
+use crate::stft_bake::StftBakeError;
 
 /// Map linear preview energy into log-spaced CQT bins (MIDI-ish spacing across 64 bins).
 #[inline]
@@ -182,7 +182,7 @@ pub fn bake_cqt_sidecar_from_samples(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::audio_spectral_sheet::parse_sidecar_header;
+    use crate::audio_spectral_sheet::parse_sidecar_header;
 
     #[test]
     fn cqt_header_kind_flag() {

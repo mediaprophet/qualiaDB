@@ -5,26 +5,27 @@ pub mod acoustic_sab;
 pub mod audio_sidecar_link;
 pub mod audio_spectral_sheet;
 pub mod audio_spectral_sheet_v3;
-pub mod bioacoustics;
-pub mod cqt_bake;
+pub use qualia_audio_dsp::bioacoustics;
+pub use qualia_audio_dsp::cqt_bake;
 /// N6: Traditional DAW DSP — oscillator, ADSR, filter, LFO, effects, MIDI, transport, meters.
-pub mod dsp;
-pub mod dsp_kernel;
+pub use qualia_audio_dsp::dsp;
+pub use qualia_audio_dsp::dsp_kernel;
 pub mod holosonic;
-pub mod hrtf;
+pub use qualia_audio_dsp::hrtf;
 /// AU-CORE-DSP — real inverse STFT (WOLA resynthesis; reuses `qualia-audio`). Native only.
 #[cfg(not(target_arch = "wasm32"))]
-pub mod istft;
+pub use qualia_audio_dsp::istft;
 /// Checked canonical acoustic container readers.
 pub mod qac;
 /// Epic 8: Scene-synchronized 3D Holosonic Wavefield & Multi-Bus HRTF Audio Graph with SDF + BVH occlusion.
 pub mod scene_audio_graph;
+mod spectral_sheet_bake_v2;
 pub mod stft;
-pub mod stft_bake;
+pub use qualia_audio_dsp::stft_bake;
 /// P7.5 — Time-frequency surface view over STFT/CQT rasters.
-pub mod tf_surface;
+pub use qualia_audio_dsp::tf_surface;
 /// P7.6 — Audio edits as geometric surface operations.
-pub mod tf_surface_edit;
+pub use qualia_audio_dsp::tf_surface_edit;
 
 pub use acoustic_plane::{
     acoustic_enabled_for_mode, acoustic_params_from_tensor, drain_sonic_tokens, pop_sonic_token,

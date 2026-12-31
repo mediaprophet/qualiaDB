@@ -2,7 +2,7 @@
 //! device queue or new DSP is owned here. Host admission remains authoritative.
 mod render;
 mod budget;
-pub mod cycle;
+pub use qualia_audio_dsp::cycle;
 #[cfg(test)]
 mod tests;
 use super::pcm_schedule::{ClipScheduleError, ClipScheduleReport, ClipScheduleState};

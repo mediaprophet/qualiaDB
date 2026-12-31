@@ -224,7 +224,7 @@ impl<'a> TfSurface<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
+    use crate::audio_spectral_sheet::SPECTRAL_PREVIEW_BINS;
 
     fn make_test_surface() -> (Vec<f32>, usize, usize) {
         let frames = 4;

@@ -10,9 +10,9 @@ pub mod persistence;
 /// Typed current signal profiles.
 pub mod signal;
 pub mod metadata;
-pub mod numerical;
+pub use qualia_audio_dsp::qac::numerical;
 pub mod profiles;
-pub mod spatial_dsp;
+pub use qualia_audio_dsp::qac::spatial_dsp;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod production;
