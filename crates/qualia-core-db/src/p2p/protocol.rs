@@ -11,16 +11,23 @@ use crate::q42_lexicon::{CborLdError, Q42CborLdParser, Q42Context, SemanticPaylo
 #[cfg(not(target_arch = "wasm32"))]
 use crate::q42_volume::Q42Volume;
 
+/// Legacy raw 48-byte P2P handshake credential wire frame.
+/// Distinct from the canonical 6×`u64` [`crate::NQuin`] (which carries `metadata`
+/// and 5-field XOR parity). Renamed to avoid shadowing/colliding with `crate::NQuin`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NQuin {
+pub struct P2pQuinWire {
     pub subject: [u8; 8],
     pub predicate: [u8; 8],
     pub object: [u8; 8],
     pub context: [u8; 8],
     pub clock_sig: [u8; 16],
 }
-const _: () = assert!(std::mem::size_of::<NQuin>() == 48);
+const _: () = assert!(std::mem::size_of::<P2pQuinWire>() == 48);
+
+/// Transitional alias kept only until unowned caller `services/daemon.rs:274` migrates to `P2pQuinWire`.
+#[deprecated(note = "renamed to P2pQuinWire to avoid collision with canonical crate::NQuin")]
+pub type NQuin = P2pQuinWire;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum QualiaRequest {

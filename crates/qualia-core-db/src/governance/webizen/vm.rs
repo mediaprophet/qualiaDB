@@ -40,22 +40,15 @@ fn rdf_type_hash() -> u64 {
 }
 
 /// Returns true when `node` has `rdf:type` = `class_hash` in the arena.
+#[inline]
 fn node_has_class(arena: &SlgArena, node: u64, class_hash: u64) -> bool {
     if node == 0 || class_hash == 0 {
         return false;
     }
-    let rdf_type = rdf_type_hash();
-    let mut scratch = [NQuin::default(); 256];
-    let count = arena.collect_active_quins(&mut scratch);
-    for q in &scratch[..count] {
-        if q.subject == node && q.predicate == rdf_type && q.object == class_hash {
-            return true;
-        }
-    }
-    false
+    arena.has_quin(node, rdf_type_hash(), class_hash)
 }
 
-fn unify_frame(arena: &SlgArena, frame: &mut VmFrame) -> bool {
+fn unify_frame(arena: &mut SlgArena, frame: &mut VmFrame) -> bool {
     if arena
         .check_table(frame.subject_reg, frame.predicate_reg, frame.object_reg)
         .is_some()
@@ -63,19 +56,13 @@ fn unify_frame(arena: &SlgArena, frame: &mut VmFrame) -> bool {
         return true;
     }
 
-    let mut scratch = [NQuin::default(); 256];
-    let count = arena.collect_active_quins(&mut scratch);
-    for q in &scratch[..count] {
-        let subject_ok = frame.subject_reg == 0 || q.subject == frame.subject_reg;
-        let predicate_ok = frame.predicate_reg == 0 || q.predicate == frame.predicate_reg;
-        let object_ok = frame.object_reg == 0 || q.object == frame.object_reg;
-        if subject_ok && predicate_ok && object_ok {
-            frame.subject_reg = q.subject;
-            frame.predicate_reg = q.predicate;
-            frame.object_reg = q.object;
-            frame.context_reg = q.context;
-            return true;
-        }
+    if let Some(q) = arena.find_unify_match(frame.subject_reg, frame.predicate_reg, frame.object_reg)
+    {
+        frame.subject_reg = q.subject;
+        frame.predicate_reg = q.predicate;
+        frame.object_reg = q.object;
+        frame.context_reg = q.context;
+        return true;
     }
 
     frame.subject_reg != 0 && frame.predicate_reg != 0
@@ -83,7 +70,7 @@ fn unify_frame(arena: &SlgArena, frame: &mut VmFrame) -> bool {
 
 #[inline(never)]
 fn execute_manifold_ltl(
-    arena: &SlgArena,
+    arena: &mut SlgArena,
     mode: u8,
     dimension: u8,
     threshold_bits: u32,
@@ -96,10 +83,9 @@ fn execute_manifold_ltl(
     if !threshold.is_finite() {
         return false;
     }
-    let mut snapshot = [NQuin::default(); 512];
-    let snapshot_count = arena.collect_active_quins(&mut snapshot);
+    arena.ensure_active_snapshot();
     let mut states = [manifold::ManifoldState10D::default(); 128];
-    let state_count = manifold::collect_manifold_states(&snapshot[..snapshot_count], &mut states);
+    let state_count = manifold::collect_manifold_states(arena.active_snapshot(), &mut states);
     let mut trace = [NQuin::default(); 128];
     let trace_count = manifold::project_manifold_ltl_trace(
         &states[..state_count],
@@ -118,11 +104,10 @@ fn execute_manifold_ltl(
 }
 
 #[inline(never)]
-fn execute_manifold_asp(arena: &SlgArena) -> Option<u64> {
-    let mut snapshot = [NQuin::default(); 512];
-    let snapshot_count = arena.collect_active_quins(&mut snapshot);
+fn execute_manifold_asp(arena: &mut SlgArena) -> Option<u64> {
+    arena.ensure_active_snapshot();
     let mut states = [manifold::ManifoldState10D::default(); 128];
-    let state_count = manifold::collect_manifold_states(&snapshot[..snapshot_count], &mut states);
+    let state_count = manifold::collect_manifold_states(arena.active_snapshot(), &mut states);
     if state_count == 0 {
         return None;
     }
@@ -133,15 +118,16 @@ fn execute_manifold_asp(arena: &SlgArena) -> Option<u64> {
 
 #[inline(never)]
 fn execute_paraconsistent_isolation(arena: &mut SlgArena) -> bool {
-    let mut scratch = [NQuin::default(); 64];
-    let count = arena.collect_active_quins(&mut scratch);
+    arena.ensure_active_snapshot();
+    let snap = arena.active_snapshot();
+    let count = snap.len().min(64);
     if count == 0 {
         return false;
     }
     let mut consistent = [NQuin::default(); 64];
     let mut isolated = [NQuin::default(); 64];
     let Ok((_, isolated_count)) =
-        paraconsistent::route_paraconsistent(&scratch[..count], &mut consistent, &mut isolated)
+        paraconsistent::route_paraconsistent(&snap[..count], &mut consistent, &mut isolated)
     else {
         return false;
     };
@@ -153,12 +139,12 @@ fn execute_paraconsistent_isolation(arena: &mut SlgArena) -> bool {
 
 #[inline(never)]
 fn execute_dialectical_synthesis(arena: &mut SlgArena, frame: &mut VmFrame) -> bool {
-    let mut scratch = [NQuin::default(); 64];
-    let count = arena.collect_active_quins(&mut scratch);
-    if count < 2 {
+    arena.ensure_active_snapshot();
+    let snap = arena.active_snapshot();
+    if snap.len() < 2 {
         return false;
     }
-    let Some(synthesis) = dialectical::synthesize_dialectical(&scratch[0], &scratch[1]) else {
+    let Some(synthesis) = dialectical::synthesize_dialectical(&snap[0], &snap[1]) else {
         return false;
     };
     arena.write_table(synthesis);
@@ -170,11 +156,7 @@ fn execute_dialectical_synthesis(arena: &mut SlgArena, frame: &mut VmFrame) -> b
 }
 
 #[inline(never)]
-fn execute_standard_ltl(arena: &SlgArena, opcode: SlgOpcode, frame: &VmFrame) -> bool {
-    let mut scratch = [NQuin::default(); 512];
-    let count = arena.collect_active_quins(&mut scratch);
-    let trace = &mut scratch[..count];
-    trace.reverse();
+fn execute_standard_ltl(arena: &mut SlgArena, opcode: SlgOpcode, frame: &VmFrame) -> bool {
     let formula = match opcode {
         SlgOpcode::NativeLtlGlobally => LtlFormula::Globally(frame.predicate_reg),
         SlgOpcode::NativeLtlFinally => LtlFormula::Finally(frame.predicate_reg),
@@ -189,14 +171,13 @@ fn execute_standard_ltl(arena: &SlgArena, opcode: SlgOpcode, frame: &VmFrame) ->
         },
         _ => return false,
     };
-    temporal_ltl::evaluate_ltl_trace(trace, &formula)
+    arena.with_chrono_snapshot(|trace| temporal_ltl::evaluate_ltl_trace(trace, &formula))
 }
 
 #[inline(never)]
-fn execute_snapshot_logic(arena: &SlgArena, opcode: SlgOpcode, frame: &mut VmFrame) -> bool {
-    let mut scratch = [NQuin::default(); 512];
-    let count = arena.collect_active_quins(&mut scratch);
-    let quins = &scratch[..count];
+fn execute_snapshot_logic(arena: &mut SlgArena, opcode: SlgOpcode, frame: &mut VmFrame) -> bool {
+    arena.ensure_active_snapshot();
+    let quins = arena.active_snapshot();
 
     match opcode {
         SlgOpcode::CheckDefeaters => {
@@ -788,15 +769,16 @@ pub fn execute_vm_frame(
             }
             // ── Biomedical ────────────────────────────────────────────────
             SlgOpcode::NativeClinicalRisk(model_id) => {
-                let mut scratch = [NQuin::default(); 256];
-                let n = arena.collect_active_quins(&mut scratch);
+                arena.ensure_active_snapshot();
+                let snap = arena.active_snapshot();
+                let n = snap.len().min(256);
                 let outcome = if n == 0 || frame.subject_reg == 0 {
                     super::clinical_native::evaluate(model_id)
                 } else {
                     super::clinical_native::evaluate_patient(
                         model_id,
                         frame.subject_reg,
-                        &scratch[..n],
+                        &snap[..n],
                     )
                 };
                 match outcome {
@@ -1133,19 +1115,16 @@ pub fn execute_vm_frame(
                 }
             }
             SlgOpcode::NativeAspStableModels => {
-                // Enumerate stable models over the live rules in the arena. (Passing
-                // an empty rule set would trivially yield a single world and ignore
-                // the knowledge base.)
-                let mut rules = [NQuin::default(); asp::MAX_STABLE_MODELS];
-                let nrules = arena.collect_active_quins(&mut rules);
+                arena.ensure_active_snapshot();
+                let snap = arena.active_snapshot();
+                let nrules = snap.len().min(asp::MAX_STABLE_MODELS);
                 let mut out_worlds = [0; asp::MAX_STABLE_MODELS];
                 let goal = frame_to_quin(frame);
                 let world_count =
-                    asp::enumerate_stable_models(&goal, &rules[..nrules], &mut out_worlds);
+                    asp::enumerate_stable_models(&goal, &snap[..nrules], &mut out_worlds);
                 if world_count == 0 {
                     return None;
                 }
-                // Bind the frame to the last enumerated stable model.
                 frame.context_reg = out_worlds[world_count - 1];
             }
             SlgOpcode::NativeParaconsistentIsolate => {
@@ -1183,17 +1162,9 @@ pub fn execute_vm_frame(
                 }
             }
             SlgOpcode::NativeStewardQuorum(quorum) => {
-                let mut scratch = [NQuin::default(); 512];
-                let count = arena.collect_active_quins(&mut scratch);
                 let stewards = crate::q_hash("q42:stewards");
-                let mut matches = 0;
-                for quin in &scratch[..count] {
-                    // Check if quin represents a steward endorsing this access
-                    if quin.predicate == stewards && quin.object == frame.object_reg {
-                        matches += 1;
-                    }
-                }
-                if matches < quorum {
+                let matches = arena.count_active_by_predicate_object(stewards, frame.object_reg);
+                if matches < usize::from(quorum) {
                     vm_log!(
                         "[Webizen] NativeStewardQuorum: failed. Found {}/{} stewards",
                         matches,
@@ -1221,13 +1192,12 @@ pub fn execute_vm_frame(
                 );
             }
             SlgOpcode::NativeCanvasPlacement => {
-                let mut scratch = [NQuin::default(); 512];
-                let count = arena.collect_active_quins(&mut scratch);
+                arena.ensure_active_snapshot();
                 if !crate::domains::geospatial::canvas_rights::CanvasRightsModel::validate_placement(
-                    frame.subject_reg, // location hash
-                    frame.object_reg,  // principal hash
-                    frame.context_reg, // asset hash
-                    &scratch[..count],
+                    frame.subject_reg,
+                    frame.object_reg,
+                    frame.context_reg,
+                    arena.active_snapshot(),
                 ) {
                     vm_log!("[Webizen] NativeCanvasPlacement: rejected by rights model");
                     return None;

@@ -22,7 +22,7 @@ use crate::solvers::grounding::{
 use crate::wal::commit_semantic_mutation;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::wal::{WalHandoffResult, WriteAheadLog};
-use crate::webizen::{SlgArena, SlgOpcode, VmFrame};
+use crate::webizen::{SlgOpcode, VmFrame};
 use crate::{q_hash, NQuin};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -401,7 +401,8 @@ impl TaskOrchestrator {
             compile_rules_with_shacl_gate(&rules, &shapes, &mut opcodes, &mut quins, contract_hash)
                 .map_err(|_| "SHACL validation failed for LLM N3 output")?;
 
-        let mut arena = SlgArena::new();
+        let mut arena = crate::webizen::lease_slg_arena(contract_hash, 1, 1)
+            .map_err(|_| "Sentinel VM arena pool exhausted")?;
         let mut frame = VmFrame::default();
         let _ = crate::modalities::logic::n3_compiler::execute_compiled_program(
             &mut arena,

@@ -273,6 +273,92 @@ pub fn recent_ring_may_certify_obligation() -> bool {
     false
 }
 
+/// Maximum number of `SlgArena` instances kept warm in the process pool.
+pub const MAX_POOLED_SLG_ARENAS: usize = 4;
+
+struct ArenaPoolState {
+    leases: LeaseTable,
+    arenas: std::vec::Vec<super::SlgArena>,
+}
+
+static SLG_ARENA_POOL: std::sync::Mutex<ArenaPoolState> = std::sync::Mutex::new(ArenaPoolState {
+    leases: LeaseTable::new(),
+    arenas: std::vec::Vec::new(),
+});
+
+/// RAII lease over a pooled [`super::SlgArena`], admitted via [`ArenaAdmit`] / [`LeaseTable`].
+/// Resets facts and clears rules on both acquire and drop so callers never observe stale state.
+pub struct SlgArenaLease {
+    arena: Option<super::SlgArena>,
+    admit: Option<ArenaAdmit>,
+}
+
+impl SlgArenaLease {
+    /// Admit metadata binding for this lease.
+    pub fn admit(&self) -> Option<&ArenaAdmit> {
+        self.admit.as_ref()
+    }
+}
+
+impl core::ops::Deref for SlgArenaLease {
+    type Target = super::SlgArena;
+    fn deref(&self) -> &Self::Target {
+        self.arena.as_ref().expect("SlgArenaLease live")
+    }
+}
+
+impl core::ops::DerefMut for SlgArenaLease {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.arena.as_mut().expect("SlgArenaLease live")
+    }
+}
+
+impl Drop for SlgArenaLease {
+    fn drop(&mut self) {
+        if let (Some(mut arena), Some(mut rec)) = (self.arena.take(), self.admit.take()) {
+            let _ = rec.reset_slg_arena(&mut arena);
+            arena.clear_rules();
+            let mut pool = SLG_ARENA_POOL.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = rec.revoke(&mut pool.leases);
+            if pool.arenas.len() < MAX_POOLED_SLG_ARENAS {
+                pool.arenas.push(arena);
+            }
+        }
+    }
+}
+
+/// Lease a clean, reset [`super::SlgArena`] from the bounded pool via [`ArenaAdmit`].
+/// Fails closed with [`QdnfError::Capacity`] if the `LeaseTable` is saturated.
+pub fn lease_slg_arena(
+    scope: u64,
+    policy_generation: u64,
+    source_generation: u64,
+) -> Result<SlgArenaLease, QdnfError> {
+    let mut pool = SLG_ARENA_POOL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rec = admit(
+        &mut pool.leases,
+        scope,
+        policy_generation,
+        source_generation,
+        SENTINEL_PASS_BYTES as u64,
+    )?;
+    let arena = pool.arenas.pop().unwrap_or_else(super::SlgArena::new);
+    drop(pool);
+    // Construct the RAII guard before resetting so any error or unwind still revokes
+    // the LeaseTable entry and returns the arena to the pool.
+    let mut lease = SlgArenaLease {
+        arena: Some(arena),
+        admit: Some(rec),
+    };
+    let (arena_ref, rec_ref) = (
+        lease.arena.as_mut().expect("SlgArenaLease live"),
+        lease.admit.as_mut().expect("SlgArenaLease live"),
+    );
+    rec_ref.reset_slg_arena(arena_ref)?;
+    arena_ref.clear_rules();
+    Ok(lease)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

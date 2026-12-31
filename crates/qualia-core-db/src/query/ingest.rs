@@ -685,7 +685,8 @@ fn streaming_import_rdf_with_mode_inner(
         log::info!("Ontology Ingest: parsing N3 source {}", in_path);
         let text = std::fs::read_to_string(in_path).unwrap_or_default();
         let mut parser = crate::modalities::logic::n3_parser::N3Parser::new(&text);
-        let mut webizen = crate::webizen::SlgArena::new();
+        let mut webizen = crate::webizen::lease_slg_arena(crate::q_hash("q42:ingestSession"), 1, 1)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, format!("SlgArena lease failed: {e:?}")))?;
         let mut rules_parsed = 0;
         let on_n3_event = |event: crate::modalities::logic::n3_parser::N3Event| -> Result<(), crate::modalities::logic::n3_parser::N3ParserError> {
             match event {

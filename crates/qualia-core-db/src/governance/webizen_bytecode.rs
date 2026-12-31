@@ -79,10 +79,205 @@ pub fn execute_program(
     Ok((s.match_count, s.vm_cycles))
 }
 
+/// Maximum instructions cached in the stack-allocated pre-decoded bytecode array.
+pub const MAX_COMPILED_OPS: usize = 16;
+
+/// Pre-decoded bytecode instruction avoiding per-quin `u64::from_le_bytes` parsing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompiledOp {
+    End,
+    HaltIfFalse,
+    MatchSubject(u64),
+    MatchPredicate(u64),
+    MatchObject(u64),
+    EvalPermit,
+    EvalObligate,
+    EvalForbid,
+    HaltViolation,
+}
+
+impl Default for CompiledOp {
+    fn default() -> Self {
+        Self::End
+    }
+}
+
+/// Pre-decode `program` into a fixed `[CompiledOp; MAX_COMPILED_OPS]` buffer.
+/// Returns `Ok(Some((ops, count)))` for valid programs up to 16 ops,
+/// `Ok(None)` when the program is longer than 16 ops (raw interpreter handles it),
+/// and `Err(VmError::InvalidProgram)` on malformed/truncated bytecode.
+pub fn decode_program_fixed(
+    program: &[u8],
+) -> Result<Option<([CompiledOp; MAX_COMPILED_OPS], usize)>, VmError> {
+    let mut ops = [CompiledOp::End; MAX_COMPILED_OPS];
+    let mut count = 0usize;
+    let mut ip = 0usize;
+    while ip < program.len() {
+        let op = match program[ip] {
+            OP_END => {
+                ip += 1;
+                CompiledOp::End
+            }
+            OP_HALT_IF_FALSE => {
+                ip += 1;
+                CompiledOp::HaltIfFalse
+            }
+            opcode @ (OP_MATCH_SUBJECT | OP_MATCH_PREDICATE | OP_MATCH_OBJECT) => {
+                if ip + 9 > program.len() {
+                    return Err(VmError::InvalidProgram);
+                }
+                let bytes: [u8; 8] = program[ip + 1..ip + 9]
+                    .try_into()
+                    .map_err(|_| VmError::InvalidProgram)?;
+                let operand = u64::from_le_bytes(bytes);
+                ip += 9;
+                match opcode {
+                    OP_MATCH_SUBJECT => CompiledOp::MatchSubject(operand),
+                    OP_MATCH_PREDICATE => CompiledOp::MatchPredicate(operand),
+                    _ => CompiledOp::MatchObject(operand),
+                }
+            }
+            OP_EVAL_PERMIT => {
+                ip += 1;
+                CompiledOp::EvalPermit
+            }
+            OP_EVAL_OBLIGATE => {
+                ip += 1;
+                CompiledOp::EvalObligate
+            }
+            OP_EVAL_FORBID => {
+                ip += 1;
+                CompiledOp::EvalForbid
+            }
+            OP_HALT_VIOLATION => {
+                ip += 1;
+                CompiledOp::HaltViolation
+            }
+            _ => return Err(VmError::InvalidProgram),
+        };
+        if count >= MAX_COMPILED_OPS {
+            return Ok(None);
+        }
+        ops[count] = op;
+        count += 1;
+        if op == CompiledOp::End {
+            break;
+        }
+    }
+    Ok(Some((ops, count)))
+}
+
+/// Borrowed Structure-of-Arrays (SoA) columnar view over canonical 48-byte [`NQuin`] fields
+/// for cache-efficient, SIMD-friendly s/p/o scanning without changing the 48-byte ABI.
+#[derive(Debug, Clone, Copy)]
+pub struct NQuinSoaView<'a> {
+    pub subjects: &'a [u64],
+    pub predicates: &'a [u64],
+    pub objects: &'a [u64],
+    pub contexts: &'a [u64],
+    pub metadata: &'a [u64],
+    pub parity: &'a [u64],
+}
+
+impl<'a> NQuinSoaView<'a> {
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.subjects.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.subjects.is_empty()
+    }
+
+    #[inline]
+    pub fn is_aligned(&self) -> bool {
+        let n = self.subjects.len();
+        self.predicates.len() == n
+            && self.objects.len() == n
+            && self.contexts.len() == n
+            && self.metadata.len() == n
+            && self.parity.len() == n
+    }
+
+    #[inline]
+    pub fn reconstruct(&self, idx: usize) -> NQuin {
+        NQuin {
+            subject: self.subjects[idx],
+            predicate: self.predicates[idx],
+            object: self.objects[idx],
+            context: self.contexts[idx],
+            metadata: self.metadata[idx],
+            parity: self.parity[idx],
+        }
+    }
+}
+
+/// Execute `program` against a columnar [`NQuinSoaView`], writing matching canonical
+/// 48-byte `NQuin` records into `out`.
+pub fn execute_program_soa(
+    program: &[u8],
+    view: NQuinSoaView<'_>,
+    out: &mut [NQuin],
+) -> Result<(usize, u64), VmError> {
+    if !view.is_aligned() {
+        return Err(VmError::InvalidProgram);
+    }
+    let Some((ops, op_len)) = decode_program_fixed(program)? else {
+        // Fallback for programs exceeding MAX_COMPILED_OPS.
+        let mut match_count = 0usize;
+        let mut cycles = 0u64;
+        for i in 0..view.len() {
+            let q = view.reconstruct(i);
+            let mut single = [NQuin::default(); 1];
+            let (m, c) = execute_program(program, &[q], &mut single, None)?;
+            cycles += c;
+            if m == 1 {
+                if match_count >= out.len() {
+                    return Err(VmError::OutputBufferFull);
+                }
+                out[match_count] = q;
+                match_count += 1;
+            }
+        }
+        return Ok((match_count, cycles));
+    };
+
+    let mut match_count = 0usize;
+    let mut cycles = 0u64;
+    'row: for i in 0..view.len() {
+        let mut condition = true;
+        for &op in &ops[..op_len] {
+            cycles += 1;
+            match op {
+                CompiledOp::End => {
+                    if condition {
+                        if match_count >= out.len() {
+                            return Err(VmError::OutputBufferFull);
+                        }
+                        out[match_count] = view.reconstruct(i);
+                        match_count += 1;
+                    }
+                    continue 'row;
+                }
+                CompiledOp::HaltIfFalse => {
+                    if !condition {
+                        continue 'row;
+                    }
+                }
+                CompiledOp::MatchSubject(operand) => condition = view.subjects[i] == operand,
+                CompiledOp::MatchPredicate(operand) => condition = view.predicates[i] == operand,
+                CompiledOp::MatchObject(operand) => condition = view.objects[i] == operand,
+                CompiledOp::EvalPermit | CompiledOp::EvalObligate | CompiledOp::EvalForbid => {}
+                CompiledOp::HaltViolation => return Err(VmError::HaltViolation),
+            }
+        }
+    }
+    Ok((match_count, cycles))
+}
+
 /// Execute `program` against every Quin in `db`, returning full [`ExecutionStats`].
-///
-/// The `direct_jump_ops` / `lexicon_lookup_ops` fields allow callers to assert
-/// which VM dispatch path was exercised for each operand.
+/// Pre-decodes up to 16 ops into `[CompiledOp; MAX_COMPILED_OPS]` outside the hot loop.
 pub fn execute_program_with_stats(
     program: &[u8],
     db: &[NQuin],
@@ -90,16 +285,76 @@ pub fn execute_program_with_stats(
     guardianship_context: Option<&GuardianshipContext>,
 ) -> Result<ExecutionStats, VmError> {
     let mut stats = ExecutionStats::default();
+    if let Some((ops, op_len)) = decode_program_fixed(program)? {
+        'quin_loop: for &quin in db {
+            let mut condition = true;
+            for &op in &ops[..op_len] {
+                stats.vm_cycles += 1;
+                match op {
+                    CompiledOp::End => {
+                        if condition {
+                            if stats.match_count >= out.len() {
+                                return Err(VmError::OutputBufferFull);
+                            }
+                            out[stats.match_count] = quin;
+                            stats.match_count += 1;
+                        }
+                        continue 'quin_loop;
+                    }
+                    CompiledOp::HaltIfFalse => {
+                        if !condition {
+                            continue 'quin_loop;
+                        }
+                    }
+                    CompiledOp::MatchSubject(operand)
+                    | CompiledOp::MatchPredicate(operand)
+                    | CompiledOp::MatchObject(operand) => {
+                        let field = match op {
+                            CompiledOp::MatchSubject(_) => quin.subject,
+                            CompiledOp::MatchPredicate(_) => quin.predicate,
+                            _ => quin.object,
+                        };
+                        if operand & MSB != 0 {
+                            stats.direct_jump_ops += 1;
+                        } else {
+                            stats.lexicon_lookup_ops += 1;
+                        }
+                        condition = field == operand;
+                    }
+                    CompiledOp::EvalPermit => {
+                        if let Some(ctx) = guardianship_context {
+                            if ctx.guardian_did.is_none() && quin.subject == ctx.principal_did {
+                                let _ =
+                                    crate::wal::log_adversarial_conduct(&quin, 1, stats.vm_cycles);
+                                return Err(VmError::HaltViolation);
+                            }
+                        }
+                    }
+                    CompiledOp::EvalObligate => {}
+                    CompiledOp::EvalForbid => {
+                        if let Some(ctx) = guardianship_context {
+                            if quin.subject == ctx.principal_did {
+                                let _ =
+                                    crate::wal::log_adversarial_conduct(&quin, 2, stats.vm_cycles);
+                                return Err(VmError::HaltViolation);
+                            }
+                        }
+                    }
+                    CompiledOp::HaltViolation => {
+                        let _ = crate::wal::log_adversarial_conduct(&quin, 3, stats.vm_cycles);
+                        return Err(VmError::HaltViolation);
+                    }
+                }
+            }
+        }
+        return Ok(stats);
+    }
 
+    // Raw interpreter fallback for programs longer than MAX_COMPILED_OPS.
     'quin_loop: for &quin in db {
         let mut ip = 0usize;
         let mut condition = true;
-
-        loop {
-            if ip >= program.len() {
-                break;
-            }
-
+        while ip < program.len() {
             match program[ip] {
                 OP_END => {
                     stats.vm_cycles += 1;
@@ -112,7 +367,6 @@ pub fn execute_program_with_stats(
                     }
                     continue 'quin_loop;
                 }
-
                 OP_HALT_IF_FALSE => {
                     stats.vm_cycles += 1;
                     if !condition {
@@ -120,7 +374,6 @@ pub fn execute_program_with_stats(
                     }
                     ip += 1;
                 }
-
                 opcode @ (OP_MATCH_SUBJECT | OP_MATCH_PREDICATE | OP_MATCH_OBJECT) => {
                     stats.vm_cycles += 1;
                     if ip + 9 > program.len() {
@@ -130,33 +383,22 @@ pub fn execute_program_with_stats(
                         .try_into()
                         .map_err(|_| VmError::InvalidProgram)?;
                     let operand = u64::from_le_bytes(hash_bytes);
-
                     let field = match opcode {
                         OP_MATCH_SUBJECT => quin.subject,
                         OP_MATCH_PREDICATE => quin.predicate,
                         _ => quin.object,
                     };
-
-                    // MSB dispatch: bit 63 of the operand signals the evaluation path.
                     if operand & MSB != 0 {
-                        // Direct topological-pointer path (did:q42 coordinate).
-                        // The operand is a physical byte-offset with MSB set; compare
-                        // directly with no lexicon indirection.
                         stats.direct_jump_ops += 1;
-                        condition = field == operand;
                     } else {
-                        // Resolver/lexicon hash path (standard FNV-1a dictionary hash).
                         stats.lexicon_lookup_ops += 1;
-                        condition = field == operand;
                     }
-
+                    condition = field == operand;
                     ip += 9;
                 }
-
                 OP_EVAL_PERMIT => {
                     stats.vm_cycles += 1;
                     if let Some(ctx) = guardianship_context {
-                        // If intent is initiated by principal but no guardian is present, halt
                         if ctx.guardian_did.is_none() && quin.subject == ctx.principal_did {
                             let _ = crate::wal::log_adversarial_conduct(&quin, 1, stats.vm_cycles);
                             return Err(VmError::HaltViolation);
@@ -164,12 +406,10 @@ pub fn execute_program_with_stats(
                     }
                     ip += 1;
                 }
-
                 OP_EVAL_OBLIGATE => {
                     stats.vm_cycles += 1;
                     ip += 1;
                 }
-
                 OP_EVAL_FORBID => {
                     stats.vm_cycles += 1;
                     if let Some(ctx) = guardianship_context {
@@ -180,13 +420,11 @@ pub fn execute_program_with_stats(
                     }
                     ip += 1;
                 }
-
                 OP_HALT_VIOLATION => {
                     stats.vm_cycles += 1;
                     let _ = crate::wal::log_adversarial_conduct(&quin, 3, stats.vm_cycles);
                     return Err(VmError::HaltViolation);
                 }
-
                 _ => return Err(VmError::InvalidProgram),
             }
         }
@@ -199,22 +437,8 @@ pub fn execute_program_with_stats(
 // SIMD vectorized execution branch (wasm32 + wasm_simd feature only)
 // ---------------------------------------------------------------------------
 
-/// SIMD-vectorized execution of `program` against `db`.
-///
-/// On wasm32 targets with the `wasm_simd` feature enabled the function loads
-/// each 48-byte [`NQuin`] record using three `v128` registers:
-///
-/// | Register | Bytes  | Fields             |
-/// |----------|--------|--------------------|
-/// | A        | 0–15   | subject + predicate |
-/// | B        | 16–31  | object  + context   |
-/// | C        | 32–47  | metadata + parity   |
-///
-/// The three-register layout achieves perfect 16-byte SIMD alignment because
-/// `size_of::<NQuin>() == 48 == 3 × 16`.
-///
-/// The bytecode program is then evaluated against the SIMD-preloaded record.
-/// On non-wasm32 builds the function falls back to the scalar [`execute_program`].
+/// SIMD-vectorized execution of `program` against `db` using pre-decoded ops and
+/// live `v128` lane comparisons (no dead loads).
 #[cfg(all(target_arch = "wasm32", feature = "wasm_simd"))]
 pub fn execute_program_simd(
     program: &[u8],
@@ -224,36 +448,29 @@ pub fn execute_program_simd(
     use core::arch::wasm32::*;
     use core::mem::size_of;
 
-    // Compile-time proof that 3 × v128 covers exactly one NQuin.
     const _: () = assert!(
         size_of::<NQuin>() == 3 * 16,
         "NQuin must be 48 bytes (3 × 16-byte SIMD registers) for perfect alignment"
     );
 
+    let Some((ops, op_len)) = decode_program_fixed(program)? else {
+        return execute_program(program, db, out, None);
+    };
+
     let mut match_count: usize = 0;
     let mut cycles: u64 = 0;
 
     'quin_loop: for &quin in db {
-        // Load the 48-byte record into three SIMD registers.
-        // Safety: NQuin is #[repr(C, align(16))] and 48 bytes;
-        // slices of NQuin guarantee 16-byte alignment for every element.
+        // Load lanes actually referenced by the program into live v128 registers.
         let quin_ptr = &quin as *const NQuin as *const v128;
-        let _reg_a = unsafe { v128_load(quin_ptr.add(0)) }; // subject + predicate
-        let _reg_b = unsafe { v128_load(quin_ptr.add(1)) }; // object  + context
-        let _reg_c = unsafe { v128_load(quin_ptr.add(2)) }; // metadata + parity
-
-        // Evaluate the bytecode program against the SIMD-preloaded Quin.
-        let mut ip = 0usize;
+        let reg_a = unsafe { v128_load(quin_ptr.add(0)) }; // lane 0 = subject, lane 1 = predicate
+        let reg_b = unsafe { v128_load(quin_ptr.add(1)) }; // lane 0 = object,  lane 1 = context
         let mut condition = true;
 
-        loop {
-            if ip >= program.len() {
-                break;
-            }
-
-            match program[ip] {
-                OP_END => {
-                    cycles += 1;
+        for &op in &ops[..op_len] {
+            cycles += 1;
+            match op {
+                CompiledOp::End => {
                     if condition {
                         if match_count >= out.len() {
                             return Err(VmError::OutputBufferFull);
@@ -263,36 +480,20 @@ pub fn execute_program_simd(
                     }
                     continue 'quin_loop;
                 }
-
-                OP_HALT_IF_FALSE => {
-                    cycles += 1;
+                CompiledOp::HaltIfFalse => {
                     if !condition {
                         continue 'quin_loop;
                     }
-                    ip += 1;
                 }
-
-                opcode @ (OP_MATCH_SUBJECT | OP_MATCH_PREDICATE | OP_MATCH_OBJECT) => {
-                    cycles += 1;
-                    if ip + 9 > program.len() {
-                        return Err(VmError::InvalidProgram);
-                    }
-                    let hash_bytes: [u8; 8] = program[ip + 1..ip + 9]
-                        .try_into()
-                        .map_err(|_| VmError::InvalidProgram)?;
-                    let operand = u64::from_le_bytes(hash_bytes);
-
-                    // Fields are extracted from the SIMD-preloaded struct via
-                    // zero-copy field access (the compiler sees through the
-                    // _reg_a/_reg_b/_reg_c loads and the quin.field reads).
-                    condition = match opcode {
-                        OP_MATCH_SUBJECT => quin.subject == operand,
-                        OP_MATCH_PREDICATE => quin.predicate == operand,
-                        _ => quin.object == operand,
-                    };
-                    ip += 9;
+                CompiledOp::MatchSubject(operand) => {
+                    condition = u64x2_extract_lane::<0>(u64x2_eq(reg_a, u64x2_splat(operand))) != 0;
                 }
-
+                CompiledOp::MatchPredicate(operand) => {
+                    condition = u64x2_extract_lane::<1>(u64x2_eq(reg_a, u64x2_splat(operand))) != 0;
+                }
+                CompiledOp::MatchObject(operand) => {
+                    condition = u64x2_extract_lane::<0>(u64x2_eq(reg_b, u64x2_splat(operand))) != 0;
+                }
                 _ => return Err(VmError::InvalidProgram),
             }
         }
@@ -334,6 +535,42 @@ mod tests {
         let (n, _cycles) = execute_program(&prog, &db, &mut out, None).unwrap();
         assert_eq!(n, 1);
         assert_eq!(out[0], db[0]);
+    }
+
+    #[test]
+    fn soa_view_and_predecoded_ops_match_aos_execution() {
+        let db = [
+            make_quin("Alice", "knows", "Bob"),
+            make_quin("Alice", "likes", "Bob"),
+            make_quin("Carol", "knows", "Bob"),
+        ];
+        let subjects: Vec<u64> = db.iter().map(|q| q.subject).collect();
+        let predicates: Vec<u64> = db.iter().map(|q| q.predicate).collect();
+        let objects: Vec<u64> = db.iter().map(|q| q.object).collect();
+        let contexts: Vec<u64> = db.iter().map(|q| q.context).collect();
+        let metadata: Vec<u64> = db.iter().map(|q| q.metadata).collect();
+        let parity: Vec<u64> = db.iter().map(|q| q.parity).collect();
+        let view = NQuinSoaView {
+            subjects: &subjects,
+            predicates: &predicates,
+            objects: &objects,
+            contexts: &contexts,
+            metadata: &metadata,
+            parity: &parity,
+        };
+
+        let mut prog = [0u8; 1024];
+        compile_ntriples_to_bytecode(b"?who <knows> <Bob>", &mut prog).unwrap();
+        let decoded = decode_program_fixed(&prog).unwrap();
+        assert!(decoded.is_some());
+
+        let mut out_aos = [NQuin::default(); 10];
+        let mut out_soa = [NQuin::default(); 10];
+        let (n_aos, c_aos) = execute_program(&prog, &db, &mut out_aos, None).unwrap();
+        let (n_soa, c_soa) = execute_program_soa(&prog, view, &mut out_soa).unwrap();
+        assert_eq!(n_soa, n_aos);
+        assert_eq!(c_soa, c_aos);
+        assert_eq!(&out_soa[..n_soa], &out_aos[..n_aos]);
     }
 
     #[test]
@@ -390,7 +627,6 @@ mod tests {
 
     #[test]
     fn cycle_count_scales_with_db_size() {
-        // Two Quins, both matching all constraints → twice as many cycles as one.
         let q = make_quin("Alice", "knows", "Bob");
         let db1 = [q];
         let db2 = [q, q];

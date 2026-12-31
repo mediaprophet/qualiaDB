@@ -31,19 +31,30 @@ macro_rules! vm_log {
     };
 }
 
-// 42MB = 44,040,192 bytes
+// 42 MiB = 44,040,192 bytes Sentinel ceiling
 const SLG_ARENA_SIZE: usize = 42 * 1024 * 1024;
 const QUIN_SIZE: usize = 48;
-const MAX_SLOTS: usize = SLG_ARENA_SIZE / QUIN_SIZE; // 917,504 slots
+/// Cache-line-aligned slot wrapping a canonical 48-byte `NQuin` (+16 B pad) to
+/// prevent 48 B / 64 B cache-line straddling on random hash probes.
+const SLOT_SIZE: usize = 64;
+/// Power-of-two slot count inside the 42 MiB Sentinel ceiling:
+/// 524,288 × 64 B = 33,554,432 B (32 MiB).
+const MAX_SLOTS: usize = 1 << 19; // 524,288 slots
+const SLOT_MASK: usize = MAX_SLOTS - 1;
+
+const _: () = assert!(MAX_SLOTS.is_power_of_two());
+const _: () = assert!(MAX_SLOTS * SLOT_SIZE <= SLG_ARENA_SIZE);
+const _: () = assert!(core::mem::size_of::<NQuin>() == QUIN_SIZE);
 
 use crate::modalities::logic::n3_compiler::{
     compile_rule_to_zero_heap, CompiledRule, CompiledTerm, CompiledTriple,
 };
 use crate::modalities::logic::n3_parser::Rule;
 
-/// The 42MB Static Tabling Arena for SLG Resolution
-/// Implemented as a Zero-Allocation Static Ring-Buffer Arena
+/// Power-of-two recent-write ring used for bounded active-fact snapshots.
 const RECENT_SLOT_RING: usize = 512;
+const RECENT_RING_MASK: usize = RECENT_SLOT_RING - 1;
+const _: () = assert!(RECENT_SLOT_RING.is_power_of_two());
 
 // ── Guard-rule grounding (forward chaining) bounds ──────────────────────────────
 /// Max distinct variables bound per guard rule (premise + conclusion).

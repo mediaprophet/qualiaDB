@@ -3,12 +3,14 @@
 //! Executes query plans against NQuin arrays using zero-allocation patterns.
 
 use crate::lexicon::generate_embedded_triple_id;
+use crate::query::indexing::{fx_hash_u64, FxBuildHasher, FxHashMap, QuinIndex, QuinIndexRef};
 use crate::rdf_star::is_virtual_id;
 use crate::sparql_aggregates::{AggregationContext, GroupKey};
 use crate::sparql_ast::*;
 use crate::sparql_filter::{EvalResult, ExpressionEvaluator};
 use crate::sparql_planner::*;
 use crate::NQuin;
+use std::collections::HashSet;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod range_q42_exec {
@@ -101,6 +103,8 @@ mod range_q42_exec {
         pub right_scan: Q42RangeSparqlCursor,
         pub left_count: usize,
         pub left_index: usize,
+        pub right_count: usize,
+        pub right_index: usize,
         pub left_exhausted: bool,
         pub right_active: bool,
     }
@@ -120,6 +124,8 @@ mod range_q42_exec {
         pub right_scan: Q42RangeVolumeSetSparqlCursor,
         pub left_count: usize,
         pub left_index: usize,
+        pub right_count: usize,
+        pub right_index: usize,
         pub left_exhausted: bool,
         pub right_active: bool,
     }
@@ -164,10 +170,23 @@ mod range_q42_exec {
         }
     }
 
-    /// Execute a bounded page of a two-pattern nested-loop join. `left_rows` and
-    /// `right_rows` remain owned by the caller across invocations; the state holds
-    /// only fixed-size cursors and counts. The output buffer must be at least as
-    /// large as the Quin scratch buffer so no right-page result is dropped.
+    #[inline]
+    fn rows_compatible_and_merge(left: &BindingRow, right: &BindingRow) -> Option<BindingRow> {
+        let mut joined = BindingRow::new();
+        for k in 0..MAX_BINDINGS {
+            match (left.slots[k], right.slots[k]) {
+                (Some(a), Some(b)) if a != b => return None,
+                (a, b) => joined.slots[k] = a.or(b),
+            }
+        }
+        Some(joined)
+    }
+
+    /// Execute a bounded page of a two-pattern **block-nested** join (`O(B_L × B_R)`).
+    /// Each decoded right-volume page is joined in memory against the entire current
+    /// left block (`left_rows[..left_count]`) instead of re-decompressing the right
+    /// volume once per left row. When `left_count == 1`, the lone left row seeds BIDX
+    /// pruning on the right scan.
     pub fn execute_range_nested_loop_join_page_into<S: crate::q42_volume::Q42RangeSource>(
         volume: &crate::q42_volume::Q42RangeVolume<S>,
         plan: Q42RangeNestedLoopJoinPlan,
@@ -192,93 +211,96 @@ mod range_q42_exec {
         }
         let mut returned = 0usize;
         loop {
-            if returned + quin_scratch.len() > out.len() {
+            if returned == out.len() {
                 return Ok(Q42RangeNestedLoopJoinPage {
                     returned,
                     done: false,
                 });
             }
-            if state.left_index >= state.left_count {
-                if state.left_exhausted {
-                    return Ok(Q42RangeNestedLoopJoinPage {
-                        returned,
-                        done: true,
-                    });
+            while state.left_index < state.left_count {
+                let left = &left_rows[state.left_index];
+                while state.right_index < state.right_count {
+                    let right = &right_rows[state.right_index];
+                    state.right_index += 1;
+                    if let Some(joined) = rows_compatible_and_merge(left, right) {
+                        out[returned] = joined;
+                        returned += 1;
+                        if returned == out.len() {
+                            return Ok(Q42RangeNestedLoopJoinPage {
+                                returned,
+                                done: false,
+                            });
+                        }
+                    }
                 }
+                state.left_index += 1;
+                state.right_index = 0;
+            }
+            if state.left_count > 0 && state.right_active {
+                state.left_index = 0;
+                state.right_index = 0;
+                let probe_seed = if state.left_count == 1 {
+                    &left_rows[0]
+                } else {
+                    &BindingRow::default()
+                };
                 let page = execute_range_triple_page_into(
                     volume,
-                    plan.left.subject,
-                    plan.left.predicate,
-                    plan.left.object,
+                    plan.right.subject,
+                    plan.right.predicate,
+                    plan.right.object,
                     None,
                     ctx,
-                    &BindingRow::default(),
-                    state.left_scan,
+                    probe_seed,
+                    state.right_scan,
                     compressed,
                     decoded,
                     quin_scratch,
-                    left_rows,
+                    right_rows,
                 )?;
-                state.left_count = page.returned;
-                state.left_index = 0;
-                state.left_scan = page.next_cursor.unwrap_or_default();
-                state.left_exhausted = page.next_cursor.is_none();
-                state.right_active = false;
-                if state.left_count == 0 {
-                    if state.left_exhausted {
-                        return Ok(Q42RangeNestedLoopJoinPage {
-                            returned,
-                            done: true,
-                        });
-                    }
-                    continue;
+                state.right_count = page.returned;
+                state.right_scan = page.next_cursor.unwrap_or_default();
+                state.right_active = page.next_cursor.is_some();
+                if state.right_count == 0 {
+                    state.left_index = state.left_count;
                 }
+                continue;
             }
-            let input = left_rows[state.left_index];
+            if state.left_exhausted {
+                state.left_count = 0;
+                state.right_count = 0;
+                return Ok(Q42RangeNestedLoopJoinPage {
+                    returned,
+                    done: true,
+                });
+            }
             let page = execute_range_triple_page_into(
                 volume,
-                plan.right.subject,
-                plan.right.predicate,
-                plan.right.object,
+                plan.left.subject,
+                plan.left.predicate,
+                plan.left.object,
                 None,
                 ctx,
-                &input,
-                if state.right_active {
-                    state.right_scan
-                } else {
-                    Q42RangeSparqlCursor::default()
-                },
+                &BindingRow::default(),
+                state.left_scan,
                 compressed,
                 decoded,
                 quin_scratch,
-                right_rows,
+                left_rows,
             )?;
-            out[returned..returned + page.returned].copy_from_slice(&right_rows[..page.returned]);
-            returned += page.returned;
-            match page.next_cursor {
-                Some(next) => {
-                    state.right_scan = next;
-                    state.right_active = true;
-                }
-                None => {
-                    state.left_index += 1;
-                    state.right_scan = Q42RangeSparqlCursor::default();
-                    state.right_active = false;
-                }
-            }
-            if returned + quin_scratch.len() > out.len() {
-                return Ok(Q42RangeNestedLoopJoinPage {
-                    returned,
-                    done: false,
-                });
-            }
+            state.left_count = page.returned;
+            state.left_scan = page.next_cursor.unwrap_or_default();
+            state.left_exhausted = page.next_cursor.is_none();
+            state.right_scan = Q42RangeSparqlCursor::default();
+            state.right_count = 0;
+            state.right_index = 0;
+            state.right_active = state.left_count > 0;
+            state.left_index = state.left_count;
         }
     }
 
-    /// Execute one bounded page of a two-pattern nested-loop join across a
-    /// manifest-backed Q42 snapshot.  It has the same binding and output contract
-    /// as [`execute_range_nested_loop_join_page_into`], while the child selection
-    /// remains inside `Q42RangeVolumeSet()`.
+    /// Execute one bounded page of a two-pattern **block-nested** join across a
+    /// manifest-backed Q42 snapshot (`O(B_L × B_R)` right-volume scans).
     pub fn execute_range_volume_set_nested_loop_join_page_into<
         S: crate::q42_volume::Q42RangeSource,
     >(
@@ -305,86 +327,91 @@ mod range_q42_exec {
         }
         let mut returned = 0usize;
         loop {
-            if returned + quin_scratch.len() > out.len() {
+            if returned == out.len() {
                 return Ok(Q42RangeNestedLoopJoinPage {
                     returned,
                     done: false,
                 });
             }
-            if state.left_index >= state.left_count {
-                if state.left_exhausted {
-                    return Ok(Q42RangeNestedLoopJoinPage {
-                        returned,
-                        done: true,
-                    });
+            while state.left_index < state.left_count {
+                let left = &left_rows[state.left_index];
+                while state.right_index < state.right_count {
+                    let right = &right_rows[state.right_index];
+                    state.right_index += 1;
+                    if let Some(joined) = rows_compatible_and_merge(left, right) {
+                        out[returned] = joined;
+                        returned += 1;
+                        if returned == out.len() {
+                            return Ok(Q42RangeNestedLoopJoinPage {
+                                returned,
+                                done: false,
+                            });
+                        }
+                    }
                 }
+                state.left_index += 1;
+                state.right_index = 0;
+            }
+            if state.left_count > 0 && state.right_active {
+                state.left_index = 0;
+                state.right_index = 0;
+                let probe_seed = if state.left_count == 1 {
+                    &left_rows[0]
+                } else {
+                    &BindingRow::default()
+                };
                 let page = execute_range_volume_set_triple_page_into(
                     volumes,
-                    plan.left.subject,
-                    plan.left.predicate,
-                    plan.left.object,
+                    plan.right.subject,
+                    plan.right.predicate,
+                    plan.right.object,
                     None,
                     ctx,
-                    &BindingRow::default(),
-                    state.left_scan,
+                    probe_seed,
+                    state.right_scan,
                     compressed,
                     decoded,
                     quin_scratch,
-                    left_rows,
+                    right_rows,
                 )?;
-                state.left_count = page.returned;
-                state.left_index = 0;
-                state.left_scan = page.next_cursor.unwrap_or_default();
-                state.left_exhausted = page.next_cursor.is_none();
-                state.right_active = false;
-                if state.left_count == 0 {
-                    if state.left_exhausted {
-                        return Ok(Q42RangeNestedLoopJoinPage {
-                            returned,
-                            done: true,
-                        });
-                    }
-                    continue;
+                state.right_count = page.returned;
+                state.right_scan = page.next_cursor.unwrap_or_default();
+                state.right_active = page.next_cursor.is_some();
+                if state.right_count == 0 {
+                    state.left_index = state.left_count;
                 }
+                continue;
             }
-            let input = left_rows[state.left_index];
+            if state.left_exhausted {
+                state.left_count = 0;
+                state.right_count = 0;
+                return Ok(Q42RangeNestedLoopJoinPage {
+                    returned,
+                    done: true,
+                });
+            }
             let page = execute_range_volume_set_triple_page_into(
                 volumes,
-                plan.right.subject,
-                plan.right.predicate,
-                plan.right.object,
+                plan.left.subject,
+                plan.left.predicate,
+                plan.left.object,
                 None,
                 ctx,
-                &input,
-                if state.right_active {
-                    state.right_scan
-                } else {
-                    Q42RangeVolumeSetSparqlCursor::default()
-                },
+                &BindingRow::default(),
+                state.left_scan,
                 compressed,
                 decoded,
                 quin_scratch,
-                right_rows,
+                left_rows,
             )?;
-            out[returned..returned + page.returned].copy_from_slice(&right_rows[..page.returned]);
-            returned += page.returned;
-            match page.next_cursor {
-                Some(next) => {
-                    state.right_scan = next;
-                    state.right_active = true;
-                }
-                None => {
-                    state.left_index += 1;
-                    state.right_scan = Q42RangeVolumeSetSparqlCursor::default();
-                    state.right_active = false;
-                }
-            }
-            if returned + quin_scratch.len() > out.len() {
-                return Ok(Q42RangeNestedLoopJoinPage {
-                    returned,
-                    done: false,
-                });
-            }
+            state.left_count = page.returned;
+            state.left_scan = page.next_cursor.unwrap_or_default();
+            state.left_exhausted = page.next_cursor.is_none();
+            state.right_scan = Q42RangeVolumeSetSparqlCursor::default();
+            state.right_count = 0;
+            state.right_index = 0;
+            state.right_active = state.left_count > 0;
+            state.left_index = state.left_count;
         }
     }
 
@@ -798,12 +825,44 @@ fn bind_var(row: &mut BindingRow, term: u64, value: u64, ctx: &SparqlQueryContex
 }
 
 /// Query executor
+#[derive(Clone, Copy)]
+enum ExecutorIndex<'a> {
+    Owned(&'a QuinIndex),
+    Borrowed(&'a QuinIndexRef<'a>),
+}
+
+impl<'a> ExecutorIndex<'a> {
+    #[inline]
+    fn rows_by_subject(self, s: u64) -> &'a [usize] {
+        match self {
+            Self::Owned(i) => i.rows_by_subject(s),
+            Self::Borrowed(i) => i.rows_by_subject(s),
+        }
+    }
+
+    #[inline]
+    fn rows_by_predicate(self, p: u64) -> &'a [usize] {
+        match self {
+            Self::Owned(i) => i.rows_by_predicate(p),
+            Self::Borrowed(i) => i.rows_by_predicate(p),
+        }
+    }
+
+    #[inline]
+    fn rows_by_object(self, o: u64) -> &'a [usize] {
+        match self {
+            Self::Owned(i) => i.rows_by_object(o),
+            Self::Borrowed(i) => i.rows_by_object(o),
+        }
+    }
+}
+
 pub struct QueryExecutor<'a> {
     pub quins: &'a [NQuin],
-    /// Optional text resolver for literal-text functions (`geof:*`, …). `None`
-    /// on the plain slice path; supplied when a lexicon / query-literal table is
-    /// available so extension functions can recover geometry/string text.
+    /// Optional text resolver for literal-text functions (`geof:*`, …).
     resolver: Option<crate::sparql_ast::TextResolver<'a>>,
+    /// Optional CSR + FxHash inverted index accelerating scans and DESCRIBE.
+    index: Option<ExecutorIndex<'a>>,
 }
 
 impl<'a> QueryExecutor<'a> {
@@ -812,6 +871,25 @@ impl<'a> QueryExecutor<'a> {
         Self {
             quins,
             resolver: None,
+            index: None,
+        }
+    }
+
+    /// Executor over an in-memory Quin slice accelerated by an owned [`QuinIndex`].
+    pub fn with_index(quins: &'a [NQuin], index: &'a QuinIndex) -> Self {
+        Self {
+            quins,
+            resolver: None,
+            index: Some(ExecutorIndex::Owned(index)),
+        }
+    }
+
+    /// Executor backed by a zero-copy borrowed [`QuinIndexRef`].
+    pub fn with_index_ref(index: &'a QuinIndexRef<'a>) -> Self {
+        Self {
+            quins: index.quins(),
+            resolver: None,
+            index: Some(ExecutorIndex::Borrowed(index)),
         }
     }
 
@@ -823,6 +901,20 @@ impl<'a> QueryExecutor<'a> {
         Self {
             quins,
             resolver: Some(resolver),
+            index: None,
+        }
+    }
+
+    /// Executor with both text resolver and [`QuinIndex`].
+    pub fn with_resolver_and_index(
+        quins: &'a [NQuin],
+        resolver: crate::sparql_ast::TextResolver<'a>,
+        index: &'a QuinIndex,
+    ) -> Self {
+        Self {
+            quins,
+            resolver: Some(resolver),
+            index: Some(ExecutorIndex::Owned(index)),
         }
     }
 
@@ -950,19 +1042,19 @@ impl<'a> QueryExecutor<'a> {
             Vec::new()
         };
 
+        let mut seen_resources: HashSet<u64, FxBuildHasher> = HashSet::default();
         let mut resources: Vec<u64> = Vec::new();
-        let add = |r: u64, resources: &mut Vec<u64>| {
-            if !resources.contains(&r) {
+        let mut add = |r: u64| {
+            if seen_resources.insert(r) {
                 resources.push(r);
             }
         };
 
         if describe.var_count == 0 {
-            // DESCRIBE * — every value bound in the WHERE solutions.
             for sol in &solutions {
                 for var in 0..ctx.variable_count as VariableId {
                     if let Some(v) = sol.get(var) {
-                        add(v, &mut resources);
+                        add(v);
                     }
                 }
             }
@@ -973,20 +1065,35 @@ impl<'a> QueryExecutor<'a> {
                     Some(var) => {
                         for sol in &solutions {
                             if let Some(v) = sol.get(var) {
-                                add(v, &mut resources);
+                                add(v);
                             }
                         }
                     }
-                    None => add(term, &mut resources),
+                    None => add(term),
                 }
             }
         }
 
-        let mut seen = std::collections::HashSet::new();
+        let mut seen: HashSet<(u64, u64, u64), FxBuildHasher> = HashSet::default();
         let mut out = Vec::new();
-        for &r in &resources {
+        if let Some(idx) = self.index {
+            for &r in &resources {
+                for &qi in idx.rows_by_subject(r) {
+                    let q = self.quins[qi];
+                    if seen.insert((q.subject, q.predicate, q.object)) {
+                        let mut row = BindingRow::new();
+                        row.set(0, q.subject);
+                        row.set(1, q.predicate);
+                        row.set(2, q.object);
+                        out.push(row);
+                    }
+                }
+            }
+        } else {
             for q in self.quins {
-                if q.subject == r && seen.insert((q.subject, q.predicate, q.object)) {
+                if seen_resources.contains(&q.subject)
+                    && seen.insert((q.subject, q.predicate, q.object))
+                {
                     let mut row = BindingRow::new();
                     row.set(0, q.subject);
                     row.set(1, q.predicate);
@@ -1009,6 +1116,18 @@ impl<'a> QueryExecutor<'a> {
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
     ) -> Result<bool, String> {
+        self.execute_operator_capped(op_id, plan, ctx, row, results, None)
+    }
+
+    fn execute_operator_capped(
+        &self,
+        op_id: OperatorId,
+        plan: &ExecutionPlan,
+        ctx: &SparqlQueryContext,
+        row: &mut BindingRow,
+        results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
+    ) -> Result<bool, String> {
         let operator = plan
             .operators
             .get(op_id as usize)
@@ -1016,42 +1135,44 @@ impl<'a> QueryExecutor<'a> {
 
         match operator.operator_type {
             PhysicalOperatorType::SubjectScan { subject } => {
-                self.execute_subject_scan(subject, ctx, row, results)
+                self.execute_subject_scan(subject, ctx, row, results, row_cap)
             }
             PhysicalOperatorType::PredicateScan { predicate } => {
-                self.execute_predicate_scan(predicate, ctx, row, results)
+                self.execute_predicate_scan(predicate, ctx, row, results, row_cap)
             }
             PhysicalOperatorType::ObjectScan { object } => {
-                self.execute_object_scan(object, ctx, row, results)
+                self.execute_object_scan(object, ctx, row, results, row_cap)
             }
             PhysicalOperatorType::TripleScan {
                 subject,
                 predicate,
                 object,
-            } => self.execute_triple_scan(subject, predicate, object, ctx, row, results),
+            } => self.execute_triple_scan(subject, predicate, object, ctx, row, results, row_cap),
             PhysicalOperatorType::HashJoin {
                 left,
                 right,
                 join_var,
-            } => self.execute_hash_join(left, right, join_var, plan, ctx, row, results),
+            } => self.execute_hash_join(left, right, join_var, plan, ctx, row, results, row_cap),
             PhysicalOperatorType::NestedLoopJoin {
                 left,
                 right,
                 join_var,
-            } => self.execute_nested_loop_join(left, right, join_var, plan, ctx, row, results),
+            } => self.execute_nested_loop_join(
+                left, right, join_var, plan, ctx, row, results, row_cap,
+            ),
             PhysicalOperatorType::Filter { input, expression } => {
-                self.execute_filter(input, expression, plan, ctx, row, results)
+                self.execute_filter(input, expression, plan, ctx, row, results, row_cap)
             }
             PhysicalOperatorType::Bind {
                 input,
                 var,
                 expression,
-            } => self.execute_bind(input, var, expression, plan, ctx, row, results),
+            } => self.execute_bind(input, var, expression, plan, ctx, row, results, row_cap),
             PhysicalOperatorType::Project {
                 input,
                 vars,
                 var_count,
-            } => self.execute_project(input, vars, var_count, plan, ctx, row, results),
+            } => self.execute_project(input, vars, var_count, plan, ctx, row, results, row_cap),
             PhysicalOperatorType::Limit {
                 input,
                 limit,
@@ -1144,72 +1265,139 @@ impl<'a> QueryExecutor<'a> {
         }
     }
 
-    /// Scan quins by subject term; bind remaining pattern variables.
+    #[inline]
+    fn cap_reached(results: &[BindingRow], start_len: usize, row_cap: Option<usize>) -> bool {
+        row_cap.is_some_and(|cap| results.len() - start_len >= cap)
+    }
+
+    #[inline]
+    fn effective_bound(term: u64, ctx: &SparqlQueryContext, row: &BindingRow) -> Option<u64> {
+        match term_is_var(term, ctx) {
+            Some(v) => row.get(v),
+            None => Some(term),
+        }
+    }
+
+    /// Scan quins by subject term (index-accelerated when `QuinIndex` is attached).
     fn execute_subject_scan(
         &self,
         subject: u64,
         _ctx: &SparqlQueryContext,
         _row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
-        // Scan all quins matching the subject
-        for quin in self.quins {
-            if quin.subject == subject {
-                // Bind the subject if it's a variable
-                // For now, just add the quin to results
+        let start_len = results.len();
+        if let Some(idx) = self.index {
+            for &qi in idx.rows_by_subject(subject) {
+                if Self::cap_reached(results, start_len, row_cap) {
+                    break;
+                }
+                let quin = self.quins[qi];
                 let mut new_row = BindingRow::new();
                 new_row.slots[0] = Some(quin.subject);
                 new_row.slots[1] = Some(quin.predicate);
                 new_row.slots[2] = Some(quin.object);
                 results.push(new_row);
             }
+        } else {
+            for quin in self.quins {
+                if quin.subject == subject {
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break;
+                    }
+                    let mut new_row = BindingRow::new();
+                    new_row.slots[0] = Some(quin.subject);
+                    new_row.slots[1] = Some(quin.predicate);
+                    new_row.slots[2] = Some(quin.object);
+                    results.push(new_row);
+                }
+            }
         }
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
-    /// Scan quins by predicate term; bind remaining pattern
-    /// variables.
+    /// Scan quins by predicate term (index-accelerated when `QuinIndex` is attached).
     fn execute_predicate_scan(
         &self,
         predicate: u64,
         _ctx: &SparqlQueryContext,
         _row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
-        for quin in self.quins {
-            if quin.predicate == predicate {
+        let start_len = results.len();
+        if let Some(idx) = self.index {
+            for &qi in idx.rows_by_predicate(predicate) {
+                if Self::cap_reached(results, start_len, row_cap) {
+                    break;
+                }
+                let quin = self.quins[qi];
                 let mut new_row = BindingRow::new();
                 new_row.slots[0] = Some(quin.subject);
                 new_row.slots[1] = Some(quin.predicate);
                 new_row.slots[2] = Some(quin.object);
                 results.push(new_row);
             }
+        } else {
+            for quin in self.quins {
+                if quin.predicate == predicate {
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break;
+                    }
+                    let mut new_row = BindingRow::new();
+                    new_row.slots[0] = Some(quin.subject);
+                    new_row.slots[1] = Some(quin.predicate);
+                    new_row.slots[2] = Some(quin.object);
+                    results.push(new_row);
+                }
+            }
         }
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
-    /// Scan quins by object term; bind remaining pattern variables.
+    /// Scan quins by object term (index-accelerated when `QuinIndex` is attached).
     fn execute_object_scan(
         &self,
         object: u64,
         _ctx: &SparqlQueryContext,
         _row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
-        for quin in self.quins {
-            if quin.object == object {
+        let start_len = results.len();
+        if let Some(idx) = self.index {
+            for &qi in idx.rows_by_object(object) {
+                if Self::cap_reached(results, start_len, row_cap) {
+                    break;
+                }
+                let quin = self.quins[qi];
                 let mut new_row = BindingRow::new();
                 new_row.slots[0] = Some(quin.subject);
                 new_row.slots[1] = Some(quin.predicate);
                 new_row.slots[2] = Some(quin.object);
                 results.push(new_row);
             }
+        } else {
+            for quin in self.quins {
+                if quin.object == object {
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break;
+                    }
+                    let mut new_row = BindingRow::new();
+                    new_row.slots[0] = Some(quin.subject);
+                    new_row.slots[1] = Some(quin.predicate);
+                    new_row.slots[2] = Some(quin.object);
+                    results.push(new_row);
+                }
+            }
         }
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
-    /// Full triple-pattern scan — match s/p/o constants, bind
-    /// variables, honour context constraints.
+    /// Full triple-pattern scan picking the most selective CSR column when indexed,
+    /// honouring `row_cap` pushdown for `LIMIT`/`OFFSET`.
+    #[allow(clippy::too_many_arguments)]
     fn execute_triple_scan(
         &self,
         subject: u64,
@@ -1218,25 +1406,74 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
+        let start_len = results.len();
+        if let Some(idx) = self.index {
+            let mut best: Option<&[usize]> = None;
+            if let Some(s) = Self::effective_bound(subject, ctx, row) {
+                best = Some(idx.rows_by_subject(s));
+            }
+            if let Some(p) = Self::effective_bound(predicate, ctx, row) {
+                let rows = idx.rows_by_predicate(p);
+                if best.is_none_or(|b| rows.len() < b.len()) {
+                    best = Some(rows);
+                }
+            }
+            if let Some(o) = Self::effective_bound(object, ctx, row) {
+                let rows = idx.rows_by_object(o);
+                if best.is_none_or(|b| rows.len() < b.len()) {
+                    best = Some(rows);
+                }
+            }
+            if let Some(candidates) = best {
+                for &qi in candidates {
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break;
+                    }
+                    let quin = &self.quins[qi];
+                    let mut candidate = *row;
+                    if !bind_var(&mut candidate, subject, quin.subject, ctx)
+                        || !bind_var(&mut candidate, predicate, quin.predicate, ctx)
+                        || !bind_var(&mut candidate, object, quin.object, ctx)
+                    {
+                        continue;
+                    }
+                    results.push(candidate);
+                }
+                return Ok(results.len() > start_len);
+            }
+        }
         for quin in self.quins {
+            if Self::cap_reached(results, start_len, row_cap) {
+                break;
+            }
             let mut candidate = *row;
-            if !bind_var(&mut candidate, subject, quin.subject, ctx) {
-                continue;
-            }
-            if !bind_var(&mut candidate, predicate, quin.predicate, ctx) {
-                continue;
-            }
-            if !bind_var(&mut candidate, object, quin.object, ctx) {
+            if !bind_var(&mut candidate, subject, quin.subject, ctx)
+                || !bind_var(&mut candidate, predicate, quin.predicate, ctx)
+                || !bind_var(&mut candidate, object, quin.object, ctx)
+            {
                 continue;
             }
             results.push(candidate);
         }
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
-    /// RDF-Star triple scan — resolve embedded-triple virtual ids
-    /// via the lexicon before binding.
+    /// Build a one-shot `FxHashMap<virtual_id, [s, p, o]>` (preserving first-match semantics).
+    fn build_star_component_map(&self) -> FxHashMap<u64, [u64; 3]> {
+        let mut map: FxHashMap<u64, [u64; 3]> =
+            FxHashMap::with_capacity_and_hasher(self.quins.len(), FxBuildHasher::default());
+        for quin in self.quins {
+            let vid = generate_embedded_triple_id(quin.subject, quin.predicate, quin.object);
+            map.entry(vid)
+                .or_insert([quin.subject, quin.predicate, quin.object]);
+        }
+        map
+    }
+
+    /// RDF-Star triple scan using a lazy one-shot `FxHashMap` (O(N), eliminating O(N²)).
+    #[allow(clippy::too_many_arguments)]
     fn execute_star_triple_scan(
         &self,
         inner_subject: u64,
@@ -1248,6 +1485,7 @@ impl<'a> QueryExecutor<'a> {
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
     ) -> Result<bool, String> {
+        let mut star_map: Option<FxHashMap<u64, [u64; 3]>> = None;
         for quin in self.quins {
             if !is_virtual_id(quin.subject) {
                 continue;
@@ -1265,7 +1503,8 @@ impl<'a> QueryExecutor<'a> {
                 term_is_var(inner_predicate, ctx),
                 term_is_var(inner_object, ctx),
             ) {
-                if let Some(components) = self.lookup_star_components(quin.subject) {
+                let map = star_map.get_or_insert_with(|| self.build_star_component_map());
+                if let Some(&components) = map.get(&quin.subject) {
                     candidate.set(s, components[0]);
                     candidate.set(p, components[1]);
                     candidate.set(o, components[2]);
@@ -1300,20 +1539,9 @@ impl<'a> QueryExecutor<'a> {
         Ok(!results.is_empty())
     }
 
-    /// Look up the [s,p,o] components of an embedded-triple virtual
-    /// id in the Q42 lexicon.
-    fn lookup_star_components(&self, virtual_id: u64) -> Option<[u64; 3]> {
-        for quin in self.quins {
-            let candidate = generate_embedded_triple_id(quin.subject, quin.predicate, quin.object);
-            if candidate == virtual_id {
-                return Some([quin.subject, quin.predicate, quin.object]);
-            }
-        }
-        None
-    }
-
-    /// Hash join on shared variable slots — build side hashed, probe
-    /// side streamed.
+    /// True open-addressed FxHash join built on the smaller input side (`O(|L| + |R|)` expected),
+    /// handling unbound join keys explicitly and honouring `row_cap` pushdown.
+    #[allow(clippy::too_many_arguments)]
     fn execute_hash_join(
         &self,
         left: OperatorId,
@@ -1323,83 +1551,95 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         _row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
+        let start_len = results.len();
         let mut left_results = Vec::new();
         let mut left_row = BindingRow::new();
         self.execute_operator(left, plan, ctx, &mut left_row, &mut left_results)?;
+        if left_results.is_empty() {
+            return Ok(false);
+        }
 
         let mut right_results = Vec::new();
         let mut right_row = BindingRow::new();
         self.execute_operator(right, plan, ctx, &mut right_row, &mut right_results)?;
+        if right_results.is_empty() {
+            return Ok(false);
+        }
 
-        // Zero-allocation Merge Join (O(N log N) + O(M log M))
-        left_results
-            .sort_unstable_by(|a, b| a.slots[join_var as usize].cmp(&b.slots[join_var as usize]));
-        right_results
-            .sort_unstable_by(|a, b| a.slots[join_var as usize].cmp(&b.slots[join_var as usize]));
+        let (build, probe) = if left_results.len() <= right_results.len() {
+            (&left_results, &right_results)
+        } else {
+            (&right_results, &left_results)
+        };
+        let jv = join_var as usize;
+        let cap = (build.len().saturating_mul(2)).max(16).next_power_of_two();
+        let mask = cap - 1;
+        let mut table = vec![u32::MAX; cap];
+        let mut build_unbound: Vec<u32> = Vec::new();
 
-        let mut i = 0;
-        let mut j = 0;
-
-        while i < left_results.len() && j < right_results.len() {
-            let left_val = left_results[i].slots[join_var as usize];
-            let right_val = right_results[j].slots[join_var as usize];
-
-            // If join_var is None on either side, it conceptually matches anything.
-            // However, in BGP joins, join variables are practically always bound.
-            // If they are unbound, we fall back to nested loop for those specific rows (not implemented here,
-            // assume BGP variables are bound).
-            if left_val < right_val {
-                i += 1;
-            } else if left_val > right_val {
-                j += 1;
+        for (idx, b_row) in build.iter().enumerate() {
+            if let Some(key) = b_row.slots[jv] {
+                let mut b = fx_hash_u64(key) & mask;
+                while table[b] != u32::MAX {
+                    b = (b + 1) & mask;
+                }
+                table[b] = idx as u32;
             } else {
-                let mut left_end = i + 1;
-                while left_end < left_results.len()
-                    && left_results[left_end].slots[join_var as usize] == left_val
-                {
-                    left_end += 1;
-                }
-
-                let mut right_end = j + 1;
-                while right_end < right_results.len()
-                    && right_results[right_end].slots[join_var as usize] == right_val
-                {
-                    right_end += 1;
-                }
-
-                for l in &left_results[i..left_end] {
-                    for r in &right_results[j..right_end] {
-                        let mut compatible = true;
-                        for k in 0..MAX_BINDINGS {
-                            if let (Some(a), Some(b)) = (l.slots[k], r.slots[k]) {
-                                if a != b {
-                                    compatible = false;
-                                    break;
-                                }
-                            }
-                        }
-
-                        if compatible {
-                            let mut joined = BindingRow::new();
-                            for k in 0..MAX_BINDINGS {
-                                joined.slots[k] = l.slots[k].or(r.slots[k]);
-                            }
-                            results.push(joined);
-                        }
-                    }
-                }
-
-                i = left_end;
-                j = right_end;
+                build_unbound.push(idx as u32);
             }
         }
 
-        Ok(!results.is_empty())
+        let emit = |a: &BindingRow, b: &BindingRow, out: &mut Vec<BindingRow>| {
+            for k in 0..MAX_BINDINGS {
+                if let (Some(x), Some(y)) = (a.slots[k], b.slots[k]) {
+                    if x != y {
+                        return;
+                    }
+                }
+            }
+            let mut joined = BindingRow::new();
+            for k in 0..MAX_BINDINGS {
+                joined.slots[k] = a.slots[k].or(b.slots[k]);
+            }
+            out.push(joined);
+        };
+
+        'probe: for p_row in probe {
+            if let Some(key) = p_row.slots[jv] {
+                let mut b = fx_hash_u64(key) & mask;
+                while table[b] != u32::MAX {
+                    let b_row = &build[table[b] as usize];
+                    if b_row.slots[jv] == Some(key) {
+                        emit(b_row, p_row, results);
+                        if Self::cap_reached(results, start_len, row_cap) {
+                            break 'probe;
+                        }
+                    }
+                    b = (b + 1) & mask;
+                }
+                for &ui in &build_unbound {
+                    emit(&build[ui as usize], p_row, results);
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break 'probe;
+                    }
+                }
+            } else {
+                for b_row in build {
+                    emit(b_row, p_row, results);
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break 'probe;
+                    }
+                }
+            }
+        }
+
+        Ok(results.len() > start_len)
     }
 
-    /// Nested-loop join — for each left row, re-execute the right
-    /// operand under its bindings (supports range-page resume).
+    /// Nested-loop join — compatible cross-product with `row_cap` pushdown.
+    #[allow(clippy::too_many_arguments)]
     fn execute_nested_loop_join(
         &self,
         left: OperatorId,
@@ -1409,17 +1649,24 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         _row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
+        let start_len = results.len();
         let mut left_results = Vec::new();
         let mut left_row = BindingRow::new();
         self.execute_operator(left, plan, ctx, &mut left_row, &mut left_results)?;
+        if left_results.is_empty() {
+            return Ok(false);
+        }
 
         let mut right_results = Vec::new();
         let mut right_row = BindingRow::new();
         self.execute_operator(right, plan, ctx, &mut right_row, &mut right_results)?;
+        if right_results.is_empty() {
+            return Ok(false);
+        }
 
-        // Full Cross-Product with Compatibility Check
-        for l in &left_results {
+        'outer: for l in &left_results {
             for r in &right_results {
                 let mut compatible = true;
                 for i in 0..MAX_BINDINGS {
@@ -1437,14 +1684,18 @@ impl<'a> QueryExecutor<'a> {
                         joined.slots[i] = l.slots[i].or(r.slots[i]);
                     }
                     results.push(joined);
+                    if Self::cap_reached(results, start_len, row_cap) {
+                        break 'outer;
+                    }
                 }
             }
         }
 
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
-    /// FILTER — evaluate the expression per row, keep passing rows.
+    /// FILTER — evaluate the expression per row, stopping early when `row_cap` is hit.
+    #[allow(clippy::too_many_arguments)]
     fn execute_filter(
         &self,
         input: OperatorId,
@@ -1453,20 +1704,22 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
+        let start_len = results.len();
         let mut input_results = Vec::new();
         self.execute_operator(input, plan, ctx, row, &mut input_results)?;
 
-        // Filter results based on expression evaluation. `eval_filter_bool`
-        // handles FILTER (NOT) EXISTS in boolean position and delegates pure
-        // value expressions to the expression evaluator.
         for input_row in input_results {
+            if Self::cap_reached(results, start_len, row_cap) {
+                break;
+            }
             if self.eval_filter_bool(expression, ctx, &input_row)? {
                 results.push(input_row);
             }
         }
 
-        Ok(!results.is_empty())
+        Ok(results.len() > start_len)
     }
 
     /// True iff the expression subtree contains an `EXISTS`/`NOT EXISTS` node
@@ -1553,8 +1806,8 @@ impl<'a> QueryExecutor<'a> {
         }
     }
 
-    /// BIND — evaluate the expression and assign it to the target
-    /// variable slot in each row.
+    /// BIND — evaluate the expression and assign it to the target variable slot in each row.
+    #[allow(clippy::too_many_arguments)]
     fn execute_bind(
         &self,
         input: OperatorId,
@@ -1564,17 +1817,12 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
         let mut input_results = Vec::new();
-        self.execute_operator(input, plan, ctx, row, &mut input_results)?;
+        self.execute_operator_capped(input, plan, ctx, row, &mut input_results, row_cap)?;
 
         for mut input_row in input_results {
-            // SPARQL 1.1 Extend: bind `var` to the value of the expression,
-            // keeping every row. If the expression raises an error (e.g. a
-            // not-yet-implemented string-producing builtin, or a type error),
-            // the variable is simply left UNBOUND rather than failing the whole
-            // query. Value-producing results (numeric / term / boolean /
-            // already-interned string) map to the row's u64 slot.
             match ExpressionEvaluator::evaluate_with_resolver(
                 expression,
                 ctx,
@@ -1588,10 +1836,9 @@ impl<'a> QueryExecutor<'a> {
                     input_row.set(var, b as u64);
                 }
                 Ok(EvalResult::Float(f)) => {
-                    // BIND of a real value: store the IEEE-754 bit pattern in the u64 slot.
                     input_row.set(var, f.to_bits());
                 }
-                Err(_) => { /* expression error → leave `var` unbound */ }
+                Err(_) => {}
             }
             results.push(input_row);
         }
@@ -1599,7 +1846,8 @@ impl<'a> QueryExecutor<'a> {
         Ok(!results.is_empty())
     }
 
-    /// PROJECT — keep only the listed variable slots in each row.
+    /// PROJECT — keep only the listed variable slots in each row, forwarding `row_cap`.
+    #[allow(clippy::too_many_arguments)]
     fn execute_project(
         &self,
         input: OperatorId,
@@ -1609,15 +1857,10 @@ impl<'a> QueryExecutor<'a> {
         ctx: &SparqlQueryContext,
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
+        row_cap: Option<usize>,
     ) -> Result<bool, String> {
-        // Project each solution onto the selected variables only, dropping every
-        // other binding. This is required for correctness — a downstream DISTINCT
-        // must dedup on the *projected* columns, not on the full WHERE row (two
-        // solutions identical in ?a but differing in an unselected ?b are one
-        // DISTINCT ?a result). Variables keep their own slot ids (the serialiser
-        // reads by variable id from the SELECT list).
         let mut input_results = Vec::new();
-        self.execute_operator(input, plan, ctx, row, &mut input_results)?;
+        self.execute_operator_capped(input, plan, ctx, row, &mut input_results, row_cap)?;
         for in_row in input_results {
             let mut projected = BindingRow::new();
             for &v in vars.iter().take(var_count as usize) {
@@ -1630,7 +1873,7 @@ impl<'a> QueryExecutor<'a> {
         Ok(!results.is_empty())
     }
 
-    /// LIMIT/OFFSET — truncate the result set.
+    /// LIMIT/OFFSET — push `offset + limit` cap down into non-blocking upstream operators.
     fn execute_limit(
         &self,
         input: OperatorId,
@@ -1641,15 +1884,18 @@ impl<'a> QueryExecutor<'a> {
         row: &mut BindingRow,
         results: &mut Vec<BindingRow>,
     ) -> Result<bool, String> {
-        let mut all_results = Vec::new();
-        self.execute_operator(input, plan, ctx, row, &mut all_results)?;
-
-        // Apply offset and limit
         let start = offset as usize;
-        let end = if limit == u64::MAX {
-            all_results.len()
+        let row_cap = if limit == u64::MAX {
+            None
         } else {
-            (start + limit as usize).min(all_results.len())
+            Some(start.saturating_add(limit as usize))
+        };
+        let mut all_results = Vec::new();
+        self.execute_operator_capped(input, plan, ctx, row, &mut all_results, row_cap)?;
+
+        let end = match row_cap {
+            None => all_results.len(),
+            Some(cap) => cap.min(all_results.len()),
         };
 
         if start < all_results.len() {
@@ -1970,7 +2216,7 @@ impl<'a> QueryExecutor<'a> {
         match path {
             crate::sparql_ast::Path::Predicate(pred) => {
                 // Simple predicate - same as triple scan
-                self.execute_triple_scan(subject, *pred, object, ctx, row, results)
+                self.execute_triple_scan(subject, *pred, object, ctx, row, results, None)
             }
             crate::sparql_ast::Path::Inverse(inner_id) => {
                 // Inverse - swap subject and object
@@ -2099,9 +2345,10 @@ impl<'a> QueryExecutor<'a> {
         // graph (distinct non-default context), evaluate the inner pattern within
         // it, and bind ?g to that graph IRI on each resulting solution.
         if let Some(graph_var) = term_is_var(graph_var_or_id, ctx) {
+            let mut seen_ctx: HashSet<u64, FxBuildHasher> = HashSet::default();
             let mut contexts: Vec<u64> = Vec::new();
             for q in self.quins {
-                if q.context != 0 && !contexts.contains(&q.context) {
+                if q.context != 0 && seen_ctx.insert(q.context) {
                     contexts.push(q.context);
                 }
             }
@@ -2115,9 +2362,8 @@ impl<'a> QueryExecutor<'a> {
                 let temp_executor = QueryExecutor {
                     quins: &graph_quins,
                     resolver: self.resolver,
+                    index: None,
                 };
-                // Seed the inner evaluation with ?g pre-bound so a join on ?g is
-                // consistent; stamp it on every produced row as well.
                 let mut seed = *row;
                 seed.set(graph_var, gctx);
                 let mut local = Vec::new();
@@ -2132,24 +2378,17 @@ impl<'a> QueryExecutor<'a> {
             return Ok(matched);
         }
 
-        // GRAPH <iri> { … } — a specific named graph.
         let graph_id = graph_var_or_id;
-
-        // Filter quins by graph context
         let graph_quins = crate::query_engine::filter_by_context(self.quins, graph_id);
-
         if graph_quins.is_empty() {
             return Ok(false);
         }
 
-        // Create a temporary executor with graph-filtered quins, propagating the
-        // text resolver so nested GRAPH/geo functions still resolve.
         let temp_executor = QueryExecutor {
             quins: &graph_quins,
             resolver: self.resolver,
+            index: None,
         };
-
-        // Execute inner pattern with graph-filtered quins
         temp_executor.execute_operator(inner, plan, ctx, row, results)
     }
 
@@ -2534,5 +2773,428 @@ mod tests {
         .unwrap();
         assert_eq!(page.returned, 1);
         assert_eq!(out[0].slots[0], Some(right.subject));
+    }
+
+    #[test]
+    fn indexed_executor_hash_join_star_describe_and_limit_pushdown() {
+        let p_type = 1001u64;
+        let p_link = 1002u64;
+        let p_score = 1003u64;
+        let p_note = 1004u64;
+        let mut quins = Vec::new();
+        for i in 0..200u64 {
+            let s = 10_000 + i;
+            let o = 20_000 + i;
+            let mut q1 = NQuin {
+                subject: s,
+                predicate: p_link,
+                object: o,
+                context: 0,
+                metadata: 0,
+                parity: 0,
+            };
+            q1.recalculate_parity();
+            quins.push(q1);
+            if i < 40 {
+                let mut q2 = NQuin {
+                    subject: o,
+                    predicate: p_score,
+                    object: i * 10,
+                    context: 0,
+                    metadata: 0,
+                    parity: 0,
+                };
+                q2.recalculate_parity();
+                quins.push(q2);
+            }
+            let mut q3 = NQuin {
+                subject: s,
+                predicate: p_type,
+                object: 999,
+                context: 0,
+                metadata: 0,
+                parity: 0,
+            };
+            q3.recalculate_parity();
+            quins.push(q3);
+        }
+        // Add RDF-Star annotations referencing the first 32 links.
+        for i in 0..32u64 {
+            let vid = generate_embedded_triple_id(10_000 + i, p_link, 20_000 + i);
+            let mut qs = NQuin {
+                subject: vid,
+                predicate: p_note,
+                object: 500 + i,
+                context: 0,
+                metadata: 0,
+                parity: 0,
+            };
+            qs.recalculate_parity();
+            quins.push(qs);
+        }
+
+        let owned_idx = QuinIndex::from_slice(&quins);
+        let borrowed_idx = QuinIndexRef::from_slice(&quins);
+        let ex_plain = QueryExecutor::new(&quins);
+        let ex_owned = QueryExecutor::with_index(&quins, &owned_idx);
+        let ex_ref = QueryExecutor::with_index_ref(&borrowed_idx);
+
+        // 1. Asymmetric HashJoin (?s p_link ?o) ⋈ (?o p_score ?v) on var 1 (?o).
+        let mut ctx = SparqlQueryContext::new();
+        ctx.variable_count = 3;
+        let mut plan = ExecutionPlan::new();
+        let l = plan
+            .add_operator(
+                PhysicalOperatorType::TripleScan {
+                    subject: 0,
+                    predicate: p_link,
+                    object: 1,
+                },
+                0,
+            )
+            .unwrap();
+        let r = plan
+            .add_operator(
+                PhysicalOperatorType::TripleScan {
+                    subject: 1,
+                    predicate: p_score,
+                    object: 2,
+                },
+                0,
+            )
+            .unwrap();
+        let hj = plan
+            .add_operator(
+                PhysicalOperatorType::HashJoin {
+                    left: l,
+                    right: r,
+                    join_var: 1,
+                },
+                0,
+            )
+            .unwrap();
+        plan.root_operator = hj;
+        let mut r_plain = ex_plain.execute(&plan, &ctx).unwrap();
+        let mut r_owned = ex_owned.execute(&plan, &ctx).unwrap();
+        let mut r_ref = ex_ref.execute(&plan, &ctx).unwrap();
+        r_plain.sort_unstable();
+        r_owned.sort_unstable();
+        r_ref.sort_unstable();
+        assert_eq!(r_plain.len(), 40);
+        assert_eq!(r_owned, r_plain);
+        assert_eq!(r_ref, r_plain);
+
+        // 2. LIMIT/OFFSET pushdown over Project(TripleScan).
+        let mut lim_plan = ExecutionPlan::new();
+        let scan = lim_plan
+            .add_operator(
+                PhysicalOperatorType::TripleScan {
+                    subject: 0,
+                    predicate: p_link,
+                    object: 1,
+                },
+                0,
+            )
+            .unwrap();
+        let mut vars = [0u8; MAX_VARIABLES];
+        vars[0] = 0;
+        let proj = lim_plan
+            .add_operator(
+                PhysicalOperatorType::Project {
+                    input: scan,
+                    vars,
+                    var_count: 1,
+                },
+                0,
+            )
+            .unwrap();
+        lim_plan.root_operator = lim_plan
+            .add_operator(
+                PhysicalOperatorType::Limit {
+                    input: proj,
+                    limit: 5,
+                    offset: 10,
+                },
+                0,
+            )
+            .unwrap();
+        let lim_rows = ex_ref.execute(&lim_plan, &ctx).unwrap();
+        assert_eq!(lim_rows.len(), 5);
+        assert_eq!(lim_rows[0].slots[0], Some(10_010));
+        assert_eq!(lim_rows[4].slots[0], Some(10_014));
+
+        // 3. RDF-Star all-var inner triple scan uses one-shot FxHashMap.
+        let mut s_ctx = SparqlQueryContext::new();
+        s_ctx.variable_count = 4;
+        let mut s_plan = ExecutionPlan::new();
+        s_plan.root_operator = s_plan
+            .add_operator(
+                PhysicalOperatorType::StarTripleScan {
+                    inner_subject: 0,
+                    inner_predicate: 1,
+                    inner_object: 2,
+                    outer_predicate: p_note,
+                    outer_object: 3,
+                },
+                0,
+            )
+            .unwrap();
+        let star_rows = ex_owned.execute(&s_plan, &s_ctx).unwrap();
+        assert_eq!(star_rows.len(), 32);
+
+        // 4. DESCRIBE uses FxHashSet + index subject lookup (O(R + output)).
+        let mut describe = DescribeQuery {
+            vars_or_ids: [0u64; MAX_VARIABLES],
+            var_count: 3,
+            root_pattern: None,
+        };
+        describe.vars_or_ids[0] = 10_005;
+        describe.vars_or_ids[1] = 10_006;
+        describe.vars_or_ids[2] = 10_005; // duplicate collapsed via FxHashSet
+        let d_plain = ex_plain.execute_describe(&ExecutionPlan::new(), &ctx, &describe).unwrap();
+        let d_idx = ex_ref.execute_describe(&ExecutionPlan::new(), &ctx, &describe).unwrap();
+        assert_eq!(d_plain.len(), 4);
+        assert_eq!(d_idx, d_plain);
+
+        // 5. HashJoin handles unbound join_var rows cleanly without dropping matches.
+        let mut u_left = NQuin {
+            subject: 1,
+            predicate: p_link,
+            object: 777,
+            context: 0,
+            metadata: 0,
+            parity: 0,
+        };
+        u_left.recalculate_parity();
+        let mut u_right = NQuin {
+            subject: 777,
+            predicate: p_score,
+            object: 888,
+            context: 0,
+            metadata: 0,
+            parity: 0,
+        };
+        u_right.recalculate_parity();
+        let u_quins = [u_left, u_right];
+        let mut u_ctx = SparqlQueryContext::new();
+        u_ctx.variable_count = 4; // var 3 is unbound in both sides
+        let mut u_plan = ExecutionPlan::new();
+        let ul = u_plan
+            .add_operator(
+                PhysicalOperatorType::TripleScan {
+                    subject: 0,
+                    predicate: p_link,
+                    object: 1,
+                },
+                0,
+            )
+            .unwrap();
+        let ur = u_plan
+            .add_operator(
+                PhysicalOperatorType::TripleScan {
+                    subject: 1,
+                    predicate: p_score,
+                    object: 2,
+                },
+                0,
+            )
+            .unwrap();
+        u_plan.root_operator = u_plan
+            .add_operator(
+                PhysicalOperatorType::HashJoin {
+                    left: ul,
+                    right: ur,
+                    join_var: 3, // unbound on both sides!
+                },
+                0,
+            )
+            .unwrap();
+        let u_rows = QueryExecutor::new(&u_quins).execute(&u_plan, &u_ctx).unwrap();
+        assert_eq!(u_rows.len(), 1);
+        assert_eq!(u_rows[0].slots[1], Some(777));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    struct CountingRangeSource {
+        inner: crate::q42_volume::LocalFileRangeSource,
+        reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    impl crate::q42_volume::Q42RangeSource for CountingRangeSource {
+        fn length(&self) -> std::io::Result<u64> {
+            self.inner.length()
+        }
+
+        fn read_range_into(
+            &self,
+            range: crate::q42_volume::Q42ByteRange,
+            out: &mut [u8],
+        ) -> std::io::Result<()> {
+            self.reads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.read_range_into(range, out)
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn range_block_nested_join_beats_single_row_rescan_and_matches_hash_join() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("block-join.q42");
+        let p_left = 200u64;
+        let p_right = 400u64;
+        let mut left_block = Vec::new();
+        let mut right_block = Vec::new();
+        for i in 0..48u64 {
+            left_block.push(NQuin {
+                subject: 1_000 + i,
+                predicate: p_left,
+                object: 5_000 + i,
+                context: 0,
+                metadata: 0,
+                parity: 0,
+            });
+            right_block.push(NQuin {
+                subject: 5_000 + i,
+                predicate: p_right,
+                object: 9_000 + i,
+                context: 0,
+                metadata: 0,
+                parity: 0,
+            });
+        }
+        crate::q42_volume::write_unified_volume(
+            &path,
+            &std::collections::HashMap::new(),
+            &[(5_000, 5_047), (9_000, 9_047)],
+            &[left_block, right_block],
+        )
+        .unwrap();
+
+        let mut ctx = SparqlQueryContext::new();
+        ctx.variable_count = 3; // ?s=0, ?mid=1, ?end=2
+        let plan = Q42RangeNestedLoopJoinPlan {
+            left: Q42RangeTriplePattern {
+                subject: 0,
+                predicate: p_left,
+                object: 1,
+            },
+            right: Q42RangeTriplePattern {
+                subject: 1,
+                predicate: p_right,
+                object: 2,
+            },
+        };
+
+        let run_block = |batch: usize| -> (Vec<BindingRow>, usize) {
+            let reads = Arc::new(AtomicUsize::new(0));
+            let src = CountingRangeSource {
+                inner: crate::q42_volume::LocalFileRangeSource::open(&path).unwrap(),
+                reads: Arc::clone(&reads),
+            };
+            let vol = crate::q42_volume::Q42RangeVolume::open(src).unwrap();
+            let mut compressed = [0u8; crate::q42_volume::MAX_COMPRESSED_SUPERBLOCK_SIZE];
+            let mut decoded = [0u8; crate::q42_volume::SUPERBLOCK_SIZE];
+            let mut qbuf = vec![NQuin::default(); batch];
+            let mut lrows = vec![BindingRow::default(); batch];
+            let mut rrows = vec![BindingRow::default(); batch];
+            let mut out = vec![BindingRow::default(); batch.max(64)];
+            let mut state = Q42RangeNestedLoopJoinState::default();
+            let mut collected = Vec::new();
+            loop {
+                let page = execute_range_nested_loop_join_page_into(
+                    &vol,
+                    plan,
+                    &ctx,
+                    &mut state,
+                    &mut compressed,
+                    &mut decoded,
+                    &mut qbuf,
+                    &mut lrows,
+                    &mut rrows,
+                    &mut out,
+                )
+                .unwrap();
+                collected.extend_from_slice(&out[..page.returned]);
+                if page.done {
+                    break;
+                }
+            }
+            collected.sort_unstable();
+            (collected, reads.load(Ordering::Relaxed))
+        };
+
+        let (rows_single, reads_single) = run_block(1);
+        let (rows_block, reads_block) = run_block(64);
+        assert_eq!(rows_block.len(), 48);
+        assert_eq!(rows_block, rows_single);
+        assert!(
+            reads_block * 10 < reads_single,
+            "block-nested join must avoid per-left-row right-volume rescans: block={reads_block}, single={reads_single}"
+        );
+
+        // Verify parity with range_hash_join.
+        let reads_hj = Arc::new(AtomicUsize::new(0));
+        let src_hj = CountingRangeSource {
+            inner: crate::q42_volume::LocalFileRangeSource::open(&path).unwrap(),
+            reads: Arc::clone(&reads_hj),
+        };
+        let vol_hj = crate::q42_volume::Q42RangeVolume::open(src_hj).unwrap();
+        let hj_plan = crate::sparql_library::range_hash_join::Q42RangeHashJoinPlan {
+            left: plan.left,
+            right: plan.right,
+            join_var: 1,
+            projection: [0; MAX_VARIABLES],
+            projection_count: 0,
+            filters: [0; 8],
+            filter_count: 0,
+            limit: u64::MAX,
+            offset: 0,
+        };
+        let mut table =
+            vec![crate::sparql_library::range_hash_join::Q42RangeHashJoinSlot::default(); 128];
+        let mut compressed = [0u8; crate::q42_volume::MAX_COMPRESSED_SUPERBLOCK_SIZE];
+        let mut decoded = [0u8; crate::q42_volume::SUPERBLOCK_SIZE];
+        let mut qbuf = vec![NQuin::default(); 64];
+        let mut probe_rows = vec![BindingRow::default(); 64];
+        let mut join_out = vec![BindingRow::default(); 64];
+        let mut out = vec![BindingRow::default(); 64];
+        let mut state = crate::sparql_library::range_hash_join::Q42RangeHashJoinState::default();
+        let mut hj_rows = Vec::new();
+        loop {
+            let page =
+                crate::sparql_library::range_hash_join::execute_range_hash_join_page_into(
+                    &vol_hj,
+                    hj_plan,
+                    &ctx,
+                    &mut state,
+                    &mut table,
+                    &mut compressed,
+                    &mut decoded,
+                    &mut qbuf,
+                    &mut probe_rows,
+                    &mut join_out,
+                    &mut out,
+                )
+                .unwrap();
+            hj_rows.extend_from_slice(&out[..page.returned]);
+            if page.done {
+                break;
+            }
+        }
+        hj_rows.sort_unstable();
+        let reads_hj_count = reads_hj.load(Ordering::Relaxed);
+        eprintln!(
+            "range_join read_range_into counts: single={reads_single}, block={reads_block}, hash={reads_hj_count}"
+        );
+        assert_eq!(hj_rows, rows_block);
+        assert!(
+            reads_hj_count * 10 < reads_single,
+            "range hash join must avoid per-left-row right-volume rescans: hash={reads_hj_count}, single={reads_single}"
+        );
     }
 }
