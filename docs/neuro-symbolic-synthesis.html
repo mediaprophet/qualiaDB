@@ -501,16 +501,20 @@
                                     <span id="moisture-coupling-label" class="font-mono text-cyan-300">coat IOR 1.333</span>
                                 </div>
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-400">Pore Darkening (Lekner-Dorf)</span>
-                                    <span id="pore-darkening-val" class="font-mono text-amber-300">0.64×</span>
+                                    <span class="text-slate-400">Porosity / Rel. Humidity</span>
+                                    <span id="preset-env-val" class="font-mono text-slate-200">φ 0.35 · RH 0.55</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-400">Pore Darkening (<code>aura_lowering.rs</code>)</span>
+                                    <span id="pore-darkening-val" class="font-mono text-amber-300">0.87×</span>
                                 </div>
                                 <div class="flex items-center justify-between">
                                     <span class="text-slate-400">Evaporative Cooling Flux</span>
-                                    <span id="evap-cooling-val" class="font-mono text-violet-300">214 W·m⁻²</span>
+                                    <span id="evap-cooling-val" class="font-mono text-violet-300">98 W·m⁻²</span>
                                 </div>
                                 <div class="flex items-center justify-between">
-                                    <span class="text-slate-400">AgX Gamut / Hemi Refl.</span>
-                                    <span id="shacl-albedo-gate" class="font-mono text-emerald-300">PASS (≤ 0.848)</span>
+                                    <span class="text-slate-400">Diffuse Albedo Ceiling</span>
+                                    <span id="shacl-albedo-gate" class="font-mono text-emerald-300">PASS (≤ 0.90)</span>
                                 </div>
                             </div>
                         </div>
@@ -595,7 +599,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="text-sm font-semibold text-white">Canonical Emitted <code>aura</code> Block + W3C PROV / DC Headers</h3>
-                            <p class="text-xs text-slate-400">Live deterministic serialization validated against SHACL ceiling (<code>≤ 0.85</code> diffuse albedo guard).</p>
+                            <p class="text-xs text-slate-400">Live deterministic serialization validated against Track 2/5 diffuse albedo ceiling (<code>max_diffuse_albedo = 0.90</code>; measured Track 2 BRDF sweep max hemi reflectance <code>0.8480</code>).</p>
                         </div>
                         <button type="button" id="copy-aura-btn" class="ns-btn" style="padding:0.35rem 0.75rem;font-size:0.74rem;">
                             <i class="fas fa-copy"></i> <span>Copy Block</span>
@@ -654,10 +658,10 @@
                         </tr>
                         <tr>
                             <td class="font-semibold text-white whitespace-nowrap">Track 2<br><span class="text-xs text-slate-400 font-normal">Conservation &amp; Membrane</span></td>
-                            <td class="text-slate-300">3-stage <code>ShEx → N3Logic → SHACL</code>/PROV gate, BRDF reciprocity, thermal equilibrium, `.hmc` Shadow-Boundary Membrane fuzzing</td>
+                            <td class="text-slate-300">3-stage <code>ShEx → N3Logic → SHACL</code>/PROV gate, BRDF reciprocity, thermal equilibrium, <code>.hmc</code> Shadow-Boundary Membrane fuzzing</td>
                             <td class="font-mono text-xs text-emerald-200">
                                 BRDF reciprocity err: <code>2.78e-17</code><br>
-                                Max hemi refl: <code>0.8480</code> · <code>27</code> rogue albedos caught<br>
+                                Max hemi refl: <code>0.8480</code> (ceiling <code>max_diffuse_albedo = 0.90</code>) · <code>27</code> rogue albedos caught<br>
                                 Thermal eq: <code>185</code> steps (<code>9.91e-5 K/s</code>)<br>
                                 Membrane: <code>128/128</code> probes blocked (<code>0</code> escapes)<br>
                                 Gate checks: <code>9/9</code> · <code>EGraphArena</code> ≤ <code>1.5 MiB</code>
@@ -1146,7 +1150,7 @@
                 <div class="ns-kpi-card"><div class="text-xs text-slate-400">Live-Range Overlaps</div><div class="ns-kpi-val text-emerald-300">0</div><div class="text-xs text-slate-400">Verified across B0–B5</div></div>
             `;
             document.getElementById('viz-honesty-note').innerHTML =
-                'Honest label: Buffer labels above illustrate a 5-barrier interference graph whose total unaliased sum is exactly <code>55,296 B</code> and peak aliased footprint is exactly <code>16,384 B</code> (<code>70.4%</code> reduction, <code>0</code> overlaps), matching the verified <code>NS-WP2</code> measurement from <code>etalon</code> <code>5c77ca21</code>.';
+                'Honest label: Buffer labels above illustrate a 5-barrier interference graph totaling <code>55,296 B</code> unaliased and <code>16,384 B</code> aliased (<code>70.4%</code> reduction, <code>0</code> overlaps). The authoritative <code>55,296 B → 16,384 B</code> benchmark comes from <code>synth-audit</code> Track 1 (<code>track1_sol.rs</code>, 8-slab / 4-barrier-epoch synthetic stress fixture); <code>etalon 5c77ca21</code> landed the <code>etalon-forge</code> SLM aliasing pass verified against it.';
         }
 
         function drawAdjointVgpr() {
@@ -1331,7 +1335,7 @@
                 <div class="ns-kpi-card"><div class="text-xs text-slate-400">FD Parity Gate</div><div class="ns-kpi-val text-violet-300">≤ 1e-12</div><div class="text-xs text-slate-400">thermal-10 + in_grads</div></div>
             `;
             document.getElementById('viz-honesty-note').innerHTML =
-                'Honest label: Endpoints <code>1 seg = 120 VGPRs (2 waves/SIMD)</code> and <code>5 seg = 37 VGPRs (6 waves/SIMD, spills=false)</code> are verified <code>0.0.41.8</code> measurements from <code>etalon</code> <code>e085861f</code>. Wave occupancy uses the exact integer formula from <code>register_checkpoint.rs</code>; intermediate segment counts (2–4, 6–7) are an interactive client-side model.';
+                'Honest label: Endpoints <code>1 seg = 120 VGPRs (2 waves/SIMD)</code> and <code>5 seg = 37 VGPRs (6 waves/SIMD, spills=false)</code> are verified <code>0.0.41.8</code> measurements from <code>etalon e085861f</code> on <code>thermal-10 + in_grads</code> (note: <code>synth-audit</code> Track 1 <code>track1_sol.rs</code> uses a simplified <code>96 → 37</code> VGPR fixture with the same <code>2 → 6</code> waves/SIMD). Wave occupancy uses the exact integer formula from <code>register_checkpoint.rs</code>; intermediate segment counts (2–4, 6–7) are an interactive client-side model.';
         }
 
         function renderViz() {
@@ -1416,6 +1420,8 @@
                 prompt: 'warmer, wetter basalt',
                 selector: '?surface a geo:Basalt ; spatial:distance_to(env:WaterSurface) ?d',
                 where: '?d < 0.45',
+                porosity: 0.35,
+                relative_humidity: 0.55,
                 values: { albedo: 0.18, roughness: 0.34, moisture: 0.68, ior: 1.52, temperature_k: 316 },
                 target: { albedo: 0.16, roughness: 0.28, moisture: 0.74, ior: 1.54, temperature_k: 322 },
                 tint: [0.58, 0.54, 0.50]
@@ -1425,6 +1431,8 @@
                 prompt: 'frosted low-roughness glass',
                 selector: '?pane a mat:SilicaGlass ; mat:thickness_m ?t',
                 where: '?t >= 0.004',
+                porosity: 0.02,
+                relative_humidity: 0.40,
                 values: { albedo: 0.76, roughness: 0.14, moisture: 0.12, ior: 1.50, temperature_k: 286 },
                 target: { albedo: 0.80, roughness: 0.10, moisture: 0.08, ior: 1.52, temperature_k: 284 },
                 tint: [0.76, 0.90, 0.98]
@@ -1434,6 +1442,8 @@
                 prompt: 'dry matte limestone',
                 selector: '?stone a geo:Limestone ; env:solar_exposure ?s',
                 where: '?s > 0.35',
+                porosity: 0.45,
+                relative_humidity: 0.25,
                 values: { albedo: 0.68, roughness: 0.86, moisture: 0.04, ior: 1.48, temperature_k: 304 },
                 target: { albedo: 0.72, roughness: 0.90, moisture: 0.02, ior: 1.46, temperature_k: 308 },
                 tint: [0.89, 0.85, 0.75]
@@ -1443,6 +1453,8 @@
                 prompt: 'cool rain-slicked slate',
                 selector: '?roof a arch:SlateTile ; env:precipitation_mm_h ?p',
                 where: '?p > 2.0',
+                porosity: 0.20,
+                relative_humidity: 0.85,
                 values: { albedo: 0.22, roughness: 0.20, moisture: 0.88, ior: 1.58, temperature_k: 281 },
                 target: { albedo: 0.19, roughness: 0.15, moisture: 0.94, ior: 1.60, temperature_k: 279 },
                 tint: [0.54, 0.64, 0.76]
@@ -1480,9 +1492,9 @@
             ctx.fillStyle = '#070b14';
             ctx.fillRect(0, 0, W, H);
 
-            // Lekner-Dorf style pore darkening + dielectric water film
-            const poreFactor = 1.0 - 0.53 * s.moisture;
-            const effAlbedo = Math.min(0.848, s.albedo) * poreFactor;
+            // Exact aura_lowering.rs:175 pore darkening formula
+            const poreFactor = Math.min(1.0, Math.max(0.25, 1.0 - 0.55 * preset.porosity * s.moisture));
+            const effAlbedo = Math.min(0.90, s.albedo) * poreFactor;
             const f0 = Math.pow((s.ior - 1.0) / (s.ior + 1.0), 2);
             const effRough = Math.max(0.02, s.roughness * (1.0 - 0.45 * s.moisture));
             const warmBias = (s.temperature_k - 295) / 125;
@@ -1579,18 +1591,21 @@
             document.getElementById('val-ior').textContent = s.ior.toFixed(2);
             document.getElementById('val-temp').textContent = `${Math.round(s.temperature_k)} K`;
 
-            // 4-way moisture coupling metrics matching aura_lowering.rs constants
-            const poreFactor = 1.0 - 0.53 * s.moisture;
+            // Exact 4-way moisture coupling formulas from crates/vibe/src/spatial_styling/aura_lowering.rs:175,188-189
+            const porosity = preset.porosity;
+            const relativeHumidity = preset.relative_humidity;
+            const poreFactor = Math.min(1.0, Math.max(0.25, 1.0 - 0.55 * porosity * s.moisture));
             const coatIor = s.moisture > 0.01 ? 1.333 : s.ior;
-            const evapW = (320.0 * s.moisture * Math.max(0.15, (s.temperature_k - 250) / 100)).toFixed(0);
+            const evapW = (s.moisture * Math.max(0.0, 1.0 - relativeHumidity) * 320.0).toFixed(0);
             document.getElementById('intent-target-label').textContent = preset.label;
             document.getElementById('moisture-coupling-label').textContent = s.moisture > 0.01 ? `coat IOR ${coatIor.toFixed(3)}` : 'dry substrate';
+            document.getElementById('preset-env-val').textContent = `φ ${porosity.toFixed(2)} · RH ${relativeHumidity.toFixed(2)}`;
             document.getElementById('pore-darkening-val').textContent = `${poreFactor.toFixed(2)}×`;
             document.getElementById('evap-cooling-val').textContent = `${evapW} W·m⁻²`;
 
-            const albedoOk = s.albedo <= 0.85;
+            const albedoOk = s.albedo <= 0.90;
             const gateEl = document.getElementById('shacl-albedo-gate');
-            gateEl.textContent = albedoOk ? 'PASS (≤ 0.848)' : 'CLAMPED (SHACL 0.85)';
+            gateEl.textContent = albedoOk ? 'PASS (≤ 0.90)' : 'CLAMPED (max 0.90)';
             gateEl.className = albedoOk ? 'font-mono text-emerald-300' : 'font-mono text-amber-300';
 
             document.getElementById('live-edit-count').textContent = String(liveEdits);
@@ -1626,7 +1641,7 @@
 
             drawPbrSwatch(s, preset);
 
-            const clampedAlb = Math.min(0.848, s.albedo);
+            const clampedAlb = Math.min(0.90, s.albedo);
             const speedTag = speedMode === 'tier12'
                 ? 'Speed1LiveUniform (Tier 1/2 · 0 PSO hitches)'
                 : 'Speed2SealedCompaction (Tier 4 async · fallback active)';
@@ -1643,16 +1658,17 @@
 # prov:wasAttributedTo  "did:qualia:author:natural-person"
 # prov:wasDerivedFrom   <urn:qualia:intent:${preset.label}>
 # dispatch_tier:        ${speedTag}
-# color_pipeline:       ACEScg -> AgX (max drift 0.0216)
+# color_pipeline:       ACEScg -> AgX (max drift 0.0216; Track 2 max hemi refl 0.8480)
+# env_defaults:         porosity=${porosity.toFixed(2)} relative_humidity=${relativeHumidity.toFixed(2)}
 
 select [ ${preset.selector} ]
   where { ${preset.where} }
 apply aura {
-  surface.albedo        = ${clampedAlb.toFixed(3)};   # SHACL <= 0.850${albedoOk ? '' : ' (clamped from ' + s.albedo.toFixed(3) + ')'}
+  surface.albedo        = ${clampedAlb.toFixed(3)};   # max_diffuse_albedo = 0.900${albedoOk ? '' : ' (clamped from ' + s.albedo.toFixed(3) + ')'}
   surface.roughness     = ${s.roughness.toFixed(3)};   # GGX microfacet
-  surface.moisture      = ${s.moisture.toFixed(3)};   # Lekner-Dorf ${poreFactor.toFixed(2)}x | IOR ${coatIor.toFixed(3)}
+  surface.moisture      = ${s.moisture.toFixed(3)};   # pore darkening ${poreFactor.toFixed(2)}x | coat IOR ${coatIor.toFixed(3)}
   surface.ior           = ${s.ior.toFixed(3)};   # Sellmeier/Cauchy anchor
-  surface.temperature_k = ${s.temperature_k.toFixed(1)};   # K | evap ${evapW} W*m^-2
+  surface.temperature_k = ${s.temperature_k.toFixed(1)};   # K | evap ${evapW} W*m^-2 (RH ${relativeHumidity.toFixed(2)})
 }`;
             document.getElementById('aura-code-output').textContent = block;
             updateSha256(block);
