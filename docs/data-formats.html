@@ -18,6 +18,20 @@
         .layer-pill { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.25rem 0.7rem; border-radius: 9999px; }
         .spec-table th, .spec-table td { padding: 0.75rem 1rem; text-align: left; vertical-align: top; }
         .spec-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: #67e8f9; background: rgba(255, 255, 255, 0.03); }
+        .insp-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.25rem; align-items: start; }
+        .insp-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.42rem 0.75rem; border-radius: 10px; font-size: 0.74rem; font-weight: 600; font-family: 'JetBrains Mono', 'Fira Code', monospace; border: 1px solid rgba(148,163,184,0.22); background: rgba(15,23,42,0.75); color: #e2e8f0; cursor: pointer; transition: 0.15s ease; }
+        .insp-btn:hover { border-color: rgba(34,211,238,0.55); background: rgba(14,116,144,0.22); color: #fff; }
+        .insp-btn.active { border-color: rgba(52,211,153,0.65); background: rgba(16,185,129,0.2); color: #a7f3d0; }
+        .insp-btn.warn { border-color: rgba(244,63,94,0.5); background: rgba(244,63,94,0.16); color: #fda4af; }
+        .insp-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; padding: 0.2rem 0.58rem; border-radius: 999px; }
+        .ib-ok { background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+        .ib-bad { background: rgba(244,63,94,0.16); color: #fda4af; border: 1px solid rgba(244,63,94,0.45); }
+        .ib-info { background: rgba(34,211,238,0.15); color: #67e8f9; border: 1px solid rgba(34,211,238,0.38); }
+        .ib-warn { background: rgba(245,158,11,0.16); color: #fde68a; border: 1px solid rgba(245,158,11,0.42); }
+        .hex-drop { border: 1.5px dashed rgba(34,211,238,0.4); border-radius: 14px; padding: 0.85rem; background: rgba(4,9,18,0.72); text-align: center; cursor: pointer; }
+        .hex-input { width: 100%; min-height: 92px; padding: 0.7rem; border-radius: 12px; background: rgba(3,6,12,0.92); color: #67e8f9; border: 1px solid rgba(148,163,184,0.22); font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.72rem; resize: vertical; box-sizing: border-box; }
+        @media (max-width: 1024px) { .insp-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .spec-table th, .spec-table td { padding: 0.5rem 0.6rem; font-size: 0.72rem; } }
     </style>
 </head>
 <body class="bg-zinc-950 text-zinc-200 min-h-screen">
@@ -85,6 +99,74 @@ qualia-cli q42 verify ./data/example.q42 --level full
 qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./data/example.q42</code></pre>
         </div>
 
+        <!-- LIVE CLIENT-SIDE BINARY FORMAT & MAGIC INSPECTOR -->
+        <section class="glass-strong rounded-3xl p-8 mb-12 border border-emerald-500/30" id="live-format-inspector">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <div class="flex flex-wrap gap-2 mb-2">
+                        <span class="insp-badge ib-info">Interactive Client-Side</span>
+                        <span class="insp-badge ib-ok">Zero Upload · Local Bytes Only</span>
+                        <span class="insp-badge ib-warn">Verified 0.0.41.8</span>
+                    </div>
+                    <h2 class="text-2xl font-semibold text-white">Live Binary Format &amp; Magic Inspector</h2>
+                    <p class="text-sm text-white/65 mt-1">
+                        Sniff container headers locally in your browser via <code>BigInt</code> — checks magic bytes, version, 64-byte page alignment (<code>QAP_ENTRY_ALIGN = 64</code>), <code>HOLO 0x0306</code> sections, and 48-byte <code>NQuin</code> 5-field XOR parity.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 mb-4" id="insp-samples">
+                <button type="button" class="insp-btn active" data-sample="q42">.q42 v4 (Q42\0 + NQuin)</button>
+                <button type="button" class="insp-btn" data-sample="10d">.10d v2 (10d\0 + HOLO 0x0306)</button>
+                <button type="button" class="insp-btn" data-sample="hmc">.hmc v1 (QBDL)</button>
+                <button type="button" class="insp-btn" data-sample="p64">.p64 v4 (p64\0)</button>
+                <button type="button" class="insp-btn" data-sample="qap">.qap v1 (QAP\0)</button>
+                <button type="button" class="insp-btn" data-sample="qar">.qar v1 (QAR\0)</button>
+                <button type="button" class="insp-btn" data-sample="vbc">.vbc (VBC1)</button>
+                <button type="button" class="insp-btn warn" id="btn-insp-tamper"><i class="fas fa-bolt"></i> Flip 1 Bit (Tamper Test)</button>
+            </div>
+
+            <div class="insp-grid">
+                <div class="space-y-4">
+                    <label class="hex-drop block" for="insp-file" id="insp-drop-zone">
+                        <input type="file" id="insp-file" style="display:none;">
+                        <div class="text-cyan-300 text-sm font-semibold"><i class="fas fa-file-arrow-up mr-2"></i>Upload local binary file (reads first 64 KiB locally)</div>
+                        <div class="text-xs text-slate-400 mt-1" id="insp-file-label">or drop a .q42 / .10d / .hmc / .p64 / .qap / .qar / .vbc file here</div>
+                    </label>
+                    <div>
+                        <div class="flex justify-between items-center text-xs text-slate-300 mb-1.5">
+                            <span>Hex Bytes (spaces, commas &amp; <code>0x</code> stripped automatically)</span>
+                            <div class="flex items-center gap-2">
+                                <label for="insp-quin-off">NQuin offset:</label>
+                                <input id="insp-quin-off" type="number" min="0" value="256" step="1" style="width:76px;padding:0.15rem 0.35rem;border-radius:6px;background:rgba(3,6,12,0.92);color:#67e8f9;border:1px solid rgba(148,163,184,0.28);font-family:monospace;font-size:0.72rem;">
+                            </div>
+                        </div>
+                        <textarea id="insp-hex" class="hex-input" spellcheck="false" aria-label="Hex bytes input"></textarea>
+                        <div class="flex flex-wrap gap-2 mt-2">
+                            <button type="button" class="insp-btn" id="btn-insp-parse"><i class="fas fa-magnifying-glass"></i> Parse Hex</button>
+                            <button type="button" class="insp-btn" id="btn-insp-clear">Clear</button>
+                            <span id="insp-error" class="text-xs text-rose-400 font-mono"></span>
+                        </div>
+                    </div>
+                    <pre id="insp-hexdump" class="text-xs" style="margin:0;color:#94a3b8;max-height:175px;"></pre>
+                </div>
+
+                <div class="glass-subtle rounded-2xl p-5 space-y-4">
+                    <div class="flex flex-wrap items-center gap-2" id="insp-badges"></div>
+                    <div class="overflow-x-auto rounded-xl border border-white/10">
+                        <table class="spec-table w-full text-xs" id="insp-header-table"></table>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <strong class="text-xs text-emerald-300 font-mono">48-Byte NQuin 5-Field XOR Parity (BigInt)</strong>
+                            <span id="insp-parity-badge" class="insp-badge ib-info">N/A</span>
+                        </div>
+                        <pre id="insp-parity-out" class="text-xs" style="margin:0;color:#cbd5e1;padding:0.7rem;"></pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- Layer 2: .q42 v4 Unified Volume Architecture -->
         <section class="glass-strong rounded-3xl p-8 mb-12" id="q42-v4-architecture">
             <div class="layer-pill bg-violet-500/15 text-violet-300 border border-violet-500/30 mb-4">
@@ -106,7 +188,7 @@ qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./
                     </span>
                 </div>
                 <p class="text-sm text-white/70 mb-4">
-                    Every semantic statement in QualiaDB is lowered into a cache-line-friendly 48-byte <code class="text-cyan-200">NQuin</code> consisting of six little-endian <code class="text-cyan-200">u64</code> words. The sixth word stores the <strong>canonical 5-field XOR parity</strong> over all five semantic and operational words (<code class="text-emerald-300">subject ^ predicate ^ object ^ context ^ metadata</code>), ensuring that bit-flips in routing lanes, Lamport logical clocks, or modality payloads are detected alongside core quad terms.
+                    Every semantic statement in QualiaDB is lowered into a cache-line-friendly 48-byte <code class="text-cyan-200">NQuin</code> consisting of six little-endian <code class="text-cyan-200">u64</code> words. The sixth word stores the <strong>canonical 5-field XOR parity</strong> over all five semantic and operational words (<code class="text-emerald-300">subject ^ predicate ^ object ^ context ^ metadata</code>), ensuring that bit-flips in routing lanes, Lamport logical clocks, or modality parcels are detected alongside core quad terms.
                 </p>
                 <div class="overflow-x-auto rounded-xl border border-white/10">
                     <table class="spec-table w-full text-sm">
@@ -134,7 +216,7 @@ qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./
                             <tr>
                                 <td class="font-mono text-xs text-cyan-300">16..24</td>
                                 <td class="font-mono font-semibold text-white">object</td>
-                                <td class="font-mono text-xs">[63] did:q42 ptr · [60..62] type tag · [0..59] payload</td>
+                                <td class="font-mono text-xs">[63] did:q42 ptr · [60..62] type tag · [0..59] parcel</td>
                                 <td>60-bit lexicon token (<code class="text-xs">0b000</code>), inline <code class="text-xs">xsd:integer</code> (<code class="text-xs">0b001</code>), <code class="text-xs">xsd:decimal × 10⁶</code> (<code class="text-xs">0b010</code>), or <code class="text-xs">xsd:boolean</code> (<code class="text-xs">0b011</code>).</td>
                             </tr>
                             <tr>
@@ -146,7 +228,7 @@ qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./
                             <tr>
                                 <td class="font-mono text-xs text-cyan-300">32..40</td>
                                 <td class="font-mono font-semibold text-white">metadata</td>
-                                <td class="font-mono text-xs">[61..62] RoutingLane · [32..60] Lamport clock · [0..31] payload</td>
+                                <td class="font-mono text-xs">[61..62] RoutingLane · [32..60] Lamport clock · [0..31] parcel</td>
                                 <td>Routing lane (<code class="text-xs">00=Passthrough</code>, <code class="text-xs">01=Commons</code>, <code class="text-xs">10=Bilateral</code>, <code class="text-xs">11=Spatial</code>), 29-bit Lamport clock, and expiry/confidence weight.</td>
                             </tr>
                             <tr>
@@ -250,7 +332,7 @@ qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./
                     CBOR-LD 5-Element Tuple Stream
                 </h3>
                 <p class="text-white/70 text-sm mb-4">
-                    QualiaDB's native wire format (<code class="text-purple-300">cbor_compiler.rs</code>) encodes each statement as a compact <strong>5-element CBOR array</strong> <code class="text-purple-200">[subject, predicate, object, context, metadata_u64]</code>. Unlike 4-element quad streams, the 5th element preserves the full 64-bit <code class="text-purple-200">metadata</code> word (routing lane, 29-bit Lamport clock, and modality payload), and the stream parser advances an <strong>exact byte-length cursor</strong> so concatenated frames decode with zero heap allocation:
+                    QualiaDB's native wire format (<code class="text-purple-300">cbor_compiler.rs</code>) encodes each statement as a compact <strong>5-element CBOR array</strong> <code class="text-purple-200">[subject, predicate, object, context, metadata_u64]</code>. Unlike 4-element quad streams, the 5th element preserves the full 64-bit <code class="text-purple-200">metadata</code> word (routing lane, 29-bit Lamport clock, and modality parcel), and the stream parser advances an <strong>exact byte-length cursor</strong> so concatenated frames decode with zero heap allocation:
                 </p>
                 <pre class="text-xs mb-4"><code>// 5-element CBOR-LD tuple: [s, p, o, c, metadata_u64]
 // Major type 4 (array of length 5 = 0x85) followed by five u64/text items.
@@ -581,17 +663,332 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
 
     <footer class="border-t border-white/10 py-8">
         <div class="max-w-screen-2xl mx-auto px-8">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-4">
                 <div class="text-white/50 text-sm">
-                    QualiaDB v0.0.41 • Human-Centric Semantic Engine
+                    <div>QualiaDB v0.0.41 (0.0.41.8 updates) • Human-Centric Semantic Engine</div>
+                    <div class="text-xs mt-1">Copyright (c) 2026 Timothy Charles Holborn — <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" class="text-cyan-300 hover:underline">CC BY-NC-ND 4.0</a></div>
                 </div>
-                <div class="flex items-center gap-6 text-sm">
+                <div class="flex flex-wrap items-center gap-6 text-sm">
+                    <a href="characterized-place-synthesis.html" class="hover:text-white transition-colors">STEP / STEM-E Lab</a>
                     <a href="manuals/" class="hover:text-white transition-colors">Manuals</a>
                     <a href="read.html?doc=manuals/standards/q42-implementation-divergence.md" class="hover:text-white transition-colors">Standards</a>
+                    <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" class="hover:text-white transition-colors">WCTS-0001</a>
                     <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" class="hover:text-white transition-colors">GitHub</a>
                 </div>
             </div>
         </div>
     </footer>
+
+    <script>
+    (function () {
+        'use strict';
+
+        function writeU16LE(arr, off, v) { arr[off] = v & 0xff; arr[off + 1] = (v >>> 8) & 0xff; }
+        function writeU32LE(arr, off, v) { for (let i = 0; i < 4; i++) arr[off + i] = (v >>> (i * 8)) & 0xff; }
+        function writeU64LE(arr, off, bi) {
+            let x = BigInt.asUintN(64, bi);
+            for (let i = 0; i < 8; i++) { arr[off + i] = Number(x & 0xffn); x >>= 8n; }
+        }
+        function readU16LE(arr, off) { return (arr[off] | (arr[off + 1] << 8)) >>> 0; }
+        function readU32LE(arr, off) { return (arr[off] | (arr[off + 1] << 8) | (arr[off + 2] << 16) | (arr[off + 3] << 24)) >>> 0; }
+        function readU64LE(arr, off) {
+            let out = 0n;
+            for (let i = 7; i >= 0; i--) out = (out << 8n) | BigInt(arr[off + i]);
+            return out;
+        }
+        function hex64(bi) { return '0x' + (bi & 0xffffffffffffffffn).toString(16).padStart(16, '0'); }
+        function bytesToHex(arr) {
+            const parts = [];
+            for (let i = 0; i < arr.length; i++) parts.push(arr[i].toString(16).padStart(2, '0'));
+            return parts.join(' ');
+        }
+        function parseHexStrict(str) {
+            const cleaned = str.replace(/0x/gi, '').replace(/[\s,;:_-]+/g, '');
+            if (!cleaned.length) return { error: 'Empty hex input.' };
+            if (/[^0-9a-f]/i.test(cleaned)) return { error: 'Invalid non-hex character detected (fail-closed).' };
+            if (cleaned.length % 2 !== 0) return { error: 'Odd number of hex nibbles (fail-closed).' };
+            const out = new Uint8Array(cleaned.length / 2);
+            for (let i = 0; i < out.length; i++) out[i] = parseInt(cleaned.slice(i * 2, i * 2 + 2), 16);
+            return { bytes: out };
+        }
+        function setAscii(arr, off, s) { for (let i = 0; i < s.length; i++) arr[off + i] = s.charCodeAt(i); }
+
+        function buildSample(kind) {
+            if (kind === 'q42') {
+                const buf = new Uint8Array(320); // 256B header + 48B NQuin + 16B pad (64B aligned)
+                setAscii(buf, 0, 'Q42\0');
+                writeU16LE(buf, 4, 4); // Q42_VERSION_V4
+                writeU16LE(buf, 6, 0x0021); // FLAG_BLOCKS_LZ4 | FLAG_PERMISSIVE_COMMONS
+                writeU64LE(buf, 8, 256n); // lex_offset
+                writeU64LE(buf, 48, 256n); // data_offset
+                writeU64LE(buf, 56, 48n); // data_length
+                writeU64LE(buf, 64, 1n); // block_count
+                writeU32LE(buf, 72, 40960); // block_size
+                writeU32LE(buf, 76, 1); // quins_per_block
+                const s = 0x8123456789abcdefn;
+                const p = 0x00aabbccddeeff10n;
+                const o = (0b001n << 60n) | 42n;
+                const c = 0x0000112233445566n;
+                const m = (0b01n << 61n) | (128n << 32n) | 1000n;
+                const par = s ^ p ^ o ^ c ^ m;
+                writeU64LE(buf, 256, s);
+                writeU64LE(buf, 264, p);
+                writeU64LE(buf, 272, o);
+                writeU64LE(buf, 280, c);
+                writeU64LE(buf, 288, m);
+                writeU64LE(buf, 296, par);
+                return { bytes: buf, quinOff: 256 };
+            }
+            if (kind === '10d') {
+                const buf = new Uint8Array(128); // 64B header + 64B HOLO 0x0306 marker header
+                setAscii(buf, 0, '10d\0');
+                writeU16LE(buf, 4, 2); // HEADER_VERSION = 2
+                writeU16LE(buf, 6, 1); // FLAG_DEFAULT_DISPOSITION_REFUSE
+                for (let a = 0; a < 10; a++) buf[8 + a] = a + 1;
+                setAscii(buf, 64, 'HOLO');
+                writeU16LE(buf, 68, 0x0306); // FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE
+                writeU16LE(buf, 70, 2);
+                return { bytes: buf, quinOff: 0 };
+            }
+            if (kind === 'hmc') {
+                const buf = new Uint8Array(128);
+                setAscii(buf, 0, 'QBDL');
+                writeU16LE(buf, 4, 1); // BUNDLE_VERSION
+                writeU16LE(buf, 6, 0x0000); // 64-byte align
+                writeU32LE(buf, 8, 3); // entry_count
+                writeU64LE(buf, 12, 64n); // index_offset
+                writeU64LE(buf, 20, 64n); // index_length
+                writeU64LE(buf, 28, 128n); // total_length
+                return { bytes: buf, quinOff: 0 };
+            }
+            if (kind === 'p64') {
+                const buf = new Uint8Array(64);
+                setAscii(buf, 0, 'p64\0');
+                writeU16LE(buf, 4, 4); // P64_VERSION = 4
+                writeU16LE(buf, 6, 0x0001);
+                writeU32LE(buf, 8, 64);
+                writeU32LE(buf, 12, 128);
+                writeU32LE(buf, 36, 16); // tensor_count
+                writeU32LE(buf, 40, 4096); // page_size
+                return { bytes: buf, quinOff: 0 };
+            }
+            if (kind === 'qap') {
+                const buf = new Uint8Array(64);
+                setAscii(buf, 0, 'QAP\0');
+                writeU16LE(buf, 4, 1);
+                writeU16LE(buf, 6, 0x000f); // SIGNED_QECP | CBOR_LD | LIVE_VIBE | L0_L6
+                writeU32LE(buf, 8, 4); // entry_count
+                writeU64LE(buf, 12, 64n);
+                writeU64LE(buf, 20, 128n);
+                writeU64LE(buf, 28, 192n);
+                return { bytes: buf, quinOff: 0 };
+            }
+            if (kind === 'qar') {
+                const buf = new Uint8Array(64);
+                setAscii(buf, 0, 'QAR\0');
+                writeU16LE(buf, 4, 1);
+                writeU16LE(buf, 6, 0x0001); // SIGNED_QECP
+                writeU32LE(buf, 8, 7);
+                writeU64LE(buf, 12, 64n);
+                writeU64LE(buf, 20, 64n);
+                writeU64LE(buf, 28, 128n);
+                buf[40] = 0xa7; buf[41] = 0x42; buf[42] = 0xef; buf[43] = 0x19;
+                return { bytes: buf, quinOff: 0 };
+            }
+            const buf = new Uint8Array(16);
+            setAscii(buf, 0, 'VBC1');
+            writeU16LE(buf, 4, 1); // version
+            writeU16LE(buf, 6, 4); // top_locals
+            writeU16LE(buf, 8, 3); // const_count
+            writeU16LE(buf, 10, 1); // func_count
+            writeU16LE(buf, 12, 2); // code_len
+            buf[14] = 0x01; buf[15] = 0x00;
+            return { bytes: buf, quinOff: 0 };
+        }
+
+        function formatDump(bytes) {
+            const cap = Math.min(bytes.length, 128);
+            const lines = [];
+            for (let i = 0; i < cap; i += 16) {
+                const slice = bytes.slice(i, Math.min(cap, i + 16));
+                const hex = Array.from(slice).map(b => b.toString(16).padStart(2, '0')).join(' ').padEnd(47, ' ');
+                const asc = Array.from(slice).map(b => (b >= 32 && b < 127) ? String.fromCharCode(b) : '.').join('');
+                lines.push(`${i.toString(16).padStart(4, '0')}  ${hex}  |${asc}|`);
+            }
+            if (bytes.length > cap) lines.push(`... (${bytes.length - cap} more bytes read locally)`);
+            return lines.join('\n');
+        }
+
+        function inspectBytes(bytes) {
+            const errEl = document.getElementById('insp-error');
+            errEl.textContent = '';
+            document.getElementById('insp-hexdump').textContent = formatDump(bytes);
+
+            const m4 = bytes.length >= 4 ? String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) : '';
+            const mVis = bytes.length >= 4 ? Array.from(bytes.slice(0, 4)).map(b => (b >= 32 && b < 127) ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, '0')}`).join('') : '(too short)';
+            let formatName = 'Unknown / Unrecognized Magic';
+            let statusCls = 'ib-bad';
+            const rows = [
+                ['Magic (0..4)', mVis, bytes.length >= 4 ? Array.from(bytes.slice(0, 4)).map(b => '0x' + b.toString(16).padStart(2, '0')).join(' ') : '—'],
+                ['Inspected Length', `${bytes.length} bytes`, bytes.length % 64 === 0 ? '64-byte page aligned ✓' : `Remainder ${bytes.length % 64} B`],
+            ];
+            let hasHolo = false;
+            if (bytes.length >= 6) {
+                for (let i = 0; i <= bytes.length - 6; i++) {
+                    if (bytes[i] === 0x48 && bytes[i + 1] === 0x4f && bytes[i + 2] === 0x4c && bytes[i + 3] === 0x4f && readU16LE(bytes, i + 4) === 0x0306) {
+                        hasHolo = true; break;
+                    }
+                }
+            }
+
+            if (m4 === 'Q42\0' || m4 === 'Q42!') {
+                formatName = m4 === 'Q42\0' ? 'QualiaDB .q42 Volume (Canonical Q42\\0)' : 'QualiaDB .q42 Legacy Tag (Q42!)';
+                statusCls = m4 === 'Q42\0' ? 'ib-ok' : 'ib-warn';
+                if (bytes.length >= 8) rows.push(['Version', `v${readU16LE(bytes, 4)}`, `Flags: 0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 80) {
+                    rows.push(['data_offset / len', `${readU64LE(bytes, 48)} / ${readU64LE(bytes, 56)}`, `block_size=${readU32LE(bytes, 72)} B`]);
+                    const alignOk = (readU64LE(bytes, 48) % 64n) === 0n;
+                    rows.push(['64B Data Align', alignOk ? 'ALIGNED ✓' : 'UNALIGNED', 'cache-line boundary']);
+                }
+            } else if (m4 === '10d\0' || m4 === '10D\0') {
+                formatName = m4 === '10d\0' ? 'Container10D .10d (Canonical 10d\\0)' : 'Container10D .10d Variant (10D\\0)';
+                statusCls = m4 === '10d\0' ? 'ib-ok' : 'ib-warn';
+                if (bytes.length >= 8) rows.push(['Version / Flags', `v${readU16LE(bytes, 4)}`, `Flags: 0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')}`]);
+                rows.push(['HOLO 0x0306', hasHolo ? 'PRESENT ✓' : 'Absent in slice', 'FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE']);
+            } else if (m4 === 'QBDL' || m4 === 'HMC1') {
+                formatName = m4 === 'QBDL' ? 'Hypermedia Container .hmc (QBDL v1)' : 'HMC1 Merkle Stream Header';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 12) rows.push(['Version / Entries', `v${readU16LE(bytes, 4)}`, `entry_count = ${readU32LE(bytes, 8)}`]);
+                if (bytes.length >= 36) rows.push(['total_length', `${readU64LE(bytes, 28)} B`, (readU64LE(bytes, 28) % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
+            } else if (m4 === 'p64\0') {
+                formatName = 'P64 Weight Container (p64\\0)';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 44) {
+                    rows.push(['Version / Tensors', `v${readU16LE(bytes, 4)}`, `tensor_count = ${readU32LE(bytes, 36)}`]);
+                    rows.push(['page_size', `${readU32LE(bytes, 40)} B`, readU32LE(bytes, 40) % 64 === 0 ? '64B+ page aligned ✓' : 'Unaligned']);
+                }
+            } else if (m4 === 'QAP\0') {
+                formatName = 'Qualia Application Package (.qap)';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 12) rows.push(['Version / Flags', `v${readU16LE(bytes, 4)}`, `0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')} · entries=${readU32LE(bytes, 8)}`]);
+                if (bytes.length >= 36) rows.push(['total_length', `${readU64LE(bytes, 28)} B`, (readU64LE(bytes, 28) % 64n) === 0n ? 'QAP_ENTRY_ALIGN=64 ✓' : 'Unaligned']);
+            } else if (m4 === 'QAR\0') {
+                formatName = 'Evidentiary Cold Archive (.qar)';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 12) rows.push(['Version / Entries', `v${readU16LE(bytes, 4)}`, `entries=${readU32LE(bytes, 8)} · flags=0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 44) rows.push(['Chain Digest Head', Array.from(bytes.slice(40, 44)).map(b => b.toString(16).padStart(2, '0')).join(' '), 'cumulative custody prefix']);
+            } else if (m4 === 'VBC1') {
+                formatName = 'VibeScript Bytecode (VBC1)';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 14) rows.push(['Version / Locals', `v${readU16LE(bytes, 4)}`, `top_locals=${readU16LE(bytes, 6)} · consts=${readU16LE(bytes, 8)} · funcs=${readU16LE(bytes, 10)} · code=${readU16LE(bytes, 12)} B`]);
+            }
+
+            const alignBadge = (bytes.length % 64 === 0 && bytes.length >= 64)
+                ? '<span class="insp-badge ib-ok">64B Aligned ✓</span>'
+                : '<span class="insp-badge ib-warn">Non-64B Multiple</span>';
+            document.getElementById('insp-badges').innerHTML = `<span class="insp-badge ${statusCls}">${formatName}</span>${alignBadge}${hasHolo ? '<span class="insp-badge ib-info">HOLO 0x0306 ✓</span>' : ''}`;
+            document.getElementById('insp-header-table').innerHTML = `<thead><tr><th>Field</th><th>Value</th><th>Notes</th></tr></thead><tbody>${rows.map(r => `<tr><td class="font-mono text-cyan-300">${r[0]}</td><td class="font-mono text-white">${r[1]}</td><td class="text-slate-400">${r[2]}</td></tr>`).join('')}</tbody>`;
+
+            // 48-byte NQuin XOR Parity Check (BigInt)
+            const qOff = Math.max(0, Number(document.getElementById('insp-quin-off').value) || 0);
+            const pBadge = document.getElementById('insp-parity-badge');
+            const pOut = document.getElementById('insp-parity-out');
+            if (bytes.length >= qOff + 48) {
+                const isNonQuinHeaderAtZero = qOff === 0 && ['10d\0', '10D\0', 'QBDL', 'HMC1', 'p64\0', 'QAP\0', 'QAR\0', 'VBC1'].includes(m4);
+                const s = readU64LE(bytes, qOff);
+                const p = readU64LE(bytes, qOff + 8);
+                const o = readU64LE(bytes, qOff + 16);
+                const c = readU64LE(bytes, qOff + 24);
+                const m = readU64LE(bytes, qOff + 32);
+                const stored = readU64LE(bytes, qOff + 40);
+                const calc = s ^ p ^ o ^ c ^ m;
+                const ok = calc === stored;
+                if (isNonQuinHeaderAtZero && !ok) {
+                    pBadge.textContent = 'HEADER SLICE (NOT NQUIN)';
+                    pBadge.className = 'insp-badge ib-info';
+                    pOut.textContent = `Offset 0..48 is the ${formatName} container header, not a 48-byte NQuin record.\nSwitch to .q42 or set an NQuin offset >= 64 to verify a 5-field XOR parity record.`;
+                } else {
+                    pBadge.textContent = ok ? 'PARITY PASS ✓' : 'PARITY FAIL ✗';
+                    pBadge.className = `insp-badge ${ok ? 'ib-ok' : 'ib-bad'}`;
+                    pOut.textContent = [
+                        `offset:   ${qOff}..${qOff + 48} (48 bytes)`,
+                        `subject:  ${hex64(s)}`,
+                        `pred:     ${hex64(p)}`,
+                        `object:   ${hex64(o)}`,
+                        `context:  ${hex64(c)}`,
+                        `metadata: ${hex64(m)}`,
+                        `stored:   ${hex64(stored)}`,
+                        `computed: ${hex64(calc)} (${ok ? 'MATCH' : 'CORRUPTED / NOT NQUIN'})`,
+                    ].join('\n');
+                }
+            } else {
+                pBadge.textContent = 'SLICE < 48B AT OFFSET';
+                pBadge.className = 'insp-badge ib-info';
+                pOut.textContent = `Provide at least ${qOff + 48} bytes (or adjust NQuin offset) to verify a 48-byte NQuin record.`;
+            }
+        }
+
+        function loadSample(kind) {
+            const { bytes, quinOff } = buildSample(kind);
+            document.getElementById('insp-hex').value = bytesToHex(bytes);
+            document.getElementById('insp-quin-off').value = String(quinOff);
+            inspectBytes(bytes);
+        }
+
+        document.querySelectorAll('[data-sample]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-sample]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                loadSample(btn.dataset.sample);
+            });
+        });
+        document.getElementById('btn-insp-parse').addEventListener('click', () => {
+            const res = parseHexStrict(document.getElementById('insp-hex').value);
+            if (res.error) { document.getElementById('insp-error').textContent = res.error; return; }
+            inspectBytes(res.bytes);
+        });
+        document.getElementById('btn-insp-tamper').addEventListener('click', () => {
+            const res = parseHexStrict(document.getElementById('insp-hex').value);
+            if (res.error) { document.getElementById('insp-error').textContent = res.error; return; }
+            const qOff = Math.max(0, Number(document.getElementById('insp-quin-off').value) || 0);
+            const flipIdx = res.bytes.length >= qOff + 48 ? qOff + 16 : Math.min(res.bytes.length - 1, 4);
+            res.bytes[flipIdx] ^= 0x01;
+            document.getElementById('insp-hex').value = bytesToHex(res.bytes);
+            inspectBytes(res.bytes);
+        });
+        document.getElementById('btn-insp-clear').addEventListener('click', () => {
+            document.getElementById('insp-hex').value = '';
+            document.getElementById('insp-hexdump').textContent = '';
+            document.getElementById('insp-error').textContent = '';
+        });
+        document.getElementById('insp-quin-off').addEventListener('input', () => {
+            const res = parseHexStrict(document.getElementById('insp-hex').value);
+            if (!res.error) inspectBytes(res.bytes);
+        });
+        document.getElementById('insp-file').addEventListener('change', async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            document.getElementById('insp-file-label').textContent = `${f.name} (${f.size.toLocaleString()} bytes — sliced first 64 KiB locally)`;
+            const ab = await f.slice(0, 65536).arrayBuffer();
+            const bytes = new Uint8Array(ab);
+            document.getElementById('insp-hex').value = bytesToHex(bytes.slice(0, Math.min(bytes.length, 512)));
+            inspectBytes(bytes);
+        });
+        const dropZone = document.getElementById('insp-drop-zone');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); });
+        dropZone.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            const f = e.dataTransfer?.files?.[0];
+            if (!f) return;
+            document.getElementById('insp-file-label').textContent = `${f.name} (${f.size.toLocaleString()} bytes — sliced first 64 KiB locally)`;
+            const ab = await f.slice(0, 65536).arrayBuffer();
+            const bytes = new Uint8Array(ab);
+            document.getElementById('insp-hex').value = bytesToHex(bytes.slice(0, Math.min(bytes.length, 512)));
+            inspectBytes(bytes);
+        });
+
+        loadSample('q42');
+    })();
+    </script>
 </body>
 </html>

@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Characterized Place (STEP) &amp; Characterized Form (STEM-E) Synthesis Lab · QualiaDB 0.0.41</title>
+    <meta name="description" content="Explore QualiaDB's Characterized Place (STEP) and Characterized Form (STEM-E) synthesis stack: Accrual standing-stock irreversibility, Australian flora entity representation (EONT1 / DevelopmentalKeyframeRecord), bounded zero-heap Boids & N-body physics, Jakob-Hanika spectral R(λ), and QDNF commons discharge.">
+    <link rel="stylesheet" href="css/tailwind-built.css">
+    <link rel="stylesheet" href="css/site-nav.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="js/menu-loader.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+        :root {
+            --bg-base: #070a10;
+            --surface: rgba(15, 21, 31, 0.78);
+            --surface-soft: rgba(9, 14, 22, 0.72);
+            --border: rgba(148, 163, 184, 0.16);
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --emerald: #34d399;
+            --cyan: #22d3ee;
+            --amber: #fbbf24;
+            --rose: #fb7185;
+            --violet: #a78bfa;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--bg-base);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+            background-image:
+                radial-gradient(ellipse 80% 45% at 50% -15%, rgba(52, 211, 153, 0.13), transparent),
+                radial-gradient(ellipse 55% 40% at 95% 35%, rgba(34, 211, 238, 0.08), transparent),
+                radial-gradient(ellipse 50% 40% at 5% 75%, rgba(251, 191, 36, 0.07), transparent);
+        }
+        code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+        .shell { max-width: 1400px; margin: 0 auto; padding: 0 1.25rem; }
+        .glass {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+        }
+        .glass-soft {
+            background: var(--surface-soft);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            border-radius: 14px;
+        }
+        .site-nav {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(7, 10, 16, 0.88);
+            backdrop-filter: blur(28px);
+        }
+        .nav-inner {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0.6rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            min-height: 60px;
+        }
+        .brand { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; color: #fff; flex-shrink: 0; }
+        .brand-mark {
+            width: 34px; height: 34px; border-radius: 10px;
+            background: linear-gradient(135deg, #10b981, #22d3ee);
+            color: #041016; font-weight: 800; font-size: 1.15rem;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .badge {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em;
+            padding: 0.22rem 0.62rem; border-radius: 999px;
+            font-family: 'JetBrains Mono', monospace; white-space: nowrap;
+        }
+        .b-impl { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .b-ver { background: rgba(34, 211, 238, 0.14); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.35); }
+        .b-client { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+        .b-lib { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.38); }
+        .b-ext { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.35); }
+        .boundary-callout {
+            padding: 1.1rem 1.35rem;
+            border-radius: 16px;
+            background: rgba(14, 116, 144, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.34);
+            margin-bottom: 1.75rem;
+        }
+        .boundary-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.55rem;
+            margin-top: 0.85rem;
+        }
+        .boundary-chip {
+            padding: 0.55rem 0.65rem;
+            border-radius: 10px;
+            background: rgba(4, 9, 18, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            font-size: 0.7rem;
+        }
+        .boundary-chip strong { color: #67e8f9; display: block; font-size: 0.73rem; }
+        .jump-pill {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.48rem 0.9rem; border-radius: 999px;
+            font-size: 0.8rem; font-weight: 600; text-decoration: none;
+            color: #e2e8f0; background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12); transition: 0.15s ease;
+        }
+        .jump-pill:hover { border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.12); color: #fff; }
+        .section-block { padding: 1.75rem; margin-bottom: 2rem; }
+        .section-head {
+            display: flex; flex-wrap: wrap; align-items: flex-start;
+            justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem;
+        }
+        .section-title { font-size: 1.55rem; font-weight: 700; margin: 0.25rem 0 0.35rem; color: #f8fafc; letter-spacing: -0.02em; }
+        .section-sub { color: var(--muted); font-size: 0.9rem; max-width: 72ch; margin: 0; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+        .grid-main-side { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.25rem; align-items: start; }
+        .grid-side-main { display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.25rem; align-items: start; }
+        canvas.lab-canvas {
+            width: 100%; height: auto; display: block;
+            background: rgba(4, 7, 13, 0.94);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 14px;
+        }
+        .ctrl-group { margin-bottom: 0.85rem; }
+        .ctrl-label {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.28rem;
+        }
+        .ctrl-label span.val { font-family: 'JetBrains Mono', monospace; color: var(--cyan); font-size: 0.75rem; }
+        input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; }
+        .btn-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+            padding: 0.44rem 0.78rem; border-radius: 10px;
+            font-size: 0.78rem; font-weight: 600; cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.05); color: #e2e8f0;
+            transition: 0.15s ease;
+        }
+        .btn:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.28); }
+        .btn.active, .btn-primary {
+            background: rgba(16, 185, 129, 0.2); border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0;
+        }
+        .btn-danger {
+            background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.5); color: #fda4af;
+        }
+        .btn-cyan {
+            background: rgba(34, 211, 238, 0.16); border-color: rgba(34, 211, 238, 0.48); color: #a5f3fc;
+        }
+        .btn-amber {
+            background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.48); color: #fde68a;
+        }
+        .regime-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+        .regime-card {
+            padding: 0.65rem 0.75rem; border-radius: 12px; cursor: pointer; text-align: left;
+            background: rgba(6, 10, 18, 0.75); border: 1px solid rgba(148, 163, 184, 0.16);
+            color: #cbd5e1; transition: 0.15s ease;
+        }
+        .regime-card.selected { border-color: rgba(52, 211, 153, 0.65); background: rgba(16, 185, 129, 0.12); }
+        .regime-card .r-name { font-size: 0.78rem; font-weight: 700; color: #f1f5f9; }
+        .regime-card .r-desc { font-size: 0.69rem; color: #94a3b8; margin-top: 0.25rem; line-height: 1.35; }
+        .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.65rem; margin-top: 0.75rem; }
+        .kpi { padding: 0.65rem 0.8rem; border-radius: 12px; background: rgba(4, 7, 13, 0.75); border: 1px solid rgba(148, 163, 184, 0.13); }
+        .kpi .k-label { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .kpi .k-val { font-size: 1.05rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #f8fafc; margin-top: 0.15rem; }
+        .json-box {
+            background: rgba(3, 6, 12, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 12px;
+            padding: 0.8rem 0.95rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            line-height: 1.48;
+            color: #a7f3d0;
+            overflow-x: auto;
+            white-space: pre;
+            margin: 0;
+        }
+        .bar-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+        .swatch-box {
+            width: 100%; height: 64px; border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+        .step-pill {
+            padding: 0.6rem 0.75rem; border-radius: 12px;
+            background: rgba(4, 7, 13, 0.75); border: 1px solid rgba(148, 163, 184, 0.16);
+            font-size: 0.74rem;
+        }
+        .step-pill.done { border-color: rgba(52, 211, 153, 0.5); background: rgba(16, 185, 129, 0.1); }
+        .footer-bar {
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 2rem 0; margin-top: 3rem; color: var(--muted); font-size: 0.82rem;
+        }
+        .footer-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+        .footer-links a { color: #cbd5e1; text-decoration: none; }
+        .footer-links a:hover { color: var(--emerald); }
+        @media (max-width: 1024px) {
+            .grid-main-side, .grid-side-main, .grid-2 { grid-template-columns: 1fr; }
+            .regime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .boundary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 768px) {
+            .grid-3 { grid-template-columns: 1fr; }
+            .regime-grid { grid-template-columns: 1fr; }
+            .boundary-grid { grid-template-columns: 1fr; }
+            .section-block { padding: 1.15rem; }
+            .nav-inner { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <div class="nav-inner">
+            <div style="display:flex;align-items:center;gap:1.25rem;min-width:0;flex:1;">
+                <a href="index.html" class="brand">
+                    <div class="brand-mark">Q</div>
+                    <span style="font-weight:700;font-size:1.1rem;">Qualia<span style="color:var(--emerald);">DB</span></span>
+                </a>
+                <div id="dynamic-nav" class="text-sm"></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0;">
+                <span class="badge b-ver">0.0.41 · 0.0.41.8</span>
+                <span class="badge b-impl">WCTS-0001 v1.9.0</span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="shell" style="padding-top:2.25rem;padding-bottom:2rem;">
+        <!-- Hero -->
+        <header class="glass" style="padding:2.5rem 2rem;margin-bottom:1.5rem;text-align:center;box-shadow:0 0 80px rgba(16,185,129,0.09);">
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.45rem;margin-bottom:1rem;">
+                <span class="badge b-impl"><i class="fa-solid fa-seedling"></i> Implemented Core</span>
+                <span class="badge b-ver"><i class="fa-solid fa-check-double"></i> Verified 0.0.41.8</span>
+                <span class="badge b-client"><i class="fa-solid fa-flask"></i> Interactive Client-Side</span>
+                <span class="badge b-lib"><i class="fa-solid fa-plug"></i> Commons Discharge: Library-only</span>
+            </div>
+            <h1 style="font-size:clamp(1.85rem,4vw,3.1rem);font-weight:800;letter-spacing:-0.03em;margin:0 0 0.85rem;background:linear-gradient(90deg,#a7f3d0,#67e8f9,#fde68a);-webkit-background-clip:text;background-clip:text;color:transparent;">
+                Characterized Place (<code>STEP</code>) &amp; Characterized Form (<code>STEM-E</code>) Synthesis Lab
+            </h1>
+            <p style="color:#cbd5e1;max-width:76ch;margin:0 auto 1.4rem;font-size:1rem;">
+                QualiaDB unifies semantic provenance with physical-modeling kernels: the same zero-heap binary substrate represents <strong>ecological standing stocks &amp; irreversibility bounds</strong>, <strong>Australian flora Characterized Forms (<code>STEM-E</code>)</strong>, <strong>bounded physics &amp; engineering solvers</strong>, <strong>continuous Jakob-Hanika spectra</strong>, and <strong>commons-discharge economics</strong> grounded in human rights and planetary stewardship.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.6rem;">
+                <a href="#accrual-lab" class="jump-pill"><i class="fa-solid fa-hourglass-half" style="color:var(--emerald);"></i> Accrual Modality Lab</a>
+                <a href="#flora-pipeline" class="jump-pill"><i class="fa-solid fa-tree" style="color:#4ade80;"></i> Flora Characterized Form</a>
+                <a href="#physics-lab" class="jump-pill"><i class="fa-solid fa-dove" style="color:var(--cyan);"></i> Zero-Heap Physics &amp; FEM</a>
+                <a href="#spectral-commons" class="jump-pill"><i class="fa-solid fa-rainbow" style="color:var(--amber);"></i> Spectral R(λ) &amp; QDNF Commons</a>
+            </div>
+        </header>
+
+        <!-- WCTS-0001 Anti-Dissociative Boundary Callout -->
+        <aside class="boundary-callout" aria-label="WCTS-0001 Anti-Dissociative Boundary">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;">
+                <div style="font-size:0.86rem;font-weight:700;color:#7dd3fc;">
+                    <i class="fa-solid fa-compass" style="margin-right:0.4rem;"></i>
+                    <code>WCTS-0001</code> v1.9.0 Anti-Dissociative Boundary · Evidentiary Synthesis vs. Physical Biosphere
+                </div>
+                <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" class="badge b-ver" style="text-decoration:none;">
+                    Read Standard <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </div>
+            <p style="font-size:0.82rem;color:#cbd5e1;margin:0.45rem 0 0;max-width:96ch;">
+                Only actual people, flora, fauna, cells, and ecosystems in the physical biosphere are living. Every computational output shown in QualiaDB is an <strong>evidentiary synthesis</strong>, <strong>characterized model</strong>, or <strong>simulated environment</strong> — never a synthetic living organism and never a replacement for physical life. <strong>Engineered Twin</strong> is reserved strictly for human-made manufactured artifacts (bridges, trusses, vessels, tools).
+            </p>
+            <div class="boundary-grid">
+                <div class="boundary-chip"><strong>Characterized Place (<code>STEP</code>)</strong>Multi-temporal ecological &amp; civics domain synthesis.</div>
+                <div class="boundary-chip"><strong>Characterized Form (<code>STEM-E</code>)</strong>Provenanced organism or natural-feature representation.</div>
+                <div class="boundary-chip"><strong>Spatial Lens (<code>SPP</code>)</strong>Observer-bounded perceptual projection on canvas/GPU.</div>
+                <div class="boundary-chip"><strong>Chronicle (<code>HMC</code>)</strong>Verifiable multi-modal <code>QBDL</code> v1 synthesis vessel.</div>
+                <div class="boundary-chip"><strong>Continuum Substrate (<code>QCF</code>)</strong>10D physical + 10D epistemic continuum (<span class="mono">M¹⁰ × E¹⁰</span>).</div>
+            </div>
+        </aside>
+
+        <!-- 1. ACCRUAL MODALITY INTERACTIVE LAB -->
+        <section id="accrual-lab" class="glass section-block">
+            <div class="section-head">
+                <div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
+                        <span class="badge b-impl">Implemented · modalities/accrual.rs</span>
+                        <span class="badge b-client">Interactive Client-Side</span>
+                        <span class="badge b-ver">AC-AX-1 .. AC-AX-14</span>
+                    </div>
+                    <h2 class="section-title"><i class="fa-solid fa-layer-group" style="color:var(--emerald);margin-right:0.45rem;"></i>Accrual Modality — Ecological Standing Stocks &amp; Irreversibility</h2>
+                    <p class="section-sub">
+                        Stocks are distinct from flows (<code style="color:#6ee7b7;">AC-AX-1</code>). Time-depth in physical biosphere stewardship cannot be collapsed into a single dollar or carbon scalar (<code style="color:#6ee7b7;">AC-AX-5</code>), and destruction runs orders of magnitude faster than formation (<code style="color:#6ee7b7;">AC-AX-3</code>: 30 yr growth / 2 nights fire ≈ 5,475× asymmetry).
+                    </p>
+                </div>
+                <div class="btn-row">
+                    <button type="button" class="btn active" data-stock-preset="eucalyptus">Old-Growth Forest</button>
+                    <button type="button" class="btn" data-stock-preset="riparian">Riparian Corridor</button>
+                    <button type="button" class="btn" data-stock-preset="reveg">Juvenile Reveg</button>
+                </div>
+            </div>
+
+            <div class="grid-main-side">
+                <div>
+                    <canvas id="accrual-canvas" class="lab-canvas" width="760" height="340"></canvas>
+                    <div class="kpi-row">
+                        <div class="kpi">
+                            <div class="k-label">Asymmetry Ratio</div>
+                            <div class="k-val" id="acc-asym" style="color:var(--amber);">21,900×</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="k-label">Maturity Class</div>
+                            <div class="k-val" id="acc-maturity" style="color:#6ee7b7;">OldGrowth</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="k-label">Critical Stock</div>
+                            <div class="k-val" id="acc-breach" style="color:var(--emerald);">INTACT</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="k-label">Elapsed Years</div>
+                            <div class="k-val" id="acc-year" style="color:var(--cyan);">0 yr</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:0.9rem;">
+                        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.4rem;">
+                            <span style="font-size:0.78rem;font-weight:700;color:#e2e8f0;">6 Irreversibility Regimes</span>
+                            <span style="font-size:0.68rem;color:var(--muted);">4 Rust enum variants (<code>0..=3</code>) + 2 extended transition regimes</span>
+                        </div>
+                        <div class="regime-grid" id="regime-grid"></div>
+                    </div>
+                </div>
+
+                <div class="glass-soft" style="padding:1rem;">
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Formation Horizon (slow accrual)</span><span class="val" id="val-form-yr">120 yr</span></div>
+                        <input id="sl-form-yr" type="range" min="1" max="300" step="1" value="120">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Destruction Timescale (fast shock)</span><span class="val" id="val-dest-days">2 days</span></div>
+                        <input id="sl-dest-days" type="range" min="1" max="120" step="1" value="2">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Loss Event Extent (<code>extent_loss_pct</code>)</span><span class="val" id="val-loss-pct">65%</span></div>
+                        <input id="sl-loss-pct" type="range" min="5" max="100" step="5" value="65">
+                    </div>
+                    <div class="btn-row" style="margin-bottom:0.95rem;">
+                        <button type="button" class="btn btn-danger" id="btn-acc-loss"><i class="fa-solid fa-fire"></i> Trigger Loss Event</button>
+                        <button type="button" class="btn btn-primary" id="btn-acc-step"><i class="fa-solid fa-forward-step"></i> Step +1 yr</button>
+                        <button type="button" class="btn btn-cyan" id="btn-acc-play"><i class="fa-solid fa-play"></i> Auto-Run</button>
+                        <button type="button" class="btn" id="btn-acc-reset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
+                    </div>
+
+                    <div id="acc-bars" style="display:grid;gap:0.48rem;margin-bottom:0.9rem;"></div>
+
+                    <div style="font-size:0.7rem;color:#94a3b8;margin-bottom:0.35rem;font-weight:600;">Live <code>AccrualLossReport</code> (mirrors <code>eval_accrual_loss</code>)</div>
+                    <pre class="json-box" id="acc-json"></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. FLORA CHARACTERIZED FORM (STEM-E) PIPELINE -->
+        <section id="flora-pipeline" class="glass section-block">
+            <div class="section-head">
+                <div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
+                        <span class="badge b-impl">Implemented · botanical_anatomy.rs &amp; ethogram.rs</span>
+                        <span class="badge b-client">Interactive Client-Side · Spatial Lens (SPP)</span>
+                    </div>
+                    <h2 class="section-title"><i class="fa-solid fa-tree" style="color:#4ade80;margin-right:0.45rem;"></i>Flora Characterized Form (<code>STEM-E</code>) Pipeline</h2>
+                    <p class="section-sub">
+                        Geometry kernels serve botanical characterization inside a <strong>Characterized Place (<code>STEP</code>)</strong>: <code>turtle_3d</code> L-systems and <code>space_colonization</code> feed <code>.10d</code> <code>EONT1</code> affordance tables, 32-byte <code>DevelopmentalKeyframeRecord</code> ontogeny milestones, and <code>SKL1</code> articulation rigs.
+                    </p>
+                </div>
+                <div class="btn-row">
+                    <button type="button" class="btn active" data-species="eucalyptus"><em>Eucalyptus regnans</em></button>
+                    <button type="button" class="btn" data-species="banksia"><em>Banksia integrifolia</em></button>
+                    <button type="button" class="btn" data-species="dicksonia"><em>Dicksonia antarctica</em></button>
+                </div>
+            </div>
+
+            <div class="grid-side-main">
+                <div class="glass-soft" style="padding:1rem;">
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Morphogenesis Model</span><span class="val" id="val-flora-mode">L-System</span></div>
+                        <div class="btn-row">
+                            <button type="button" class="btn active" id="btn-mode-lsys">L-System (<code>turtle_3d</code>)</button>
+                            <button type="button" class="btn" id="btn-mode-sc">Space Colonization</button>
+                        </div>
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Modeled Age (ontogenetic clock)</span><span class="val" id="val-flora-age">38.0 yr</span></div>
+                        <input id="sl-flora-age" type="range" min="0.2" max="120" step="0.2" value="38">
+                    </div>
+                    <div class="btn-row" style="margin-bottom:0.95rem;">
+                        <button type="button" class="btn btn-cyan" id="btn-flora-seed"><i class="fa-solid fa-dice"></i> New Seed</button>
+                        <button type="button" class="btn active" id="btn-flora-wind"><i class="fa-solid fa-wind"></i> Wind Sway</button>
+                    </div>
+
+                    <div style="font-size:0.74rem;font-weight:700;color:#e2e8f0;margin-bottom:0.4rem;"><code>EONT1</code> Ethogram Stimulus Triggers</div>
+                    <p style="font-size:0.7rem;color:var(--muted);margin:0 0 0.55rem;">Mirrors <code>StimulusCategory</code> &amp; <code>EntityPhysiologicalState</code> permill meters (<code>0..1000</code>).</p>
+                    <div class="btn-row" style="margin-bottom:0.75rem;">
+                        <button type="button" class="btn" data-stim="WeatherDeluge"><i class="fa-solid fa-cloud-rain" style="color:var(--cyan);"></i> Deluge</button>
+                        <button type="button" class="btn" data-stim="WeatherDrought"><i class="fa-solid fa-sun" style="color:var(--amber);"></i> Drought</button>
+                        <button type="button" class="btn btn-danger" data-stim="WildfireSmoke"><i class="fa-solid fa-smog"></i> Wildfire Smoke</button>
+                        <button type="button" class="btn" data-stim="AmbientProximity"><i class="fa-solid fa-person-walking"></i> Observer</button>
+                    </div>
+                    <div id="etho-meters" style="display:grid;gap:0.4rem;margin-bottom:0.85rem;"></div>
+                    <div id="etho-verdict" style="font-size:0.72rem;font-family:'JetBrains Mono',monospace;color:#7dd3fc;padding:0.45rem 0.65rem;border-radius:8px;background:rgba(14,116,144,0.16);border:1px solid rgba(56,189,248,0.28);margin-bottom:0.85rem;">
+                        State: HomeostaticGrowth · MotorClip: canopy_sway_idle (0x101)
+                    </div>
+
+                    <div style="font-size:0.7rem;color:#94a3b8;margin-bottom:0.35rem;font-weight:600;">32-byte <code>DevelopmentalKeyframeRecord</code> JSON Inspector</div>
+                    <pre class="json-box" id="flora-json"></pre>
+                </div>
+
+                <div>
+                    <canvas id="flora-canvas" class="lab-canvas" width="760" height="500"></canvas>
+                    <div id="flora-caption" class="glass-soft" style="margin-top:0.75rem;padding:0.75rem 0.95rem;font-size:0.8rem;color:#cbd5e1;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. BOUNDED ZERO-HEAP PHYSICS & ENGINEERED TWIN SOLVERS -->
+        <section id="physics-lab" class="glass section-block">
+            <div class="section-head">
+                <div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
+                        <span class="badge b-impl">Implemented · physics_simulation/ &amp; engineering_analysis/</span>
+                        <span class="badge b-client">Interactive Client-Side</span>
+                    </div>
+                    <h2 class="section-title"><i class="fa-solid fa-atom" style="color:var(--cyan);margin-right:0.45rem;"></i>Bounded Zero-Heap Physics &amp; Engineered Twin Solvers</h2>
+                    <p class="section-sub">
+                        Tier-1 <code>HotZeroHeap</code> flocking kernels (<code>BoidAgent</code>, <code>step_flocking_simulation</code>) operate over flat caller-supplied slices, alongside symplectic N-body energy tracking and <code>engineering_analysis</code> LBM/FEM solvers for human-made <strong>Engineered Twin</strong> structures. Move your pointer over the arena to emit a repulsion pulse.
+                    </p>
+                </div>
+                <div class="btn-row">
+                    <button type="button" class="btn active" id="btn-boids-toggle"><i class="fa-solid fa-pause"></i> Pause</button>
+                    <button type="button" class="btn btn-cyan" id="btn-boids-scatter"><i class="fa-solid fa-burst"></i> Scatter</button>
+                </div>
+            </div>
+
+            <div class="grid-main-side" style="margin-bottom:1.25rem;">
+                <div>
+                    <canvas id="boids-canvas" class="lab-canvas" width="760" height="360"></canvas>
+                    <div class="kpi-row">
+                        <div class="kpi"><div class="k-label">Active Boids</div><div class="k-val" id="boid-stat-n">96</div></div>
+                        <div class="kpi"><div class="k-label">Avg Speed</div><div class="k-val" id="boid-stat-spd" style="color:var(--cyan);">0.0</div></div>
+                        <div class="kpi"><div class="k-label">N-Body Total E</div><div class="k-val" id="nbody-stat-e" style="color:#6ee7b7;">-0.000</div></div>
+                        <div class="kpi"><div class="k-label">Drift |ΔE/E₀|</div><div class="k-val" id="nbody-stat-drift" style="color:var(--amber);">0.00%</div></div>
+                    </div>
+                </div>
+
+                <div class="glass-soft" style="padding:1rem;">
+                    <div style="font-size:0.82rem;font-weight:700;color:#f1f5f9;margin-bottom:0.65rem;"><code>FlockingParameters</code> (Tier-1 Slice)</div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Agent Count</span><span class="val" id="val-boid-n">96</span></div>
+                        <input id="sl-boid-n" type="range" min="24" max="220" step="4" value="96">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Separation Weight</span><span class="val" id="val-boid-sep">1.50</span></div>
+                        <input id="sl-boid-sep" type="range" min="0.2" max="4.0" step="0.1" value="1.5">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Alignment Weight</span><span class="val" id="val-boid-ali">1.00</span></div>
+                        <input id="sl-boid-ali" type="range" min="0.0" max="3.0" step="0.1" value="1.0">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Cohesion Weight</span><span class="val" id="val-boid-coh">1.00</span></div>
+                        <input id="sl-boid-coh" type="range" min="0.0" max="3.0" step="0.1" value="1.0">
+                    </div>
+
+                    <div style="margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid rgba(148,163,184,0.16);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+                            <span style="font-size:0.78rem;font-weight:700;color:#e2e8f0;">3-Body Symplectic Energy Meter</span>
+                            <span class="badge b-impl">Velocity-Verlet</span>
+                        </div>
+                        <canvas id="nbody-canvas" class="lab-canvas" width="380" height="110"></canvas>
+                        <div id="nbody-energy-readout" style="font-size:0.69rem;font-family:'JetBrains Mono',monospace;color:#94a3b8;margin-top:0.35rem;">K=0.000 · U=0.000 · E₀=0.000</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="glass-soft" style="padding:1rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+                        <h3 style="margin:0;font-size:1rem;color:#67e8f9;"><i class="fa-solid fa-water" style="margin-right:0.35rem;"></i>D2Q9 Lattice Boltzmann (LBM) Cavity Flow</h3>
+                        <span class="badge b-impl">cfd.rs::run_cfd</span>
+                    </div>
+                    <p style="font-size:0.78rem;color:var(--muted);margin:0 0 0.65rem;">
+                        2-D incompressible Navier–Stokes solver using the 9-velocity D2Q9 lattice (<code style="color:#a5f3fc;">32×32</code> lid-driven cavity default, BGK relaxation <code style="color:#a5f3fc;">ω = 1/τ</code>, Chorin-consistent projection) exporting pressure/vorticity fields to <code>AnalysisResults</code>.
+                    </p>
+                    <canvas id="lbm-mini-canvas" class="lab-canvas" width="520" height="150"></canvas>
+                </div>
+
+                <div class="glass-soft" style="padding:1rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+                        <h3 style="margin:0;font-size:1rem;color:#fde68a;"><i class="fa-solid fa-bridge" style="margin-right:0.35rem;"></i>Euler-Bernoulli 2-Node Truss &amp; FEM (Engineered Twin)</h3>
+                        <span class="badge b-impl">engineering_analysis/fem.rs</span>
+                    </div>
+                    <p style="font-size:0.78rem;color:var(--muted);margin:0 0 0.65rem;">
+                        Direct stiffness assembly for 2-node axial trusses and Euler-Bernoulli beams with Newmark-β transient integration, Euler buckling eigenvalue checks, modal/FRF sweeps, and structural reliability indices.
+                    </p>
+                    <canvas id="fem-mini-canvas" class="lab-canvas" width="520" height="150"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. SPECTRAL JAKOB-HANIKA R(λ) & COMMONS ECONOMICS -->
+        <section id="spectral-commons" class="glass section-block">
+            <div class="grid-2">
+                <!-- Spectral Jakob-Hanika R(λ) -->
+                <div class="glass-soft" style="padding:1.25rem;">
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
+                        <span class="badge b-impl">Implemented · etalon_render::spectral::basis</span>
+                        <span class="badge b-client">Interactive Client-Side</span>
+                    </div>
+                    <h2 style="font-size:1.3rem;font-weight:700;margin:0.15rem 0 0.3rem;color:#f8fafc;">Jakob-Hanika Spectral <code>R(λ)</code> Basis</h2>
+                    <p style="font-size:0.78rem;color:var(--muted);margin:0 0 0.75rem;">
+                        Algebraic sigmoid guarantee <code style="color:#67e8f9;">R(u) = 0.5 + 0.5·f(u)/√(1+f(u)²)</code> over <code style="color:#67e8f9;">λ ∈ [380, 780] nm</code>, strictly bounded in <code style="color:#67e8f9;">[0, 1]</code> with zero clamping. Used by <code>surfel_section</code>, <code>MAT6</code>, and closed-form Gaussian EMF moments.
+                    </p>
+
+                    <div class="btn-row" style="margin-bottom:0.75rem;">
+                        <button type="button" class="btn active" data-spec="eucalyptus">Eucalyptus Leaf</button>
+                        <button type="button" class="btn" data-spec="ochre">Red Ochre</button>
+                        <button type="button" class="btn" data-spec="sand">Coastal Sand</button>
+                        <button type="button" class="btn" data-spec="water">Deep River</button>
+                        <button type="button" class="btn" data-spec="banksia">Banksia Gold</button>
+                        <button type="button" class="btn" data-spec="flat">Flat 0.5</button>
+                    </div>
+
+                    <canvas id="spectral-canvas" class="lab-canvas" width="560" height="220" style="margin-bottom:0.85rem;"></canvas>
+
+                    <div class="grid-side-main" style="grid-template-columns:1fr 140px;gap:0.9rem;align-items:center;">
+                        <div>
+                            <div class="ctrl-group" style="margin-bottom:0.45rem;">
+                                <div class="ctrl-label"><span>Quadratic <code>c0</code></span><span class="val" id="val-c0">-1.60</span></div>
+                                <input id="sl-c0" type="range" min="-10" max="10" step="0.05" value="-1.6">
+                            </div>
+                            <div class="ctrl-group" style="margin-bottom:0.45rem;">
+                                <div class="ctrl-label"><span>Linear <code>c1</code></span><span class="val" id="val-c1">1.55</span></div>
+                                <input id="sl-c1" type="range" min="-10" max="10" step="0.05" value="1.55">
+                            </div>
+                            <div class="ctrl-group" style="margin-bottom:0;">
+                                <div class="ctrl-label"><span>Bias <code>c2</code></span><span class="val" id="val-c2">-1.15</span></div>
+                                <input id="sl-c2" type="range" min="-5" max="5" step="0.05" value="-1.15">
+                            </div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div class="swatch-box" id="spec-swatch"></div>
+                            <div class="mono" style="font-size:0.75rem;color:#f8fafc;margin-top:0.35rem;" id="spec-hex">#000000</div>
+                            <div class="mono" style="font-size:0.66rem;color:var(--muted);" id="spec-lum">Y = 0.000</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- QDNF Commons Economics Walkthrough -->
+                <div class="glass-soft" style="padding:1.25rem;">
+                    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
+                        <span class="badge b-lib"><i class="fa-solid fa-triangle-exclamation"></i> Library-only · Callers Pending</span>
+                        <span class="badge b-client">Interactive Client-Side</span>
+                    </div>
+                    <h2 style="font-size:1.3rem;font-weight:700;margin:0.15rem 0 0.3rem;color:#f8fafc;">QDNF Metered Commons Discharge</h2>
+                    <p style="font-size:0.78rem;color:var(--muted);margin:0 0 0.75rem;">
+                        Deterministic integer mechanics from <code>modalities/socioeconomics.rs</code> (<code>OP_COMMONS_OBLIGATION_POOL = 0x58</code>). <strong>Honest evidence status:</strong> arithmetic, usury guards, and <code>.q42j</code> NQuin encoders are unit-tested library code; live production network callers are not yet wired.
+                    </p>
+
+                    <div class="grid-3" style="margin-bottom:0.8rem;">
+                        <div class="step-pill" id="econ-step-1"><strong style="color:var(--cyan);">1. MeterReading</strong><div style="color:var(--muted);font-size:0.68rem;">Observed milli-units</div></div>
+                        <div class="step-pill" id="econ-step-2"><strong style="color:var(--amber);">2. accumulate_meter_to_pool</strong><div style="color:var(--muted);font-size:0.68rem;">Integer fee → pool</div></div>
+                        <div class="step-pill" id="econ-step-3"><strong style="color:var(--emerald);">3. discharge_to_commons</strong><div style="color:var(--muted);font-size:0.68rem;">Lane 0b10 → 0b01</div></div>
+                    </div>
+
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Audited <code>production_cost</code> (cents)</span><span class="val" id="val-econ-cost">10,000 ¢</span></div>
+                        <input id="sl-econ-cost" type="range" min="1000" max="50000" step="1000" value="10000">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Requested <code>roi_cap_percent</code> (max cap: 20%)</span><span class="val" id="val-econ-roi">15%</span></div>
+                        <input id="sl-econ-roi" type="range" min="0" max="45" step="1" value="15">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span><code>MeterReading.milli_units</code> / Exchange</span><span class="val" id="val-econ-units">50,000 mU</span></div>
+                        <input id="sl-econ-units" type="range" min="10000" max="250000" step="5000" value="50000">
+                    </div>
+                    <div class="ctrl-group">
+                        <div class="ctrl-label"><span>Rate <code>cents_per_unit_micro</code> (μ¢ / unit)</span><span class="val" id="val-econ-rate">40,000,000 μ¢</span></div>
+                        <input id="sl-econ-rate" type="range" min="5000000" max="100000000" step="5000000" value="40000000">
+                    </div>
+
+                    <div class="btn-row" style="margin-bottom:0.85rem;">
+                        <button type="button" class="btn btn-amber" id="btn-econ-emit"><i class="fa-solid fa-bolt"></i> Emit Metered Exchange</button>
+                        <button type="button" class="btn" id="btn-econ-reset"><i class="fa-solid fa-rotate-left"></i> Reset Pool</button>
+                        <a href="qdnf.html" class="btn btn-cyan" style="text-decoration:none;"><i class="fa-solid fa-network-wired"></i> QDNF Docs</a>
+                    </div>
+
+                    <div style="margin-bottom:0.75rem;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.73rem;margin-bottom:0.3rem;">
+                            <span id="econ-status-label" style="color:#fde68a;font-weight:700;">Active(Outstanding) · Lane 0b10 (Recovery)</span>
+                            <span class="mono" id="econ-pct-label">0.0%</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" id="econ-progress" style="width:0%;background:linear-gradient(90deg,#f59e0b,#34d399);"></div></div>
+                    </div>
+
+                    <pre class="json-box" id="econ-json"></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- Cross Links -->
+        <section class="grid-3">
+            <a href="modalities-showcase.html" class="glass" style="padding:1.15rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--rose);font-weight:700;margin-bottom:0.25rem;"><i class="fa-solid fa-brain" style="margin-right:0.35rem;"></i>Modalities Observatory</div>
+                <div style="font-size:0.78rem;color:var(--muted);">38 live WASM logic families plus the Accrual Modality standing-stock panel.</div>
+            </a>
+            <a href="audio-showcase.html" class="glass" style="padding:1.15rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--amber);font-weight:700;margin-bottom:0.25rem;"><i class="fa-solid fa-headphones" style="margin-right:0.35rem;"></i>Qualia-Audio Showcase</div>
+                <div style="font-size:0.78rem;color:var(--muted);">1,502 functions: binaural HRTF worklet, Ambisonics, and STFT/CQT/MFCC MIR.</div>
+            </a>
+            <a href="vision-showcase.html" class="glass" style="padding:1.15rem;text-decoration:none;color:inherit;display:block;">
+                <div style="color:var(--emerald);font-weight:700;margin-bottom:0.25rem;"><i class="fa-solid fa-eye" style="margin-right:0.35rem;"></i>Qualia-Vision Observatory</div>
+                <div style="font-size:0.78rem;color:var(--muted);">rPPG pulse/respiration, liveness PAD, VisionQuin ABI, and Voronoi-Otsu bio-imaging.</div>
+            </a>
+        </section>
+    </main>
+
+    <footer class="footer-bar">
+        <div class="shell" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;">
+            <div>
+                <div style="color:#e2e8f0;font-weight:600;">QualiaDB 0.0.41 (0.0.41.8 updates) · Human-Centric Continuum Substrate (<code>QCF</code>)</div>
+                <div style="font-size:0.74rem;margin-top:0.2rem;">Copyright (c) 2026 Timothy Charles Holborn — <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" style="color:#6ee7b7;text-decoration:none;">CC BY-NC-ND 4.0</a></div>
+            </div>
+            <div class="footer-links">
+                <a href="index.html">Home</a>
+                <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md">WCTS-0001</a>
+                <a href="data-formats.html">Data Formats</a>
+                <a href="graphics.html">Graphics</a>
+                <a href="qdnf.html">QDNF</a>
+                <a href="modalities-showcase.html">Modalities</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // 1. ACCRUAL MODALITY INTERACTIVE LAB
+        const REGIMES = [
+            { id: 'reversible', name: 'Reversible', code: 'Rust enum = 0', badge: 'b-impl', recoveryRate: 0.28, hysteretic: false, locked: false, absLoss: false, desc: 'Seasonal / few-year recovery (e.g., annual pasture).' },
+            { id: 'slow_reversible', name: 'Slow-Reversible', code: 'Rust enum = 1', badge: 'b-impl', recoveryRate: 0.065, hysteretic: false, locked: false, absLoss: false, desc: 'Decades recovery within human planning horizons.' },
+            { id: 'hysteretic', name: 'Hysteretic', code: 'Extended regime', badge: 'b-ext', recoveryRate: 0.032, hysteretic: true, locked: false, absLoss: false, desc: 'Alternative basin lag: recovery requires lower stress than collapse.' },
+            { id: 'threshold_locked', name: 'Threshold-Locked', code: 'Extended regime', badge: 'b-ext', recoveryRate: 0.02, hysteretic: false, locked: true, absLoss: false, desc: 'Critical-stock breach pins system in degraded attractor.' },
+            { id: 'horizon_exceeding', name: 'Horizon-Exceeding', code: 'Rust enum = 2', badge: 'b-impl', recoveryRate: 0.0085, hysteretic: false, locked: false, absLoss: false, desc: '>100 yr recovery (tree hollows, mature soil profile).' },
+            { id: 'absolute', name: 'Absolute Loss', code: 'Rust enum = 3', badge: 'b-impl', recoveryRate: 0.0, hysteretic: false, locked: false, absLoss: true, desc: 'Extinction, erased language, or lost custodial lineage.' },
+        ];
+
+        const STOCK_PRESETS = {
+            eucalyptus: {
+                entity_id: '0x0000000000000111',
+                label: 'Old-Growth Eucalyptus Forest',
+                maturity: 'OldGrowth',
+                ageYears: 120,
+                formYr: 120,
+                destDays: 2,
+                regime: 'horizon_exceeding',
+                base: { biomass: 5000, structural_complexity: 85, hydrological_function: 90, genetic_distinctness: 75, custodial_depth: 95 },
+            },
+            riparian: {
+                entity_id: '0x0000000000000248',
+                label: 'Coastal Riparian Corridor',
+                maturity: 'Centennial',
+                ageYears: 185,
+                formYr: 185,
+                destDays: 14,
+                regime: 'hysteretic',
+                base: { biomass: 3600, structural_complexity: 78, hydrological_function: 96, genetic_distinctness: 82, custodial_depth: 88 },
+            },
+            reveg: {
+                entity_id: '0x0000000000000399',
+                label: 'Juvenile Revegetation Plot',
+                maturity: 'Juvenile',
+                ageYears: 3,
+                formYr: 15,
+                destDays: 7,
+                regime: 'reversible',
+                base: { biomass: 420, structural_complexity: 18, hydrological_function: 32, genetic_distinctness: 44, custodial_depth: 22 },
+            },
+        };
+
+        const DIMS = [
+            { key: 'biomass', label: 'Biomass', color: '#34d399' },
+            { key: 'structural_complexity', label: 'Habitat Structure', color: '#22d3ee' },
+            { key: 'hydrological_function', label: 'Hydrological Fn', color: '#60a5fa' },
+            { key: 'genetic_distinctness', label: 'Genetic Distinct.', color: '#a78bfa' },
+            { key: 'custodial_depth', label: 'Custodial Depth', color: '#fbbf24' },
+        ];
+
+        const accState = {
+            presetKey: 'eucalyptus',
+            regimeId: 'horizon_exceeding',
+            year: 0,
+            current: { ...STOCK_PRESETS.eucalyptus.base },
+            base: { ...STOCK_PRESETS.eucalyptus.base },
+            history: [],
+            lastReport: null,
+            timer: null,
+        };
+
+        function normDim(dimKey, val) {
+            return Math.max(0, Math.min(1, val / Math.max(1e-5, accState.base[dimKey])));
+        }
+
+        function buildRegimeGrid() {
+            const grid = document.getElementById('regime-grid');
+            grid.innerHTML = REGIMES.map(r => `
+                <button type="button" class="regime-card ${r.id === accState.regimeId ? 'selected' : ''}" data-regime="${r.id}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.3rem;">
+                        <span class="r-name">${r.name}</span>
+                        <span class="badge ${r.badge}" style="font-size:0.56rem;padding:0.1rem 0.38rem;">${r.code}</span>
+                    </div>
+                    <div class="r-desc">${r.desc}</div>
+                </button>
+            `).join('');
+            grid.querySelectorAll('.regime-card').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    accState.regimeId = btn.dataset.regime;
+                    buildRegimeGrid();
+                    renderAccrual();
+                });
+            });
+        }
+
+        function resetAccrual(presetKey) {
+            if (presetKey) accState.presetKey = presetKey;
+            const p = STOCK_PRESETS[accState.presetKey];
+            accState.base = { ...p.base };
+            accState.current = { ...p.base };
+            accState.regimeId = p.regime;
+            accState.year = 0;
+            accState.lastReport = null;
+            document.getElementById('sl-form-yr').value = String(p.formYr);
+            document.getElementById('sl-dest-days').value = String(p.destDays);
+            accState.history = [{ year: 0, vals: { ...accState.current } }];
+            if (accState.timer) { clearInterval(accState.timer); accState.timer = null; updatePlayBtn(); }
+            buildRegimeGrid();
+            renderAccrual();
+        }
+
+        function triggerLossEvent() {
+            const pct = Number(document.getElementById('sl-loss-pct').value);
+            const frac = Math.max(0, Math.min(1, pct / 100));
+            const pre = { ...accState.current };
+            const lost = {};
+            const residual = {};
+            for (const d of DIMS) {
+                lost[d.key] = +(pre[d.key] * frac).toFixed(2);
+                residual[d.key] = +Math.max(0, pre[d.key] - lost[d.key]).toFixed(2);
+                accState.current[d.key] = residual[d.key];
+            }
+            const r = REGIMES.find(x => x.id === accState.regimeId);
+            const isCriticalType = r.id === 'horizon_exceeding' || r.id === 'absolute' || r.locked;
+            const breached = isCriticalType && (
+                frac >= 0.20 ||
+                lost.structural_complexity >= pre.structural_complexity * 0.50 ||
+                lost.genetic_distinctness >= pre.genetic_distinctness * 0.50
+            );
+            accState.lastReport = {
+                stock_id: STOCK_PRESETS[accState.presetKey].entity_id,
+                effective_irreversibility: r.name,
+                extent_loss_pct: pct,
+                is_critical_stock_breached: breached,
+                pre_loss_profile: pre,
+                lost_profile: lost,
+                residual_profile: residual,
+            };
+            accState.history.push({ year: accState.year + 0.05, vals: { ...accState.current } });
+            if (accState.history.length > 90) accState.history.shift();
+            renderAccrual();
+        }
+
+        function stepAccrualYear() {
+            const r = REGIMES.find(x => x.id === accState.regimeId);
+            const formYr = Number(document.getElementById('sl-form-yr').value);
+            const scaleByForm = Math.max(0.25, Math.min(2.2, 60 / formYr));
+            accState.year += 1;
+            for (const d of DIMS) {
+                const cur = accState.current[d.key];
+                const cap = accState.base[d.key];
+                const ratio = cur / Math.max(1e-5, cap);
+                if (r.absLoss) {
+                    accState.current[d.key] = d.key === 'biomass' ? cur : 0;
+                    continue;
+                }
+                if (r.locked && ratio < 0.35) {
+                    accState.current[d.key] = Math.min(cap * 0.36, cur + cap * 0.004);
+                    continue;
+                }
+                const lag = (r.hysteretic && ratio < 0.5) ? 0.28 : 1.0;
+                const dimMult = d.key === 'custodial_depth' ? 0.55 : d.key === 'genetic_distinctness' ? 0.45 : d.key === 'structural_complexity' ? 0.72 : 1.0;
+                const gain = (cap - cur) * r.recoveryRate * scaleByForm * lag * dimMult;
+                accState.current[d.key] = +Math.min(cap, cur + gain).toFixed(2);
+            }
+            accState.history.push({ year: accState.year, vals: { ...accState.current } });
+            if (accState.history.length > 90) accState.history.shift();
+            renderAccrual();
+        }
+
+        function updatePlayBtn() {
+            const btn = document.getElementById('btn-acc-play');
+            btn.innerHTML = accState.timer ? '<i class="fa-solid fa-pause"></i> Pause' : '<i class="fa-solid fa-play"></i> Auto-Run';
+        }
+
+        function renderAccrual() {
+            const formYr = Number(document.getElementById('sl-form-yr').value);
+            const destDays = Number(document.getElementById('sl-dest-days').value);
+            const lossPct = Number(document.getElementById('sl-loss-pct').value);
+            document.getElementById('val-form-yr').textContent = `${formYr} yr`;
+            document.getElementById('val-dest-days').textContent = `${destDays} days`;
+            document.getElementById('val-loss-pct').textContent = `${lossPct}%`;
+
+            const ratio = (formYr * 365) / Math.max(1, destDays);
+            document.getElementById('acc-asym').textContent = `${Math.round(ratio).toLocaleString()}×`;
+            document.getElementById('acc-maturity').textContent = STOCK_PRESETS[accState.presetKey].maturity;
+            document.getElementById('acc-year').textContent = `${accState.year} yr`;
+
+            const breached = accState.lastReport?.is_critical_stock_breached === true;
+            const breachEl = document.getElementById('acc-breach');
+            breachEl.textContent = breached ? 'BREACHED' : 'INTACT';
+            breachEl.style.color = breached ? '#fb7185' : '#34d399';
+
+            document.getElementById('acc-bars').innerHTML = DIMS.map(d => {
+                const p = Math.round(normDim(d.key, accState.current[d.key]) * 100);
+                return `<div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.71rem;margin-bottom:0.18rem;">
+                        <span style="color:#cbd5e1;">${d.label}</span>
+                        <span class="mono" style="color:${d.color};">${accState.current[d.key].toFixed(1)} (${p}%)</span>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${p}%;background:${d.color};"></div></div>
+                </div>`;
+            }).join('');
+
+            const report = accState.lastReport || {
+                stock_id: STOCK_PRESETS[accState.presetKey].entity_id,
+                effective_irreversibility: REGIMES.find(x => x.id === accState.regimeId).name,
+                asymmetry_ratio: +ratio.toFixed(1),
+                is_critical_stock_breached: false,
+                status: 'Standing — click Trigger Loss Event to evaluate AC-AX-6 shock',
+                current_profile: accState.current,
+            };
+            document.getElementById('acc-json').textContent = JSON.stringify(report, null, 2);
+
+            const canvas = document.getElementById('accrual-canvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            const pad = { l: 48, r: 18, t: 24, b: 34 };
+            const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+            ctx.lineWidth = 1;
+            ctx.font = '11px JetBrains Mono, monospace';
+            ctx.fillStyle = '#94a3b8';
+            for (let g = 0; g <= 4; g++) {
+                const y = pad.t + ph * (g / 4);
+                ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+                ctx.fillText(`${100 - g * 25}%`, 8, y + 4);
+            }
+
+            ctx.save();
+            ctx.setLineDash([6, 5]);
+            ctx.strokeStyle = 'rgba(251,113,133,0.45)';
+            const yCrit = pad.t + ph * 0.5;
+            ctx.beginPath(); ctx.moveTo(pad.l, yCrit); ctx.lineTo(w - pad.r, yCrit); ctx.stroke();
+            ctx.fillStyle = 'rgba(253,164,175,0.85)';
+            ctx.fillText('50% structural/genetic critical threshold', pad.l + 8, yCrit - 6);
+            ctx.restore();
+
+            const hist = accState.history;
+            const maxX = Math.max(10, hist.length - 1);
+            DIMS.forEach(d => {
+                ctx.strokeStyle = d.color;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                hist.forEach((pt, i) => {
+                    const x = pad.l + (i / maxX) * pw;
+                    const y = pad.t + (1 - pt.vals[d.key] / Math.max(1e-5, accState.base[d.key])) * ph;
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            });
+
+            let lx = pad.l;
+            ctx.font = '10px JetBrains Mono, monospace';
+            DIMS.forEach(d => {
+                ctx.fillStyle = d.color;
+                ctx.fillRect(lx, h - 18, 10, 4);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillText(d.label, lx + 14, h - 13);
+                lx += 136;
+            });
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText(`Standing-Stock Model Trajectory (${STOCK_PRESETS[accState.presetKey].label})`, pad.l, 15);
+        }
+
+        document.querySelectorAll('[data-stock-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-stock-preset]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                resetAccrual(btn.dataset.stockPreset);
+            });
+        });
+        document.getElementById('sl-form-yr').addEventListener('input', renderAccrual);
+        document.getElementById('sl-dest-days').addEventListener('input', renderAccrual);
+        document.getElementById('sl-loss-pct').addEventListener('input', renderAccrual);
+        document.getElementById('btn-acc-loss').addEventListener('click', triggerLossEvent);
+        document.getElementById('btn-acc-step').addEventListener('click', stepAccrualYear);
+        document.getElementById('btn-acc-reset').addEventListener('click', () => resetAccrual());
+        document.getElementById('btn-acc-play').addEventListener('click', () => {
+            if (accState.timer) {
+                clearInterval(accState.timer);
+                accState.timer = null;
+            } else {
+                accState.timer = setInterval(stepAccrualYear, 420);
+            }
+            updatePlayBtn();
+        });
+        resetAccrual('eucalyptus');
+
+        // 2. FLORA CHARACTERIZED FORM (STEM-E) PIPELINE
+        const SPECIES = {
+            eucalyptus: {
+                name: 'Eucalyptus regnans (Mountain Ash)',
+                hash: '0x7e4a9b10c3d20011',
+                pipeExp: 2.49,
+                desc: 'Tall monopodial wet-sclerophyll canopy tree Characterized Form using Leonardo pipe exponent 2.49 and golden-angle phyllotaxis (2.39996 rad) feeding elevated umbel leaf clusters.',
+                bark: '#6b5e54',
+                leafA: '#2d6a4f',
+                leafB: '#52b788',
+            },
+            banksia: {
+                name: 'Banksia integrifolia (Coast Banksia)',
+                hash: '0x5b21c84491ef0027',
+                pipeExp: 2.15,
+                desc: 'Coastal twisted sympodial Characterized Form with corky bark, radiating serrate leaf whorls, and upright cylindrical pale-yellow floral spikes modeled for pollinator studies.',
+                bark: '#5c534a',
+                leafA: '#3b6d4c',
+                leafB: '#74a57f',
+            },
+            dicksonia: {
+                name: 'Dicksonia antarctica (Soft Tree Fern)',
+                hash: '0x3d88f1024a100042',
+                pipeExp: 1.05,
+                desc: 'Understorey pteridophyte Characterized Form with dark fibrous caudex trunk crowned by spiralling bipinnate fronds and curled crozier fiddleheads for shaded gully syntheses.',
+                bark: '#432d22',
+                leafA: '#1e7e46',
+                leafB: '#56c57a',
+            },
+        };
+
+        const floraState = {
+            species: 'eucalyptus',
+            mode: 'lsystem',
+            seed: 42,
+            wind: true,
+            time: 0,
+            energy: 780,
+            hydration: 690,
+            damage: 40,
+            wear: 120,
+            activeState: 'HomeostaticGrowth',
+            clip: 'canopy_sway_idle (0x101)',
+        };
+
+        function prng(seed) {
+            let s = seed >>> 0;
+            return () => {
+                s = (s * 1664525 + 1013904223) >>> 0;
+                return s / 4294967296;
+            };
+        }
+
+        function stageFromAge(age) {
+            if (age < 1.0) return { id: 0, name: 'SeedOrSpore' };
+            if (age < 12.0) return { id: 1, name: 'Juvenile' };
+            if (age < 85.0) return { id: 2, name: 'Adult' };
+            return { id: 3, name: 'Senescent' };
+        }
+
+        function renderEthogram() {
+            const items = [
+                { label: 'energy_permill', val: floraState.energy, color: '#34d399' },
+                { label: 'hydration_permill', val: floraState.hydration, color: '#22d3ee' },
+                { label: 'damage_permill', val: floraState.damage, color: '#fb7185' },
+                { label: 'wear_permill', val: floraState.wear, color: '#fbbf24' },
+            ];
+            document.getElementById('etho-meters').innerHTML = items.map(it => `
+                <div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.69rem;margin-bottom:0.14rem;">
+                        <span class="mono" style="color:#cbd5e1;">${it.label}</span>
+                        <span class="mono" style="color:${it.color};">${it.val} / 1000</span>
+                    </div>
+                    <div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${it.val / 10}%;background:${it.color};"></div></div>
+                </div>
+            `).join('');
+            document.getElementById('etho-verdict').textContent = `State: ${floraState.activeState} · MotorClip: ${floraState.clip}`;
+        }
+
+        document.querySelectorAll('[data-stim]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const stim = btn.dataset.stim;
+                if (stim === 'WeatherDeluge') {
+                    floraState.hydration = Math.min(1000, floraState.hydration + 160);
+                    floraState.energy = Math.min(1000, floraState.energy + 45);
+                    floraState.damage = Math.max(0, floraState.damage - 15);
+                    floraState.activeState = 'TurgorRecovery';
+                    floraState.clip = 'frond_rain_shed (0x104)';
+                } else if (stim === 'WeatherDrought') {
+                    floraState.hydration = Math.max(40, floraState.hydration - 180);
+                    floraState.energy = Math.max(80, floraState.energy - 70);
+                    floraState.wear = Math.min(1000, floraState.wear + 45);
+                    floraState.activeState = 'StomatalClosure';
+                    floraState.clip = 'drought_droop_loop (0x108)';
+                } else if (stim === 'WildfireSmoke') {
+                    floraState.damage = Math.min(1000, floraState.damage + 210);
+                    floraState.hydration = Math.max(20, floraState.hydration - 120);
+                    floraState.wear = Math.min(1000, floraState.wear + 90);
+                    floraState.activeState = 'EpicormicDormancy';
+                    floraState.clip = 'thermal_stress_brace (0x10c)';
+                } else {
+                    floraState.activeState = 'PollinatorOrObserverWindow';
+                    floraState.clip = 'ambient_breeze_sway (0x102)';
+                }
+                renderEthogram();
+            });
+        });
+
+        function updateFloraInspector() {
+            const age = Number(document.getElementById('sl-flora-age').value);
+            document.getElementById('val-flora-age').textContent = `${age.toFixed(1)} yr`;
+            const sp = SPECIES[floraState.species];
+            const st = stageFromAge(age);
+            const norm = Math.min(1.0, age / 70.0);
+            const record = {
+                record_size_bytes: 32,
+                nomenclature: 'STEM-E (Characterized Form)',
+                age_days: Math.round(age * 365.25),
+                stage: st.id,
+                stage_label: st.name,
+                allometric_crown_scale: +(0.18 + 0.95 * Math.pow(norm, 0.72)).toFixed(3),
+                allometric_trunk_scale: +(0.12 + 0.98 * Math.pow(norm, 0.65)).toFixed(3),
+                lai_multiplier: +(st.id === 3 ? 0.78 : (0.25 + 1.05 * Math.pow(norm, 0.6))).toFixed(3),
+                mesh_asset_hash: sp.hash,
+                pipe_exponent: sp.pipeExp,
+                mode: floraState.mode,
+            };
+            document.getElementById('flora-json').textContent = JSON.stringify(record, null, 2);
+            document.getElementById('flora-caption').innerHTML = `<strong style="color:#6ee7b7;">${sp.name}</strong> — ${sp.desc}`;
+        }
+
+        function drawFloraFrame() {
+            const canvas = document.getElementById('flora-canvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            const age = Number(document.getElementById('sl-flora-age').value);
+            const sp = SPECIES[floraState.species];
+            const norm = Math.min(1.0, Math.pow(age / 75.0, 0.68));
+            const rng = prng(floraState.seed + (floraState.species.charCodeAt(0) * 97));
+            const sway = floraState.wind ? Math.sin(floraState.time * 1.15) * 0.045 : 0;
+
+            ctx.clearRect(0, 0, w, h);
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0, '#07111b');
+            skyGrad.addColorStop(0.75, '#0b1822');
+            skyGrad.addColorStop(1, '#10201a');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            const gy = h - 54;
+            ctx.fillStyle = '#0e1d16';
+            ctx.beginPath();
+            ctx.moveTo(0, gy + 12);
+            ctx.quadraticCurveTo(w * 0.3, gy - 8, w * 0.55, gy + 4);
+            ctx.quadraticCurveTo(w * 0.82, gy + 14, w, gy - 6);
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(52,211,153,0.22)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const baseX = w * 0.5;
+            const baseY = gy + 4;
+
+            if (floraState.species === 'dicksonia') {
+                const trunkH = 26 + norm * 215;
+                const trunkW = 14 + norm * 22;
+                ctx.fillStyle = sp.bark;
+                ctx.beginPath();
+                ctx.moveTo(baseX - trunkW * 0.68, baseY);
+                ctx.quadraticCurveTo(baseX - trunkW * 0.45, baseY - trunkH * 0.5, baseX - trunkW * 0.52 + sway * 55, baseY - trunkH);
+                ctx.lineTo(baseX + trunkW * 0.52 + sway * 55, baseY - trunkH);
+                ctx.quadraticCurveTo(baseX + trunkW * 0.45, baseY - trunkH * 0.5, baseX + trunkW * 0.68, baseY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(20,12,8,0.45)';
+                ctx.lineWidth = 1.2;
+                for (let s = -2; s <= 2; s++) {
+                    ctx.beginPath();
+                    ctx.moveTo(baseX + s * (trunkW * 0.2), baseY);
+                    ctx.lineTo(baseX + s * (trunkW * 0.16) + sway * 55, baseY - trunkH);
+                    ctx.stroke();
+                }
+
+                const cx = baseX + sway * 55;
+                const cy = baseY - trunkH;
+                const frondCount = Math.floor(6 + norm * 10);
+                for (let i = 0; i < frondCount; i++) {
+                    const ang = -Math.PI + (i / Math.max(1, frondCount - 1)) * Math.PI + (rng() - 0.5) * 0.18 + sway * 1.4;
+                    const len = (55 + norm * 175) * (0.72 + rng() * 0.35);
+                    ctx.strokeStyle = sp.leafB;
+                    ctx.lineWidth = 2.2;
+                    let px = cx, py = cy;
+                    const segs = 14;
+                    for (let k = 1; k <= segs; k++) {
+                        const t = k / segs;
+                        const bend = t * t * 0.85 * Math.cos(ang);
+                        const nx = cx + Math.cos(ang) * len * t;
+                        const ny = cy + Math.sin(ang) * len * t + t * t * 70 + Math.abs(bend) * 14;
+                        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
+                        if (k > 1 && k < segs) {
+                            const pinna = (1 - Math.abs(t - 0.45) * 1.6) * (12 + norm * 18);
+                            if (pinna > 2) {
+                                const dx = nx - px, dy = ny - py;
+                                const dl = Math.hypot(dx, dy) || 1;
+                                const ux = -dy / dl, uy = dx / dl;
+                                ctx.strokeStyle = k % 2 === 0 ? sp.leafA : sp.leafB;
+                                ctx.lineWidth = 1.6;
+                                ctx.beginPath();
+                                ctx.moveTo(nx - ux * pinna, ny - uy * pinna);
+                                ctx.lineTo(nx + ux * pinna, ny + uy * pinna);
+                                ctx.stroke();
+                                ctx.strokeStyle = sp.leafB;
+                                ctx.lineWidth = 2.2;
+                            }
+                        }
+                        px = nx; py = ny;
+                    }
+                }
+                for (let c = -1; c <= 1; c++) {
+                    ctx.strokeStyle = '#86efac';
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    ctx.arc(cx + c * 9, cy - 10 - Math.abs(c) * 3, 5, 0, Math.PI * 1.6);
+                    ctx.stroke();
+                }
+            } else {
+                const isEuc = floraState.species === 'eucalyptus';
+                const maxDepth = Math.min(isEuc ? 6 : 5, Math.max(2, Math.floor(2 + norm * (isEuc ? 4.4 : 3.4))));
+                const trunkLen = (isEuc ? 48 : 34) + norm * (isEuc ? 135 : 78);
+                const rootW = (isEuc ? 10 : 9) + norm * (isEuc ? 20 : 14);
+
+                ctx.fillStyle = sp.bark;
+                ctx.beginPath();
+                ctx.moveTo(baseX - rootW * 1.35, baseY);
+                ctx.quadraticCurveTo(baseX - rootW * 0.6, baseY - 22, baseX - rootW * 0.5, baseY - 40);
+                ctx.lineTo(baseX + rootW * 0.5, baseY - 40);
+                ctx.quadraticCurveTo(baseX + rootW * 0.6, baseY - 22, baseX + rootW * 1.35, baseY);
+                ctx.closePath();
+                ctx.fill();
+
+                const attractors = [];
+                function branch(x, y, ang, len, thick, depth) {
+                    const ex = x + Math.sin(ang) * len;
+                    const ey = y - Math.cos(ang) * len;
+                    ctx.strokeStyle = sp.bark;
+                    ctx.lineWidth = Math.max(1.2, thick);
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    if (isEuc) {
+                        ctx.lineTo(ex, ey);
+                    } else {
+                        const cx = (x + ex) * 0.5 + (rng() - 0.5) * 18;
+                        const cy = (y + ey) * 0.5 + (rng() - 0.5) * 10;
+                        ctx.quadraticCurveTo(cx, cy, ex, ey);
+                    }
+                    ctx.stroke();
+
+                    if (floraState.mode === 'sc' && depth <= 2) attractors.push({ x: ex, y: ey });
+
+                    if (depth <= 0) {
+                        const leaves = isEuc ? 6 : 8;
+                        for (let i = 0; i < leaves; i++) {
+                            const lx = ex + (rng() - 0.5) * (isEuc ? 42 : 34);
+                            const ly = ey + (rng() - 0.5) * (isEuc ? 26 : 22);
+                            ctx.fillStyle = i % 2 === 0 ? sp.leafA : sp.leafB;
+                            ctx.globalAlpha = 0.72;
+                            ctx.beginPath();
+                            ctx.ellipse(lx, ly, isEuc ? 13 : 10, isEuc ? 6.5 : 5, rng() * Math.PI, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.globalAlpha = 1;
+                        if (!isEuc && age > 6 && rng() > 0.35) {
+                            ctx.fillStyle = '#facc15';
+                            ctx.beginPath();
+                            ctx.roundRect(ex - 4, ey - 18, 8, 17, 4);
+                            ctx.fill();
+                            ctx.strokeStyle = '#ca8a04';
+                            ctx.lineWidth = 0.9;
+                            ctx.stroke();
+                        }
+                        return;
+                    }
+
+                    const childThick = thick * Math.pow(0.5, 1 / sp.pipeExp);
+                    if (isEuc) {
+                        if (depth === maxDepth) {
+                            branch(ex, ey, ang + (rng() - 0.5) * 0.08 + sway, len * 0.78, childThick * 0.92, depth - 1);
+                            branch(ex, ey, ang - 0.55 + sway * 1.1, len * 0.54, childThick * 0.75, depth - 2);
+                            branch(ex, ey, ang + 0.52 + sway * 1.1, len * 0.52, childThick * 0.75, depth - 2);
+                        } else {
+                            branch(ex, ey, ang - (0.34 + rng() * 0.22) + sway, len * (0.74 + rng() * 0.08), childThick, depth - 1);
+                            branch(ex, ey, ang + (0.34 + rng() * 0.22) + sway, len * (0.74 + rng() * 0.08), childThick, depth - 1);
+                        }
+                    } else {
+                        const kids = rng() > 0.4 ? 3 : 2;
+                        for (let k = 0; k < kids; k++) {
+                            const spread = (k - (kids - 1) / 2) * 0.62 + (rng() - 0.5) * 0.2;
+                            branch(ex, ey, ang + spread + sway, len * (0.74 + rng() * 0.1), childThick, depth - 1);
+                        }
+                    }
+                }
+                branch(baseX, baseY, sway * 0.4, trunkLen, rootW, maxDepth);
+
+                if (floraState.mode === 'sc') {
+                    ctx.fillStyle = 'rgba(34,211,238,0.82)';
+                    ctx.strokeStyle = 'rgba(34,211,238,0.22)';
+                    ctx.lineWidth = 1;
+                    attractors.forEach((a, idx) => {
+                        ctx.beginPath(); ctx.arc(a.x, a.y, 2.5, 0, Math.PI * 2); ctx.fill();
+                        if (idx > 0 && idx % 3 === 0) {
+                            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(attractors[idx - 1].x, attractors[idx - 1].y); ctx.stroke();
+                        }
+                    });
+                }
+            }
+
+            if (floraState.damage > 200) {
+                ctx.fillStyle = `rgba(251,146,60,${Math.min(0.22, (floraState.damage - 200) / 3600)})`;
+                ctx.fillRect(0, 0, w, h);
+            }
+
+            ctx.fillStyle = 'rgba(226,232,240,0.82)';
+            ctx.font = '11px JetBrains Mono, monospace';
+            ctx.fillText(`SPP Lens · MODE: ${floraState.mode === 'lsystem' ? 'turtle_3d L-System' : 'space_colonization'} · PIPE_EXP=${sp.pipeExp}`, 14, 22);
+            ctx.fillText(`STEM-E / EONT1 · age=${age.toFixed(1)}yr · seed=${floraState.seed}`, 14, 38);
+        }
+
+        document.querySelectorAll('[data-species]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-species]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                floraState.species = btn.dataset.species;
+                updateFloraInspector();
+            });
+        });
+        document.getElementById('btn-mode-lsys').addEventListener('click', () => {
+            floraState.mode = 'lsystem';
+            document.getElementById('btn-mode-lsys').classList.add('active');
+            document.getElementById('btn-mode-sc').classList.remove('active');
+            document.getElementById('val-flora-mode').textContent = 'L-System';
+            updateFloraInspector();
+        });
+        document.getElementById('btn-mode-sc').addEventListener('click', () => {
+            floraState.mode = 'sc';
+            document.getElementById('btn-mode-sc').classList.add('active');
+            document.getElementById('btn-mode-lsys').classList.remove('active');
+            document.getElementById('val-flora-mode').textContent = 'Space Col.';
+            updateFloraInspector();
+        });
+        document.getElementById('sl-flora-age').addEventListener('input', updateFloraInspector);
+        document.getElementById('btn-flora-seed').addEventListener('click', () => { floraState.seed = Math.floor(Math.random() * 99999); });
+        document.getElementById('btn-flora-wind').addEventListener('click', (e) => {
+            floraState.wind = !floraState.wind;
+            e.currentTarget.classList.toggle('active', floraState.wind);
+        });
+        renderEthogram();
+        updateFloraInspector();
+
+        // 3. BOIDS FLOCKING + N-BODY SYMPLECTIC ENERGY METER + LBM / FEM MINI
+        const boidsCanvas = document.getElementById('boids-canvas');
+        const bCtx = boidsCanvas.getContext('2d');
+        const BW = boidsCanvas.width, BH = boidsCanvas.height;
+        const MAX_BOIDS = 220;
+        const bx = new Float32Array(MAX_BOIDS), by = new Float32Array(MAX_BOIDS);
+        const bvx = new Float32Array(MAX_BOIDS), bvy = new Float32Array(MAX_BOIDS);
+        let boidRunning = true;
+        const mousePos = { x: -999, y: -999, active: false };
+
+        function initBoids() {
+            for (let i = 0; i < MAX_BOIDS; i++) {
+                bx[i] = Math.random() * BW;
+                by[i] = Math.random() * BH;
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 1.6 + Math.random() * 1.6;
+                bvx[i] = Math.cos(ang) * spd;
+                bvy[i] = Math.sin(ang) * spd;
+            }
+        }
+        initBoids();
+
+        boidsCanvas.addEventListener('pointermove', (e) => {
+            const rect = boidsCanvas.getBoundingClientRect();
+            mousePos.x = ((e.clientX - rect.left) / rect.width) * BW;
+            mousePos.y = ((e.clientY - rect.top) / rect.height) * BH;
+            mousePos.active = true;
+        });
+        boidsCanvas.addEventListener('pointerleave', () => { mousePos.active = false; });
+
+        const nBodies = [
+            { m: 1.0, x: -0.97000436, y: 0.24308753, vx: 0.466203685, vy: 0.43236573 },
+            { m: 1.0, x: 0.97000436, y: -0.24308753, vx: 0.466203685, vy: 0.43236573 },
+            { m: 1.0, x: 0.0, y: 0.0, vx: -0.93240737, vy: -0.86473146 },
+        ];
+        const eps2 = 0.002;
+        function computeAccel() {
+            const ax = [0, 0, 0], ay = [0, 0, 0];
+            for (let i = 0; i < 3; i++) {
+                for (let j = i + 1; j < 3; j++) {
+                    const dx = nBodies[j].x - nBodies[i].x;
+                    const dy = nBodies[j].y - nBodies[i].y;
+                    const r2 = dx * dx + dy * dy + eps2;
+                    const invR3 = 1 / (r2 * Math.sqrt(r2));
+                    const fx = dx * invR3, fy = dy * invR3;
+                    ax[i] += fx * nBodies[j].m; ay[i] += fy * nBodies[j].m;
+                    ax[j] -= fx * nBodies[i].m; ay[j] -= fy * nBodies[i].m;
+                }
+            }
+            return { ax, ay };
+        }
+        function totalEnergy() {
+            let K = 0, U = 0;
+            for (let i = 0; i < 3; i++) {
+                K += 0.5 * nBodies[i].m * (nBodies[i].vx * nBodies[i].vx + nBodies[i].vy * nBodies[i].vy);
+                for (let j = i + 1; j < 3; j++) {
+                    const dx = nBodies[j].x - nBodies[i].x;
+                    const dy = nBodies[j].y - nBodies[i].y;
+                    U -= (nBodies[i].m * nBodies[j].m) / Math.sqrt(dx * dx + dy * dy + eps2);
+                }
+            }
+            return { K, U, E: K + U };
+        }
+        const E0 = totalEnergy().E;
+        const eHistory = [];
+
+        function stepNBody() {
+            const dt = 0.012;
+            const a0 = computeAccel();
+            for (let i = 0; i < 3; i++) {
+                nBodies[i].x += nBodies[i].vx * dt + 0.5 * a0.ax[i] * dt * dt;
+                nBodies[i].y += nBodies[i].vy * dt + 0.5 * a0.ay[i] * dt * dt;
+            }
+            const a1 = computeAccel();
+            for (let i = 0; i < 3; i++) {
+                nBodies[i].vx += 0.5 * (a0.ax[i] + a1.ax[i]) * dt;
+                nBodies[i].vy += 0.5 * (a0.ay[i] + a1.ay[i]) * dt;
+            }
+            const te = totalEnergy();
+            eHistory.push(te.E);
+            if (eHistory.length > 90) eHistory.shift();
+            const driftPct = Math.abs((te.E - E0) / Math.max(1e-6, Math.abs(E0))) * 100;
+            document.getElementById('nbody-stat-e').textContent = te.E.toFixed(4);
+            document.getElementById('nbody-stat-drift').textContent = `${driftPct.toFixed(4)}%`;
+            document.getElementById('nbody-energy-readout').textContent = `K=${te.K.toFixed(3)} · U=${te.U.toFixed(3)} · E₀=${E0.toFixed(3)}`;
+
+            const nc = document.getElementById('nbody-canvas');
+            const nctx = nc.getContext('2d');
+            nctx.clearRect(0, 0, nc.width, nc.height);
+            nctx.strokeStyle = 'rgba(148,163,184,0.16)';
+            nctx.beginPath(); nctx.moveTo(140, 8); nctx.lineTo(140, nc.height - 8); nctx.stroke();
+            const colors = ['#34d399', '#22d3ee', '#fbbf24'];
+            nBodies.forEach((b, idx) => {
+                const px = 70 + b.x * 46;
+                const py = 55 - b.y * 46;
+                nctx.fillStyle = colors[idx];
+                nctx.beginPath(); nctx.arc(px, py, 5, 0, Math.PI * 2); nctx.fill();
+            });
+            nctx.strokeStyle = 'rgba(52,211,153,0.4)';
+            nctx.setLineDash([4, 3]);
+            nctx.beginPath(); nctx.moveTo(150, 55); nctx.lineTo(nc.width - 10, 55); nctx.stroke();
+            nctx.setLineDash([]);
+            nctx.strokeStyle = '#67e8f9';
+            nctx.lineWidth = 1.8;
+            nctx.beginPath();
+            eHistory.forEach((e, i) => {
+                const x = 150 + (i / 89) * (nc.width - 160);
+                const y = 55 - (e - E0) * 180;
+                if (i === 0) nctx.moveTo(x, y); else nctx.lineTo(x, y);
+            });
+            nctx.stroke();
+            nctx.fillStyle = '#94a3b8';
+            nctx.font = '10px JetBrains Mono, monospace';
+            nctx.fillText('E(t) vs E₀', 154, 16);
+        }
+
+        function stepBoids() {
+            const N = Number(document.getElementById('sl-boid-n').value);
+            const sepW = Number(document.getElementById('sl-boid-sep').value);
+            const aliW = Number(document.getElementById('sl-boid-ali').value);
+            const cohW = Number(document.getElementById('sl-boid-coh').value);
+            document.getElementById('val-boid-n').textContent = String(N);
+            document.getElementById('boid-stat-n').textContent = String(N);
+            document.getElementById('val-boid-sep').textContent = sepW.toFixed(2);
+            document.getElementById('val-boid-ali').textContent = aliW.toFixed(2);
+            document.getElementById('val-boid-coh').textContent = cohW.toFixed(2);
+
+            const sepR2 = 22 * 22, neiR2 = 64 * 64;
+            let avgSpd = 0;
+
+            for (let i = 0; i < N; i++) {
+                let sx = 0, sy = 0, sc = 0;
+                let ax = 0, ay = 0, cx = 0, cy = 0, nc = 0;
+                for (let j = 0; j < N; j++) {
+                    if (i === j) continue;
+                    const dx = bx[j] - bx[i], dy = by[j] - by[i];
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 > 0 && d2 < neiR2) {
+                        ax += bvx[j]; ay += bvy[j];
+                        cx += bx[j]; cy += by[j];
+                        nc++;
+                        if (d2 < sepR2) {
+                            const inv = 1 / Math.sqrt(d2);
+                            sx -= dx * inv; sy -= dy * inv;
+                            sc++;
+                        }
+                    }
+                }
+                let vx = bvx[i], vy = bvy[i];
+                if (sc > 0) { vx += (sx / sc) * 0.08 * sepW; vy += (sy / sc) * 0.08 * sepW; }
+                if (nc > 0) {
+                    vx += ((ax / nc) - vx) * 0.04 * aliW;
+                    vy += ((ay / nc) - vy) * 0.04 * aliW;
+                    vx += ((cx / nc) - bx[i]) * 0.0022 * cohW;
+                    vy += ((cy / nc) - by[i]) * 0.0022 * cohW;
+                }
+                if (mousePos.active) {
+                    const mdx = bx[i] - mousePos.x, mdy = by[i] - mousePos.y;
+                    const md2 = mdx * mdx + mdy * mdy;
+                    if (md2 < 85 * 85 && md2 > 1) {
+                        const md = Math.sqrt(md2);
+                        vx += (mdx / md) * 0.45;
+                        vy += (mdy / md) * 0.45;
+                    }
+                }
+                const spd = Math.hypot(vx, vy) || 0.001;
+                const clamped = Math.max(1.2, Math.min(3.8, spd));
+                vx = (vx / spd) * clamped;
+                vy = (vy / spd) * clamped;
+                bvx[i] = vx; bvy[i] = vy;
+                bx[i] = (bx[i] + vx + BW) % BW;
+                by[i] = (by[i] + vy + BH) % BH;
+                avgSpd += clamped;
+            }
+            document.getElementById('boid-stat-spd').textContent = (avgSpd / N).toFixed(2);
+
+            bCtx.fillStyle = 'rgba(4,7,13,0.34)';
+            bCtx.fillRect(0, 0, BW, BH);
+            if (mousePos.active) {
+                bCtx.strokeStyle = 'rgba(251,113,133,0.45)';
+                bCtx.beginPath(); bCtx.arc(mousePos.x, mousePos.y, 44, 0, Math.PI * 2); bCtx.stroke();
+            }
+            for (let i = 0; i < N; i++) {
+                const ang = Math.atan2(bvy[i], bvx[i]);
+                bCtx.save();
+                bCtx.translate(bx[i], by[i]);
+                bCtx.rotate(ang);
+                bCtx.fillStyle = i % 5 === 0 ? '#6ee7b7' : '#22d3ee';
+                bCtx.beginPath();
+                bCtx.moveTo(7, 0); bCtx.lineTo(-5, -3.2); bCtx.lineTo(-3, 0); bCtx.lineTo(-5, 3.2);
+                bCtx.closePath(); bCtx.fill();
+                bCtx.restore();
+            }
+        }
+
+        document.getElementById('btn-boids-toggle').addEventListener('click', (e) => {
+            boidRunning = !boidRunning;
+            e.currentTarget.innerHTML = boidRunning ? '<i class="fa-solid fa-pause"></i> Pause' : '<i class="fa-solid fa-play"></i> Resume';
+            e.currentTarget.classList.toggle('active', boidRunning);
+        });
+        document.getElementById('btn-boids-scatter').addEventListener('click', initBoids);
+
+        function drawMiniEngineering(t) {
+            const lc = document.getElementById('lbm-mini-canvas');
+            const lx = lc.getContext('2d');
+            lx.clearRect(0, 0, lc.width, lc.height);
+            lx.strokeStyle = 'rgba(34,211,238,0.6)';
+            lx.lineWidth = 2;
+            lx.strokeRect(22, 18, lc.width - 44, lc.height - 34);
+            lx.strokeStyle = '#fbbf24';
+            lx.beginPath(); lx.moveTo(60, 12); lx.lineTo(lc.width - 60, 12); lx.stroke();
+            lx.fillStyle = '#fbbf24';
+            lx.beginPath(); lx.moveTo(lc.width - 60, 12); lx.lineTo(lc.width - 70, 7); lx.lineTo(lc.width - 70, 17); lx.closePath(); lx.fill();
+            const cx = lc.width * 0.54, cy = lc.height * 0.48;
+            for (let r = 1; r <= 4; r++) {
+                lx.strokeStyle = `rgba(34,211,238,${0.18 + r * 0.12})`;
+                lx.lineWidth = 1.4;
+                lx.beginPath();
+                lx.ellipse(cx, cy, r * 42, r * 12, 0, 0, Math.PI * 2);
+                lx.stroke();
+                const ang = t * (0.9 + (5 - r) * 0.25) + r;
+                lx.fillStyle = '#67e8f9';
+                lx.beginPath();
+                lx.arc(cx + Math.cos(ang) * r * 42, cy + Math.sin(ang) * r * 12, 2.8, 0, Math.PI * 2);
+                lx.fill();
+            }
+            lx.fillStyle = '#94a3b8'; lx.font = '10px JetBrains Mono, monospace';
+            lx.fillText('Lid velocity U₀ → (BGK ω = 1/τ, Re = U₀·L/ν)', 28, lc.height - 22);
+
+            const fc = document.getElementById('fem-mini-canvas');
+            const fx = fc.getContext('2d');
+            fx.clearRect(0, 0, fc.width, fc.height);
+            const sag = 8 + Math.sin(t * 2.1) * 5;
+            const pts = [
+                [46, 108], [154, 108 + sag * 0.6], [260, 108 + sag], [366, 108 + sag * 0.6], [474, 108],
+                [100, 44 + sag * 0.45], [208, 44 + sag * 0.9], [312, 44 + sag * 0.9], [420, 44 + sag * 0.45],
+            ];
+            const undeformed = [
+                [46, 108], [154, 108], [260, 108], [366, 108], [474, 108],
+                [100, 44], [208, 44], [312, 44], [420, 44],
+            ];
+            const edges = [[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[0,5],[5,1],[1,6],[6,2],[2,7],[7,3],[3,8],[8,4]];
+            fx.strokeStyle = 'rgba(148,163,184,0.28)'; fx.setLineDash([4, 4]); fx.lineWidth = 1.2;
+            edges.forEach(([a, b]) => { fx.beginPath(); fx.moveTo(undeformed[a][0], undeformed[a][1]); fx.lineTo(undeformed[b][0], undeformed[b][1]); fx.stroke(); });
+            fx.setLineDash([]);
+            fx.lineWidth = 2.2;
+            edges.forEach(([a, b], idx) => {
+                fx.strokeStyle = idx < 4 ? '#fbbf24' : idx < 7 ? '#fb7185' : '#34d399';
+                fx.beginPath(); fx.moveTo(pts[a][0], pts[a][1]); fx.lineTo(pts[b][0], pts[b][1]); fx.stroke();
+            });
+            pts.forEach(([x, y]) => { fx.fillStyle = '#f8fafc'; fx.beginPath(); fx.arc(x, y, 3.2, 0, Math.PI * 2); fx.fill(); });
+            fx.strokeStyle = '#fb7185'; fx.beginPath(); fx.moveTo(260, 10); fx.lineTo(260, 42); fx.stroke();
+            fx.fillStyle = '#94a3b8'; fx.font = '10px JetBrains Mono, monospace';
+            fx.fillText(`Newmark-β dynamic sag δ = ${sag.toFixed(1)} mm (dashed = unloaded)`, 28, 138);
+        }
+
+        // 4. SPECTRAL JAKOB-HANIKA R(λ) BASIS
+        const SPEC_PRESETS = {
+            eucalyptus: { c0: -1.60, c1: 1.55, c2: -1.15 },
+            ochre: { c0: 2.20, c1: 1.40, c2: -2.40 },
+            sand: { c0: -0.35, c1: 1.65, c2: -0.25 },
+            water: { c0: 0.40, c1: -2.65, c2: -0.35 },
+            banksia: { c0: -2.10, c1: 4.90, c2: -2.15 },
+            flat: { c0: 0.00, c1: 0.00, c2: 0.00 },
+        };
+
+        function evalJH(c0, c1, c2, lam) {
+            const u = Math.max(0, Math.min(1, (lam - 380) / 400));
+            const f = c0 * u * u + c1 * u + c2;
+            return 0.5 + 0.5 * (f / Math.sqrt(1 + f * f));
+        }
+
+        function wlToRgb(lam) {
+            let r = 0, g = 0, b = 0;
+            if (lam >= 380 && lam < 440) { r = -(lam - 440) / 60; b = 1; }
+            else if (lam >= 440 && lam < 490) { g = (lam - 440) / 50; b = 1; }
+            else if (lam >= 490 && lam < 510) { g = 1; b = -(lam - 510) / 20; }
+            else if (lam >= 510 && lam < 580) { r = (lam - 510) / 70; g = 1; }
+            else if (lam >= 580 && lam < 645) { r = 1; g = -(lam - 645) / 65; }
+            else if (lam >= 645 && lam <= 780) { r = 1; }
+            let f = 1;
+            if (lam < 420) f = 0.3 + 0.7 * (lam - 380) / 40;
+            else if (lam > 700) f = 0.3 + 0.7 * (780 - lam) / 80;
+            return [r * f, g * f, b * f];
+        }
+
+        function renderSpectral() {
+            const c0 = Number(document.getElementById('sl-c0').value);
+            const c1 = Number(document.getElementById('sl-c1').value);
+            const c2 = Number(document.getElementById('sl-c2').value);
+            document.getElementById('val-c0').textContent = c0.toFixed(2);
+            document.getElementById('val-c1').textContent = c1.toFixed(2);
+            document.getElementById('val-c2').textContent = c2.toFixed(2);
+
+            const sc = document.getElementById('spectral-canvas');
+            const ctx = sc.getContext('2d');
+            const w = sc.width, h = sc.height;
+            const pad = { l: 42, r: 16, t: 18, b: 36 };
+            const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+            ctx.clearRect(0, 0, w, h);
+
+            for (let i = 0; i < pw; i++) {
+                const lam = 380 + (i / pw) * 400;
+                const [r, g, b] = wlToRgb(lam);
+                ctx.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+                ctx.fillRect(pad.l + i, h - 28, 2, 10);
+            }
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.14)';
+            ctx.lineWidth = 1;
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillStyle = '#94a3b8';
+            for (let g = 0; g <= 4; g++) {
+                const y = pad.t + ph * (g / 4);
+                ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+                ctx.fillText((1 - g * 0.25).toFixed(2), 8, y + 3);
+            }
+            [380, 480, 580, 680, 780].forEach(lam => {
+                const x = pad.l + ((lam - 380) / 400) * pw;
+                ctx.fillText(`${lam}`, x - 10, h - 6);
+            });
+
+            let sr = 0, sg = 0, sb = 0, wr = 0, wg = 0, wb = 0;
+            ctx.strokeStyle = '#67e8f9';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            for (let i = 0; i <= 100; i++) {
+                const lam = 380 + i * 4;
+                const refl = evalJH(c0, c1, c2, lam);
+                const x = pad.l + (i / 100) * pw;
+                const y = pad.t + (1 - refl) * ph;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                const [cr, cg, cb] = wlToRgb(lam);
+                sr += cr * refl; sg += cg * refl; sb += cb * refl;
+                wr += cr; wg += cg; wb += cb;
+            }
+            ctx.stroke();
+
+            [435, 535, 610, 690].forEach(lam => {
+                const refl = evalJH(c0, c1, c2, lam);
+                const x = pad.l + ((lam - 380) / 400) * pw;
+                const y = pad.t + (1 - refl) * ph;
+                const [cr, cg, cb] = wlToRgb(lam);
+                ctx.fillStyle = `rgb(${Math.round(cr * 255)},${Math.round(cg * 255)},${Math.round(cb * 255)})`;
+                ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+            });
+
+            const lr = Math.max(0, Math.min(1, sr / Math.max(1e-5, wr)));
+            const lg = Math.max(0, Math.min(1, sg / Math.max(1e-5, wg)));
+            const lb = Math.max(0, Math.min(1, sb / Math.max(1e-5, wb)));
+            const toSrgb = (v) => Math.round(Math.pow(v, 1 / 2.2) * 255);
+            const hex = '#' + [toSrgb(lr), toSrgb(lg), toSrgb(lb)].map(x => x.toString(16).padStart(2, '0')).join('');
+            document.getElementById('spec-swatch').style.background = hex;
+            document.getElementById('spec-hex').textContent = hex.toUpperCase();
+            document.getElementById('spec-lum').textContent = `Y = ${(0.2126 * lr + 0.7152 * lg + 0.0722 * lb).toFixed(3)}`;
+        }
+
+        document.querySelectorAll('[data-spec]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-spec]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const p = SPEC_PRESETS[btn.dataset.spec];
+                document.getElementById('sl-c0').value = String(p.c0);
+                document.getElementById('sl-c1').value = String(p.c1);
+                document.getElementById('sl-c2').value = String(p.c2);
+                renderSpectral();
+            });
+        });
+        ['sl-c0', 'sl-c1', 'sl-c2'].forEach(id => document.getElementById(id).addEventListener('input', renderSpectral));
+        renderSpectral();
+
+        // 5. QDNF COMMONS ECONOMICS WALKTHROUGH
+        const MAX_ROI_PCT = 20;
+        let econPool = 0;
+        let econEvents = 0;
+
+        function renderEcon() {
+            const prodCost = BigInt(document.getElementById('sl-econ-cost').value);
+            const reqRoi = BigInt(document.getElementById('sl-econ-roi').value);
+            const milliUnits = BigInt(document.getElementById('sl-econ-units').value);
+            const rateMicro = BigInt(document.getElementById('sl-econ-rate').value);
+
+            document.getElementById('val-econ-cost').textContent = `${Number(prodCost).toLocaleString()} ¢`;
+            document.getElementById('val-econ-roi').textContent = reqRoi > BigInt(MAX_ROI_PCT) ? `${reqRoi}% (clamped → ${MAX_ROI_PCT}%)` : `${reqRoi}%`;
+            document.getElementById('val-econ-units').textContent = `${Number(milliUnits).toLocaleString()} mU`;
+            document.getElementById('val-econ-rate').textContent = `${Number(rateMicro).toLocaleString()} μ¢`;
+
+            const effRoi = reqRoi < BigInt(MAX_ROI_PCT) ? reqRoi : BigInt(MAX_ROI_PCT);
+            const cappedCost = prodCost + (prodCost * effRoi) / 100n;
+            const feePerExchange = (milliUnits / 1000n) * rateMicro / 1000000n;
+            const pool = BigInt(econPool);
+            const discharged = pool >= cappedCost && cappedCost > 0n;
+            const outstanding = discharged ? 0n : cappedCost - pool;
+            const pct = cappedCost > 0n ? Math.min(100, Number((pool * 1000n) / cappedCost) / 10) : 0;
+
+            document.getElementById('econ-progress').style.width = `${pct}%`;
+            document.getElementById('econ-pct-label').textContent = `${pct.toFixed(1)}%`;
+            const lbl = document.getElementById('econ-status-label');
+            lbl.textContent = discharged
+                ? 'Discharged(ObligationFree) · Lane 0b01 (Permissive Commons)'
+                : 'Active(Outstanding) · Lane 0b10 (Recovery)';
+            lbl.style.color = discharged ? '#6ee7b7' : '#fde68a';
+
+            document.getElementById('econ-step-1').classList.toggle('done', econEvents > 0);
+            document.getElementById('econ-step-2').classList.toggle('done', econEvents > 0);
+            document.getElementById('econ-step-3').classList.toggle('done', discharged);
+
+            document.getElementById('econ-json').textContent = JSON.stringify({
+                opcode: '0x58 (OP_COMMONS_OBLIGATION_POOL)',
+                evidence_status: 'Library-only (production callers pending)',
+                commons_cost_cents: Number(cappedCost),
+                effective_roi_pct: Number(effRoi),
+                usury_clamped: reqRoi > BigInt(MAX_ROI_PCT),
+                next_carriage_fee_cents: Number(feePerExchange),
+                accumulated_pool_cents: Number(pool),
+                outstanding_cents: Number(outstanding),
+                is_commons_discharged: discharged,
+                routing_lane: discharged ? '0b01 (EnforcePermissiveCommons)' : '0b10 (ObligationRecovery)',
+                exchanges_recorded: econEvents,
+            }, null, 2);
+        }
+
+        document.getElementById('btn-econ-emit').addEventListener('click', () => {
+            const milliUnits = BigInt(document.getElementById('sl-econ-units').value);
+            const rateMicro = BigInt(document.getElementById('sl-econ-rate').value);
+            const fee = Number((milliUnits / 1000n) * rateMicro / 1000000n);
+            econPool += fee;
+            econEvents += 1;
+            renderEcon();
+        });
+        document.getElementById('btn-econ-reset').addEventListener('click', () => {
+            econPool = 0; econEvents = 0;
+            renderEcon();
+        });
+        ['sl-econ-cost', 'sl-econ-roi', 'sl-econ-units', 'sl-econ-rate'].forEach(id => {
+            document.getElementById(id).addEventListener('input', renderEcon);
+        });
+        renderEcon();
+
+        let lastTs = 0;
+        function animate(ts) {
+            const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            floraState.time += dt;
+            drawFloraFrame();
+            if (boidRunning) {
+                stepBoids();
+                stepNBody();
+            }
+            drawMiniEngineering(floraState.time);
+            requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+    })();
+    </script>
+</body>
+</html>
