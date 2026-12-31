@@ -11,36 +11,58 @@ assert.ok(Array.isArray(menu.navigation) && menu.navigation.length > 0, 'menu.js
 
 const externalOrIgnoredScheme = /^(https?:|mailto:|tel:|data:|javascript:|blob:|#|qualia:\/\/|did:)/i;
 
-// Pre-existing missing read.html?doc= references in files outside DOCS-HUBS-NAV ownership:
-// - data-formats.html (1 ref) -> manuals/standards/q42-implementation-divergence.md
-// - integrity.html (2 refs)    -> manuals/standards/q42-implementation-divergence.md
-const knownMissingReadDocs = new Set([
-  'data-formats.html::manuals/standards/q42-implementation-divergence.md',
-  'integrity.html::manuals/standards/q42-implementation-divergence.md',
+// Bounded legacy caps for pre-existing missing read.html?doc= refs outside DOCS-HUBS-NAV ownership
+// (to be removed completely after merging DOCS-LIVING-WORLD and follow-up cleanup):
+// - data-formats.html: <= 1 ref (fixed by DOCS-LIVING-WORLD)
+// - integrity.html:    <= 2 refs
+const knownMissingReadDocLimits = new Map([
+  ['data-formats.html::manuals/standards/q42-implementation-divergence.md', 1],
+  ['integrity.html::manuals/standards/q42-implementation-divergence.md', 2],
 ]);
+const missingReadDocCounts = new Map();
 
 function checkLocalTarget(sourceFile, rawRef) {
   if (!rawRef || externalOrIgnoredScheme.test(rawRef)) return;
-  const [withoutHash, _hash] = rawRef.split('#');
+  const [withoutHash] = rawRef.split('#');
   const [clean, query] = withoutHash.split('?');
   if (!clean || clean.startsWith('rustdoc/') || clean.includes('${')) return;
+  assert.ok(
+    !clean.startsWith('/'),
+    `${sourceFile}: root-relative local reference "${rawRef}" is disallowed (use relative paths within docs/)`,
+  );
   const target = path.resolve(path.dirname(path.join(docsRoot, sourceFile)), clean);
+  assert.ok(
+    target.startsWith(docsRoot + path.sep),
+    `${sourceFile}: local reference "${rawRef}" escapes docs/ (resolved to ${target})`,
+  );
   assert.ok(
     fs.existsSync(target),
     `${sourceFile}: broken local reference "${rawRef}" (resolved to ${path.relative(docsRoot, target)})`,
   );
 
-  // Validate read.html?doc=<relative-path> targets exist inside docs/.
-  if (clean === 'read.html' && query) {
+  // Validate read.html?doc=<relative-path> targets exist inside docs/ (handles read.html, ./read.html, etc.).
+  if (target === path.join(docsRoot, 'read.html') && query) {
     const docParam = new URLSearchParams(query).get('doc');
     if (docParam && !docParam.includes('${')) {
-      const key = `${sourceFile}::${docParam}`;
-      if (knownMissingReadDocs.has(key)) return;
+      assert.ok(
+        !path.isAbsolute(docParam),
+        `${sourceFile}: absolute read.html?doc target "${docParam}" is disallowed`,
+      );
       const docTarget = path.resolve(docsRoot, docParam);
       assert.ok(
-        docTarget.startsWith(docsRoot + path.sep) && fs.existsSync(docTarget),
-        `${sourceFile}: broken read.html?doc target "${docParam}" (resolved to ${path.relative(docsRoot, docTarget)})`,
+        docTarget.startsWith(docsRoot + path.sep),
+        `${sourceFile}: read.html?doc target "${docParam}" escapes docs/`,
       );
+      if (!fs.existsSync(docTarget)) {
+        const key = `${sourceFile}::${docParam}`;
+        const limit = knownMissingReadDocLimits.get(key) ?? 0;
+        const seen = (missingReadDocCounts.get(key) ?? 0) + 1;
+        missingReadDocCounts.set(key, seen);
+        assert.ok(
+          seen <= limit,
+          `${sourceFile}: broken read.html?doc target "${docParam}" (count ${seen} exceeds allowed legacy cap ${limit})`,
+        );
+      }
     }
   }
 }
@@ -61,9 +83,9 @@ assert.ok(topLevelHtml.length > 0, 'Expected top-level HTML files under docs/');
 // WCTS-0001 v1.9.0 automated nomenclature checks (N003–N007).
 const wctsProhibited = [
   { code: 'N006/N007', re: /\b(?:self-)?sovereign\w*\b/i, hint: 'use human-rights, fiduciary, guardianship, and human-agency vocabulary' },
-  { code: 'N004', re: /\bliving(?:\s|-|_)+world\b/i, hint: 'use Characterized Place (STEP)' },
-  { code: 'N003', re: /\bliving(?:\s|-|_)+form\b/i, hint: 'use Characterized Form (STEM-E)' },
-  { code: 'N004', re: /\bliving(?:\s|-|_)+place\b/i, hint: 'use Characterized Place (STEP)' },
+  { code: 'N004', re: /\bliving(?:\s|-|_)+world\w*\b/i, hint: 'use Characterized Place (STEP)' },
+  { code: 'N003', re: /\bliving(?:\s|-|_)+form\w*\b/i, hint: 'use Characterized Form (STEM-E)' },
+  { code: 'N004', re: /\bliving(?:\s|-|_)+place\w*\b/i, hint: 'use Characterized Place (STEP)' },
   { code: 'N005', re: /\btrueform\w*\b/i, hint: 'use Characterized Form (STEM-E)' },
   { code: 'WCTS-3.1', re: /\benlivening\b/i, hint: 'do not claim computational outputs are alive' },
 ];
