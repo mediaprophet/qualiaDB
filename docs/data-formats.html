@@ -116,8 +116,8 @@ qualia-cli verify-graph --encoder=import --input ./data/example.ttl --dataset ./
             </div>
 
             <div class="flex flex-wrap gap-2 mb-4" id="insp-samples">
-                <button type="button" class="insp-btn active" data-sample="q42">.q42 v4 (Q42\0 + NQuin)</button>
-                <button type="button" class="insp-btn" data-sample="10d">.10d v2 (10d\0 + HOLO 0x0306)</button>
+                <button type="button" class="insp-btn active" data-sample="q42">.q42 v4 (Q42\0 + uncompressed NQuin)</button>
+                <button type="button" class="insp-btn" data-sample="10d">.10d v2 (10d\0 + HOLO v1 + MID2 0x0306)</button>
                 <button type="button" class="insp-btn" data-sample="hmc">.hmc v1 (QBDL)</button>
                 <button type="button" class="insp-btn" data-sample="p64">.p64 v4 (p64\0)</button>
                 <button type="button" class="insp-btn" data-sample="qap">.qap v1 (QAP\0)</button>
@@ -671,7 +671,7 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 <div class="flex flex-wrap items-center gap-6 text-sm">
                     <a href="characterized-place-synthesis.html" class="hover:text-white transition-colors">STEP / STEM-E Lab</a>
                     <a href="manuals/" class="hover:text-white transition-colors">Manuals</a>
-                    <a href="read.html?doc=manuals/standards/q42-implementation-divergence.md" class="hover:text-white transition-colors">Standards</a>
+                    <a href="read.html?doc=manuals/standards/file-formats-overview.md" class="hover:text-white transition-colors">Standards</a>
                     <a href="read.html?doc=manuals/standards/human-centric-nomenclature.md" class="hover:text-white transition-colors">WCTS-0001</a>
                     <a href="https://github.com/mediaprophet/qualiaDB" target="_blank" class="hover:text-white transition-colors">GitHub</a>
                 </div>
@@ -718,7 +718,7 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 const buf = new Uint8Array(320); // 256B header + 48B NQuin + 16B pad (64B aligned)
                 setAscii(buf, 0, 'Q42\0');
                 writeU16LE(buf, 4, 4); // Q42_VERSION_V4
-                writeU16LE(buf, 6, 0x0021); // FLAG_BLOCKS_LZ4 | FLAG_PERMISSIVE_COMMONS
+                writeU16LE(buf, 6, 0x0020); // FLAG_PERMISSIVE_COMMONS (uncompressed fixture; FLAG_BLOCKS_LZ4 cleared)
                 writeU64LE(buf, 8, 256n); // lex_offset
                 writeU64LE(buf, 48, 256n); // data_offset
                 writeU64LE(buf, 56, 48n); // data_length
@@ -740,14 +740,32 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 return { bytes: buf, quinOff: 256 };
             }
             if (kind === '10d') {
-                const buf = new Uint8Array(128); // 64B header + 64B HOLO 0x0306 marker header
+                // 64B 10d\0 v2 header + 64B HolographicPhaseHeader (HOLO v1) + 160B MID2 (112B hdr + 48B TypedFieldRecord kind=0x0306) + 32B pad
+                const buf = new Uint8Array(320);
                 setAscii(buf, 0, '10d\0');
                 writeU16LE(buf, 4, 2); // HEADER_VERSION = 2
                 writeU16LE(buf, 6, 1); // FLAG_DEFAULT_DISPOSITION_REFUSE
                 for (let a = 0; a < 10; a++) buf[8 + a] = a + 1;
+                // HolographicPhaseHeader at 64..128 (holographic_phase_section.rs)
                 setAscii(buf, 64, 'HOLO');
-                writeU16LE(buf, 68, 0x0306); // FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE
-                writeU16LE(buf, 70, 2);
+                writeU16LE(buf, 68, 1); // HOLOGRAPHIC_PHASE_VERSION = 1
+                writeU16LE(buf, 70, 0); // flags
+                writeU16LE(buf, 72, 1); // holo_segment_count
+                writeU16LE(buf, 74, 0); // wavefield_count
+                // MID2 ManifoldIdentityV2 at 128..288 (manifold_identity_v2.rs + _wire.rs)
+                setAscii(buf, 128, 'MID2');
+                writeU16LE(buf, 132, 2); // MANIFOLD_IDENTITY_V2_VERSION = 2
+                writeU16LE(buf, 134, 112); // MANIFOLD_IDENTITY_V2_HEADER_SIZE
+                writeU32LE(buf, 136, 160); // needed bytes (112 + 48)
+                writeU16LE(buf, 140, 1); // field_count
+                buf[142] = 10; // axis count
+                // TypedFieldRecord (48B) at 240..288: field_id@0, kind@8, flags@10, unit_id@12, sec_id@20, off@28, len@36
+                writeU64LE(buf, 240, 1n);
+                writeU16LE(buf, 248, 0x0306); // FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE
+                writeU16LE(buf, 250, 0); // flags (must be 0 in v2)
+                writeU32LE(buf, 260, 1); // payload_section_id
+                writeU64LE(buf, 268, 64n); // payload_offset -> HOLO header
+                writeU64LE(buf, 276, 64n); // payload_length
                 return { bytes: buf, quinOff: 0 };
             }
             if (kind === 'hmc') {
@@ -832,19 +850,45 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 ['Magic (0..4)', mVis, bytes.length >= 4 ? Array.from(bytes.slice(0, 4)).map(b => '0x' + b.toString(16).padStart(2, '0')).join(' ') : '—'],
                 ['Inspected Length', `${bytes.length} bytes`, bytes.length % 64 === 0 ? '64-byte page aligned ✓' : `Remainder ${bytes.length % 64} B`],
             ];
-            let hasHolo = false;
-            if (bytes.length >= 6) {
-                for (let i = 0; i <= bytes.length - 6; i++) {
-                    if (bytes[i] === 0x48 && bytes[i + 1] === 0x4f && bytes[i + 2] === 0x4c && bytes[i + 3] === 0x4f && readU16LE(bytes, i + 4) === 0x0306) {
-                        hasHolo = true; break;
+            let hasHoloHeader = false;
+            let hasMid2Holo = false;
+            let holoMeta = '';
+            for (let i = 0; i <= bytes.length - 6; i++) {
+                if (!hasHoloHeader && bytes[i] === 0x48 && bytes[i + 1] === 0x4f && bytes[i + 2] === 0x4c && bytes[i + 3] === 0x4f) {
+                    const hVer = readU16LE(bytes, i + 4);
+                    if (hVer === 1) {
+                        hasHoloHeader = true;
+                        const hFlags = bytes.length >= i + 8 ? readU16LE(bytes, i + 6) : 0;
+                        const hSegs = bytes.length >= i + 10 ? readU16LE(bytes, i + 8) : 0;
+                        holoMeta = `HOLO v1 @${i} (flags=0x${hFlags.toString(16).padStart(4, '0')}, segs=${hSegs})`;
+                    }
+                }
+                if (!hasMid2Holo && i <= bytes.length - 112 && bytes[i] === 0x4d && bytes[i + 1] === 0x49 && bytes[i + 2] === 0x44 && bytes[i + 3] === 0x32) {
+                    const mVer = readU16LE(bytes, i + 4);
+                    const mHdrSz = readU16LE(bytes, i + 6);
+                    const mFields = readU16LE(bytes, i + 12);
+                    if (mVer === 2 && mHdrSz === 112 && mFields > 0 && mFields <= 256) {
+                        for (let f = 0; f < mFields; f++) {
+                            const recOff = i + mHdrSz + f * 48;
+                            if (recOff + 48 > bytes.length) break;
+                            if (readU16LE(bytes, recOff + 8) === 0x0306) {
+                                hasMid2Holo = true;
+                                break;
+                            }
+                        }
                     }
                 }
             }
+            const hasHolo = hasHoloHeader || hasMid2Holo;
 
             if (m4 === 'Q42\0' || m4 === 'Q42!') {
-                formatName = m4 === 'Q42\0' ? 'QualiaDB .q42 Volume (Canonical Q42\\0)' : 'QualiaDB .q42 Legacy Tag (Q42!)';
+                formatName = m4 === 'Q42\0' ? 'QualiaDB .q42 Volume (Canonical Q42\\0)' : 'QualiaDB .q42 Legacy Prose Tag (Q42! — Rust defines Q42\\0)';
                 statusCls = m4 === 'Q42\0' ? 'ib-ok' : 'ib-warn';
-                if (bytes.length >= 8) rows.push(['Version', `v${readU16LE(bytes, 4)}`, `Flags: 0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 8) {
+                    const qFlags = readU16LE(bytes, 6);
+                    const comp = (qFlags & 0x0001) ? 'LZ4 blocks' : 'uncompressed fixture';
+                    rows.push(['Version', `v${readU16LE(bytes, 4)}`, `Flags: 0x${qFlags.toString(16).padStart(4, '0')} (${comp})`]);
+                }
                 if (bytes.length >= 80) {
                     rows.push(['data_offset / len', `${readU64LE(bytes, 48)} / ${readU64LE(bytes, 56)}`, `block_size=${readU32LE(bytes, 72)} B`]);
                     const alignOk = (readU64LE(bytes, 48) % 64n) === 0n;
@@ -854,12 +898,27 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
                 formatName = m4 === '10d\0' ? 'Container10D .10d (Canonical 10d\\0)' : 'Container10D .10d Variant (10D\\0)';
                 statusCls = m4 === '10d\0' ? 'ib-ok' : 'ib-warn';
                 if (bytes.length >= 8) rows.push(['Version / Flags', `v${readU16LE(bytes, 4)}`, `Flags: 0x${readU16LE(bytes, 6).toString(16).padStart(4, '0')}`]);
-                rows.push(['HOLO 0x0306', hasHolo ? 'PRESENT ✓' : 'Absent in slice', 'FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE']);
-            } else if (m4 === 'QBDL' || m4 === 'HMC1') {
-                formatName = m4 === 'QBDL' ? 'Hypermedia Container .hmc (QBDL v1)' : 'HMC1 Merkle Stream Header';
+                rows.push(['HOLO Header (v1)', hasHoloHeader ? 'PRESENT ✓' : 'Absent in slice', holoMeta || 'HolographicPhaseHeader (magic=HOLO, version=1)']);
+                rows.push(['MID2 kind=0x0306', hasMid2Holo ? 'PRESENT ✓' : 'Absent in slice', 'FIELD_KIND_HOLOGRAPHIC_PHASE_SPACE']);
+            } else if (m4 === 'QBDL') {
+                formatName = 'Hypermedia Container .hmc (QBDL v1)';
                 statusCls = 'ib-ok';
                 if (bytes.length >= 12) rows.push(['Version / Entries', `v${readU16LE(bytes, 4)}`, `entry_count = ${readU32LE(bytes, 8)}`]);
                 if (bytes.length >= 36) rows.push(['total_length', `${readU64LE(bytes, 28)} B`, (readU64LE(bytes, 28) % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
+            } else if (m4 === 'HMC1') {
+                formatName = 'HMC1 Merkle Stream Header (v1.1)';
+                statusCls = 'ib-ok';
+                if (bytes.length >= 12) rows.push(['chunk_count (10..12)', String(readU16LE(bytes, 10)), `version/flags: 0x${readU16LE(bytes, 4).toString(16).padStart(4, '0')}`]);
+                if (bytes.length >= 32) {
+                    const tblOff = readU64LE(bytes, 16);
+                    const totLen = readU64LE(bytes, 24);
+                    rows.push(['table_offset (16..24)', `${tblOff} B`, (tblOff % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
+                    rows.push(['total_len (24..32)', `${totLen} B`, (totLen % 64n) === 0n ? '64B aligned ✓' : 'Unaligned']);
+                }
+                if (bytes.length >= 64) {
+                    const rootHex = Array.from(bytes.slice(32, 40)).map(b => b.toString(16).padStart(2, '0')).join('');
+                    rows.push(['header_root (32..64)', `${rootHex}…`, 'BLAKE3 [u8; 32] prefix']);
+                }
             } else if (m4 === 'p64\0') {
                 formatName = 'P64 Weight Container (p64\\0)';
                 statusCls = 'ib-ok';
@@ -886,7 +945,8 @@ qualia-cli verify-graph --encoder=import --input data.ttl --dataset data.q42 --m
             const alignBadge = (bytes.length % 64 === 0 && bytes.length >= 64)
                 ? '<span class="insp-badge ib-ok">64B Aligned ✓</span>'
                 : '<span class="insp-badge ib-warn">Non-64B Multiple</span>';
-            document.getElementById('insp-badges').innerHTML = `<span class="insp-badge ${statusCls}">${formatName}</span>${alignBadge}${hasHolo ? '<span class="insp-badge ib-info">HOLO 0x0306 ✓</span>' : ''}`;
+            const holoBadge = (hasHoloHeader ? '<span class="insp-badge ib-info">HOLO v1 ✓</span>' : '') + (hasMid2Holo ? '<span class="insp-badge ib-info">MID2 0x0306 ✓</span>' : '');
+            document.getElementById('insp-badges').innerHTML = `<span class="insp-badge ${statusCls}">${formatName}</span>${alignBadge}${holoBadge}`;
             document.getElementById('insp-header-table').innerHTML = `<thead><tr><th>Field</th><th>Value</th><th>Notes</th></tr></thead><tbody>${rows.map(r => `<tr><td class="font-mono text-cyan-300">${r[0]}</td><td class="font-mono text-white">${r[1]}</td><td class="text-slate-400">${r[2]}</td></tr>`).join('')}</tbody>`;
 
             // 48-byte NQuin XOR Parity Check (BigInt)
