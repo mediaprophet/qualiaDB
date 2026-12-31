@@ -100,7 +100,25 @@ fn looks_like_iri_at(bytes: &[u8], lt_idx: usize) -> bool {
 }
 
 /// Yields next non-comment byte (`splice = false` -> `b' '`; `true` -> `0` bytes).
+#[inline]
 pub(crate) fn next_code_byte(bytes: &[u8], i: &mut usize, st: &mut LexState, splice: bool) -> Option<u8> {
+    let mut ignored = false;
+    next_code_byte_tracked(bytes, i, st, splice, &mut ignored)
+}
+
+/// Same as [`next_code_byte`], recording whether any comment token was traversed.
+pub(crate) fn next_code_byte_tracked(
+    bytes: &[u8], i: &mut usize, st: &mut LexState, splice: bool, saw_comment: &mut bool,
+) -> Option<u8> {
+    if st.in_code() && *i < bytes.len() {
+        let b = bytes[*i];
+        if b != b'/' && b != b'#' && b != b'"' && b != b'<' {
+            st.prev_ws_or_delim = is_comment_preceding_delim(b);
+            st.prev_quote_or_gt = b == b'>';
+            *i += 1;
+            return Some(b);
+        }
+    }
     while *i < bytes.len() {
         let b = bytes[*i];
         if st.in_line_cmt {
@@ -148,16 +166,16 @@ pub(crate) fn next_code_byte(bytes: &[u8], i: &mut usize, st: &mut LexState, spl
             else if b.is_ascii_whitespace() { st.bad_iri = true; st.in_iri = false; }
         }
         if !st.in_iri && b == b'/' {
-            if bytes.get(*i + 1) == Some(&b'*') { st.block_cmt_depth = 1; *i += 2; continue; }
+            if bytes.get(*i + 1) == Some(&b'*') { *saw_comment = true; st.block_cmt_depth = 1; *i += 2; continue; }
             if bytes.get(*i + 1) == Some(&b'/') && (*i == 0 || bytes[*i - 1] != b':') {
-                st.in_line_cmt = true; *i += 2;
+                *saw_comment = true; st.in_line_cmt = true; *i += 2;
                 if splice { continue; }
                 st.prev_ws_or_delim = true; st.prev_quote_or_gt = false;
                 return Some(b' ');
             }
         }
         if !st.in_iri && b == b'#' && (st.prev_quote_or_gt || (st.prev_ws_or_delim && !is_hex_color_literal(bytes, *i))) {
-            st.in_line_cmt = true; *i += 1;
+            *saw_comment = true; st.in_line_cmt = true; *i += 1;
             if splice { continue; }
             st.prev_ws_or_delim = true; st.prev_quote_or_gt = false;
             return Some(b' ');
@@ -238,56 +256,152 @@ fn is_valid_class_kw_follow(bytes: &[u8], mut i: usize, mut st: LexState, splice
     !matches!(b, None | Some(b'.' | b';' | b',' | b']' | b'}' | b')'))
 }
 
-fn contains_ws_ci_mode(bytes: &[u8], needle: &[u8], word_start: bool, splice: bool) -> bool {
-    if needle.is_empty() || bytes.is_empty() { return false; }
-    let first = needle[0].to_ascii_lowercase();
-    let check_first = !first.is_ascii_whitespace() && !is_js_ws_punct(first);
-    let qname_kw = needle.ends_with(b" ");
-    let is_class_kw = needle == b"class ";
-    let (mut i, mut st, mut prev_ident) = (0usize, LexState::default(), false);
-    let (mut cur_id, mut cur_len, mut colon_prefix_buf, mut colon_prefix_len) = ([0u8; 16], 0usize, [0u8; 16], 0usize);
-    let (mut prev_was_colon, mut colon_prefix_ok) = (false, false);
-    while i < bytes.len() {
-        let (save_i, save_st) = (i, st);
-        let Some(b) = next_code_byte(bytes, &mut i, &mut st, splice) else { break };
-        let qname_exempt = qname_kw && prev_was_colon && colon_prefix_ok
-            && !colon_prefix_buf[..colon_prefix_len].eq_ignore_ascii_case(b"case")
-            && !colon_prefix_buf[..colon_prefix_len].eq_ignore_ascii_case(b"default");
-        let blocked = word_start && prev_ident;
-        if !blocked && (!check_first || b.to_ascii_lowercase() == first) {
-            if let Some((ai, ast)) = match_ws_ci_from(bytes, save_i, save_st, needle, splice) {
-                let class_ok = !is_class_kw || is_valid_class_kw_follow(bytes, ai, ast, splice);
-                if class_ok && (!qname_exempt || after_qname_looks_js_decl(bytes, ai, ast, splice)) {
-                    return true;
-                }
-            }
-        }
-        if b == b':' {
-            prev_was_colon = true;
-            colon_prefix_ok = cur_len > 0 && cur_len <= 16 && (cur_id[0].is_ascii_alphabetic() || cur_id[0] == b'_');
-            colon_prefix_len = if colon_prefix_ok { cur_len } else { 0 };
-            if colon_prefix_ok { colon_prefix_buf[..cur_len].copy_from_slice(&cur_id[..cur_len]); }
-            cur_len = 0; prev_ident = false;
-        } else {
-            prev_was_colon = false;
-            colon_prefix_ok = false;
-            if is_ident_byte(b) {
-                if !prev_ident { cur_len = 0; }
-                if cur_len < cur_id.len() { cur_id[cur_len] = b; }
-                cur_len += 1;
-                prev_ident = true;
-            } else {
-                cur_len = 0;
-                prev_ident = false;
-            }
-        }
-    }
+#[derive(Copy, Clone)]
+struct PatEntry<'a> { bytes: &'a [u8], flags: u8, next: u8 }
+
+const MAX_INDEXED_PATS: usize = 128;
+const PAT_WORD_START: u8 = 1 << 0;
+const PAT_QNAME_KW: u8 = 1 << 1;
+const PAT_CLASS_KW: u8 = 1 << 2;
+
+#[inline]
+fn pat_needs_fallback(tb: &[u8], _word_start: bool) -> bool {
+    let b0 = tb[0].to_ascii_lowercase();
+    b0 >= 128 || b0.is_ascii_whitespace() || is_js_ws_punct(b0)
+}
+
+#[inline]
+fn push_pat<'a>(
+    tb: &'a [u8], word_start: bool, head: &mut [u8; 128],
+    entries: &mut [PatEntry<'a>; MAX_INDEXED_PATS], count: &mut usize, first_mask: &mut u128,
+) -> bool {
+    if tb.is_empty() { return false; }
+    if *count >= MAX_INDEXED_PATS || pat_needs_fallback(tb, word_start) { return true; }
+    let b0 = tb[0].to_ascii_lowercase();
+    let flags = (u8::from(word_start) * PAT_WORD_START)
+        | (u8::from(tb.ends_with(b" ")) * PAT_QNAME_KW)
+        | (u8::from(tb == b"class ") * PAT_CLASS_KW);
+    entries[*count] = PatEntry { bytes: tb, flags, next: head[b0 as usize] };
+    head[b0 as usize] = *count as u8;
+    *first_mask |= 1u128 << b0;
+    *count += 1;
     false
 }
 
-/// Checks both comment-to-space and 0-byte comment-spliced streams for JS/DOM leaks.
-pub fn contains_ws_ci_stripped(bytes: &[u8], needle: &[u8], word_start: bool) -> bool {
-    contains_ws_ci_mode(bytes, needle, word_start, false) || contains_ws_ci_mode(bytes, needle, word_start, true)
+fn scan_indexed(
+    bytes: &[u8], head: &[u8; 128], entries: &[PatEntry<'_>; MAX_INDEXED_PATS],
+    first_mask: u128, fallback: Option<(&[u8], bool)>, check_legacy: bool,
+) -> (bool, bool) {
+    let (mut js_leak, mut owl_leak) = (false, false);
+    let fb_first = fallback.map(|(n, _)| n[0].to_ascii_lowercase());
+    let fb_check_first = fb_first.is_some_and(|f| !f.is_ascii_whitespace() && !is_js_ws_punct(f));
+    let fb_qname = fallback.is_some_and(|(n, _)| n.ends_with(b" "));
+    let fb_class = fallback.is_some_and(|(n, _)| n == b"class ");
+    for splice in [false, true] {
+        let (mut i, mut st, mut prev_ident, mut saw_comment) = (0usize, LexState::default(), false, false);
+        let (mut cur_id, mut cur_len, mut colon_buf, mut colon_len) = ([0u8; 16], 0usize, [0u8; 16], 0usize);
+        let (mut prev_was_colon, mut colon_ok) = (false, false);
+        while i < bytes.len() {
+            let (save_i, save_st) = (i, st);
+            let Some(b) = next_code_byte_tracked(bytes, &mut i, &mut st, splice, &mut saw_comment) else { break };
+            if check_legacy && !owl_leak && check_legacy_at(bytes, save_i, save_st, b, prev_ident, splice) { owl_leak = true; }
+            if !js_leak && first_mask != 0 {
+                let bl = b.to_ascii_lowercase();
+                if bl < 128 && (first_mask & (1u128 << bl)) != 0 {
+                    let mut idx = head[bl as usize];
+                    while idx != 0xFF {
+                        let e = entries[idx as usize];
+                        if ((e.flags & PAT_WORD_START) == 0 || !prev_ident)
+                            && match_pat_with_guards(bytes, save_i, save_st, e.bytes, (e.flags & PAT_CLASS_KW) != 0,
+                                (e.flags & PAT_QNAME_KW) != 0, prev_was_colon, colon_ok, &colon_buf[..colon_len], splice)
+                        {
+                            js_leak = true; break;
+                        }
+                        idx = e.next;
+                    }
+                }
+            }
+            if !js_leak {
+                if let Some((needle, ws)) = fallback {
+                    if !(ws && prev_ident) && (!fb_check_first || b.to_ascii_lowercase() == fb_first.unwrap())
+                        && match_pat_with_guards(bytes, save_i, save_st, needle, fb_class, fb_qname,
+                            prev_was_colon, colon_ok, &colon_buf[..colon_len], splice)
+                    {
+                        js_leak = true;
+                    }
+                }
+            }
+            if js_leak && (!check_legacy || owl_leak) { return (true, owl_leak); }
+            update_colon_state(b, &mut cur_id, &mut cur_len, &mut colon_buf, &mut colon_len, &mut prev_was_colon, &mut colon_ok, &mut prev_ident);
+        }
+        if !splice && !saw_comment { break; }
+    }
+    (js_leak, owl_leak)
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn match_pat_with_guards(
+    bytes: &[u8], save_i: usize, save_st: LexState, needle: &[u8],
+    is_class_kw: bool, qname_kw: bool, prev_was_colon: bool, colon_ok: bool,
+    colon_prefix: &[u8], splice: bool,
+) -> bool {
+    let Some((ai, ast)) = match_ws_ci_from(bytes, save_i, save_st, needle, splice) else { return false };
+    let class_ok = !is_class_kw || is_valid_class_kw_follow(bytes, ai, ast, splice);
+    let qname_exempt = qname_kw && prev_was_colon && colon_ok
+        && !colon_prefix.eq_ignore_ascii_case(b"case")
+        && !colon_prefix.eq_ignore_ascii_case(b"default");
+    class_ok && (!qname_exempt || after_qname_looks_js_decl(bytes, ai, ast, splice))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn update_colon_state(
+    b: u8, cur_id: &mut [u8; 16], cur_len: &mut usize, colon_buf: &mut [u8; 16],
+    colon_len: &mut usize, prev_was_colon: &mut bool, colon_ok: &mut bool, prev_ident: &mut bool,
+) {
+    if b == b':' {
+        *prev_was_colon = true;
+        *colon_ok = *cur_len > 0 && *cur_len <= 16 && (cur_id[0].is_ascii_alphabetic() || cur_id[0] == b'_');
+        *colon_len = if *colon_ok { *cur_len } else { 0 };
+        if *colon_ok { colon_buf[..*cur_len].copy_from_slice(&cur_id[..*cur_len]); }
+        *cur_len = 0; *prev_ident = false;
+    } else {
+        *prev_was_colon = false; *colon_ok = false;
+        if is_ident_byte(b) {
+            if !*prev_ident { *cur_len = 0; }
+            if *cur_len < cur_id.len() { cur_id[*cur_len] = b; }
+            *cur_len += 1; *prev_ident = true;
+        } else { *cur_len = 0; *prev_ident = false; }
+    }
+}
+
+
+/// Single-pass (dual only when comments exist) zero-heap multi-pattern scanner replacing
+/// per-token `contains_ws_ci_stripped` loops and legacy typing re-scans (`OPT-QDB-10g`).
+pub(crate) fn scan_js_and_legacy(
+    bytes: &[u8], default_tokens: &[&str], extra_tokens: &[&str], needs_ws: fn(&str) -> bool,
+) -> (bool, bool) {
+    if bytes.is_empty() { return (false, false); }
+    let (mut head, mut entries) = ([0xFFu8; 128], [PatEntry { bytes: &[], flags: 0, next: 0xFF }; MAX_INDEXED_PATS]);
+    let (mut count, mut first_mask, mut has_overflow) = (0usize, 0u128, false);
+    for tok in default_tokens.iter().copied().chain(extra_tokens.iter().copied()) {
+        if !tok.is_empty() {
+            has_overflow |= push_pat(tok.as_bytes(), needs_ws(tok), &mut head, &mut entries, &mut count, &mut first_mask);
+        }
+    }
+    let (mut js_leak, owl_leak) = scan_indexed(bytes, &head, &entries, first_mask, None, true);
+    if !js_leak && has_overflow {
+        let mut seen = 0usize;
+        for tok in default_tokens.iter().copied().chain(extra_tokens.iter().copied()) {
+            if tok.is_empty() { continue; }
+            let (tb, ws) = (tok.as_bytes(), needs_ws(tok));
+            let missed = seen >= MAX_INDEXED_PATS || pat_needs_fallback(tb, ws);
+            if !missed { seen += 1; }
+            if missed && scan_indexed(bytes, &head, &entries, 0, Some((tb, ws)), false).0 { js_leak = true; break; }
+        }
+    }
+    (js_leak, owl_leak)
 }
 
 fn contains_stripped_mode(bytes: &[u8], needle: &[u8], cs: bool, splice: bool) -> bool {
@@ -318,38 +432,29 @@ pub fn has_predicate_outside_comments_and_strings(bytes: &[u8], tok: &[u8]) -> b
     crate::scan_turtle::has_code_parts(bytes, &[tok], false)
 }
 
-fn contains_legacy_mode(bytes: &[u8], splice: bool) -> bool {
-    let (mut i, mut st, mut prev_ident) = (0usize, LexState::default(), false);
-    while i < bytes.len() {
-        let (save_i, save_st) = (i, st);
-        let Some(b) = next_code_byte(bytes, &mut i, &mut st, splice) else { break };
-        if !prev_ident && eq_ci(b, LEGACY_NS[0]) {
-            let (mut mi, mut mst, mut ok) = (save_i, save_st, true);
-            for &nb in LEGACY_NS {
-                if !next_code_byte(bytes, &mut mi, &mut mst, splice).is_some_and(|hb| eq_ci(hb, nb)) { ok = false; break; }
-            }
-            if ok {
-                let mut nb = next_code_byte(bytes, &mut mi, &mut mst, splice);
-                while matches!(nb, Some(c) if c.is_ascii_whitespace()) { nb = next_code_byte(bytes, &mut mi, &mut mst, splice); }
-                if nb == Some(LEGACY_SEP) { return true; }
-            }
+#[inline]
+fn check_legacy_at(bytes: &[u8], save_i: usize, save_st: LexState, b: u8, prev_ident: bool, splice: bool) -> bool {
+    if !prev_ident && eq_ci(b, LEGACY_NS[0]) {
+        let (mut mi, mut mst, mut ok) = (save_i, save_st, true);
+        for &nb in LEGACY_NS {
+            if !next_code_byte(bytes, &mut mi, &mut mst, splice).is_some_and(|hb| eq_ci(hb, nb)) { ok = false; break; }
         }
-        if eq_ci(b, LEGACY_IRI_TAIL[0]) {
-            let (mut mi, mut mst, mut ok) = (save_i, save_st, true);
-            for &nb in LEGACY_IRI_TAIL.iter().chain(LEGACY_IRI_HASH.iter()) {
-                if !next_code_byte(bytes, &mut mi, &mut mst, splice).is_some_and(|hb| eq_ci(hb, nb)) { ok = false; break; }
-            }
-            if ok { return true; }
+        if ok {
+            let mut nb = next_code_byte(bytes, &mut mi, &mut mst, splice);
+            while matches!(nb, Some(c) if c.is_ascii_whitespace()) { nb = next_code_byte(bytes, &mut mi, &mut mst, splice); }
+            if nb == Some(LEGACY_SEP) { return true; }
         }
-        prev_ident = is_ident_byte(b);
+    }
+    if eq_ci(b, LEGACY_IRI_TAIL[0]) {
+        let (mut mi, mut mst, mut ok) = (save_i, save_st, true);
+        for &nb in LEGACY_IRI_TAIL.iter().chain(LEGACY_IRI_HASH.iter()) {
+            if !next_code_byte(bytes, &mut mi, &mut mst, splice).is_some_and(|hb| eq_ci(hb, nb)) { ok = false; break; }
+        }
+        if ok { return true; }
     }
     false
 }
 
-/// Detects legacy ontology typing tokens on both comment-to-space and comment-spliced streams.
-pub fn contains_legacy_artifact_typing(bytes: &[u8]) -> bool {
-    contains_legacy_mode(bytes, false) || contains_legacy_mode(bytes, true)
-}
 
 pub struct SyntaxScan { pub balanced: bool, pub has_vibe_block: bool, pub has_prefix: bool }
 

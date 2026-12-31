@@ -6,7 +6,8 @@
 //! and anti-stuffing predicate/literal validation.
 
 use crate::scan::{
-    eq_ci, is_ident_byte, is_pred_boundary_byte, is_token_boundary_byte, next_code_byte, LexState,
+    eq_ci, is_ident_byte, is_pred_boundary_byte, is_token_boundary_byte, next_code_byte,
+    next_code_byte_tracked, LexState,
 };
 
 pub const DCTERMS_NS: &[u8] = b"http://purl.org/dc/terms/";
@@ -125,20 +126,90 @@ pub fn has_code_parts(bytes: &[u8], parts: &[&[u8]], splice: bool) -> bool {
     false
 }
 
-fn has_full_iri_term(bytes: &[u8], ns: &[u8], local: &[u8], splice: bool) -> bool {
-    let (mut i, mut st) = (0usize, LexState::default());
+fn has_full_iri_term_tracked(bytes: &[u8], ns: &[u8], local: &[u8], splice: bool) -> (bool, bool) {
+    let (mut i, mut st, mut saw_comment) = (0usize, LexState::default(), false);
     while i < bytes.len() {
         let in_code_before = st.in_code();
-        let Some(b) = next_code_byte(bytes, &mut i, &mut st, splice) else { break };
+        let Some(b) = next_code_byte_tracked(bytes, &mut i, &mut st, splice, &mut saw_comment) else { break };
         if !in_code_before || b != b'<' { continue; }
         let (mut mi, mut mst, mut ok) = (i, st, true);
         for &tb in ns.iter().chain(local.iter()) {
             let Some(hb) = next_code_byte(bytes, &mut mi, &mut mst, splice) else { ok = false; break };
             if hb != tb { ok = false; break; }
         }
-        if ok && next_code_byte(bytes, &mut mi, &mut mst, splice) == Some(b'>') { return true; }
+        if ok && next_code_byte(bytes, &mut mi, &mut mst, splice) == Some(b'>') { return (true, saw_comment); }
     }
-    false
+    (false, saw_comment)
+}
+
+const MAX_CACHED_PREFIXES: usize = 16;
+
+/// Fixed-capacity prefix table collected in a single lexical pass to avoid redundant scans.
+pub(crate) struct PrefixTable {
+    decls: [PrefixDecl; MAX_CACHED_PREFIXES],
+    len: usize,
+    overflow: bool,
+    saw_comment: bool,
+}
+
+impl PrefixTable {
+    const EMPTY_DECL: PrefixDecl = PrefixDecl {
+        alias_buf: [0u8; MAX_ALIAS_LEN], alias_len: 0, iri_buf: [0u8; MAX_IRI_LEN], iri_len: 0,
+    };
+
+    #[cfg(test)]
+    pub(crate) fn saw_comment(&self) -> bool { self.saw_comment }
+
+    pub(crate) fn collect(bytes: &[u8]) -> Self {
+        let mut decls = [Self::EMPTY_DECL; MAX_CACHED_PREFIXES];
+        let (mut len, mut overflow, mut saw_comment) = (0usize, false, false);
+        let (mut i, mut st, mut prev_ident, mut depth) = (0usize, LexState::default(), false, 0usize);
+        while i < bytes.len() {
+            let (in_code_before, save_i, save_st) = (st.in_code(), i, st);
+            let Some(b) = next_code_byte_tracked(bytes, &mut i, &mut st, false, &mut saw_comment) else { break };
+            if !in_code_before || !st.in_code() { prev_ident = false; continue; }
+            match b {
+                b'{' | b'[' | b'(' => depth += 1,
+                b'}' | b']' | b')' => depth = depth.saturating_sub(1),
+                b'@' | b'p' | b'P' if depth == 0 && !prev_ident => {
+                    if let Some(decl) = parse_prefix_decl_at(bytes, save_i, save_st) {
+                        if len < MAX_CACHED_PREFIXES { decls[len] = decl; len += 1; } else { overflow = true; }
+                    }
+                }
+                _ => {}
+            }
+            prev_ident = is_ident_byte(b);
+        }
+        Self { decls, len, overflow, saw_comment }
+    }
+}
+
+/// Resolves namespaced terms using a pre-collected [`PrefixTable`], falling back on overflow.
+pub(crate) fn has_namespaced_term_cached(
+    bytes: &[u8], table: &PrefixTable, ns: &[u8], default_alias: &[u8], local: &[u8], check_splice: bool,
+) -> bool {
+    if table.overflow {
+        return has_namespaced_term(bytes, ns, default_alias, local, check_splice);
+    }
+    let eff_splice = check_splice && table.saw_comment;
+    if has_full_iri_term_tracked(bytes, ns, local, false).0
+        || (eff_splice && has_full_iri_term_tracked(bytes, ns, local, true).0)
+    {
+        return true;
+    }
+    let mut default_rebound = false;
+    for decl in &table.decls[..table.len] {
+        if decl.alias() == default_alias && decl.iri() != ns { default_rebound = true; }
+        if decl.iri() == ns
+            && (has_code_parts(bytes, &[decl.alias(), b":", local], false)
+                || (eff_splice && has_code_parts(bytes, &[decl.alias(), b":", local], true)))
+        {
+            return true;
+        }
+    }
+    !default_rebound
+        && (has_code_parts(bytes, &[default_alias, b":", local], false)
+            || (eff_splice && has_code_parts(bytes, &[default_alias, b":", local], true)))
 }
 
 /// Resolves top-level `@prefix`/`PREFIX` declarations (including empty default `:`) over
@@ -146,9 +217,11 @@ fn has_full_iri_term(bytes: &[u8], ns: &[u8], local: &[u8], splice: bool) -> boo
 pub fn has_namespaced_term(
     bytes: &[u8], ns: &[u8], default_alias: &[u8], local: &[u8], check_splice: bool,
 ) -> bool {
-    if has_full_iri_term(bytes, ns, local, false) || (check_splice && has_full_iri_term(bytes, ns, local, true)) {
+    let (hit, saw_comment) = has_full_iri_term_tracked(bytes, ns, local, false);
+    if hit || (check_splice && saw_comment && has_full_iri_term_tracked(bytes, ns, local, true).0) {
         return true;
     }
+    let eff_splice = check_splice && saw_comment;
     let (mut i, mut st, mut prev_ident, mut default_rebound, mut depth) =
         (0usize, LexState::default(), false, false, 0usize);
     while i < bytes.len() {
@@ -163,7 +236,7 @@ pub fn has_namespaced_term(
                     if decl.alias() == default_alias && decl.iri() != ns { default_rebound = true; }
                     if decl.iri() == ns
                         && (has_code_parts(bytes, &[decl.alias(), b":", local], false)
-                            || (check_splice && has_code_parts(bytes, &[decl.alias(), b":", local], true)))
+                            || (eff_splice && has_code_parts(bytes, &[decl.alias(), b":", local], true)))
                     {
                         return true;
                     }
@@ -175,7 +248,7 @@ pub fn has_namespaced_term(
     }
     !default_rebound
         && (has_code_parts(bytes, &[default_alias, b":", local], false)
-            || (check_splice && has_code_parts(bytes, &[default_alias, b":", local], true)))
+            || (eff_splice && has_code_parts(bytes, &[default_alias, b":", local], true)))
 }
 
 /// Whitespace-compacted, comment-stripped match catching `"46, XX"`, `"46 , XY"`, `"2n = 24"`.
