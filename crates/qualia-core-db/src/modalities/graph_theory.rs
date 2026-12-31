@@ -395,7 +395,7 @@ impl BoundedQualiaGraph {
                 metadata: self.degrees[i] as u64,
                 parity: 0,
             };
-            quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+            quin.recalculate_parity();
             out[i] = quin;
         }
 
@@ -997,7 +997,7 @@ impl QualiaGraph {
 
             // Store degree in metadata
             quin.metadata = node.degree as u64;
-            quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+            quin.recalculate_parity();
             quins.push(quin);
         }
 

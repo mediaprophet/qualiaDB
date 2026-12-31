@@ -268,7 +268,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 

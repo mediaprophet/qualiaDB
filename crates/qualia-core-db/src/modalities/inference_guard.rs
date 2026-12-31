@@ -158,7 +158,7 @@ mod tests {
             object,
             context,
             metadata: 0,
-            parity: subject ^ predicate ^ object ^ context,
+            parity: NQuin::calculate_parity(subject, predicate, object, context, 0),
         }
     }
 

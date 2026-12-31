@@ -256,7 +256,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
     fn fact(s: u64, p: u64, o: u64) -> NQuin {
@@ -268,7 +268,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 
@@ -395,7 +395,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         let graph = [e(vic, au), e(melbourne, vic)]; // Melbourne within VIC within AU
@@ -475,7 +475,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         let breach = q_hash("breach:serviceFailure");

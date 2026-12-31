@@ -204,7 +204,7 @@ pub fn triple_to_quin(triple: &CompiledTriple, context: u64) -> Result<NQuin, N3
     quin.predicate = triple.predicate.as_u64();
     quin.object = triple.object.as_u64();
     quin.context = context;
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     Ok(quin)
 }
 

@@ -117,7 +117,7 @@ pub fn migrate_unscaled_mm_quin(quin: &NQuin, target_tier: ScaleTier) -> NQuin {
     let new_object = encode_scaled_coord(x as f64, y as f64, z as f64, target_tier);
     let mut updated = *quin;
     updated.object = new_object;
-    updated.parity = updated.subject ^ updated.predicate ^ updated.object ^ updated.context;
+    updated.recalculate_parity();
     updated
 }
 

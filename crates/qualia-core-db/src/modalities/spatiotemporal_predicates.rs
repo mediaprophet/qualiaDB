@@ -229,7 +229,7 @@ pub fn evaluate_spatial_coincidence(
 /// - `object`: nanosecond timestamp or scalar payload
 /// - `context`: world / bounding-box context DID hash
 /// - `metadata`: Lamport logical clock in [32..60], opcode in [0..7]
-/// - `parity`: XOR fold of subject ^ predicate ^ object ^ context
+/// - `parity`: canonical 5-field XOR fold via [`NQuin::calculate_parity`]
 pub fn compile_spatiotemporal_quin(
     entity_did_hash: u64,
     property_hash: u64,
@@ -240,7 +240,13 @@ pub fn compile_spatiotemporal_quin(
 ) -> NQuin {
     let predicate = ((property_hash & 0x007F_FFFF_FFFF_FFFF) << 8) | (opcode as u64);
     let metadata = ((lamport_clock as u64 & 0x1FFF_FFFF) << 32) | (opcode as u64);
-    let parity = entity_did_hash ^ predicate ^ timestamp_nanos ^ context_did_hash;
+    let parity = NQuin::calculate_parity(
+        entity_did_hash,
+        predicate,
+        timestamp_nanos,
+        context_did_hash,
+        metadata,
+    );
 
     NQuin {
         subject: entity_did_hash,
@@ -347,9 +353,6 @@ mod tests {
         assert_eq!(quin.subject, 0x1234_5678);
         assert_eq!(quin.object, 1_744_675_200_000_000_000);
         assert_eq!((quin.predicate & 0xFF) as u8, OP_SPATIOTEMPORAL_ANCHOR);
-        assert_eq!(
-            quin.parity,
-            quin.subject ^ quin.predicate ^ quin.object ^ quin.context
-        );
+        assert!(quin.verify_ecc_parity());
     }
 }

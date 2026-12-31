@@ -52,7 +52,13 @@ pub fn compile_semiotic_quin(
     let metadata = ((lamport_clock as u64 & 0x1FFF_FFFF) << 32)
         | ((carrier_modality as u64) << 16)
         | (opcode as u64);
-    let parity = expression_node_id ^ predicate ^ referent_concept_id ^ envelope_context_id;
+    let parity = NQuin::calculate_parity(
+        expression_node_id,
+        predicate,
+        referent_concept_id,
+        envelope_context_id,
+        metadata,
+    );
 
     NQuin {
         subject: expression_node_id,
@@ -258,9 +264,6 @@ mod tests {
         assert_eq!(quin.subject, 0x0001_0002_0003_0004);
         assert_eq!((quin.predicate & 0xFF) as u8, OP_SEMIOTIC_SIGN_BIND);
         assert_eq!(quin.object, 0x0005_0006_0007_0008);
-        assert_eq!(
-            quin.parity,
-            quin.subject ^ quin.predicate ^ quin.object ^ quin.context
-        );
+        assert!(quin.verify_ecc_parity());
     }
 }

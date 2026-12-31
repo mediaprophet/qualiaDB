@@ -258,7 +258,7 @@ impl LLMResource {
         let subject = q_hash(&format!("download:{}", self.id));
         let predicate = q_hash("prov:hadPrimarySource");
         let object = q_hash(&url);
-        let parity = subject ^ predicate ^ object ^ CTX_PROV;
+        let parity = NQuin::calculate_parity(subject, predicate, object, CTX_PROV, 0);
         Some(NQuin {
             subject,
             predicate,
@@ -308,7 +308,7 @@ impl LLMResource {
     }
 
     fn quin(subject: u64, predicate: u64, object: u64, context: u64) -> NQuin {
-        let parity = subject ^ predicate ^ object ^ context;
+        let parity = NQuin::calculate_parity(subject, predicate, object, context, 0);
         NQuin {
             subject,
             predicate,
@@ -412,7 +412,7 @@ impl OntologyResource {
     }
 
     fn quin(subject: u64, predicate: u64, object: u64, context: u64) -> NQuin {
-        let parity = subject ^ predicate ^ object ^ context;
+        let parity = NQuin::calculate_parity(subject, predicate, object, context, 0);
         NQuin {
             subject,
             predicate,

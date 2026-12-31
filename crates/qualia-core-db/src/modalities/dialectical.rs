@@ -91,7 +91,7 @@ pub fn counterfactual_query(
         result.predicate = crate::q_hash("has_counterfactual_probability");
         result.object = (counterfactual_prob * 1000.0) as u64; // Store as scaled integer
         result.metadata = COUNTERFACTUAL_BIT;
-        result.parity = result.subject ^ result.predicate ^ result.object ^ result.context;
+        result.recalculate_parity();
 
         Some(result)
     } else {
@@ -269,8 +269,7 @@ pub fn synthesize_dialectical(thesis: &NQuin, antithesis: &NQuin) -> Option<NQui
         synthesized.object = thesis.object ^ antithesis.object;
 
         // Update parity to maintain structural integrity
-        synthesized.parity =
-            synthesized.subject ^ synthesized.predicate ^ synthesized.object ^ synthesized.context;
+        synthesized.recalculate_parity();
 
         return Some(synthesized);
     }
@@ -402,7 +401,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 
@@ -437,7 +436,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         let (subj, pred) = (crate::q_hash("policy:borders"), crate::q_hash("stance"));
@@ -495,7 +494,7 @@ mod tests {
         x_to_y.predicate = crate::q_hash("causes");
         x_to_y.object = 2; // Y
         x_to_y.context = 100;
-        x_to_y.parity = x_to_y.subject ^ x_to_y.predicate ^ x_to_y.object ^ x_to_y.context;
+        x_to_y.recalculate_parity();
         graph.push(x_to_y);
 
         // Test intervention: do(X = 1) should affect Y
@@ -514,10 +513,7 @@ mod tests {
         treatment_to_outcome.predicate = crate::q_hash("causes");
         treatment_to_outcome.object = 20; // Outcome
         treatment_to_outcome.context = 200;
-        treatment_to_outcome.parity = treatment_to_outcome.subject
-            ^ treatment_to_outcome.predicate
-            ^ treatment_to_outcome.object
-            ^ treatment_to_outcome.context;
+        treatment_to_outcome.recalculate_parity();
         graph.push(treatment_to_outcome);
 
         // Test counterfactual: "What if Treatment were 0?"
@@ -540,10 +536,7 @@ mod tests {
         conf_to_treat.predicate = crate::q_hash("causes");
         conf_to_treat.object = 10; // Treatment
         conf_to_treat.context = 300;
-        conf_to_treat.parity = conf_to_treat.subject
-            ^ conf_to_treat.predicate
-            ^ conf_to_treat.object
-            ^ conf_to_treat.context;
+        conf_to_treat.recalculate_parity();
         graph.push(conf_to_treat);
 
         // Confounder -> Outcome
@@ -552,10 +545,7 @@ mod tests {
         conf_to_outcome.predicate = crate::q_hash("causes");
         conf_to_outcome.object = 20; // Outcome
         conf_to_outcome.context = 301;
-        conf_to_outcome.parity = conf_to_outcome.subject
-            ^ conf_to_outcome.predicate
-            ^ conf_to_outcome.object
-            ^ conf_to_outcome.context;
+        conf_to_outcome.recalculate_parity();
         graph.push(conf_to_outcome);
 
         // Test confounding detection
@@ -574,10 +564,7 @@ mod tests {
         conf_to_treat.predicate = crate::q_hash("causes");
         conf_to_treat.object = 10; // Treatment
         conf_to_treat.context = 400;
-        conf_to_treat.parity = conf_to_treat.subject
-            ^ conf_to_treat.predicate
-            ^ conf_to_treat.object
-            ^ conf_to_treat.context;
+        conf_to_treat.recalculate_parity();
         graph.push(conf_to_treat);
 
         // Treatment -> Outcome
@@ -586,10 +573,7 @@ mod tests {
         treat_to_outcome.predicate = crate::q_hash("causes");
         treat_to_outcome.object = 20; // Outcome
         treat_to_outcome.context = 401;
-        treat_to_outcome.parity = treat_to_outcome.subject
-            ^ treat_to_outcome.predicate
-            ^ treat_to_outcome.object
-            ^ treat_to_outcome.context;
+        treat_to_outcome.recalculate_parity();
         graph.push(treat_to_outcome);
 
         // Test adjustment

@@ -18,16 +18,30 @@ pub fn jni_insert_ledger_transaction(bytes: &[u8]) -> bool {
     }
 
     let quins: &[NQuin] = bytemuck::cast_slice(bytes);
-    // Verify parity on all incoming quins
-    for q in quins {
-        let expected = q.subject ^ q.predicate ^ q.object ^ q.context;
-        if q.parity != 0 && q.parity != expected {
+    let mut normalized = Vec::with_capacity(quins.len());
+    // Ingress normalization: classify non-zero wire parity (accepting canonical
+    // 5-field or legacy 4-field only at this boundary) and re-stamp canonical 5-field.
+    for &q in quins {
+        if q.parity != 0
+            && crate::governance::webizen::classify_parity(
+                q.parity,
+                q.subject,
+                q.predicate,
+                q.object,
+                q.context,
+                q.metadata,
+            )
+            .is_err()
+        {
             return false;
         }
+        let mut admitted = q;
+        admitted.recalculate_parity();
+        normalized.push(admitted);
     }
 
     if let Ok(mut ledger) = JNI_LEDGER.lock() {
-        ledger.extend_from_slice(quins);
+        ledger.extend_from_slice(&normalized);
         true
     } else {
         false
@@ -76,7 +90,7 @@ pub fn jni_evaluate_tax_liability(identity_nym: &str) -> NQuin {
         metadata: 0,
         parity: 0,
     };
-    q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+    q.recalculate_parity();
     q
 }
 
@@ -339,6 +353,16 @@ mod tests {
         assert_eq!(stored.len(), 1);
         assert_eq!(stored[0].subject, q.subject);
         assert_eq!(stored[0].object, 50_000);
+        assert!(
+            stored[0].verify_ecc_parity(),
+            "legacy 4-field ingress must be re-stamped to canonical 5-field parity on admission"
+        );
+
+        let mut corrupt = q;
+        corrupt.recalculate_parity();
+        corrupt.parity ^= 0xDEAD;
+        assert!(!jni_insert_ledger_transaction(bytemuck::bytes_of(&corrupt)));
+        assert_eq!(jni_query_ledger_transactions().len(), 1);
     }
 
     #[test]
@@ -358,7 +382,7 @@ mod tests {
             metadata: 1,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         jni_insert_ledger_transaction(bytemuck::bytes_of(&q));
 
         let q_tax = jni_evaluate_tax_liability("alice");
@@ -383,7 +407,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q_biz.parity = q_biz.subject ^ q_biz.predicate ^ q_biz.object ^ q_biz.context;
+        q_biz.recalculate_parity();
 
         let mut q_priv = NQuin {
             subject: asset_hash,
@@ -393,7 +417,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q_priv.parity = q_priv.subject ^ q_priv.predicate ^ q_priv.object ^ q_priv.context;
+        q_priv.recalculate_parity();
 
         jni_insert_ledger_transaction(bytemuck::bytes_of(&q_biz));
         jni_insert_ledger_transaction(bytemuck::bytes_of(&q_priv));

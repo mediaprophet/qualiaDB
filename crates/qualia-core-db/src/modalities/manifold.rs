@@ -251,7 +251,7 @@ fn quin_with_parity(
         object,
         context,
         metadata,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: NQuin::calculate_parity(subject, predicate, object, context, metadata),
     }
 }
 
@@ -288,8 +288,8 @@ pub fn decode_manifold_state(head: &NQuin, tail: &NQuin) -> Option<ManifoldState
     if head.subject != tail.subject
         || head.predicate != MANIFOLD_HEAD_PREDICATE
         || tail.predicate != MANIFOLD_TAIL_PREDICATE
-        || head.parity != head.subject ^ head.predicate ^ head.object ^ head.context
-        || tail.parity != tail.subject ^ tail.predicate ^ tail.object ^ tail.context
+        || !head.verify_ecc_parity()
+        || !tail.verify_ecc_parity()
     {
         return None;
     }

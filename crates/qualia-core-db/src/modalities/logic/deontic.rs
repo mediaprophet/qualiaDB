@@ -30,7 +30,7 @@
 //! │ metadata │ [61..62] = PermissiveRoutingLane bits                           │
 //! │          │ [32..60] = Lamport logical clock                                │
 //! │          │ [0..31]  = expiry as truncated Unix-32 timestamp                │
-//! │ parity   │ XOR fold of subject ⊕ predicate ⊕ object ⊕ context (ECC check)  │
+//! │ parity   │ XOR fold of subject ⊕ predicate ⊕ object ⊕ context ⊕ metadata    │
 //! └──────────┴──────────────────────────────────────────────────────────────────┘
 //! ```
 //!
@@ -66,7 +66,7 @@
 //! object    = q_hash("q42:data:project-x:confidential")
 //! context   = q_hash("did:web:nda:contract-001")      // contract graph
 //! metadata  = 1_830_297_600_u64                        // expiry in bits [0..31]
-//! parity    = subject ^ predicate ^ object ^ context   // ECC fold
+//! parity    = subject ^ predicate ^ object ^ context ^ metadata // ECC fold
 //!
 //! // Quin 2 — Bob's symmetric prohibition (identical structure, different subject)
 //! subject   = q_hash("did:web:bob.example")
@@ -74,7 +74,7 @@
 //! object    = q_hash("q42:data:project-x:confidential")
 //! context   = q_hash("did:web:nda:contract-001")
 //! metadata  = 1_830_297_600_u64
-//! parity    = subject ^ predicate ^ object ^ context
+//! parity    = subject ^ predicate ^ object ^ context ^ metadata
 //!
 //! // Quin 3 — Defeater: Alice MAY disclose to a certified auditor (q42:unless)
 //! subject   = q_hash("did:web:alice.example")
@@ -84,7 +84,7 @@
 //! object    = q_hash("q42:role:certified-auditor")    // excepted entity class
 //! context   = q_hash("did:web:nda:contract-001")      // same contract graph
 //! metadata  = 1_830_297_600_u64
-//! parity    = subject ^ predicate ^ object ^ context
+//! parity    = subject ^ predicate ^ object ^ context ^ metadata
 //! ```
 //!
 //! Quin 3 shares (subject, context, property-path) with Quin 1, so the evaluator
@@ -103,7 +103,7 @@
 //! object    = q_hash("did:web:ward.example")
 //! context   = q_hash("did:web:guardianship:contract-002")
 //! metadata  = 1_893_456_000_u64   // contract expires when ward reaches majority
-//! parity    = subject ^ predicate ^ object ^ context
+//! parity    = subject ^ predicate ^ object ^ context ^ metadata
 //!
 //! // Quin 2 — Temporal defeater: ward may self-determine after majority age
 //! subject   = q_hash("did:web:ward.example")
@@ -113,7 +113,7 @@
 //! object    = q_hash("did:web:ward.example")
 //! context   = q_hash("did:web:guardianship:contract-002")
 //! metadata  = 1_893_456_000_u64   // carries same timestamp; expiry semantics applied
-//! parity    = subject ^ predicate ^ object ^ context
+//! parity    = subject ^ predicate ^ object ^ context ^ metadata
 //! ```
 //!
 //! After majority, `now_unix > 1_893_456_000` causes Quin 1 to emit
@@ -298,8 +298,7 @@ pub fn harvest_defeater_fingerprints(quins: &[NQuin], out: &mut [u64]) -> usize 
         if q.predicate & DEFEATER_BIT == 0 {
             continue;
         }
-        let expected_parity = q.subject ^ q.predicate ^ q.object ^ q.context;
-        if q.parity == expected_parity && count < out.len() {
+        if q.verify_ecc_parity() && count < out.len() {
             out[count] = defeater_fingerprint(&q);
             count += 1;
         }
@@ -396,9 +395,8 @@ pub fn evaluate_deontic_contract(
 
     for &q in quins {
         if q.predicate & DEFEATER_BIT != 0 {
-            // ECC Parity XOR fold check
-            let expected_parity = q.subject ^ q.predicate ^ q.object ^ q.context;
-            if q.parity == expected_parity {
+            // Canonical 5-field ECC parity check.
+            if q.verify_ecc_parity() {
                 if defeater_count < MAX_DEFEATER_SLOTS {
                     defeater_buf[defeater_count] = defeater_fingerprint(&q);
                     // OP_UNDERCUT severs the rule link; any other opcode rebuts.
@@ -427,8 +425,7 @@ pub fn evaluate_deontic_contract(
             continue;
         }
 
-        let expected_parity = q.subject ^ q.predicate ^ q.object ^ q.context;
-        if q.parity != expected_parity {
+        if !q.verify_ecc_parity() {
             if verdict_count >= out.len() {
                 return Err(DeonticError::OutputBufferFull);
             }
@@ -584,7 +581,7 @@ pub fn compile_n3_rule_to_norm(
 ///
 /// Convenience constructor that packs the deontic opcode and property-path hash
 /// into `predicate`, stores the contract DID in `context`, and sets the ECC
-/// parity to the XOR fold of the four semantic fields.
+/// parity to the canonical 5-field XOR fold via [`NQuin::calculate_parity`].
 ///
 /// # Parameters
 /// * `party_did_hash`    — `q_hash` of the bound party's DID.
@@ -609,7 +606,13 @@ pub fn compile_norm_quin(
     let path_bits = (property_path_hash << 8) & !DEFEATER_BIT;
     let predicate = defeater_flag | path_bits | (opcode as u64);
     let metadata = expiry_unix32 as u64; // bits [0..31]; Lamport/routing bits left zero
-    let parity = party_did_hash ^ predicate ^ action_object_hash ^ contract_hash;
+    let parity = NQuin::calculate_parity(
+        party_did_hash,
+        predicate,
+        action_object_hash,
+        contract_hash,
+        metadata,
+    );
 
     NQuin {
         subject: party_did_hash,
@@ -848,7 +851,7 @@ pub fn compile_permission_constraint(action: u64, principal: u64, target: &NQuin
         metadata: 0,
         parity: 0,
     };
-    c.parity = c.subject ^ c.predicate ^ c.object ^ c.context;
+    c.recalculate_parity();
     c
 }
 
@@ -878,7 +881,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         // Obligate-disclose vs Forbid-disclose for the same party/action → conflict.
@@ -931,7 +934,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        target.parity = target.subject ^ target.predicate ^ target.object ^ target.context;
+        target.recalculate_parity();
 
         let c = compile_permission_constraint(action, principal, &target);
         assert!(
@@ -951,7 +954,7 @@ mod tests {
         // The constraint cannot be reused for a DIFFERENT nquin.
         let mut other = target;
         other.subject = q_hash("doc:99");
-        other.parity = other.subject ^ other.predicate ^ other.object ^ other.context;
+        other.recalculate_parity();
         assert!(
             !permission_binds_to(&c, &other),
             "permission is not fungible across nquins"
@@ -973,7 +976,7 @@ mod tests {
                 metadata: 0,
                 parity: 0,
             };
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
             q
         };
         // No breach → satisfied (CTD not triggered).
@@ -1334,10 +1337,14 @@ mod tests {
             EXPIRY_NDA,
             false,
         );
-        let expected = q.subject ^ q.predicate ^ q.object ^ q.context;
-        assert_eq!(
-            q.parity, expected,
-            "parity must be XOR fold of semantic fields"
+        assert!(
+            q.verify_ecc_parity(),
+            "parity must be canonical 5-field XOR fold including metadata"
+        );
+        let legacy_four = q.subject ^ q.predicate ^ q.object ^ q.context;
+        assert_ne!(
+            q.parity, legacy_four,
+            "non-zero expiry metadata must participate in parity"
         );
     }
 
@@ -1427,7 +1434,7 @@ mod tests {
             metadata: 0,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         q
     }
 
@@ -1591,5 +1598,74 @@ mod tests {
         assert!(evaluate_conditional_obligation(
             &done, party, cond_pred, condition, obligation
         ));
+    }
+
+    #[test]
+    fn five_field_metadata_norms_and_defeaters_succeed_while_corrupt_and_legacy_fail_closed() {
+        let party = alice();
+        let action = conf_data();
+        // Pack routing lane (bits 61..62), Lamport clock (bits 32..60), and expiry (bits 0..31).
+        let lane_and_clock = (0b10u64 << 61) | (42u64 << 32) | (EXPIRY_NDA as u64);
+
+        let mut norm = compile_norm_quin(
+            party,
+            OP_FORBID,
+            disclose_path(),
+            action,
+            nda(),
+            EXPIRY_NDA,
+            false,
+        );
+        norm.metadata = lane_and_clock;
+        norm.recalculate_parity();
+
+        let mut defeater = compile_norm_quin(
+            party,
+            OP_PERMIT,
+            disclose_path(),
+            q_hash("q42:role:certified-auditor"),
+            nda(),
+            EXPIRY_NDA,
+            true,
+        );
+        defeater.metadata = lane_and_clock;
+        defeater.recalculate_parity();
+
+        let mut out = [DeonticVerdict::default(); 4];
+        let n = evaluate_deontic_contract(&[norm], NOW, &mut out).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(out[0].status, DeonticStatus::Active);
+
+        let n2 = evaluate_deontic_contract(&[norm, defeater], NOW, &mut out).unwrap();
+        assert_eq!(n2, 1);
+        assert_eq!(out[0].status, DeonticStatus::Defeated);
+
+        // Legacy 4-field parity with non-zero metadata fails closed as Malformed.
+        let mut legacy_norm = norm;
+        legacy_norm.parity =
+            legacy_norm.subject ^ legacy_norm.predicate ^ legacy_norm.object ^ legacy_norm.context;
+        let n3 = evaluate_deontic_contract(&[legacy_norm], NOW, &mut out).unwrap();
+        assert_eq!(n3, 1);
+        assert_eq!(out[0].status, DeonticStatus::Malformed);
+
+        // Single-bit corruption in parity fails closed as Malformed.
+        let mut corrupt_norm = norm;
+        corrupt_norm.parity ^= 1;
+        let n4 = evaluate_deontic_contract(&[corrupt_norm], NOW, &mut out).unwrap();
+        assert_eq!(n4, 1);
+        assert_eq!(out[0].status, DeonticStatus::Malformed);
+
+        // Corrupted or legacy 4-field defeater must not be harvested.
+        let mut legacy_defeater = defeater;
+        legacy_defeater.parity = legacy_defeater.subject
+            ^ legacy_defeater.predicate
+            ^ legacy_defeater.object
+            ^ legacy_defeater.context;
+        let mut fp_buf = [0u64; 4];
+        assert_eq!(harvest_defeater_fingerprints(&[legacy_defeater], &mut fp_buf), 0);
+        assert_eq!(harvest_defeater_fingerprints(&[defeater], &mut fp_buf), 1);
+        let n5 = evaluate_deontic_contract(&[norm, legacy_defeater], NOW, &mut out).unwrap();
+        assert_eq!(n5, 1);
+        assert_eq!(out[0].status, DeonticStatus::Active);
     }
 }

@@ -82,7 +82,7 @@ impl NativeProductSession {
                         object: crate::frame_layout::INLINE_TAG_INTEGER | u64::from(winner.token_id),
                         context: graph, metadata: 0, parity: 0,
                     };
-                    observation.parity = observation.subject ^ observation.predicate ^ observation.object ^ graph;
+                    observation.recalculate_parity();
                     let pending = gate.prepare_token(Proposal {
                         identity: gate.identity(), request_digest: digest, sequence,
                         source: CandidateSource::ModelToken, artifact_origin: None,

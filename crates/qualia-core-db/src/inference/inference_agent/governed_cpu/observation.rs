@@ -36,8 +36,7 @@ pub(super) fn token_proposal<'a>(
         metadata: 0,
         parity: 0,
     };
-    observation.parity =
-        observation.subject ^ observation.predicate ^ observation.object ^ observation.context;
+    observation.recalculate_parity();
     Ok(Proposal {
         identity: context.identity,
         request_digest: context.request,

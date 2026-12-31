@@ -81,7 +81,7 @@ pub(super) fn execute_programs(
             metadata: score.meaning as u64,
             parity: 0,
         };
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         let mut vm = WebizenVM::new();
         for (dst, instruction) in vm
             .bytecode_buffer

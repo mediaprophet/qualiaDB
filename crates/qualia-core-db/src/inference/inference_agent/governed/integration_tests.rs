@@ -25,7 +25,7 @@ fn quin(subject: u64, predicate: u64, object: u64, context: u64) -> crate::NQuin
         object,
         context,
         metadata: 0,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: crate::NQuin::calculate_parity(subject, predicate, object, context, 0),
     }
 }
 
@@ -374,7 +374,7 @@ fn candidate_evidence_binds_position_token_logit_and_all_observation_bits() {
             continue;
         }
         let q = &mut changed.observation;
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         assert_ne!(
             changed.output().unwrap().observation_digest,
             output.observation_digest
@@ -734,7 +734,7 @@ mod native {
             if mode == 2 || mode == 3 {
                 candidate.observation.predicate = crate::q_hash("q42:performed");
                 let q = &mut candidate.observation;
-                q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+                q.recalculate_parity();
             }
             let ticket = session.prepare_at(candidate, 20).unwrap();
             match mode {
@@ -790,7 +790,7 @@ mod native {
             } else {
                 wrong.observation.context += 1;
                 let q = &mut wrong.observation;
-                q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+                q.recalculate_parity();
             }
             assert!(s.prepare_at(wrong, 20).is_err());
         }

@@ -92,7 +92,7 @@ fn proposal<'a>(d: &EvidencePolicy, bytes: &'a [u8]) -> Proposal<'a> {
             object: 11,
             context: 29,
             metadata: 0,
-            parity: 17 ^ 23 ^ 11 ^ 29,
+            parity: NQuin::calculate_parity(17, 23, 11, 29, 0),
         },
         provenance_digest: [9; 32],
     }
@@ -163,7 +163,7 @@ fn source_only_policy_is_explicit_and_does_not_skip_original_vm_or_guard() {
         Ok(Decision::Allow)
     );
     p.observation.object = 12;
-    p.observation.parity = 17 ^ 23 ^ 12 ^ 29;
+    p.observation.recalculate_parity();
     assert_eq!(
         evaluate_constraints(&verified, &BoundProposal::bind(p, 4).unwrap(), actor(), 20),
         Ok(Decision::Deny)
@@ -295,10 +295,7 @@ fn all_observation_fields_and_parity_are_bound() {
             4 => q.observation.metadata ^= 1,
             _ => unreachable!(),
         };
-        q.observation.parity = q.observation.subject
-            ^ q.observation.predicate
-            ^ q.observation.object
-            ^ q.observation.context;
+        q.observation.recalculate_parity();
         assert_ne!(original, BoundProposal::bind(q, 1).unwrap().digest());
     }
     let mut q = p;

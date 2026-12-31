@@ -228,7 +228,7 @@ pub fn parse_rdf_bytes_to_quins_and_lex(
                 object: o,
                 context: ctx,
                 metadata: 0,
-                parity: s ^ p ^ o ^ ctx,
+                parity: NQuin::calculate_parity(s, p, o, ctx, 0),
             });
         },
     )?;

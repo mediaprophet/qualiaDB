@@ -164,7 +164,7 @@ pub fn pack_preset_command_quin(
         | (amplitude_u8 as u64);
     let clock = ((lamport_clock & 0x1FFF_FFFF) as u64) << 32;
     let metadata = clock | payload;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
     NQuin {
         subject,
         predicate,
@@ -188,7 +188,7 @@ pub fn pack_preset_defeater_quin(
     let object = preset_hash & 0x0FFF_FFFF_FFFF_FFFF;
     let context = scene_context_hash & 0x00FF_FFFF_FFFF_FFFF;
     let metadata = ((lamport_clock & 0x1FFF_FFFF) as u64) << 32;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
     NQuin {
         subject,
         predicate,
@@ -502,13 +502,7 @@ mod tests {
         assert_eq!(fired, 2);
         assert_eq!(cmds[0].delay_ms, 29);
         assert_eq!(cmds[1].delay_ms, 100);
-        assert_eq!(
-            cmds[0].command_quin.parity,
-            cmds[0].command_quin.subject
-                ^ cmds[0].command_quin.predicate
-                ^ cmds[0].command_quin.object
-                ^ cmds[0].command_quin.context
-        );
+        assert!(cmds[0].command_quin.verify_ecc_parity());
 
         // Now test Defeater override on wallaby_02
         let defeater = [pack_preset_defeater_quin(

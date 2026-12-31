@@ -355,7 +355,7 @@ impl NeuroSymbolicSieve {
             metadata: 0,
             parity: 0,
         };
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.recalculate_parity();
         quin
     }
 

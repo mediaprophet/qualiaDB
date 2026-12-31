@@ -8,7 +8,7 @@ fn quin(subject: u64, predicate: u64, object: u64, context: u64) -> NQuin {
         object,
         context,
         metadata: 0,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: NQuin::calculate_parity(subject, predicate, object, context, 0),
     }
 }
 

@@ -172,7 +172,7 @@ fn triple_quin(subject: &str, predicate: &str, object: &str, context: &str) -> N
         object,
         context,
         metadata: 0,
-        parity: subject ^ predicate ^ object ^ context,
+        parity: NQuin::calculate_parity(subject, predicate, object, context, 0),
     }
 }
 

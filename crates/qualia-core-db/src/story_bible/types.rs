@@ -193,7 +193,7 @@ const fn make_story_quin(
     let p = (predicate << 8) | 0x20;
     let c = (context & 0x00FF_FFFF_FFFF_FFFF) | ((sensitivity & 0xFF) << 56);
     let m = (0b01u64 << 61) | 1u64;
-    let parity = s ^ p ^ object ^ c;
+    let parity = NQuin::calculate_parity(s, p, object, c, m);
     NQuin {
         subject: s,
         predicate: p,

@@ -127,7 +127,7 @@ pub fn compile_jural_quin(
     frame: u64,
 ) -> NQuin {
     let predicate = ((content_path << 8) & CONTENT_MASK) | (position as u64);
-    let parity = holder ^ predicate ^ counterparty ^ frame;
+    let parity = NQuin::calculate_parity(holder, predicate, counterparty, frame, 0);
     NQuin {
         subject: holder,
         predicate,
@@ -146,7 +146,7 @@ pub fn correlative_quin(rel: &NQuin) -> NQuin {
     let holder = rel.object; // counterparty becomes holder of the correlative
     let counterparty = rel.subject;
     let frame = rel.context;
-    let parity = holder ^ predicate ^ counterparty ^ frame;
+    let parity = NQuin::calculate_parity(holder, predicate, counterparty, frame, 0);
     NQuin {
         subject: holder,
         predicate,
@@ -349,10 +349,7 @@ mod tests {
         );
         assert_eq!(duty.context, frame);
         // Parity is a valid XOR fold.
-        assert_eq!(
-            duty.parity,
-            duty.subject ^ duty.predicate ^ duty.object ^ duty.context
-        );
+        assert!(duty.verify_ecc_parity());
     }
 
     #[test]

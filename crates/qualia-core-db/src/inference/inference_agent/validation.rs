@@ -77,10 +77,7 @@ impl LocalLlmAgent {
             };
 
             // Calculate parity fold (XOR fold)
-            conduct_quin.parity = conduct_quin.subject
-                ^ conduct_quin.predicate
-                ^ conduct_quin.object
-                ^ conduct_quin.context;
+            conduct_quin.recalculate_parity();
 
             return WebizenVerdict::Deny {
                 rule_violated: LLM_RULE_NO_ADVERSARIAL_CONDUCT,

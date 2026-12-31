@@ -210,7 +210,7 @@ fn graph(args_v: &Value, span: Span) -> Result<Value, Diagnostic> {
             metadata: 0,
             parity: 0,
         };
-        quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+        quin.recalculate_parity();
         quins.push(quin);
     }
     let result = analyze_graph_topology(&quins, q_hash("urn:poet:graph-analysis"))
@@ -353,7 +353,7 @@ fn epistemic_boundaries(args_v: &Value, span: Span) -> Result<Value, Diagnostic>
         metadata: severity,
         parity: 0,
     };
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context;
+    quin.recalculate_parity();
     let vector = identify_degradation_vector(&quin);
     let referral = detect_referral_by_severity(vector, quin.metadata);
     let degradation = degrade_claim_to_socratic(vector);

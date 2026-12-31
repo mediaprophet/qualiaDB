@@ -16,7 +16,7 @@
 //! `parent_id` is `Some`, emits one more (`hasParent`). Subject for all is
 //! `q_hash(accession)`. Graph `context` is `q_hash(release_label)`.
 //!
-//! Parity is the AGENTS.md XOR fold: `subject ^ predicate ^ object ^ context`.
+//! Parity is the canonical 5-field XOR fold via [`NQuin::calculate_parity`].
 //! Object IRI/name hashes use the same 60-bit mask as `q_hash` (top 4 bits free
 //! for inline tags — not set here).
 //!
@@ -77,7 +77,7 @@ fn format_chebi_accession(id: u64, buf: &mut [u8; 32]) -> &str {
 
 #[inline]
 fn parity_fold(q: &NQuin) -> u64 {
-    q.subject ^ q.predicate ^ q.object ^ q.context
+    NQuin::calculate_parity(q.subject, q.predicate, q.object, q.context, q.metadata)
 }
 
 #[inline]

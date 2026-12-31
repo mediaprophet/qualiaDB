@@ -149,7 +149,7 @@ pub fn studio_inspect(v: &Value, span: Span) -> Result<Value, Diagnostic> {
     let id_str = args::rec_str(v, "id").ok_or_else(|| args::bad(span, "Studio.inspect needs id"))?;
     let art = studio_store::get_artifact(id_str).ok_or_else(|| args::bad(span, format!("Artifact '{id_str}' not found")))?;
     let quins = art.compile_to_quins();
-    let parity_ok = quins.iter().all(|q| q.parity == (q.subject ^ q.predicate ^ q.object ^ q.context));
+    let parity_ok = quins.iter().all(|q| q.verify_ecc_parity());
     Ok(args::record([
         ("op", Value::String("studio_inspect".into())),
         ("id", Value::String(ids::STUDIO_INSPECT.into())),
@@ -350,7 +350,13 @@ mod tests {
         let quins = art.compile_to_quins();
         assert!(!quins.is_empty(), "compiled quins must not be empty");
         for q in &quins {
-            let expected_parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            let expected_parity = crate::NQuin::calculate_parity(
+                q.subject,
+                q.predicate,
+                q.object,
+                q.context,
+                q.metadata,
+            );
             assert_eq!(
                 q.parity, expected_parity,
                 "NQuin parity bitfold mismatch: got {:x}, expected {:x}",

@@ -66,8 +66,9 @@ impl<'slot, 'bytes> PublicationGate<'slot, 'bytes> {
                 crate::q_hash("qualia:inference:context-input-digest-word:v1") ^ i as u64;
             let object = u64::from_le_bytes(word.try_into().expect("digest word"));
             let context = *graph;
-            let parity = subject ^ predicate ^ object ^ context;
-            for (j, w) in [subject, predicate, object, context, i as u64, parity]
+            let metadata = i as u64;
+            let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
+            for (j, w) in [subject, predicate, object, context, metadata, parity]
                 .iter()
                 .enumerate()
             {
@@ -403,8 +404,7 @@ impl<'slot, 'bytes> PublicationGate<'slot, 'bytes> {
             metadata: 0,
             parity: 0,
         };
-        observation.parity =
-            observation.subject ^ observation.predicate ^ observation.object ^ observation.context;
+        observation.recalculate_parity();
         let proposal = Proposal {
             identity: session.identity(),
             request_digest: *request,

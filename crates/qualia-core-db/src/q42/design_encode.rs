@@ -272,7 +272,7 @@ pub fn design_to_quins(doc: &DesignDocument) -> Result<Vec<NQuin>, DesignEncodeE
     root.predicate = pred_type;
     root.object = type_design;
     root.context = ctx;
-    root.parity = root.subject ^ root.predicate ^ root.object ^ root.context;
+    root.recalculate_parity();
     quins.push(root);
 
     for part in &doc.parts {
@@ -309,7 +309,7 @@ pub fn design_to_quins(doc: &DesignDocument) -> Result<Vec<NQuin>, DesignEncodeE
         q.predicate = pred_relation;
         q.object = packed ^ rel_hash;
         q.context = ctx;
-        q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+        q.recalculate_parity();
         quins.push(q);
     }
 

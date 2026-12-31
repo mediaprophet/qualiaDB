@@ -89,7 +89,7 @@ pub fn compile_exacerbation_quins(
     edge.predicate = PRED_EXACERBATES;
     edge.object = cons_condition;
     edge.context = patient_context;
-    edge.parity = edge.subject ^ edge.predicate ^ edge.object ^ edge.context;
+    edge.recalculate_parity();
     out[0] = edge;
 
     let mut severity_quin = NQuin::default();
@@ -97,10 +97,7 @@ pub fn compile_exacerbation_quins(
     severity_quin.predicate = PRED_HAS_SEVERITY;
     severity_quin.object = encode_severity_object(severity);
     severity_quin.context = patient_context;
-    severity_quin.parity = severity_quin.subject
-        ^ severity_quin.predicate
-        ^ severity_quin.object
-        ^ severity_quin.context;
+    severity_quin.recalculate_parity();
     out[1] = severity_quin;
 
     2
@@ -255,10 +252,7 @@ mod tests {
         has_diabetes.predicate = PRED_HAS_CONDITION;
         has_diabetes.object = diabetes;
         has_diabetes.context = patient;
-        has_diabetes.parity = has_diabetes.subject
-            ^ has_diabetes.predicate
-            ^ has_diabetes.object
-            ^ has_diabetes.context;
+        has_diabetes.recalculate_parity();
         out[idx] = has_diabetes;
         idx += 1;
 
@@ -267,10 +261,7 @@ mod tests {
         has_neuropathy.predicate = PRED_HAS_CONDITION;
         has_neuropathy.object = neuropathy;
         has_neuropathy.context = patient;
-        has_neuropathy.parity = has_neuropathy.subject
-            ^ has_neuropathy.predicate
-            ^ has_neuropathy.object
-            ^ has_neuropathy.context;
+        has_neuropathy.recalculate_parity();
         out[idx] = has_neuropathy;
         idx += 1;
 
@@ -284,7 +275,7 @@ mod tests {
         cardio.predicate = PRED_HAS_CONDITION;
         cardio.object = heart;
         cardio.context = patient;
-        cardio.parity = cardio.subject ^ cardio.predicate ^ cardio.object ^ cardio.context;
+        cardio.recalculate_parity();
         out[idx] = cardio;
         idx += 1;
 

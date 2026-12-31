@@ -70,7 +70,7 @@ pub fn pack_hydro_submersion_quin(
     let object = ((submersion as u64) << 32) | (depth_mm as u64);
     let context = world_did;
     let metadata = ((lamport as u64 & 0x1FFF_FFFF) << 32) | (depth_mm as u64 & 0xFFFF);
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,
@@ -95,7 +95,7 @@ pub fn pack_hydro_wetness_quin(
     let object = wetness_u16;
     let context = world_did;
     let metadata = ((lamport as u64 & 0x1FFF_FFFF) << 32) | wetness_u16;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,
@@ -123,7 +123,7 @@ pub fn pack_hydro_barometric_quin(
     let object = (mslp_scaled << 32) | (u_packed << 16) | v_packed;
     let context = world_did;
     let metadata = (lamport as u64 & 0x1FFF_FFFF) << 32;
-    let parity = subject ^ predicate ^ object ^ context;
+    let parity = NQuin::calculate_parity(subject, predicate, object, context, metadata);
 
     NQuin {
         subject,

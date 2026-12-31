@@ -125,7 +125,7 @@ impl<'a> BoundProposal<'a> {
             return Err(PolicyError::InvalidCandidate);
         }
         let q = proposal.observation;
-        if q.parity != q.subject ^ q.predicate ^ q.object ^ q.context {
+        if !q.verify_ecc_parity() {
             return Err(PolicyError::InvalidCandidate);
         }
         if let Some(score) = proposal.numerical {

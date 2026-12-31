@@ -51,7 +51,7 @@ pub fn translate_graph_to_quins(graph: &UiLogicGraph, out: &mut [NQuin]) -> usiz
             q.object = q_hash(&t.title);
 
             // Basic parity fold for completeness (subject ^ predicate ^ object ^ context)
-            q.parity = q.subject ^ q.predicate ^ q.object ^ q.context;
+            q.recalculate_parity();
 
             out[count] = q;
             count += 1;

@@ -239,30 +239,49 @@ pub fn write_vc_claim_quins(
         roles[0]
     };
 
+    let metadata = ts & 0xFFFF_FFFF;
     [
         crate::NQuin {
             subject: agent_did,
             predicate: P_HAS_ROLE,
             object: role_hash,
             context: VC_CONTEXT,
-            metadata: ts & 0xFFFF_FFFF,
-            parity: agent_did ^ P_HAS_ROLE ^ role_hash ^ VC_CONTEXT,
+            metadata,
+            parity: crate::NQuin::calculate_parity(
+                agent_did,
+                P_HAS_ROLE,
+                role_hash,
+                VC_CONTEXT,
+                metadata,
+            ),
         },
         crate::NQuin {
             subject: agent_did,
             predicate: P_CLEARANCE_LEVEL,
             object: clearance as u64,
             context: VC_CONTEXT,
-            metadata: ts & 0xFFFF_FFFF,
-            parity: agent_did ^ P_CLEARANCE_LEVEL ^ (clearance as u64) ^ VC_CONTEXT,
+            metadata,
+            parity: crate::NQuin::calculate_parity(
+                agent_did,
+                P_CLEARANCE_LEVEL,
+                clearance as u64,
+                VC_CONTEXT,
+                metadata,
+            ),
         },
         crate::NQuin {
             subject: agent_did,
             predicate: P_ISSUED_BY,
             object: issuer_did,
             context: VC_CONTEXT,
-            metadata: ts & 0xFFFF_FFFF,
-            parity: agent_did ^ P_ISSUED_BY ^ issuer_did ^ VC_CONTEXT,
+            metadata,
+            parity: crate::NQuin::calculate_parity(
+                agent_did,
+                P_ISSUED_BY,
+                issuer_did,
+                VC_CONTEXT,
+                metadata,
+            ),
         },
     ]
 }
@@ -365,7 +384,7 @@ pub fn compile_n3_rule_to_norm(
     quin.object = action_object_hash;
     quin.context = mapped_contract_hash;
     quin.metadata = expiry_unix32 as u64;
-    quin.parity = quin.subject ^ quin.predicate ^ quin.object ^ quin.context ^ quin.metadata;
+    quin.recalculate_parity();
 
     Some(quin)
 }
@@ -445,8 +464,13 @@ pub fn compile_n3_ast_rule_to_norm(
     }
 
     let metadata = expiry_unix32 as u64;
-    let parity =
-        party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash ^ metadata;
+    let parity = crate::NQuin::calculate_parity(
+        party_did_hash,
+        predicate_packed,
+        action_object_hash,
+        mapped_contract_hash,
+        metadata,
+    );
 
     Some(crate::NQuin {
         subject: party_did_hash,
@@ -520,8 +544,13 @@ pub fn compile_stack_rule_to_norm(
     }
 
     let metadata = expiry_unix32 as u64;
-    let parity =
-        party_did_hash ^ predicate_packed ^ action_object_hash ^ mapped_contract_hash ^ metadata;
+    let parity = crate::NQuin::calculate_parity(
+        party_did_hash,
+        predicate_packed,
+        action_object_hash,
+        mapped_contract_hash,
+        metadata,
+    );
 
     Some(crate::NQuin {
         subject: party_did_hash,
@@ -554,7 +583,7 @@ pub fn compile_agreement_to_deontic_norms(
         let object = agreement.domain_id;
         let context = agreement.agreement_id;
         let metadata = (expiry_unix32 as u64) | 0x4000_0000_0000_0002;
-        let parity = agent ^ predicate ^ object ^ context ^ metadata;
+        let parity = crate::NQuin::calculate_parity(agent, predicate, object, context, metadata);
 
         out[written] = crate::NQuin {
             subject: agent,
@@ -735,6 +764,9 @@ mod tests {
         assert!(attrs.has_role(vc_roles::MEDICAL_PROFESSIONAL));
         assert_eq!(attrs.clearance_level, 3);
         assert_eq!(attrs.credential_issuer, ISSUER);
+        for q in &quins {
+            assert!(q.verify_ecc_parity(), "VC claim quin with non-zero ts must carry canonical 5-field parity");
+        }
     }
 
     #[test]
@@ -930,5 +962,7 @@ mod tests {
             compile_agreement_to_deontic_norms(&agreement, 3000, &mut agreement_norms),
             0
         );
+        assert!(norm1.verify_ecc_parity());
+        assert!(norm2.verify_ecc_parity());
     }
 }

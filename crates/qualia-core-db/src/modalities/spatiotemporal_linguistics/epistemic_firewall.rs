@@ -99,7 +99,13 @@ pub fn precompile_detokenized_intent(
     let _ = user_idiolect_token_hash;
     let predicate = ((predicate_hash & 0x007F_FFFF_FFFF_FFFF) << 8) | (opcode as u64);
     let metadata = (1u64 << 32) | (opcode as u64);
-    let parity = canonical_concept_hash ^ predicate ^ canonical_concept_hash ^ context_envelope_hash;
+    let parity = NQuin::calculate_parity(
+        canonical_concept_hash,
+        predicate,
+        canonical_concept_hash,
+        context_envelope_hash,
+        metadata,
+    );
 
     NQuin {
         subject: canonical_concept_hash,

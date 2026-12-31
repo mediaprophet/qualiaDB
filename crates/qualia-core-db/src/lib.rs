@@ -1287,7 +1287,7 @@ impl NQuin {
     /// XOR parity over the five semantic fields. Store in `parity` at creation time;
     /// call `verify_ecc_parity()` to confirm integrity.
     #[inline(always)]
-    pub fn calculate_parity(
+    pub const fn calculate_parity(
         subject: u64,
         predicate: u64,
         object: u64,

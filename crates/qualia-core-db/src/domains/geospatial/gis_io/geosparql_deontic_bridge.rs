@@ -313,7 +313,13 @@ pub fn mint_spatial_deontic_quin(
     let mut predicate = ((action_hash & 0x007F_FFFF_FFFF_FFFF) << 8) | (opcode as u64);
     if is_defeater { predicate |= DEFEATER_BIT; }
     let metadata = ((lamport_clock as u64 & 0x1FFF_FFFF) << 32) | (expiry_epoch as u64);
-    let parity = actor_did_hash ^ predicate ^ zone_a5_cell ^ covenant_did_hash;
+    let parity = crate::NQuin::calculate_parity(
+        actor_did_hash,
+        predicate,
+        zone_a5_cell,
+        covenant_did_hash,
+        metadata,
+    );
     SpatialQuin48 { subject: actor_did_hash, predicate, object: zone_a5_cell, context: covenant_did_hash, metadata, parity }
 }
 
@@ -341,7 +347,11 @@ pub fn evaluate_spatial_deontic_covenants(
 
     for zone in zones {
         let q = zone.quin;
-        if q.parity != (q.subject ^ q.predicate ^ q.object ^ q.context) { continue; }
+        if q.parity
+            != crate::NQuin::calculate_parity(q.subject, q.predicate, q.object, q.context, q.metadata)
+        {
+            continue;
+        }
         if ((q.metadata & 0xFFFF_FFFF) as u32) < current_epoch { continue; }
         if q.subject != 0 && q.subject != actor_did_hash { continue; }
         let q_act = (q.predicate >> 8) & 0x007F_FFFF_FFFF_FFFF;

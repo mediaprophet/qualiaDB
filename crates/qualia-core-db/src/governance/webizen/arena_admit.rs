@@ -7,7 +7,8 @@
 //! Classification notes (CORE-01, partial):
 //! - Canonical Quin parity is five-field (`NQuin::calculate_parity`).
 //! - Four-field XOR (`s^p^o^context`, dropping metadata) is classified as
-//!   legacy and is **not** auto-repaired.
+//!   legacy strictly at ingress normalization boundaries, which re-stamp
+//!   canonical five-field parity on admission.
 //! - The 512-entry recent-slot ring is lossy and must not certify
 //!   evidence / replay / obligation.
 //! - Hash-slot occupancy collisions are always [`CollisionPolicy::MustRecompute`];
@@ -56,7 +57,7 @@ pub enum CollisionPolicy {
 pub enum ParityKind {
     /// `subject ^ predicate ^ object ^ context ^ metadata` (canonical).
     FiveFieldCanonical = 0,
-    /// `subject ^ predicate ^ object ^ context` (legacy; do not auto-repair).
+    /// `subject ^ predicate ^ object ^ context` (legacy; ingress normalization only).
     FourFieldLegacy = 1,
 }
 
@@ -235,8 +236,10 @@ pub fn collision_on_occupied_hash_slot() -> CollisionPolicy {
     CollisionPolicy::MustRecompute
 }
 
-/// Classify stored parity. Canonical five-field wins when both XOR folds match
-/// (e.g. `metadata == 0`). Garbage is [`QdnfError::Malformed`]. Never dual-accept.
+/// Classify stored parity at ingress normalization boundaries.
+/// Canonical five-field wins when both XOR folds match (e.g. `metadata == 0`).
+/// Callers admitting [`ParityKind::FourFieldLegacy`] must re-stamp canonical
+/// five-field parity before storing. Garbage is [`QdnfError::Malformed`].
 pub fn classify_parity(
     stored: u64,
     s: u64,
