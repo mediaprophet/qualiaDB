@@ -24,6 +24,54 @@ const knownMissingReadDocLimits = new Map([
 ]);
 const missingReadDocCounts = new Map();
 
+function decodeHtmlEntities(str) {
+  return str.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);/gi, (full, entity) => {
+    const lower = entity.toLowerCase();
+    if (lower === 'amp') return '&';
+    if (lower === 'lt') return '<';
+    if (lower === 'gt') return '>';
+    if (lower === 'quot') return '"';
+    if (lower === 'apos') return "'";
+    if (lower.startsWith('#x')) {
+      const code = Number.parseInt(lower.slice(2), 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
+    }
+    if (lower.startsWith('#')) {
+      const code = Number.parseInt(lower.slice(1), 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
+    }
+    return full;
+  });
+}
+
+function assertNoEscapingOrDanglingSymlinks(sourceFile, rawRef, leafTarget) {
+  let cur = leafTarget;
+  while (cur.startsWith(docsRoot + path.sep)) {
+    let exists = false;
+    try {
+      fs.lstatSync(cur);
+      exists = true;
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') throw err;
+    }
+    if (exists) {
+      let realCur;
+      try {
+        realCur = fs.realpathSync(cur);
+      } catch (err) {
+        assert.fail(`${sourceFile}: dangling symlink along "${rawRef}" at ${path.relative(docsRoot, cur)} (${err.code ?? err.message})`);
+      }
+      assert.ok(
+        realCur.startsWith(docsRealRoot + path.sep),
+        `${sourceFile}: symlinked target "${rawRef}" escapes docs/ (entry ${path.relative(docsRoot, cur)} -> ${realCur})`,
+      );
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+}
+
 function checkLocalTarget(sourceFile, rawRef) {
   if (!rawRef || externalOrIgnoredScheme.test(rawRef)) return;
   const hashIdx = rawRef.indexOf('#');
@@ -42,17 +90,16 @@ function checkLocalTarget(sourceFile, rawRef) {
     target.startsWith(docsRoot + path.sep),
     `${sourceFile}: local reference "${rawRef}" escapes docs/ (resolved to ${target})`,
   );
+
+  // Reject escaping or dangling symlinks anywhere along target (including inside docs/rustdoc/).
+  assertNoEscapingOrDanglingSymlinks(sourceFile, rawRef, target);
+
   // Skip existence check only for generated rustdoc/ paths confirmed inside docs/rustdoc/.
   if (target === rustdocDir || target.startsWith(rustdocPrefix)) return;
 
   assert.ok(
     fs.existsSync(target),
     `${sourceFile}: broken local reference "${rawRef}" (resolved to ${path.relative(docsRoot, target)})`,
-  );
-  const realTarget = fs.realpathSync(target);
-  assert.ok(
-    realTarget.startsWith(docsRealRoot + path.sep),
-    `${sourceFile}: symlinked target "${rawRef}" escapes docs/ (resolved to ${realTarget})`,
   );
 
   // Validate every read.html?doc=<relative-path> parameter exists inside docs/.
@@ -68,13 +115,8 @@ function checkLocalTarget(sourceFile, rawRef) {
         docTarget.startsWith(docsRoot + path.sep),
         `${sourceFile}: read.html?doc target "${docParam}" escapes docs/`,
       );
-      if (fs.existsSync(docTarget)) {
-        const realDocTarget = fs.realpathSync(docTarget);
-        assert.ok(
-          realDocTarget.startsWith(docsRealRoot + path.sep),
-          `${sourceFile}: symlinked read.html?doc target "${docParam}" escapes docs/ (resolved to ${realDocTarget})`,
-        );
-      } else {
+      assertNoEscapingOrDanglingSymlinks(sourceFile, `read.html?doc=${docParam}`, docTarget);
+      if (!fs.existsSync(docTarget)) {
         const key = `${sourceFile}::${docParam}`;
         const limit = knownMissingReadDocLimits.get(key) ?? 0;
         const seen = (missingReadDocCounts.get(key) ?? 0) + 1;
@@ -113,9 +155,12 @@ const wctsProhibited = [
 
 for (const file of topLevelHtml) {
   const html = read(file);
-  // Single exact-literal exclusion for pre-existing Rust module path in hypermedia-studio.html:206.
+  // Single anchored literal exclusion for pre-existing JSON owner string in hypermedia-studio.html:206.
   const textToCheck = file === 'hypermedia-studio.html'
-    ? html.replace('Hypermedia/living_world_anatomy', 'Hypermedia/anatomy_module_ref')
+    ? html.replace(
+        '"owner":"Hypermedia/living_world_anatomy + QualiaDB/container_10d"',
+        '"owner":"Hypermedia/anatomy_module_ref + QualiaDB/container_10d"',
+      )
     : html;
   for (const rule of wctsProhibited) {
     assert.doesNotMatch(
@@ -126,7 +171,7 @@ for (const file of topLevelHtml) {
   }
 
   for (const match of html.matchAll(/\b(?:href|src)=(["'])([^"']+)\1/gi)) {
-    checkLocalTarget(file, match[2]);
+    checkLocalTarget(file, decodeHtmlEntities(match[2]));
   }
 }
 
