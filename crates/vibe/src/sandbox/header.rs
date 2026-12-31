@@ -178,7 +178,9 @@ pub fn verify_dc_prov_wgsl_header(annotated_wgsl: &str) -> Result<DcProvHeader, 
 }
 
 fn has_reserved_header_key(comment: &str) -> bool {
-    let lower = comment.trim_start().to_ascii_lowercase();
+    let lower = comment
+        .trim_start_matches(|c: char| c.is_whitespace() || c == '/' || c == '*')
+        .to_ascii_lowercase();
     for key in RESERVED_KEYS_LOWER {
         if let Some(rest) = lower.strip_prefix(key) {
             if rest.trim_start().starts_with(':') {
@@ -217,11 +219,7 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
             } else if ch == '*' && matches!(chars.peek(), Some((_, '/'))) {
                 chars.next();
                 let buf = block_stack.pop().ok_or_else(err)?;
-                if buf.split(is_wgsl_nl).any(|seg| {
-                    has_reserved_header_key(
-                        seg.trim_start_matches(|c: char| c.is_whitespace() || c == '/' || c == '*'),
-                    )
-                }) {
+                if buf.split(is_wgsl_nl).any(has_reserved_header_key) {
                     return Err(err());
                 }
             } else if let Some(top) = block_stack.last_mut() {
@@ -233,9 +231,6 @@ fn reject_duplicate_header_lines(body: &str) -> Result<(), HmcSandboxError> {
             in_str = Some(ch);
         } else if ch == '/' && matches!(chars.peek(), Some((_, '*'))) {
             chars.next();
-            if block_stack.len() >= MAX_COMMENT_DEPTH {
-                return Err(err());
-            }
             block_stack.push(String::new());
         } else if ch == '/' && matches!(chars.peek(), Some((_, '/'))) {
             chars.next();

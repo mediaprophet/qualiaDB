@@ -452,6 +452,10 @@ fn main() {
             "/*\n// dcterms:title: spoof\n*/",
             "/* // dcterms:title: spoof */",
             "/*\n * dcterms:title: spoof\n */",
+            "/// dcterms:title: spoof",
+            "//// prov:sourceDigest: sha256:0000",
+            "//* dcterms:title: spoof",
+            "// * dcterms:title: spoof",
             deep_cmt.as_str(),
         ] {
             let signed = format!("{hdr_txt}// prov:sourceDigest: sha256:{}\n\n{bad_body}", crate::crypto::sha256_hex(bad_body.as_bytes()));
