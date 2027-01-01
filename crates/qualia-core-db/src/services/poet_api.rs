@@ -363,16 +363,7 @@ pub async fn intent_handler(body: Bytes) -> Response {
                 Err(error) => return intent_error("invalid_arguments", error),
             };
             let Some(provider) = VIBE_API_PROVIDER.get() else {
-                return (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    Json(serde_json::json!({
-                        "ok": false,
-                        "status": "rejected",
-                        "error": "vibe_host_unavailable",
-                        "detail": "Native Vibe host provider is not registered",
-                    })),
-                )
-                    .into_response();
+                return provider_unavailable_response();
             };
             let outcome = provider.invoke(&capability, args);
             if outcome.ok {
@@ -477,5 +468,14 @@ mod tests {
         ciborium::ser::into_writer(&envelope, &mut body).unwrap();
         let response = intent_handler(Bytes::from(body)).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("read 503 body");
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).expect("parse 503 JSON");
+        assert_eq!(payload["ok"], false);
+        assert_eq!(payload["code"], "vibe_host_unavailable");
+        assert!(payload["diagnostic"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(payload.get("error").is_none());
+        assert!(payload.get("detail").is_none());
     }
 }

@@ -154,7 +154,9 @@ impl Host for TheatreLocalHost {
                     Value::F64(f) => *f,
                     Value::I64(i) => *i as f64,
                     Value::U64(u) => *u as f64,
-                    _ => rec_f64(args, "t").unwrap_or(0.0),
+                    _ => rec_f64(args, "t")
+                        .or_else(|| rec_f64(args, "value"))
+                        .unwrap_or(0.0),
                 };
                 let preset_args = Value::Record(BTreeMap::from([
                     ("family".into(), Value::String("spatial_kinematics".into())),
@@ -185,4 +187,38 @@ pub(super) fn eval_construct_theatre_local(
         &mut env,
     )
     .map_err(|d| d.message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orbit_spin_accepts_t_and_value_keys_equally() {
+        let mut host = TheatreLocalHost::default();
+        let span = Span::point(0);
+        let by_t = host
+            .capability_invoke(
+                "Animation.orbit_spin",
+                &Value::Record(BTreeMap::from([("t".into(), Value::F64(1.25))])),
+                span,
+            )
+            .expect("orbit_spin with t");
+        let by_value = host
+            .capability_invoke(
+                "Animation.orbit_spin",
+                &Value::Record(BTreeMap::from([("value".into(), Value::F64(1.25))])),
+                span,
+            )
+            .expect("orbit_spin with value");
+        assert_eq!(by_t, by_value);
+        let by_zero = host
+            .capability_invoke(
+                "Animation.orbit_spin",
+                &Value::Record(BTreeMap::from([("value".into(), Value::F64(0.0))])),
+                span,
+            )
+            .expect("orbit_spin with value=0");
+        assert_ne!(by_value, by_zero);
+    }
 }

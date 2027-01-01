@@ -297,5 +297,6 @@ tauri_updater.key.pub
 /experiments/inference-lab/artifacts/raw-*/
 
 crates/qualia-core-db/pkg-webcivics/
+crates/qualia-poet-host/pkg-device-harness/
 /docs/playground/device-harness-build.json
 /docs/pkg/device-harness/
