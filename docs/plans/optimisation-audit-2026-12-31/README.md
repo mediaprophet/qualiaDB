@@ -48,6 +48,7 @@ Wave 1–4 optimisation packets, Neuro-Symbolic Physical & Compute Synthesis (`v
 | **[08-repo-synth.md](08-repo-synth.md)** | Repo-specific findings & Rev 2 status for `synth` |
 | **[09-repo-aether-and-qap-compiler.md](09-repo-aether-and-qap-compiler.md)** | Repo-specific findings & Rev 2 status for `Aether` and `qap-compiler` |
 | **[10-neuro-symbolic-shader-synthesis-plan.md](10-neuro-symbolic-shader-synthesis-plan.md)** | **Implementation Plan (`NS-WP1`–`NS-WP6`):** Neuro-Symbolic Physical & Compute Synthesis v3.0 (from [research monograph](research/Semantic%20WGSL%20Generation%20&%20Neuro-Symbolic%20Shader%20Synthesis%20for%20QualiaDB%20&%20Etalon.md)) |
+| **[11-wave3-scc-extraction-and-final-verification-report.md](11-wave3-scc-extraction-and-final-verification-report.md)** | **Wave 3 & Final Verification Report (`OPT-BLD-04`):** `SCC-W3A`–`SCC-W3H` extraction (`66 → 78` crates, `11.805 → 5.933 GiB` peak RSS), follow-up hardening, 7-repo unified lockfiles (`etalon` `f447757b`), and 5-track `synth-audit` results |
 | **[task-registry.json](task-registry.json)** | **Machine-Readable Packet Registry:** Multi-agent swarm execution plan covering `OPT-WAVE0-BASELINE`, open `OPT-*` packets, and `NS-WP1`–`NS-WP6` with `wave`, `model_tier`, `depends_on`, `owned_files`, and `verify` |
 
 ---
