@@ -39,7 +39,7 @@ while IFS= read -r file; do
   fi
   base="${file%.*}"
   echo "  ingest: $file -> $base.q42"
-  (cd "$REPO_ROOT" && cargo run --release -p qualia-cli -- ingest semantic "$src")
+  (cd "$REPO_ROOT" && cargo run --release -p qualia-cli -- ingest semantic --access-policy "${QUALIA_INGEST_ACCESS_POLICY:-public-not-for-redistribution}" "$src")
   artifact="$SRC_DIR/$base.q42"
   if [[ -f "$artifact" ]]; then
     cp "$artifact" "$OUT_DIR/$base.q42"

@@ -25,7 +25,7 @@ echo "  RDF root   : $RDF_ROOT"
 echo "  Output dir : $OUT_DIR"
 
 python3 - "$CATALOG" "$RDF_ROOT" "$WORK_DIR" "$OUT_DIR" "$REPO_ROOT" <<'PY'
-import json, subprocess, sys
+import json, os, subprocess, sys
 from pathlib import Path
 
 catalog_path, rdf_root, work_dir, out_dir, repo_root = map(Path, sys.argv[1:6])
@@ -48,7 +48,7 @@ for entry in catalog.get("ontologies", []):
     )
     print(f"  ingest: {base}.nt -> {base}.q42")
     subprocess.run(
-        ["cargo", "run", "--release", "-p", "qualia-cli", "--", "ingest", "semantic", str(nt_path)],
+        ["cargo", "run", "--release", "-p", "qualia-cli", "--", "ingest", "semantic", "--access-policy", os.environ.get("QUALIA_INGEST_ACCESS_POLICY", "public-not-for-redistribution"), str(nt_path)],
         cwd=repo_root,
         check=True,
     )

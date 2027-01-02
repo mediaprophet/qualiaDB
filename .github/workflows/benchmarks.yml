@@ -178,7 +178,7 @@ jobs:
           with open('/tmp/bench_10k.nt', 'wb') as f:
               f.write(generate_ntriples(10000))
           EOF
-          cargo run --release -p qualia-cli -- ingest semantic /tmp/bench_10k.nt || true
+          cargo run --release -p qualia-cli -- ingest semantic --access-policy project-internal /tmp/bench_10k.nt || true
 
       - name: Run Qualia benchmark (10 k triples)
         run: |
