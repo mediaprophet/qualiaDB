@@ -13,19 +13,43 @@ impl<'a, H: Host> Engine<'a, H> {
         Ok(Flow::Next(last))
     }
 
-    /// Finishes a block.
-    pub(crate) fn finish_block(
+    /// Evaluates a function or hook body, bounding `?` (`ExprKind::Try`) early-return propagation.
+    pub(crate) fn run_function_body(
         &mut self,
         block: &Block,
         env: &mut Env,
     ) -> Result<Value, Diagnostic> {
-        match self.eval_block(block, env)? {
-            Flow::Return(v) | Flow::Next(v) => Ok(v),
+        self.fn_depth += 1;
+        let res = self.eval_block(block, env);
+        self.fn_depth -= 1;
+        match res {
+            Ok(Flow::Return(v) | Flow::Next(v)) => Ok(v),
+            Err(err) => {
+                if let Some(v) = self.try_return.take() {
+                    Ok(v)
+                } else {
+                    Err(err)
+                }
+            }
         }
     }
 
-    /// Evaluates a statement.
+    /// Evaluates a statement, catching `?` early returns within an active function/hook frame.
     pub(crate) fn eval_stmt(&mut self, stmt: &Stmt, env: &mut Env) -> Result<Flow, Diagnostic> {
+        match self.eval_stmt_inner(stmt, env) {
+            Ok(flow) => Ok(flow),
+            Err(err) => {
+                if self.fn_depth > 0 {
+                    if let Some(v) = self.try_return.take() {
+                        return Ok(Flow::Return(v));
+                    }
+                }
+                Err(err)
+            }
+        }
+    }
+
+    fn eval_stmt_inner(&mut self, stmt: &Stmt, env: &mut Env) -> Result<Flow, Diagnostic> {
         self.budget.tick(stmt.span())?;
         match stmt {
             Stmt::Let {
@@ -163,7 +187,13 @@ impl<'a, H: Host> Engine<'a, H> {
                     }
                     Err(err) => {
                         if self.host.graph_abort(*span).is_err() {
+                            self.try_return = None;
                             return Err(err);
+                        }
+                        if self.fn_depth > 0 {
+                            if let Some(v) = self.try_return.take() {
+                                return Ok(Flow::Return(v));
+                            }
                         }
                         Err(err)
                     }

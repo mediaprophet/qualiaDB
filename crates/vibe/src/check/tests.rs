@@ -145,3 +145,57 @@ use super::*;
         .expect("parse");
         check_program(&program).expect("outer x: i64 should remain i64");
     }
+
+    #[test]
+    fn some_is_pure_in_pure_fn_and_cell() {
+        let program = parse_program(
+            r#"
+            pure fn wrap(x: i64) -> Option<i64> {
+                return Some(x);
+            }
+            pure fn empty() -> Option<i64> {
+                return None;
+            }
+            cell c := Some(42);
+            "#,
+        )
+        .expect("parse");
+        let res = check_program(&program).expect("Some and None are pure");
+        assert_eq!(res.effect, Effect::Pure);
+    }
+
+    #[test]
+    fn non_bool_if_else_expr_condition_is_rejected() {
+        let bad_int = parse_program(
+            r#"
+            pure fn f() -> i64 {
+                return if 42 { 1 } else { 0 };
+            }
+            "#,
+        )
+        .expect("parse");
+        assert_eq!(
+            check_program(&bad_int)
+                .expect_err("int condition in if-else expr")
+                .code,
+            DiagCode::E100
+        );
+
+        let bad_str = crate::parse_cell(r#"= if "yes" { 1 } else { 2 }"#).expect("parse cell");
+        assert_eq!(
+            check_cell(&bad_str)
+                .expect_err("string condition in if-else cell")
+                .code,
+            DiagCode::E100
+        );
+
+        let ok_bool = parse_program(
+            r#"
+            pure fn f(flag: bool) -> i64 {
+                return if flag { 1 } else { 0 };
+            }
+            "#,
+        )
+        .expect("parse");
+        check_program(&ok_bool).expect("bool condition succeeds");
+    }

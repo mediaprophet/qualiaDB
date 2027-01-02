@@ -18,9 +18,10 @@ use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use vibe::session::SourceSession;
 use vibe::{
-    check_program, eval_cell, eval_function, load_program, parse_program, Diagnostic, Env,
-    LocalHost, Value,
+    check_program, eval_function, load_program, parse_program, Budget, Diagnostic, Env, LocalHost,
+    Value,
 };
 
 fn main() -> ExitCode {
@@ -205,54 +206,194 @@ fn cmd_translate(args: &[String]) -> ExitCode {
 
 fn cmd_repl() -> ExitCode {
     let stdin = io::stdin();
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
+    run_repl_session(stdin.lock(), &mut stdout, &mut stderr)
+}
+
+/// Returns `true` when `src` has unclosed `{`, `(`, `[` delimiters, an unclosed
+/// string literal, or an unclosed `/* ... */` block comment.
+///
+/// If a closing delimiter appears without a matching opener (negative depth),
+/// returns `false` immediately so the parser can report the syntax error.
+fn has_incomplete_delimiters(src: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum ScanState {
+        Code,
+        LineComment,
+        BlockComment,
+        StringLit,
+    }
+
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    let mut state = ScanState::Code;
+    let mut braces: i32 = 0;
+    let mut parens: i32 = 0;
+    let mut brackets: i32 = 0;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        match state {
+            ScanState::Code => {
+                if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    state = ScanState::LineComment;
+                    i += 2;
+                    continue;
+                }
+                if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                    state = ScanState::BlockComment;
+                    i += 2;
+                    continue;
+                }
+                if b == b'"' {
+                    state = ScanState::StringLit;
+                    i += 1;
+                    continue;
+                }
+                match b {
+                    b'{' => braces += 1,
+                    b'}' => {
+                        braces -= 1;
+                        if braces < 0 {
+                            return false;
+                        }
+                    }
+                    b'(' => parens += 1,
+                    b')' => {
+                        parens -= 1;
+                        if parens < 0 {
+                            return false;
+                        }
+                    }
+                    b'[' => brackets += 1,
+                    b']' => {
+                        brackets -= 1;
+                        if brackets < 0 {
+                            return false;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            ScanState::LineComment => {
+                if b == b'\n' {
+                    state = ScanState::Code;
+                }
+                i += 1;
+            }
+            ScanState::BlockComment => {
+                if b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    state = ScanState::Code;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            ScanState::StringLit => {
+                if b == b'\\' {
+                    i += 2;
+                } else if b == b'"' {
+                    state = ScanState::Code;
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+
+    state == ScanState::BlockComment
+        || state == ScanState::StringLit
+        || braces > 0
+        || parens > 0
+        || brackets > 0
+}
+
+fn run_repl_session<R: BufRead, W: Write, E: Write>(
+    mut input: R,
+    out: &mut W,
+    err_out: &mut E,
+) -> ExitCode {
     let mut host = LocalHost::default();
-    let mut env = Env::default();
+    let mut session = SourceSession::default();
+    let mut buffer = String::new();
     let mut line_num = 1u32;
 
-    println!("vibe repl — VibeScript 0.1 (type :help for commands, :quit to exit)");
+    writeln!(
+        out,
+        "vibe repl — VibeScript 0.1 (type :help for commands, :quit to exit)"
+    )
+    .ok();
 
     loop {
-        print!("vibe:{line_num}> ");
-        io::stdout().flush().ok();
+        if buffer.is_empty() {
+            write!(out, "vibe:{line_num}> ").ok();
+        } else {
+            write!(out, "....:{line_num}> ").ok();
+        }
+        out.flush().ok();
         line_num += 1;
 
         let mut line = String::new();
-        match stdin.lock().read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {}
+        let n = match input.read_line(&mut line) {
+            Ok(n) => n,
             Err(_) => break,
+        };
+        if n == 0 {
+            if !buffer.trim().is_empty() {
+                match session.submit(&buffer, &mut host, Budget::default()) {
+                    Ok(res) => {
+                        print_value(&res.value, out);
+                        writeln!(out).ok();
+                    }
+                    Err(err) => write_diagnostic(&err.diagnostic, &buffer, err_out),
+                }
+            }
+            break;
         }
 
         let trimmed = line.trim();
-        if trimmed.is_empty() {
+        if buffer.is_empty() {
+            if trimmed.is_empty() {
+                continue;
+            }
+            if trimmed == ":quit" || trimmed == ":q" {
+                break;
+            }
+            if trimmed == ":help" || trimmed == ":h" {
+                writeln!(out, "Commands:").ok();
+                writeln!(out, "  :help    Show this help").ok();
+                writeln!(out, "  :cancel  Clear buffered multiline input").ok();
+                writeln!(out, "  :quit    Exit the REPL").ok();
+                writeln!(
+                    out,
+                    "  <src>    Evaluate declarations, statements, or expressions in a persistent session"
+                )
+                .ok();
+                continue;
+            }
+        } else if trimmed == ":cancel" {
+            buffer.clear();
             continue;
-        }
-
-        if trimmed == ":quit" || trimmed == ":q" {
+        } else if trimmed == ":quit" || trimmed == ":q" {
             break;
         }
-        if trimmed == ":help" || trimmed == ":h" {
-            println!("Commands:");
-            println!("  :help    Show this help");
-            println!("  :quit    Exit the REPL");
-            println!("  <expr>   Evaluate a cell expression (= ...)");
+
+        buffer.push_str(&line);
+        if has_incomplete_delimiters(&buffer) {
             continue;
         }
 
-        // Try to evaluate as a cell expression.
-        let src = if trimmed.starts_with('=') {
-            trimmed.to_string()
-        } else {
-            format!("={trimmed}")
-        };
-
-        match eval_cell(&src, &mut host, &mut env) {
-            Ok(val) => {
-                print_value(&val, &mut io::stdout());
-                println!();
+        match session.submit(&buffer, &mut host, Budget::default()) {
+            Ok(res) => {
+                print_value(&res.value, out);
+                writeln!(out).ok();
             }
-            Err(diag) => print_diagnostic(&diag, &src),
+            Err(err) => write_diagnostic(&err.diagnostic, &buffer, err_out),
         }
+        buffer.clear();
     }
 
     ExitCode::from(0)
@@ -267,11 +408,27 @@ fn print_value(val: &Value, out: &mut impl Write) {
         Value::F64(n) => write!(out, "{n}").ok(),
         Value::String(s) => write!(out, "\"{s}\"").ok(),
         Value::Iri(s) => write!(out, "<{s}>").ok(),
+        Value::Enum(e)
+            if e.enum_name == "Option" && e.variant_name == "None" && e.payload.is_empty() =>
+        {
+            write!(out, "None").ok()
+        }
+        Value::Enum(e)
+            if e.enum_name == "Option" && e.variant_name == "Some" && e.payload.len() == 1 =>
+        {
+            write!(out, "Some(").ok();
+            print_value(&e.payload[0], out);
+            write!(out, ")").ok()
+        }
         _ => write!(out, "{val:?}").ok(),
     };
 }
 
 fn print_diagnostic(diag: &Diagnostic, src: &str) {
+    write_diagnostic(diag, src, &mut io::stderr());
+}
+
+fn write_diagnostic(diag: &Diagnostic, src: &str, err_out: &mut impl Write) {
     // Span uses byte offsets. Find the line containing the start.
     let start = diag.span.start as usize;
     let line_start = src[..start.min(src.len())]
@@ -284,7 +441,59 @@ fn print_diagnostic(diag: &Diagnostic, src: &str) {
         .unwrap_or(src.len());
     let line = &src[line_start..line_end.min(src.len())];
     let col = start - line_start;
-    eprintln!("error: {} (byte {}, col {})", diag.message, start, col + 1);
-    eprintln!("  | {line}");
-    eprintln!("  | {}^", " ".repeat(col));
+    writeln!(
+        err_out,
+        "error: {} (byte {}, col {})",
+        diag.message,
+        start,
+        col + 1
+    )
+    .ok();
+    writeln!(err_out, "  | {line}").ok();
+    writeln!(err_out, "  | {}^", " ".repeat(col)).ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_delimiter_tracking_ignores_strings_and_comments() {
+        assert!(has_incomplete_delimiters("fn add(a: i64, b: i64) -> i64 {"));
+        assert!(has_incomplete_delimiters("let xs = [1, 2,"));
+        assert!(has_incomplete_delimiters("let y = (1 + 2"));
+        assert!(!has_incomplete_delimiters(r#"let s = "{([";"#));
+        assert!(!has_incomplete_delimiters("let x = 1; // unclosed { in comment\n"));
+        assert!(has_incomplete_delimiters("/* unclosed block { comment"));
+        assert!(!has_incomplete_delimiters("/* { */ let x = 1;"));
+    }
+
+    #[test]
+    fn repl_persists_bindings_and_buffers_multiline_functions() {
+        let script = "\
+let mut base: i64 = 10;
+fn bump(x: i64) -> i64 {
+    // brace in comment: {
+    let label = \"{\";
+    if label == \"{\" {
+        return x + 5;
+    }
+    return x;
+}
+base = bump(base);
+base * 2
+:quit
+";
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = run_repl_session(script.as_bytes(), &mut out, &mut err);
+        assert_eq!(code, ExitCode::from(0));
+        assert!(
+            err.is_empty(),
+            "unexpected repl error: {}",
+            String::from_utf8_lossy(&err)
+        );
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(text.contains("30\n"), "expected final result 30 in:\n{text}");
+    }
 }

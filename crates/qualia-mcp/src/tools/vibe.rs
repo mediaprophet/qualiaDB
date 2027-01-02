@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Timothy Charles Holborn. Licensed under CC BY-NC-ND 4.0
+
 //! MCP tools for VibeScript 0.1 engine: compilation, checking, formatting, evaluation, and invocation.
 //!
 //! Exposes Vibe DSL parsing, typechecking, AST generation, bytecode compilation,
@@ -7,6 +9,29 @@
 
 use crate::types::{parse_tool_args, McpSystemError};
 use serde_json::{json, Value};
+
+#[path = "vibe_host_guard.rs"]
+mod vibe_host_guard;
+pub use vibe_host_guard::is_studio_only_capability;
+use vibe_host_guard::{
+    extract_studio_invoke_from_diag, find_studio_invoke_in_program, wrong_execution_host_json,
+};
+
+#[cfg(test)]
+#[path = "vibe_tests.rs"]
+mod vibe_tests;
+
+fn reject_unknown_keys(v: &Value, allowed: &[&str]) -> Result<(), McpSystemError> {
+    let Some(map) = v.as_object() else {
+        return Err(McpSystemError::InvalidParameters);
+    };
+    for key in map.keys() {
+        if !allowed.contains(&key.as_str()) {
+            return Err(McpSystemError::InvalidParameters);
+        }
+    }
+    Ok(())
+}
 
 /// Converts `serde_json::Value` into `vibe::Value`.
 pub fn json_to_vibe(v: &serde_json::Value) -> vibe::Value {
@@ -100,9 +125,9 @@ pub fn vibe_to_json(v: &vibe::Value) -> serde_json::Value {
 }
 
 /// `vibe_check` tool — parses and typechecks VibeScript source code.
-/// Returns syntax/type diagnostics, evidential bindings, and validation verdict.
 pub fn vibe_check(args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(args)?;
+    reject_unknown_keys(&v, &["source"])?;
     let source = v
         .get("source")
         .and_then(Value::as_str)
@@ -113,9 +138,9 @@ pub fn vibe_check(args: &[u8]) -> Result<String, McpSystemError> {
 }
 
 /// `vibe_compile` tool — compiles VibeScript source into stack-based bytecode `Chunk`.
-/// Returns disassembly, constants, metadata, and hex-encoded bytecode binary.
 pub fn vibe_compile(args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(args)?;
+    reject_unknown_keys(&v, &["source"])?;
     let source = v
         .get("source")
         .and_then(Value::as_str)
@@ -158,6 +183,7 @@ pub fn vibe_compile(args: &[u8]) -> Result<String, McpSystemError> {
 /// `vibe_format` tool — canonical formatting of VibeScript declarations.
 pub fn vibe_format(args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(args)?;
+    reject_unknown_keys(&v, &["source"])?;
     let source = v
         .get("source")
         .and_then(Value::as_str)
@@ -173,9 +199,10 @@ pub fn vibe_format(args: &[u8]) -> Result<String, McpSystemError> {
     .to_string())
 }
 
-/// `vibe_invoke` tool — invokes a capability by ID across logic, math, physics, audio, and studio domains.
+/// `vibe_invoke` tool — invokes a capability by ID across bound Poet snapshot domains.
 pub fn vibe_invoke(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(raw_args)?;
+    reject_unknown_keys(&v, &["id", "args"])?;
     let id = v
         .get("id")
         .and_then(Value::as_str)
@@ -183,14 +210,8 @@ pub fn vibe_invoke(raw_args: &[u8]) -> Result<String, McpSystemError> {
 
     let empty_obj = json!({});
     let args_val = v.get("args").unwrap_or(&empty_obj);
-    if id.starts_with("hypermedia.") || id == "qualia.species.assemble_corpus" {
-        return Ok(json!({
-            "status": "error", "id": id,
-            "host": "qualia.poet.snapshot",
-            "error": {"code": "wrong_execution_host", "message": "Asset production operations execute in Synth ProductionSession. Use synth_operations to discover them and synth_produce_present with capability.invoke inside source. They are not bound in the generic Poet snapshot."},
-            "production_tool": "synth_produce_present",
-            "handle_lifetime": "one production source evaluation; export encoded resources before the session ends"
-        }).to_string());
+    if is_studio_only_capability(id) {
+        return Ok(wrong_execution_host_json(id));
     }
     let vibe_args = json_to_vibe(args_val);
 
@@ -219,6 +240,7 @@ pub fn vibe_invoke(raw_args: &[u8]) -> Result<String, McpSystemError> {
 /// `vibe_eval` tool — parses and evaluates VibeScript source code against the live snapshot.
 pub fn vibe_eval(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(raw_args)?;
+    reject_unknown_keys(&v, &["source"])?;
     let source = v
         .get("source")
         .and_then(Value::as_str)
@@ -229,6 +251,10 @@ pub fn vibe_eval(raw_args: &[u8]) -> Result<String, McpSystemError> {
         McpSystemError::InvalidParameters
     })?;
 
+    if let Some(studio_id) = find_studio_invoke_in_program(&program) {
+        return Ok(wrong_execution_host_json(&studio_id));
+    }
+
     vibe::check_program(&program).map_err(|e| {
         log::error!("Vibe typecheck failed: {:?}", e);
         McpSystemError::InvalidParameters
@@ -237,10 +263,16 @@ pub fn vibe_eval(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let mut snap = qualia_poet_host::PoetSnapshot::live();
     let mut env = vibe::Env::default();
     let mut engine = vibe::Engine::with_program(&mut snap, vibe::Budget::default(), &program);
-    let val = engine.eval_program(&program, &mut env).map_err(|e| {
-        log::error!("Vibe eval failed: {:?}", e);
-        McpSystemError::ExecutionFailed(format!("{e}"))
-    })?;
+    let val = match engine.eval_program(&program, &mut env) {
+        Ok(val) => val,
+        Err(e) => {
+            if let Some(studio_id) = extract_studio_invoke_from_diag(&e.message) {
+                return Ok(wrong_execution_host_json(studio_id));
+            }
+            log::error!("Vibe eval failed: {:?}", e);
+            return Err(McpSystemError::ExecutionFailed(format!("{e}")));
+        }
+    };
 
     let quin_count = snap.visible_count();
     let mut bindings = serde_json::Map::new();
@@ -260,6 +292,7 @@ pub fn vibe_eval(raw_args: &[u8]) -> Result<String, McpSystemError> {
 /// `vibe_catalog` tool — queries the catalog of all bound VibeScript capability IDs.
 pub fn vibe_catalog(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(raw_args)?;
+    reject_unknown_keys(&v, &["prefix", "seam", "limit"])?;
     let prefix = v.get("prefix").and_then(Value::as_str);
     let seam = v.get("seam").and_then(Value::as_str);
     let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
@@ -294,7 +327,7 @@ pub fn vibe_catalog(raw_args: &[u8]) -> Result<String, McpSystemError> {
         "total_bound": total_bound,
         "host": "qualia.poet.snapshot",
         "handle_lifetime": "one call",
-        "asset_production": {"host": "synth.production", "catalog_tool": "synth_operations", "execute_tool": "synth_produce_present", "note": "Hypermedia production IDs use a separate AssetHost, not this bound Poet catalog."},
+        "asset_production": {"host": "synth.production", "catalog_tool": "synth_find", "execute_tool": "synth_produce_present", "note": "Hypermedia and Studio qualia.* production IDs use Synth ProductionSession, not this bound Poet catalog."},
         "matches": matches,
     })
     .to_string())

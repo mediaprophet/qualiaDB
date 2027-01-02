@@ -201,7 +201,12 @@ impl Compiler {
             ExprKind::Literal(lit) => self.compile_literal(lit),
             ExprKind::Ident(name) => {
                 if name == "None" {
-                    return self.emit_op(Op::PushNull);
+                    let enum_idx = self.add_string("Option")?;
+                    let var_idx = self.add_string("None")?;
+                    self.emit_op(Op::MakeVariant)?;
+                    self.emit_u16(enum_idx)?;
+                    self.emit_u16(var_idx)?;
+                    return self.emit_u8(0);
                 }
                 if let Some(slot) = self.lookup(name) {
                     self.emit_op(Op::LoadVar)?;
@@ -269,6 +274,32 @@ impl Compiler {
                 self.compile_expr(inner)
             }
             ExprKind::Member { recv, name } => {
+                if let ExprKind::Ident(enum_name) = &recv.kind {
+                    if self.lookup(enum_name).is_none() {
+                        if enum_name == "Option" && name == "None" {
+                            let enum_idx = self.add_string("Option")?;
+                            let var_idx = self.add_string("None")?;
+                            self.emit_op(Op::MakeVariant)?;
+                            self.emit_u16(enum_idx)?;
+                            self.emit_u16(var_idx)?;
+                            return self.emit_u8(0);
+                        }
+                        if let Some(enum_decl) = self.enums.get(enum_name).cloned() {
+                            if enum_decl
+                                .variants
+                                .iter()
+                                .any(|v| v.name == *name && v.payload.is_empty())
+                            {
+                                let enum_idx = self.add_string(enum_name)?;
+                                let var_idx = self.add_string(name)?;
+                                self.emit_op(Op::MakeVariant)?;
+                                self.emit_u16(enum_idx)?;
+                                self.emit_u16(var_idx)?;
+                                return self.emit_u8(0);
+                            }
+                        }
+                    }
+                }
                 self.compile_expr(recv)?;
                 let idx = self.add_string(name)?;
                 self.emit_op(Op::GetMember)?;
@@ -388,9 +419,34 @@ impl Compiler {
             }
             Literal::Color(c) => {
                 let hex = format!("#{:02x}{:02x}{:02x}{:02x}", c.r, c.g, c.b, c.a);
-                let idx = self.add_string(&hex)?;
+                let space_k = self.add_string("space")?;
+                let srgb_v = self.add_string("srgb")?;
+                let r_k = self.add_string("r")?;
+                let g_k = self.add_string("g")?;
+                let b_k = self.add_string("b")?;
+                let a_k = self.add_string("a")?;
+                let hex_k = self.add_string("hex")?;
+                let hex_v = self.add_string(&hex)?;
+
                 self.emit_op(Op::PushString)?;
-                self.emit_u16(idx)
+                self.emit_u16(space_k)?;
+                self.emit_op(Op::PushString)?;
+                self.emit_u16(srgb_v)?;
+
+                for (key_idx, comp) in [(r_k, c.r), (g_k, c.g), (b_k, c.b), (a_k, c.a)] {
+                    self.emit_op(Op::PushString)?;
+                    self.emit_u16(key_idx)?;
+                    self.emit_op(Op::PushUInt)?;
+                    self.emit_u64(comp as u64)?;
+                }
+
+                self.emit_op(Op::PushString)?;
+                self.emit_u16(hex_k)?;
+                self.emit_op(Op::PushString)?;
+                self.emit_u16(hex_v)?;
+
+                self.emit_op(Op::MakeRecord)?;
+                self.emit_u16(6)
             }
         }
     }
@@ -494,8 +550,49 @@ impl Compiler {
             return match name {
                 "Ok" => self.emit_op(Op::MakeOk),
                 "Err" => self.emit_op(Op::MakeErr),
-                _ => Ok(()),
+                _ => {
+                    let enum_idx = self.add_string("Option")?;
+                    let var_idx = self.add_string("Some")?;
+                    self.emit_op(Op::MakeVariant)?;
+                    self.emit_u16(enum_idx)?;
+                    self.emit_u16(var_idx)?;
+                    self.emit_u8(1)
+                }
             };
+        }
+
+        // Builtin `Option.Some(x)` / `Option.None()` variant construction.
+        if let ExprKind::Member { recv, name: variant_name } = &callee.kind {
+            if let ExprKind::Ident(enum_name) = &recv.kind {
+                if enum_name == "Option" && self.lookup(enum_name).is_none() {
+                    if !named_args.is_empty() {
+                        return Err(CompileError::Unsupported(
+                            "named arguments to Option variant constructor",
+                        ));
+                    }
+                    if variant_name == "Some" {
+                        if let Some(first) = pos_args.first() {
+                            self.compile_expr(first)?;
+                        } else {
+                            self.emit_op(Op::PushNull)?;
+                        }
+                        let enum_idx = self.add_string("Option")?;
+                        let var_idx = self.add_string("Some")?;
+                        self.emit_op(Op::MakeVariant)?;
+                        self.emit_u16(enum_idx)?;
+                        self.emit_u16(var_idx)?;
+                        return self.emit_u8(1);
+                    }
+                    if variant_name == "None" && pos_args.is_empty() {
+                        let enum_idx = self.add_string("Option")?;
+                        let var_idx = self.add_string("None")?;
+                        self.emit_op(Op::MakeVariant)?;
+                        self.emit_u16(enum_idx)?;
+                        self.emit_u16(var_idx)?;
+                        return self.emit_u8(0);
+                    }
+                }
+            }
         }
 
         // Enum variant construction (`EnumName.Variant(args)`).
@@ -702,15 +799,20 @@ impl Compiler {
             Stmt::For {
                 name, iter, body, ..
             } => {
-                // For loop: store iter in a local, use index counter, loop
-                // fetching elements until GetIndex returns Null.
+                // For loop: validate and measure list length via Op::ListLen,
+                // then iterate index 0..len so `null` elements do not terminate early.
                 self.push_scope();
                 let list_slot = self.declare_var("__for_list")?;
+                let len_slot = self.declare_var("__for_len")?;
                 let idx_slot = self.declare_var("__for_idx")?;
                 let elem_slot = self.declare_var(name)?;
 
-                // Store the iterator list.
+                // Evaluate iterator list, extract its length, and store both.
                 self.compile_expr(iter)?;
+                self.emit_op(Op::Dup)?;
+                self.emit_op(Op::ListLen)?;
+                self.emit_op(Op::StoreVar)?;
+                self.emit_u16(len_slot)?;
                 self.emit_op(Op::StoreVar)?;
                 self.emit_u16(list_slot)?;
 
@@ -722,21 +824,21 @@ impl Compiler {
 
                 let loop_start = self.chunk.current_offset();
 
-                // Load list[idx] — VM returns Null for out-of-bounds.
+                // Compare idx < len.
+                self.emit_op(Op::LoadVar)?;
+                self.emit_u16(idx_slot)?;
+                self.emit_op(Op::LoadVar)?;
+                self.emit_u16(len_slot)?;
+                self.emit_op(Op::Lt)?;
+                self.emit_op(Op::JumpIfFalse)?;
+                let end_jump = self.emit_placeholder()?;
+
+                // Load list[idx] and bind to loop variable.
                 self.emit_op(Op::LoadVar)?;
                 self.emit_u16(list_slot)?;
                 self.emit_op(Op::LoadVar)?;
                 self.emit_u16(idx_slot)?;
                 self.emit_op(Op::GetIndex)?;
-
-                // Check for Null (end of list).
-                self.emit_op(Op::Dup)?;
-                self.emit_op(Op::PushNull)?;
-                self.emit_op(Op::Eq)?;
-                self.emit_op(Op::JumpIfTrue)?;
-                let end_jump = self.emit_placeholder()?;
-
-                // Not null — store element to loop variable.
                 self.emit_op(Op::StoreVar)?;
                 self.emit_u16(elem_slot)?;
 
@@ -748,6 +850,12 @@ impl Compiler {
                 self.compile_block(body)?;
                 let loop_ctx = self.loops.pop().unwrap();
 
+                // Patch continues to jump here (before index increment).
+                let continue_target = self.chunk.current_offset();
+                for pj in &loop_ctx.continues {
+                    self.patch(pj.operand_offset, continue_target);
+                }
+
                 // Increment index.
                 self.emit_op(Op::LoadVar)?;
                 self.emit_u16(idx_slot)?;
@@ -756,12 +864,6 @@ impl Compiler {
                 self.emit_op(Op::Add)?;
                 self.emit_op(Op::StoreVar)?;
                 self.emit_u16(idx_slot)?;
-
-                // Patch continues to jump here (before the back-jump).
-                let continue_target = self.chunk.current_offset();
-                for pj in &loop_ctx.continues {
-                    self.patch(pj.operand_offset, continue_target);
-                }
 
                 // Jump back to loop start.
                 self.emit_op(Op::Jump)?;
@@ -773,9 +875,6 @@ impl Compiler {
                 for pj in &loop_ctx.breaks {
                     self.patch(pj.operand_offset, loop_end);
                 }
-
-                // Pop the Null left on the stack from the end check.
-                self.emit_op(Op::Pop)?;
 
                 self.pop_scope();
                 Ok(())
@@ -861,20 +960,12 @@ impl Compiler {
                     self.emit_op(Op::ReturnNull)
                 }
             }
-            Stmt::Yield { value, .. } => {
-                // Yield in 0.1: evaluate and push (treated like return in generators).
-                if let Some(v) = value {
-                    self.compile_expr(v)?;
-                } else {
-                    self.emit_op(Op::PushNull)?;
-                }
-                self.emit_op(Op::Return)
-            }
-            Stmt::Transaction { body, .. } => {
-                // Transaction: compile body as a block. Transaction semantics
-                // are handled by the host.
-                self.compile_block(body)
-            }
+            Stmt::Yield { .. } => Err(CompileError::Unsupported(
+                "yield statement requires the AST evaluator",
+            )),
+            Stmt::Transaction { .. } => Err(CompileError::Unsupported(
+                "transaction block requires the AST evaluator",
+            )),
             Stmt::Effect { expr, .. } => {
                 self.compile_expr(expr)?;
                 self.emit_op(Op::Effect)
@@ -897,27 +988,9 @@ impl Compiler {
                 self.compile_literal(lit)?;
                 self.emit_op(Op::Eq)
             }
-            Pattern::None => {
-                self.compile_literal(&Literal::Null)?;
-                self.emit_op(Op::Eq)
-            }
+            Pattern::None => self.compile_variant_pattern_check("Option", "None", &[]),
             Pattern::Some(inner) => {
-                self.emit_op(Op::Dup)?;
-                self.emit_op(Op::PushNull)?;
-                self.emit_op(Op::Ne)?;
-                self.emit_op(Op::JumpIfFalse)?;
-                let fail_jump = self.emit_placeholder()?;
-                self.compile_pattern_check(inner)?;
-                self.emit_op(Op::Jump)?;
-                let done_jump = self.emit_placeholder()?;
-                let fail_off = self.chunk.current_offset();
-                self.patch(fail_jump, fail_off);
-                self.emit_op(Op::Pop)?;
-                self.emit_op(Op::PushBool)?;
-                self.emit_u8(0)?;
-                let done_off = self.chunk.current_offset();
-                self.patch(done_jump, done_off);
-                Ok(())
+                self.compile_variant_pattern_check("Option", "Some", std::slice::from_ref(inner.as_ref()))
             }
             Pattern::Ok(inner) => self.compile_wrapped_pattern_check(Op::IsOk, Op::UnwrapOk, inner),
             Pattern::Err(inner) => {
@@ -1097,7 +1170,13 @@ impl Compiler {
                 self.emit_u16(slot)
             }
             Pattern::Wildcard | Pattern::Literal(_) | Pattern::None => Ok(()),
-            Pattern::Some(inner) => self.compile_pattern_bind(inner),
+            Pattern::Some(inner) => {
+                self.emit_op(Op::Dup)?;
+                self.emit_op(Op::GetVariantField)?;
+                self.emit_u8(0)?;
+                self.compile_pattern_bind(inner)?;
+                self.emit_op(Op::Pop)
+            }
             Pattern::Ok(inner) => {
                 self.emit_op(Op::Dup)?;
                 self.emit_op(Op::UnwrapOk)?;

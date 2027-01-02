@@ -438,6 +438,14 @@ pub(super) fn walk_expr(
             then_value,
             else_value,
         } => {
+            let cond_ty = infer_expr_type(cond, env, aliases);
+            if !cond_ty.is_compatible(&Type::Bool) {
+                return Err(Diagnostic::new(
+                    DiagCode::E100,
+                    cond.span,
+                    format!("`if` condition must be Bool, got {cond_ty:?}"),
+                ));
+            }
             // Both branches are inspected statically even though only one runs.
             let a = walk_expr(cond, env, aliases, granted, ambient, tick, budgeted)?;
             let b = walk_expr(then_value, env, aliases, granted, ambient, tick, budgeted)?;

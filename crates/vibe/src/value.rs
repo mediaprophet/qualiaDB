@@ -558,6 +558,45 @@ impl Value {
         }))
     }
 
+    /// Construct canonical `Option::None` as `Value::Enum(EnumValue::unit("Option", "None"))`.
+    #[inline]
+    pub fn option_none() -> Self {
+        Self::Enum(Box::new(EnumValue::unit("Option", "None")))
+    }
+
+    /// Construct canonical `Option::Some(v)` as `Value::Enum(EnumValue::with_payload("Option", "Some", vec![v]))`.
+    #[inline]
+    pub fn option_some(v: Value) -> Self {
+        Self::Enum(Box::new(EnumValue::with_payload("Option", "Some", vec![v])))
+    }
+
+    /// Returns `true` when this value is `Option::None`.
+    #[inline]
+    pub fn is_option_none(&self) -> bool {
+        matches!(
+            self,
+            Value::Enum(e)
+                if e.enum_name == "Option"
+                    && e.variant_name == "None"
+                    && e.payload.is_empty()
+        )
+    }
+
+    /// Extract the inner payload when this value is `Option::Some(v)`.
+    #[inline]
+    pub fn as_option_some(&self) -> Option<&Value> {
+        match self {
+            Value::Enum(e)
+                if e.enum_name == "Option"
+                    && e.variant_name == "Some"
+                    && e.payload.len() == 1 =>
+            {
+                Some(&e.payload[0])
+            }
+            _ => None,
+        }
+    }
+
     /// Extract prefix and local name if this value is `Value::Prefixed`.
     #[inline]
     pub fn as_prefixed(&self) -> Option<(&str, &str)> {
@@ -573,6 +612,13 @@ impl Value {
             Value::Bool(b) => *b,
             Value::Null => false,
             Value::I64(0) | Value::U64(0) => false,
+            Value::Enum(e)
+                if e.enum_name == "Option"
+                    && e.variant_name == "None"
+                    && e.payload.is_empty() =>
+            {
+                false
+            }
             // A disclosure denial is falsy — the disclosure did not happen.
             Value::DisclosureDenied(_) => false,
             _ => true,
@@ -909,6 +955,20 @@ impl std::fmt::Display for Value {
             }
             Value::Ok(v) => write!(f, "Ok({v})"),
             Value::Err(v) => write!(f, "Err({v})"),
+            Value::Enum(e)
+                if e.enum_name == "Option"
+                    && e.variant_name == "None"
+                    && e.payload.is_empty() =>
+            {
+                write!(f, "None")
+            }
+            Value::Enum(e)
+                if e.enum_name == "Option"
+                    && e.variant_name == "Some"
+                    && e.payload.len() == 1 =>
+            {
+                write!(f, "Some({})", e.payload[0])
+            }
             Value::Receipt => write!(f, "receipt"),
             other => write!(f, "{other:?}"),
         }
@@ -1586,5 +1646,22 @@ mod tests {
         rec.insert("b".into(), Value::U64(149));
         rec.insert("a".into(), Value::U64(255));
         assert_eq!(format!("{}", Value::Record(rec)), "#ff2d95");
+    }
+
+    #[test]
+    fn option_some_none_distinct_from_null_and_truthiness() {
+        let none = Value::option_none();
+        let some_null = Value::option_some(Value::Null);
+        let some_zero = Value::option_some(Value::I64(0));
+        assert!(none.is_option_none());
+        assert!(!none.is_truthy());
+        assert_ne!(none, Value::Null);
+        assert_ne!(some_null, none);
+        assert_ne!(some_null, Value::Null);
+        assert!(some_null.is_truthy());
+        assert!(some_zero.is_truthy());
+        assert_eq!(some_null.as_option_some(), Some(&Value::Null));
+        assert_eq!(format!("{none}"), "None");
+        assert_eq!(format!("{some_zero}"), "Some(0)");
     }
 }

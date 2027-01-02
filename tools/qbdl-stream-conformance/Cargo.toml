@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 [workspace]
 [dependencies]
+qualia-qdnf-types = { path = "../../crates/qualia-qdnf-types" }
+qualia-crypto = { path = "../../crates/qualia-crypto", default-features = false, features = ["pqc-full"] }
+qualia-storage-primitives = { path = "../../crates/qualia-storage-primitives" }
 sha2 = { version = "0.11.1", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
@@ -32,3 +35,6 @@ log = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security", "Win32_NetworkManagement_WindowsFilteringPlatform", "Win32_System_Rpc"] }
+
+[dev-dependencies]
+qualia-qdnf-types = { path = "../../crates/qualia-qdnf-types", features = ["test-support"] }

@@ -261,7 +261,7 @@ impl<'a, H: Host> Engine<'a, H> {
         // Attach the program so nested calls can resolve sibling functions.
         let prev = self.program.take();
         self.program = Some(std::sync::Arc::new(program.clone()));
-        let r = self.finish_block(&f.body, &mut local);
+        let r = self.run_function_body(&f.body, &mut local);
         self.program = prev;
         r
     }
@@ -307,7 +307,7 @@ impl<'a, H: Host> Engine<'a, H> {
         // Attach the program so the hook body can call sibling functions.
         let prev = self.program.take();
         self.program = Some(std::sync::Arc::new(program.clone()));
-        let r = self.finish_block(&h.body, &mut local);
+        let r = self.run_function_body(&h.body, &mut local);
         self.program = prev;
         r
     }

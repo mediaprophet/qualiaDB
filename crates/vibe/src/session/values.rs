@@ -95,7 +95,24 @@ fn matches_type(value: &Value, ty: &Type) -> bool {
         Type::SpeciesRef => matches!(value, Value::SpeciesRef(_)),
         Type::Mixture => matches!(value, Value::Mixture(_)),
         Type::Receipt => matches!(value, Value::Receipt),
-        Type::Option(inner) => matches!(value, Value::Null) || matches_type(value, inner),
+        Type::Option(inner) => match value {
+            Value::Enum(ev)
+                if ev.enum_name == "Option"
+                    && ev.variant_name == "None"
+                    && ev.payload.is_empty() =>
+            {
+                true
+            }
+            Value::Enum(ev)
+                if ev.enum_name == "Option"
+                    && ev.variant_name == "Some"
+                    && ev.payload.len() == 1 =>
+            {
+                matches_type(&ev.payload[0], inner)
+            }
+            Value::Null => true,
+            _ => matches_type(value, inner),
+        },
         Type::Result(ok, err) => match value {
             Value::Ok(v) => matches_type(v, ok),
             Value::Err(e) => matches_type(e, err),

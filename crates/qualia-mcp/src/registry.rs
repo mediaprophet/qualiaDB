@@ -80,36 +80,36 @@ pub fn stable_mcp_tools() -> &'static [McpToolDescriptor] {
         McpToolDescriptor {
             name: "vibe_check",
             description: "Parse and typecheck VibeScript 0.1 source code. Returns diagnostics, AST validation, and evidential typing.",
-            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}}}"#,
+            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "vibe_compile",
             description: "Compile VibeScript source into stack-based bytecode Chunk for Webizen VM.",
-            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}}}"#,
+            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "vibe_format",
             description: "Canonical pretty-printer formatting for VibeScript source declarations.",
-            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}}}"#,
+            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "vibe_invoke",
-            description: "Invoke bound generic Poet snapshot capabilities. Hypermedia and qualia.species asset operations use Synth ProductionSession via synth_produce_present; discover them with synth_operations.",
-            input_schema: r#"{"type":"object","required":["id"],"properties":{"id":{"type":"string"},"args":{"type":"object"}}}"#,
+            description: "Invoke bound generic Poet snapshot capabilities. Hypermedia and Studio qualia.* asset operations use Synth ProductionSession via synth_produce_present; discover them with synth_find.",
+            input_schema: r#"{"type":"object","required":["id"],"properties":{"id":{"type":"string"},"args":{"type":"object"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "vibe_eval",
             description: "Evaluate VibeScript source code against the live snapshot and return exported bindings and quin count.",
-            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}}}"#,
+            input_schema: r#"{"type":"object","required":["source"],"properties":{"source":{"type":"string"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "vibe_catalog",
             description: "List bound generic Poet snapshot IDs by prefix/seam. This is a different execution host from the Hypermedia asset catalog exposed by synth_operations.",
-            input_schema: r#"{"type":"object","properties":{"prefix":{"type":"string"},"seam":{"type":"string"},"limit":{"type":"integer"}}}"#,
+            input_schema: r#"{"type":"object","properties":{"prefix":{"type":"string"},"seam":{"type":"string"},"limit":{"type":"integer"}},"additionalProperties":false}"#,
         },
         McpToolDescriptor {
             name: "etalon_vibe_sdk",
-            description: "Inspect the 11 Etalon-Vibe SDK provider namespaces (mech, gpu, forge, render, signal, sense, p64, nquin, infer, qgraph, modality), 37 descriptors, and 5-field NQuin48 parity.",
+            description: "Inspect the 11 Etalon-Vibe SDK provider namespaces (mech, gpu, forge, render, signal, sense, p64, nquin, infer, qgraph, modality), 46 descriptors, and 5-field NQuin48 parity.",
             input_schema: r#"{"type":"object","properties":{"provider":{"type":"string"}}}"#,
         },
         McpToolDescriptor {

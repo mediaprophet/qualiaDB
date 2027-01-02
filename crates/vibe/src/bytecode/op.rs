@@ -191,6 +191,8 @@ pub enum Op {
     MakeOk = 0x51,
     /// Pop value, push `Value::Err(Box::new(v))`.
     MakeErr = 0x52,
+    /// Pop `Value::List(xs)`, push `Value::I64(xs.len() as i64)` (or trap `E600` if non-list).
+    ListLen = 0x53,
 
     // ── Special ─────────────────────────────────────────────────
     /// Halt execution (end of code segment).
@@ -255,6 +257,7 @@ impl Op {
             0x50 => Self::MakeVariant,
             0x51 => Self::MakeOk,
             0x52 => Self::MakeErr,
+            0x53 => Self::ListLen,
             0xFF => Self::Halt,
             _ => return None,
         })
@@ -293,6 +296,7 @@ impl Op {
             | Self::TrapMatch
             | Self::MakeOk
             | Self::MakeErr
+            | Self::ListLen
             | Self::Halt => 0,
             Self::PushBool | Self::GetVariantField => 1,
             Self::PushInt | Self::PushUInt | Self::PushFloat => 8,

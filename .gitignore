@@ -118,6 +118,7 @@ crates/qualia-core-db/target/portal-wasm/
 # Anatomy .hmc asset packs — build artifacts produced by the build_anatomy_pack
 # tool (at CI/build time); never committed (tens of MB of CC-BY-4.0 HRA meshes).
 docs/playground/*.hmc
+docs/playground/anatomy-studio/working/
 
 # Generated Rust API docs staged for Jekyll (CI only)
 docs/rustdoc/

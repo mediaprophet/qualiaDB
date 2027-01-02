@@ -234,8 +234,13 @@ impl<'a, H: Host> Engine<'a, H> {
                 pos.into_iter().next().unwrap_or(Value::Null),
             )));
         }
-        if path == "Some" {
-            return Ok(pos.into_iter().next().unwrap_or(Value::Null));
+        if path == "Some" || path == "Option.Some" {
+            return Ok(Value::option_some(
+                pos.into_iter().next().unwrap_or(Value::Null),
+            ));
+        }
+        if path == "Option.None" {
+            return Ok(Value::option_none());
         }
         if path == "vec2" || path == "vec3" || path == "vec4" || path == "mat3" || path == "mat4" {
             return Ok(Value::List(pos));
@@ -303,7 +308,7 @@ impl<'a, H: Host> Engine<'a, H> {
                 for (p, a) in f.params.iter().zip(pos.into_iter()) {
                     local.vars.insert(p.name.clone(), a);
                 }
-                let r = self.finish_block(&f.body, &mut local);
+                let r = self.run_function_body(&f.body, &mut local);
                 env.aliases = local.aliases;
                 env.enums = local.enums;
                 env.fields = local.fields;
@@ -441,24 +446,18 @@ impl<'a, H: Host> Engine<'a, H> {
                     Ok(Value::List(copy))
                 }
                 "slice" => {
-                    let start = args
-                        .first()
-                        .and_then(|a| match a {
-                            Arg::Pos(e) => self.eval_expr(e, env).ok(),
-                            _ => None,
-                        })
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0)
-                        .max(0) as usize;
-                    let end = args
-                        .get(1)
-                        .and_then(|a| match a {
-                            Arg::Pos(e) => self.eval_expr(e, env).ok(),
-                            _ => None,
-                        })
-                        .and_then(|v| v.as_i64())
-                        .map(|n| n.max(0) as usize)
-                        .unwrap_or(items.len());
+                    let start = match args.first() {
+                        Some(Arg::Pos(e)) => self.eval_expr(e, env)?.as_i64().unwrap_or(0).max(0) as usize,
+                        _ => 0,
+                    };
+                    let end = match args.get(1) {
+                        Some(Arg::Pos(e)) => self
+                            .eval_expr(e, env)?
+                            .as_i64()
+                            .map(|n| n.max(0) as usize)
+                            .unwrap_or(items.len()),
+                        _ => items.len(),
+                    };
                     let slice = items
                         .get(start..end.min(items.len()))
                         .unwrap_or(&[])

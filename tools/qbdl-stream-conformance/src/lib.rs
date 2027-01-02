@@ -1,8 +1,6 @@
 //! Focused checks import production code directly; no substitute implementation.
-#[path = "../../../crates/qualia-core-db/src/net/qdnf/errors.rs"]
-pub mod qdnf_errors;
-#[path = "../../../crates/qualia-core-db/src/net/qdnf/types.rs"]
-pub mod qdnf_types;
+pub use qualia_qdnf_types::errors as qdnf_errors;
+pub use qualia_qdnf_types::types as qdnf_types;
 #[path = "../../../crates/qualia-core-db/src/net/qdnf/authority/mod.rs"]
 pub mod qdnf_authority;
 pub mod errors { pub use crate::qdnf_errors::*; pub use crate::qdnf_errors::QdnfError as CryptoError; }
@@ -29,30 +27,21 @@ pub mod bundle {
 #[cfg(test)]
 mod index_fixtures;
 
-#[path = "../../../crates/qualia-core-db/src/crypto/network/types.rs"]
-pub mod crypto_types;
+pub use qualia_crypto::network::types as crypto_types;
 pub use crypto_types as types;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/errors.rs"]
-pub mod crypto_errors;
-pub mod crypto_mldsa;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/ed25519.rs"]
-pub mod crypto_ed25519;
+pub use qualia_crypto::network::errors as crypto_errors;
+pub use qualia_crypto::network::mldsa as crypto_mldsa;
+pub use qualia_crypto::network::ed25519 as crypto_ed25519;
 pub use crypto_ed25519 as ed25519;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/dual_sign.rs"]
-pub mod crypto_dual_sign;
-#[path = "cose_codec/mod.rs"]
-pub mod crypto_cose;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/x25519.rs"]
-pub mod crypto_x25519;
+pub use qualia_crypto::network::dual_sign as crypto_dual_sign;
+pub use qualia_crypto::network::cose as crypto_cose;
+pub use qualia_crypto::network::x25519 as crypto_x25519;
 pub use crypto_x25519 as x25519;
-pub mod crypto_hybrid_kem;
+pub use qualia_crypto::network::hybrid_kem as crypto_hybrid_kem;
 pub use crypto_hybrid_kem as hybrid_kem;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/entropy.rs"]
-pub mod crypto_entropy;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/kem/mod.rs"]
-pub mod crypto_kem;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/hpke_pq/mod.rs"]
-pub mod crypto_hpke_pq;
+pub use qualia_crypto::network::entropy as crypto_entropy;
+pub use qualia_crypto::network::kem as crypto_kem;
+pub use qualia_crypto::network::hpke_pq as crypto_hpke_pq;
 pub mod crypto { pub mod network {
     pub use crate::crypto_aead as aead;
     pub use crate::object_stream;
@@ -84,12 +73,10 @@ pub mod stream_runtime;
 #[cfg(test)]
 mod runtime_allocations;
 
-#[path = "../../../crates/qualia-core-db/src/specialized_libs/cryptographic_library/signing_profile.rs"]
-pub mod library_signing_profile;
+pub use qualia_crypto::network::signing_profile as library_signing_profile;
 pub mod specialized_libs { pub mod cryptographic_library { pub use crate::library_signing_profile as signing_profile; } #[cfg(test)] pub mod computational_geometry { pub use crate::core_allocation_counter as allocation_counter; } }
 
-#[path = "../../../crates/qualia-core-db/src/crypto/network/digest.rs"]
-pub mod crypto_network_digest;
+pub use qualia_crypto::network::digest as crypto_network_digest;
 #[path = "../../../crates/qualia-core-db/src/bundle/stream/descriptor/mod.rs"]
 pub mod descriptor;
 
@@ -107,16 +94,12 @@ mod closure_allocations;
 #[cfg(test)]
 mod storage_fixtures;
 
-#[path = "../../../crates/qualia-core-db/src/crypto/network/kdf.rs"]
-pub mod crypto_kdf;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/transcript.rs"]
-pub mod crypto_transcript;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/secret_lease.rs"]
-pub mod crypto_secret_lease;
+pub use qualia_crypto::network::kdf as crypto_kdf;
+pub use qualia_crypto::network::transcript as crypto_transcript;
+pub use qualia_crypto::network::secret_lease as crypto_secret_lease;
 #[path = "../../../crates/qualia-core-db/src/net/qdnf/crypto/schedule.rs"]
 pub mod session_schedule;
-#[path = "../../../crates/qualia-core-db/src/net/qdnf/crypto/finished.rs"]
-pub mod session_finished;
+pub use qualia_crypto::network::finished as session_finished;
 
 #[cfg(test)]
 mod endpoint_fixtures;
@@ -128,10 +111,8 @@ pub mod core_allocation_counter;
 #[cfg(test)]
 mod span_fixtures;
 
-#[path = "../../../crates/qualia-core-db/src/crypto/network/aead.rs"]
-pub mod crypto_aead;
-#[path = "../../../crates/qualia-core-db/src/crypto/network/object_stream/mod.rs"]
-pub mod object_stream;
+pub use qualia_crypto::network::aead as crypto_aead;
+pub use qualia_crypto::network::object_stream;
 
 #[cfg(test)]
 mod protected_fixtures;
@@ -141,8 +122,7 @@ pub mod sensing;
 pub mod storage_driver;
 #[path = "../../../crates/qualia-core-db/src/net/ebpf_filter.rs"]
 pub mod ebpf_filter;
-#[path = "../../../crates/qualia-core-db/src/zns_storage.rs"]
-pub mod zns_storage;
+pub use qualia_storage_primitives::zns_storage;
 
 #[path = "../../../crates/qualia-core-db/src/net/peer/replication/qbdl/wire/mod.rs"]
 pub mod qbdl_service_wire;
