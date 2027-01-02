@@ -190,7 +190,7 @@
       "id": "TRN-WP02",
       "wave": "W1",
       "kind": "builder",
-      "status": "in_progress",
+      "status": "awaiting_audit",
       "title": "Linear-Time SSA Autodiff (Activity, FoR HVP, Acyclic Peephole, Warp-Reduce) & SLM Swizzle / CoopVec Emit",
       "repos": [
         "etalon"
@@ -227,7 +227,7 @@
       "id": "TRN-WP03",
       "wave": "W1",
       "kind": "builder",
-      "status": "in_progress",
+      "status": "awaiting_audit",
       "title": "Macro ForgeTensorGraph, Checkmate/DaCe Rematerialization DP, Revolve, Blackwell TMEM Verifier & BLAKE3 ETALFORG Cache",
       "repos": [
         "etalon"
@@ -272,7 +272,7 @@
       "id": "TRN-WP04",
       "wave": "W1",
       "kind": "builder",
-      "status": "in_progress",
+      "status": "awaiting_audit",
       "title": "8-Region EtalonDeviceArena, Graph-Coloring Planner, 16 KiB u32 Slot Paging & < 1.0 ms R7 Sanctuary Scrub",
       "repos": [
         "etalon"
@@ -304,7 +304,7 @@
       "id": "TRN-WP05",
       "wave": "W1",
       "kind": "builder",
-      "status": "in_progress",
+      "status": "awaiting_audit",
       "title": "64-TiB Page-Indexed .p64 v4, ML-DSA-65 .p64b P64BasisSlab & Pure-Rust Q42LEX Path C2 Tokenizer Pruning",
       "repos": [
         "etalon",
@@ -345,7 +345,7 @@
       "id": "TRN-WP06",
       "wave": "W1",
       "kind": "builder",
-      "status": "in_progress",
+      "status": "awaiting_audit",
       "title": "Unix ModelLease Parity & Pickle-Free Zero-Copy SafeTensors, GGUF Writer, ONNX Subset, Zarr v3 & SpinQuant Fold",
       "repos": [
         "etalon"
@@ -470,7 +470,7 @@
       "id": "TRN-WP08",
       "wave": "W2",
       "kind": "builder",
-      "status": "pending",
+      "status": "in_progress",
       "title": "3-Graph CUgraphExec (G1 Varlen, G2 Radix CoW, G3 MoE/Conditional), < 250 ms WDDM TDR Slicer & CompleteP/WSD Stability",
       "repos": [
         "etalon"
@@ -800,7 +800,7 @@
       "id": "TRN-WP15",
       "wave": "W3",
       "kind": "builder",
-      "status": "pending",
+      "status": "in_progress",
       "title": "3-Tier AnvilIoPipeline (> 10 GB/s SIMD LZ4, MariusGNN BETA SuperBlocks, 0-RAM Feistel Shuffle, QBDL io_uring/IoRing & NQuinSchemaTag)",
       "repos": [
         "etalon",
@@ -843,7 +843,7 @@
       "id": "TRN-WP16",
       "wave": "W3",
       "kind": "builder",
-      "status": "pending",
+      "status": "in_progress",
       "title": "FP32 ForgeLogLogic (Annealed Soft-Godel, HornGradMode, Machler log1mexp, Belnap 0x30 Dual-Energy, CSR d-DNNF & ProvenanceTopKSlab8)",
       "repos": [
         "etalon",
@@ -956,7 +956,7 @@
       "id": "TRN-WP19",
       "wave": "W3",
       "kind": "builder",
-      "status": "pending",
+      "status": "in_progress",
       "title": "O(1) copysign-Guarded .10d HOLO/SDFB IFT + C1 Cone-AA Silhouettes (<= 40 VGPRs) & Polarized 64B Q42EMF64 Stokes-Sellmeier Adjoints",
       "repos": [
         "etalon"
@@ -988,7 +988,7 @@
       "id": "TRN-WP20",
       "wave": "W3",
       "kind": "builder",
-      "status": "pending",
+      "status": "in_progress",
       "title": "Fixed-Slab MCMC-3DGS (0 cuMemAlloc), Speedy-Splat SnugBox/AccuTile, PennyGS Warp-Bwd, 2DGS SURF1, 3DGUT & CoopVec NTC",
       "repos": [
         "etalon"

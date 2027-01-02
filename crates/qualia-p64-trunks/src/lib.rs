@@ -8,7 +8,14 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod basis_slab_auth;
 pub mod verify;
+
+pub use basis_slab_auth::{
+    compute_p64b_slab_byte_len, sign_and_write_p64b_slab_into, BasisLayerAuthInput,
+    BasisSlabAuthError, MlDsa65BasisSlabVerifier, P64BasisLayerEntry, P64BasisSlabHeader,
+    VerifiedBasisSlab, P64_BASIS_SLAB_MAGIC, P64_BASIS_SLAB_MLDSA_CTX, P64_BASIS_SLAB_VERSION,
+};
 
 use core::mem::{align_of, offset_of, size_of};
 use qualia_p64_runtime::{
