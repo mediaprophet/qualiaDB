@@ -71,17 +71,42 @@ jobs:
       # Skip identity:: — key_vault needs secret-service and is flaky on Windows.
       - name: QDNF slice (qualia-core-db)
         shell: bash
+        env:
+          RUST_MIN_STACK: "33554432"
         run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
           cargo test -p qualia-core-db --lib -- \
             --test-threads=1 \
             net::qdnf::harness::limitations \
             net::qdnf::harness::ci_classes \
             net::qdnf::cells \
-            net::qdnf::frame
+            net::qdnf::frame | tee "$log"
+          if ! grep -Eq 'test result: ok\. [1-9][0-9]* passed;' "$log"; then
+            if grep -Fq 'running 0 tests' "$log"; then
+              echo "::error::QDNF slice (qualia-core-db) ran 0 tests"
+            else
+              echo "::error::QDNF slice (qualia-core-db) produced no passing test count"
+            fi
+            exit 1
+          fi
 
       - name: QDNF slice (qualia-peer)
         shell: bash
-        run: cargo test -p qualia-peer --lib -- --test-threads=1
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          cargo test -p qualia-peer --lib -- --test-threads=1 | tee "$log"
+          if ! grep -Eq 'test result: ok\. [1-9][0-9]* passed;' "$log"; then
+            if grep -Fq 'running 0 tests' "$log"; then
+              echo "::error::QDNF slice (qualia-peer) ran 0 tests"
+            else
+              echo "::error::QDNF slice (qualia-peer) produced no passing test count"
+            fi
+            exit 1
+          fi
 
   linux-gnu:
     name: linux-gnu
@@ -113,15 +138,40 @@ jobs:
       # Same QDNF slice as windows-msvc. Documented Linux native runner; no vendor/, so no --offline.
       # HostAdmission plus Gemma 4 PLE TLS can exceed the default 8 MiB Linux stack.
       - name: QDNF slice (qualia-core-db)
+        shell: bash
         env:
           RUST_MIN_STACK: "33554432"
         run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
           cargo test -p qualia-core-db --lib -- \
             --test-threads=1 \
             net::qdnf::harness::limitations \
             net::qdnf::harness::ci_classes \
             net::qdnf::cells \
-            net::qdnf::frame
+            net::qdnf::frame | tee "$log"
+          if ! grep -Eq 'test result: ok\. [1-9][0-9]* passed;' "$log"; then
+            if grep -Fq 'running 0 tests' "$log"; then
+              echo "::error::QDNF slice (qualia-core-db) ran 0 tests"
+            else
+              echo "::error::QDNF slice (qualia-core-db) produced no passing test count"
+            fi
+            exit 1
+          fi
 
       - name: QDNF slice (qualia-peer)
-        run: cargo test -p qualia-peer --lib -- --test-threads=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          cargo test -p qualia-peer --lib -- --test-threads=1 | tee "$log"
+          if ! grep -Eq 'test result: ok\. [1-9][0-9]* passed;' "$log"; then
+            if grep -Fq 'running 0 tests' "$log"; then
+              echo "::error::QDNF slice (qualia-peer) ran 0 tests"
+            else
+              echo "::error::QDNF slice (qualia-peer) produced no passing test count"
+            fi
+            exit 1
+          fi

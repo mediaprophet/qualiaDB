@@ -8,9 +8,6 @@ use qualia_core_db::render::texture_stream_policy::{
     plan_texture_residency_lifecycle, TextureStreamBudget, TextureStreamDemand,
     TextureStreamLifecycleAction, TextureStreamLifecycleActionKind,
 };
-use qualia_core_db::render::texture_streaming_plan::{
-    decode_rgba8_ktx2_mip_into, rgba8_ktx2_mip_candidate,
-};
 
 use super::{is_ktx2_mime, ktx2_backend_cost, TextureUse};
 
@@ -395,7 +392,7 @@ fn prepare_texture_upload(
                  the material remains on the typed fallback"
                     .to_string()
             })?;
-        let candidate = rgba8_ktx2_mip_candidate(
+        let candidate = super::rgba8_ktx2_mip_candidate_any(
             &document,
             usize::from(mip_level),
             ktx2_backend_cost(&document, usize::from(mip_level))
@@ -410,6 +407,12 @@ fn prepare_texture_upload(
         if (entry.texture_use.color_space == TextureColorSpace::Srgb) != candidate.is_srgb {
             return Err("HMC texture capability refusal: colour-space mismatch".to_string());
         }
+        if candidate.decoded_cpu_bytes > HMC_TEXTURE_STREAM_PREPARE_MAX_BYTES as u64 {
+            return Err(format!(
+                "HMC texture upload exceeds bounded staging limit: {} > {} bytes",
+                candidate.decoded_cpu_bytes, HMC_TEXTURE_STREAM_PREPARE_MAX_BYTES
+            ));
+        }
         let length = usize::try_from(candidate.decoded_cpu_bytes)
             .map_err(|_| "HMC texture upload size exceeds usize".to_string())?;
         let mut bytes = Vec::new();
@@ -417,7 +420,7 @@ fn prepare_texture_upload(
             .try_reserve_exact(length)
             .map_err(|_| "HMC texture upload allocation refused".to_string())?;
         bytes.resize(length, 0);
-        decode_rgba8_ktx2_mip_into(&document, usize::from(mip_level), &mut bytes)
+        super::decode_rgba8_ktx2_mip_any_into(&document, usize::from(mip_level), &mut bytes)
             .map_err(|error| format!("HMC KTX2 decode: {error:?}"))?;
         return Ok(bytes);
     }

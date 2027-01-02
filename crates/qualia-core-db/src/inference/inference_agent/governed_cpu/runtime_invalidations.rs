@@ -93,7 +93,7 @@ fn actual_policy_or_actor_changes_after_allow_roll_back_all_thirteen_buffers() {
             .admit(
                 &mut host,
                 &key,
-                Arc::clone(&owner),
+                Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
                 bind(&owner, &handle),
                 &mut storage,
                 buffers.borrow(),
@@ -169,7 +169,7 @@ fn real_policy_expiry_after_allow_restores_pending_numerics_and_publishes_nothin
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow(),

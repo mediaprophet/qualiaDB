@@ -51,7 +51,7 @@ fn denied_eos_and_empty_eos_restore_every_numerical_buffer() {
             .admit(
                 &mut host,
                 &key,
-                Arc::clone(&owner),
+                Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
                 bind(&owner, &handle),
                 &mut storage,
                 buffers.borrow(),
@@ -107,7 +107,7 @@ fn empty_eos_requires_real_acceptance_and_exact_zero_byte_acknowledgment() {
             .admit(
                 &mut host,
                 &key,
-                Arc::clone(&owner),
+                Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
                 bind(&owner, &handle),
                 &mut storage,
                 buffers.borrow(),
@@ -208,7 +208,7 @@ fn failed_second_prefill_restores_that_step_but_discards_the_unpublished_job() {
         prepared.admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow()
@@ -229,7 +229,7 @@ fn failed_second_prefill_restores_that_step_but_discards_the_unpublished_job() {
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow()

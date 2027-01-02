@@ -107,15 +107,118 @@ fn ktx2_backend_cost(
         width = (width / 2).max(1);
         height = (height / 2).max(1);
     }
-    let upload_staging_bytes = document
+    let level = document
         .level(level_index)
-        .ok_or(Ktx2MipCandidateError::InvalidLevel)?
-        .bytes
-        .len() as u64;
+        .ok_or(Ktx2MipCandidateError::InvalidLevel)?;
+    let upload_staging_bytes = if document.supercompression_scheme == 2 {
+        (level.bytes.len() as u64).max(level.uncompressed_byte_length)
+    } else {
+        level.bytes.len() as u64
+    };
     Ok(TextureMipBackendCost {
         gpu_resident_bytes: resident_bytes,
         upload_staging_bytes,
     })
+}
+
+fn rgba8_ktx2_mip_candidate_any(
+    document: &Ktx2Document<'_>,
+    level_index: usize,
+    backend_cost: TextureMipBackendCost,
+) -> Result<TextureMipCandidate, Ktx2MipCandidateError> {
+    if document.supercompression_scheme == 0 {
+        return rgba8_ktx2_mip_candidate(document, level_index, backend_cost);
+    }
+    if document.supercompression_scheme != 2 {
+        return Err(Ktx2MipCandidateError::UnsupportedSupercompression);
+    }
+    if document.vk_format != 37 && document.vk_format != 43 {
+        return Err(Ktx2MipCandidateError::UnsupportedFormat);
+    }
+    if document.type_size != 1
+        || document.pixel_width == 0
+        || document.pixel_height == 0
+        || document.pixel_depth != 0
+        || document.layer_count() != 1
+        || document.face_count != 1
+    {
+        return Err(Ktx2MipCandidateError::UnsupportedTextureShape);
+    }
+    let largest_dimension = document.pixel_width.max(document.pixel_height);
+    let maximum_levels = 32 - largest_dimension.leading_zeros();
+    if document.level_count() > maximum_levels as usize {
+        return Err(Ktx2MipCandidateError::InvalidLevel);
+    }
+    let level = document
+        .level(level_index)
+        .ok_or(Ktx2MipCandidateError::InvalidLevel)?;
+    let width = document
+        .pixel_width
+        .checked_shr(level.index)
+        .unwrap_or(0)
+        .max(1);
+    let height = document
+        .pixel_height
+        .checked_shr(level.index)
+        .unwrap_or(0)
+        .max(1);
+    let expected_bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or(Ktx2MipCandidateError::SizeOverflow)?;
+    if level.bytes.is_empty() || level.uncompressed_byte_length != expected_bytes {
+        return Err(Ktx2MipCandidateError::InvalidByteLength);
+    }
+    Ok(TextureMipCandidate {
+        level: level.index,
+        width,
+        height,
+        is_srgb: document.vk_format == 43,
+        decoded_cpu_bytes: expected_bytes,
+        gpu_resident_bytes: backend_cost.gpu_resident_bytes,
+        upload_staging_bytes: backend_cost.upload_staging_bytes,
+        upload_bytes: expected_bytes,
+    })
+}
+
+fn decode_rgba8_ktx2_mip_any_into(
+    document: &Ktx2Document<'_>,
+    level_index: usize,
+    output: &mut [u8],
+) -> Result<(), Ktx2HmcFallback> {
+    if document.supercompression_scheme == 0 {
+        return decode_rgba8_ktx2_mip_into(document, level_index, output)
+            .map(|_| ())
+            .map_err(|_| Ktx2HmcFallback::Decode);
+    }
+    if document.supercompression_scheme != 2 {
+        return Err(Ktx2HmcFallback::Candidate(
+            Ktx2MipCandidateError::UnsupportedSupercompression,
+        ));
+    }
+    let candidate = rgba8_ktx2_mip_candidate_any(
+        document,
+        level_index,
+        TextureMipBackendCost {
+            gpu_resident_bytes: 0,
+            upload_staging_bytes: 0,
+        },
+    )
+    .map_err(Ktx2HmcFallback::Candidate)?;
+    let required =
+        usize::try_from(candidate.decoded_cpu_bytes).map_err(|_| Ktx2HmcFallback::Decode)?;
+    if output.len() < required {
+        return Err(Ktx2HmcFallback::Decode);
+    }
+    let level = document
+        .level(level_index)
+        .ok_or(Ktx2HmcFallback::Candidate(Ktx2MipCandidateError::InvalidLevel))?;
+    etalon_render::texture_codec::transcode::decompress_zstd_into(
+        level.bytes,
+        &mut output[..required],
+    )
+    .map(|_| ())
+    .map_err(|_| Ktx2HmcFallback::Decode)
 }
 
 fn ktx2_rgba8_candidates(
@@ -127,12 +230,12 @@ fn ktx2_rgba8_candidates(
         .map_err(|_| Ktx2MipCandidateError::SizeOverflow)?;
     for level_index in 0..document.level_count() {
         let backend_cost = ktx2_backend_cost(document, level_index)?;
-        if let Ok(candidate) = rgba8_ktx2_mip_candidate(document, level_index, backend_cost) {
+        if let Ok(candidate) = rgba8_ktx2_mip_candidate_any(document, level_index, backend_cost) {
             candidates.push(candidate);
         }
     }
     if candidates.is_empty() {
-        return Err(rgba8_ktx2_mip_candidate(
+        return Err(rgba8_ktx2_mip_candidate_any(
             document,
             0,
             TextureMipBackendCost {
@@ -809,8 +912,12 @@ pub fn load_hmc_asset_with_texture_request(
             let output_len = usize::try_from(candidate.decoded_cpu_bytes)
                 .map_err(|_| "HMC KTX2 selected level is too large".to_string())?;
             let mut selected_level = vec![0u8; output_len];
-            if decode_rgba8_ktx2_mip_into(&document, candidate.level as usize, &mut selected_level)
-                .is_err()
+            if decode_rgba8_ktx2_mip_any_into(
+                &document,
+                candidate.level as usize,
+                &mut selected_level,
+            )
+            .is_err()
             {
                 note_ktx2_fallback(
                     &mut report,
@@ -1098,4 +1205,88 @@ pub fn load_hmc_water_asset_with_policy(
         policy.preferred_quality,
     ));
     Ok((vertex_count, triangle_count))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etalon_render::texture_codec::ktx2::KTX2_IDENTIFIER;
+
+    fn zstd_raw_frame(payload: &[u8]) -> Vec<u8> {
+        assert!(payload.len() < 256);
+        let mut out = Vec::with_capacity(9 + payload.len());
+        out.extend_from_slice(&[0x28, 0xB5, 0x2F, 0xFD]);
+        out.push(0x20); // Single_Segment_Flag=1, 1-byte FCS
+        out.push(payload.len() as u8);
+        let hdr = ((payload.len() as u32) << 3) | 1; // last_block=1, type=0 (raw)
+        out.extend_from_slice(&hdr.to_le_bytes()[..3]);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn build_rgba8_ktx2(width: u32, height: u32, vk_format: u32, scheme: u32, payload: &[u8], uncompressed_len: u64) -> Vec<u8> {
+        let mut dfd = vec![0u8; 44];
+        dfd[0..4].copy_from_slice(&44u32.to_le_bytes());
+        dfd[8..10].copy_from_slice(&2u16.to_le_bytes());
+        dfd[10..12].copy_from_slice(&40u16.to_le_bytes());
+        dfd[12] = 1;
+        dfd[13] = 1;
+        dfd[14] = if vk_format == 43 { 2 } else { 1 };
+        dfd[20] = 4;
+
+        let dfd_off = (80 + 24) as u32;
+        let dfd_len = dfd.len() as u32;
+        let level_off = ((dfd_off + dfd_len) as usize + 3) & !3;
+        let mut out = vec![0u8; level_off];
+        out[0..12].copy_from_slice(&KTX2_IDENTIFIER);
+        out[12..16].copy_from_slice(&vk_format.to_le_bytes());
+        out[16..20].copy_from_slice(&1u32.to_le_bytes());
+        out[20..24].copy_from_slice(&width.to_le_bytes());
+        out[24..28].copy_from_slice(&height.to_le_bytes());
+        out[36..40].copy_from_slice(&1u32.to_le_bytes());
+        out[40..44].copy_from_slice(&1u32.to_le_bytes());
+        out[44..48].copy_from_slice(&scheme.to_le_bytes());
+        out[48..52].copy_from_slice(&dfd_off.to_le_bytes());
+        out[52..56].copy_from_slice(&dfd_len.to_le_bytes());
+        out[80..88].copy_from_slice(&(level_off as u64).to_le_bytes());
+        out[88..96].copy_from_slice(&(payload.len() as u64).to_le_bytes());
+        out[96..104].copy_from_slice(&uncompressed_len.to_le_bytes());
+        out[dfd_off as usize..(dfd_off + dfd_len) as usize].copy_from_slice(&dfd);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    #[test]
+    fn ktx2_accepts_uncompressed_and_zstd_rgba8_and_rejects_zlib() {
+        let pixels: Vec<u8> = (0u8..16).map(|i| i.wrapping_mul(17)).collect();
+
+        // supercompression == 0
+        let raw_doc_bytes = build_rgba8_ktx2(2, 2, 43, 0, &pixels, pixels.len() as u64);
+        let raw_doc = Ktx2Document::parse(&raw_doc_bytes).unwrap();
+        let raw_cands = ktx2_rgba8_candidates(&raw_doc).unwrap();
+        assert_eq!(raw_cands.len(), 1);
+        assert!(raw_cands[0].is_srgb);
+        let mut raw_out = vec![0u8; pixels.len()];
+        decode_rgba8_ktx2_mip_any_into(&raw_doc, 0, &mut raw_out).unwrap();
+        assert_eq!(raw_out, pixels);
+
+        // supercompression == 2 (Zstd)
+        let zstd_payload = zstd_raw_frame(&pixels);
+        let zstd_doc_bytes = build_rgba8_ktx2(2, 2, 37, 2, &zstd_payload, pixels.len() as u64);
+        let zstd_doc = Ktx2Document::parse(&zstd_doc_bytes).unwrap();
+        let zstd_cands = ktx2_rgba8_candidates(&zstd_doc).unwrap();
+        assert_eq!(zstd_cands.len(), 1);
+        assert!(!zstd_cands[0].is_srgb);
+        let mut zstd_out = vec![0u8; pixels.len()];
+        decode_rgba8_ktx2_mip_any_into(&zstd_doc, 0, &mut zstd_out).unwrap();
+        assert_eq!(zstd_out, pixels);
+
+        // supercompression == 3 (Zlib) rejected fail-closed
+        let zlib_doc_bytes = build_rgba8_ktx2(2, 2, 37, 3, &pixels, pixels.len() as u64);
+        let zlib_doc = Ktx2Document::parse(&zlib_doc_bytes).unwrap();
+        assert_eq!(
+            ktx2_rgba8_candidates(&zlib_doc),
+            Err(Ktx2MipCandidateError::UnsupportedSupercompression)
+        );
+    }
 }
