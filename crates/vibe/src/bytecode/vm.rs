@@ -310,6 +310,53 @@ impl<'a, H: Host> Vm<'a, H> {
                         Value::Null
                     });
                 }
+                Op::TryUnwrap => {
+                    let catch_off = self.read_u16(&mut pc)? as usize;
+                    let popped = self.pop()?;
+                    let early = match popped {
+                        Value::Ok(inner) => {
+                            self.push(*inner)?;
+                            None
+                        }
+                        Value::Err(err_val) => Some(Value::Err(err_val)),
+                        other => {
+                            if let Some(inner) = other.as_option_some() {
+                                self.push(inner.clone())?;
+                                None
+                            } else if other.is_option_none() {
+                                Some(Value::option_none())
+                            } else {
+                                self.push(other)?;
+                                None
+                            }
+                        }
+                    };
+                    if let Some(prop_val) = early {
+                        if catch_off != pc {
+                            self.push(prop_val)?;
+                            pc = catch_off;
+                        } else if !top_level || self.frames.len() > entry_depth + 1 {
+                            let is_entry = self.frames.len() == entry_depth + 1;
+                            let frame = self.frames.pop().ok_or(VmError::StackUnderflow)?;
+                            self.stack.truncate(frame.base_sp);
+                            if is_entry {
+                                return Ok(prop_val);
+                            }
+                            pc = frame.return_pc;
+                            self.push(prop_val)?;
+                        } else {
+                            let msg = match &prop_val {
+                                Value::Err(e) => format!("? on Err: {e:?}"),
+                                _ => "? on None".to_string(),
+                            };
+                            return Err(VmError::Diagnostic(Diagnostic::new(
+                                DiagCode::E600,
+                                Span::new(0, 0),
+                                msg,
+                            )));
+                        }
+                    }
+                }
                 _ => self.exec_op(op, &mut pc, verified)?,
             }
         }
@@ -378,24 +425,9 @@ impl<'a, H: Host> Vm<'a, H> {
             }
 
             // Arithmetic
-            Op::Add => self.binop_num(
-                |a, b| a + b,
-                |a, b| a + b,
-                |a, b| a + b,
-                |a, b| a.wrapping_add(b),
-            ),
-            Op::Sub => self.binop_num(
-                |a, b| a - b,
-                |a, b| a - b,
-                |a, b| a - b,
-                |a, b| a.wrapping_sub(b),
-            ),
-            Op::Mul => self.binop_num(
-                |a, b| a * b,
-                |a, b| a * b,
-                |a, b| a * b,
-                |a, b| a.wrapping_mul(b),
-            ),
+            Op::Add => self.binop_checked(Op::Add),
+            Op::Sub => self.binop_checked(Op::Sub),
+            Op::Mul => self.binop_checked(Op::Mul),
             Op::Div => {
                 let b = self.pop()?;
                 let a = self.pop()?;
@@ -409,18 +441,38 @@ impl<'a, H: Host> Vm<'a, H> {
             Op::Neg => {
                 let a = self.pop()?;
                 match a {
-                    Value::I64(v) => self.push(Value::I64(-v)),
+                    Value::I64(v) => {
+                        let neg = v.checked_neg().ok_or_else(|| {
+                            VmError::Diagnostic(Diagnostic::new(
+                                DiagCode::E600,
+                                Span::new(0, 0),
+                                "integer overflow",
+                            ))
+                        })?;
+                        self.push(Value::I64(neg))
+                    }
+                    Value::U64(v) => {
+                        if v == 0 {
+                            self.push(Value::U64(0))
+                        } else {
+                            Err(VmError::Diagnostic(Diagnostic::new(
+                                DiagCode::E600,
+                                Span::new(0, 0),
+                                "integer underflow",
+                            )))
+                        }
+                    }
                     Value::F64(v) => self.push(Value::F64(-v)),
-                    Value::U64(v) => self.push(Value::I64(-(v as i64))),
+                    Value::Quantity(q) => self.push(Value::quantity(crate::value::Quantity {
+                        value: -q.value,
+                        unit: q.unit,
+                    })),
                     _ => Err(VmError::TypeMismatch("neg")),
                 }
             }
             Op::Not => {
                 let a = self.pop()?;
-                match a {
-                    Value::Bool(b) => self.push(Value::Bool(!b)),
-                    _ => Err(VmError::TypeMismatch("not")),
-                }
+                self.push(Value::Bool(!a.is_truthy()))
             }
 
             // Comparison
@@ -503,6 +555,9 @@ impl<'a, H: Host> Vm<'a, H> {
             // Data structures
             Op::MakeList => {
                 let count = self.read_u16(pc)? as usize;
+                self.budget
+                    .charge(24 + count as u64 * 16, Span::new(0, 0))
+                    .map_err(VmError::from)?;
                 let mut elements = Vec::with_capacity(count);
                 for _ in 0..count {
                     elements.push(self.pop()?);
@@ -512,6 +567,9 @@ impl<'a, H: Host> Vm<'a, H> {
             }
             Op::MakeRecord => {
                 let count = self.read_u16(pc)? as usize;
+                self.budget
+                    .charge(24 + count as u64 * 32, Span::new(0, 0))
+                    .map_err(VmError::from)?;
                 let mut fields: BTreeMap<String, Value> = BTreeMap::new();
                 for _ in 0..count {
                     let val = self.pop()?;
@@ -530,8 +588,19 @@ impl<'a, H: Host> Vm<'a, H> {
                 let recv = self.pop()?;
                 match recv {
                     Value::Record(fields) => {
-                        let v = fields.get(name).cloned().unwrap_or(Value::Null);
-                        self.push(v)
+                        if let Some(v) = fields.get(name) {
+                            self.push(v.clone())
+                        } else if name == "len" || name == "length" {
+                            self.push(Value::F64(fields.len() as f64))
+                        } else {
+                            self.push(Value::Null)
+                        }
+                    }
+                    Value::List(xs) if name == "len" || name == "length" => {
+                        self.push(Value::F64(xs.len() as f64))
+                    }
+                    Value::String(s) if name == "len" || name == "length" => {
+                        self.push(Value::F64(s.len() as f64))
                     }
                     _ => Err(VmError::TypeMismatch("member access on non-record")),
                 }
@@ -539,43 +608,50 @@ impl<'a, H: Host> Vm<'a, H> {
             Op::GetIndex => {
                 let index = self.pop()?;
                 let recv = self.pop()?;
-                match (recv, index) {
-                    (Value::List(items), Value::I64(i)) => {
-                        if i >= 0 && (i as usize) < items.len() {
-                            self.push(items[i as usize].clone())
-                        } else {
-                            self.push(Value::Null)
+                let raw_idx = match &index {
+                    Value::U64(u) if *u > i64::MAX as u64 => None,
+                    _ => Some(index.as_i64().unwrap_or(0)),
+                };
+                match recv {
+                    Value::List(items) => {
+                        let len = items.len() as i64;
+                        if let Some(raw) = raw_idx {
+                            let resolved = if raw < 0 { len + raw } else { raw };
+                            if resolved >= 0 && resolved < len {
+                                return self.push(items[resolved as usize].clone());
+                            }
                         }
+                        Err(VmError::Diagnostic(Diagnostic::new(
+                            DiagCode::E600,
+                            Span::new(0, 0),
+                            "index out of range",
+                        )))
                     }
-                    (Value::List(items), Value::U64(i)) => {
-                        if (i as usize) < items.len() {
-                            self.push(items[i as usize].clone())
-                        } else {
-                            self.push(Value::Null)
+                    Value::String(s) => {
+                        let graphemes = crate::stdlib_v2::split_graphemes(&s);
+                        let len = graphemes.len() as i64;
+                        if let Some(raw) = raw_idx {
+                            let resolved = if raw < 0 { len + raw } else { raw };
+                            if resolved >= 0 && resolved < len {
+                                return self.push(Value::String(graphemes[resolved as usize].clone()));
+                            }
                         }
+                        Err(VmError::Diagnostic(Diagnostic::new(
+                            DiagCode::E600,
+                            Span::new(0, 0),
+                            "string grapheme index out of range",
+                        )))
                     }
-                    _ => Err(VmError::TypeMismatch("index on non-list")),
+                    _ => Err(VmError::Diagnostic(Diagnostic::new(
+                        DiagCode::E600,
+                        Span::new(0, 0),
+                        "not a list or string",
+                    ))),
                 }
             }
             Op::TryUnwrap => {
-                let catch_off = self.read_u16(pc)? as usize;
-                match self.pop()? {
-                    Value::Ok(inner) => self.push(*inner),
-                    Value::Err(err_val) => {
-                        if catch_off != *pc {
-                            self.push(Value::Err(err_val))?;
-                            *pc = catch_off;
-                            Ok(())
-                        } else {
-                            Err(VmError::Diagnostic(Diagnostic::new(
-                                DiagCode::E600,
-                                Span::new(0, 0),
-                                format!("? on Err: {err_val:?}"),
-                            )))
-                        }
-                    }
-                    other => self.push(other),
-                }
+                // Handled in exec_loop so frame early-return can unwind cleanly.
+                Err(VmError::InvalidOpcode(Op::TryUnwrap as u8))
             }
             Op::Effect => {
                 // Pop and discard (side effect already happened).
@@ -675,6 +751,14 @@ impl<'a, H: Host> Vm<'a, H> {
                 let v = self.pop()?;
                 self.push(Value::Err(Box::new(v)))
             }
+            Op::ListLen => match self.pop()? {
+                Value::List(xs) => self.push(Value::I64(xs.len() as i64)),
+                _ => Err(VmError::Diagnostic(Diagnostic::new(
+                    DiagCode::E600,
+                    Span::new(0, 0),
+                    "for-loop needs a list",
+                ))),
+            },
             Op::Halt => Ok(()),
         }
     }
@@ -775,29 +859,102 @@ impl<'a, H: Host> Vm<'a, H> {
 
     // ── Operations ───────────────────────────────────────────────
 
-    fn binop_num(
-        &mut self,
-        f64f: impl Fn(f64, f64) -> f64,
-        i64f: impl Fn(i64, i64) -> i64,
-        u64f: impl Fn(u64, u64) -> u64,
-        _i64wrap: impl Fn(i64, i64) -> i64,
-    ) -> Result<(), VmError> {
+    fn e600(msg: &'static str) -> VmError {
+        VmError::Diagnostic(Diagnostic::new(DiagCode::E600, Span::new(0, 0), msg))
+    }
+
+    fn binop_checked(&mut self, op: Op) -> Result<(), VmError> {
         let b = self.pop()?;
         let a = self.pop()?;
+        let f64f = |x: f64, y: f64| match op {
+            Op::Add => x + y,
+            Op::Sub => x - y,
+            Op::Mul => x * y,
+            _ => x,
+        };
+        let i64_checked = |x: i64, y: i64| -> Result<i64, VmError> {
+            match op {
+                Op::Add => x
+                    .checked_add(y)
+                    .ok_or_else(|| Self::e600("integer overflow on addition")),
+                Op::Sub => x
+                    .checked_sub(y)
+                    .ok_or_else(|| Self::e600("integer overflow on subtraction")),
+                Op::Mul => x
+                    .checked_mul(y)
+                    .ok_or_else(|| Self::e600("integer overflow on multiplication")),
+                _ => Ok(x),
+            }
+        };
+        let u64_checked = |x: u64, y: u64| -> Result<u64, VmError> {
+            match op {
+                Op::Add => x
+                    .checked_add(y)
+                    .ok_or_else(|| Self::e600("integer overflow on addition")),
+                Op::Sub => x
+                    .checked_sub(y)
+                    .ok_or_else(|| Self::e600("integer overflow on subtraction")),
+                Op::Mul => x
+                    .checked_mul(y)
+                    .ok_or_else(|| Self::e600("integer overflow on multiplication")),
+                _ => Ok(x),
+            }
+        };
         let result = match (a, b) {
             (Value::F64(x), Value::F64(y)) => Value::F64(f64f(x, y)),
-            (Value::I64(x), Value::I64(y)) => Value::I64(i64f(x, y)),
-            (Value::U64(x), Value::U64(y)) => Value::U64(u64f(x, y)),
+            (Value::I64(x), Value::I64(y)) => Value::I64(i64_checked(x, y)?),
+            (Value::U64(x), Value::U64(y)) => Value::U64(u64_checked(x, y)?),
             (Value::F64(x), Value::I64(y)) => Value::F64(f64f(x, y as f64)),
             (Value::I64(x), Value::F64(y)) => Value::F64(f64f(x as f64, y)),
             (Value::U64(x), Value::F64(y)) => Value::F64(f64f(x as f64, y)),
             (Value::F64(x), Value::U64(y)) => Value::F64(f64f(x, y as f64)),
-            (Value::I64(x), Value::U64(y)) => Value::I64(i64f(x, y as i64)),
-            (Value::U64(x), Value::I64(y)) => Value::I64(i64f(x as i64, y)),
+            (Value::U64(x), Value::I64(y)) => {
+                if y >= 0 {
+                    Value::U64(u64_checked(x, y as u64)?)
+                } else {
+                    let neg_y = y.unsigned_abs();
+                    match op {
+                        Op::Add => Value::U64(
+                            x.checked_sub(neg_y)
+                                .ok_or_else(|| Self::e600("integer underflow on addition"))?,
+                        ),
+                        Op::Sub => Value::U64(
+                            x.checked_add(neg_y)
+                                .ok_or_else(|| Self::e600("integer overflow on subtraction"))?,
+                        ),
+                        _ => {
+                            return Err(Self::e600(
+                                "unsupported op on unsigned and negative integer",
+                            ))
+                        }
+                    }
+                }
+            }
+            (Value::I64(x), Value::U64(y)) => {
+                if x >= 0 {
+                    Value::U64(u64_checked(x as u64, y)?)
+                } else {
+                    return Err(Self::e600(
+                        "unsupported op on negative integer and unsigned",
+                    ));
+                }
+            }
             (Value::Quantity(x), Value::Quantity(y)) if x.unit == y.unit => {
                 Value::quantity(crate::value::Quantity {
                     value: f64f(x.value, y.value),
                     unit: x.unit,
+                })
+            }
+            (Value::Quantity(x), other) if op == Op::Mul && other.as_f64().is_some() => {
+                Value::quantity(crate::value::Quantity {
+                    value: x.value * other.as_f64().unwrap(),
+                    unit: x.unit,
+                })
+            }
+            (other, Value::Quantity(y)) if op == Op::Mul && other.as_f64().is_some() => {
+                Value::quantity(crate::value::Quantity {
+                    value: other.as_f64().unwrap() * y.value,
+                    unit: y.unit,
                 })
             }
             _ => return Err(VmError::TypeMismatch("arithmetic")),
@@ -809,51 +966,60 @@ impl<'a, H: Host> Vm<'a, H> {
         let result = match (a, b) {
             (Value::F64(x), Value::F64(y)) => {
                 if y == 0.0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
                 Value::F64(x / y)
             }
             (Value::I64(x), Value::I64(y)) => {
                 if y == 0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
-                Value::I64(x / y)
+                Value::I64(
+                    x.checked_div(y)
+                        .ok_or_else(|| Self::e600("integer overflow on division"))?,
+                )
             }
             (Value::U64(x), Value::U64(y)) => {
                 if y == 0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
-                Value::U64(x / y)
+                Value::U64(
+                    x.checked_div(y)
+                        .ok_or_else(|| Self::e600("integer overflow on division"))?,
+                )
+            }
+            (Value::U64(x), Value::I64(y)) => {
+                if y < 0 {
+                    return Err(Self::e600(
+                        "unsupported op on unsigned and negative integer",
+                    ));
+                }
+                let yu = y as u64;
+                if yu == 0 {
+                    return Err(Self::e600("division by zero"));
+                }
+                Value::U64(x / yu)
+            }
+            (Value::I64(x), Value::U64(y)) => {
+                if x < 0 {
+                    return Err(Self::e600(
+                        "unsupported op on negative integer and unsigned",
+                    ));
+                }
+                if y == 0 {
+                    return Err(Self::e600("division by zero"));
+                }
+                Value::U64((x as u64) / y)
             }
             (Value::F64(x), Value::I64(y)) => {
                 if y == 0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
                 Value::F64(x / y as f64)
             }
             (Value::I64(x), Value::F64(y)) => {
                 if y == 0.0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
                 Value::F64(x as f64 / y)
             }
@@ -866,33 +1032,50 @@ impl<'a, H: Host> Vm<'a, H> {
         let result = match (a, b) {
             (Value::F64(x), Value::F64(y)) => {
                 if y == 0.0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
                 Value::F64(x % y)
             }
             (Value::I64(x), Value::I64(y)) => {
                 if y == 0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
-                Value::I64(x % y)
+                Value::I64(
+                    x.checked_rem(y)
+                        .ok_or_else(|| Self::e600("integer overflow on remainder"))?,
+                )
             }
             (Value::U64(x), Value::U64(y)) => {
                 if y == 0 {
-                    return Err(VmError::Diagnostic(Diagnostic::new(
-                        DiagCode::E600,
-                        Span::new(0, 0),
-                        "division by zero",
-                    )));
+                    return Err(Self::e600("division by zero"));
                 }
-                Value::U64(x % y)
+                Value::U64(
+                    x.checked_rem(y)
+                        .ok_or_else(|| Self::e600("integer overflow on remainder"))?,
+                )
+            }
+            (Value::U64(x), Value::I64(y)) => {
+                if y < 0 {
+                    return Err(Self::e600(
+                        "unsupported op on unsigned and negative integer",
+                    ));
+                }
+                let yu = y as u64;
+                if yu == 0 {
+                    return Err(Self::e600("division by zero"));
+                }
+                Value::U64(x % yu)
+            }
+            (Value::I64(x), Value::U64(y)) => {
+                if x < 0 {
+                    return Err(Self::e600(
+                        "unsupported op on negative integer and unsigned",
+                    ));
+                }
+                if y == 0 {
+                    return Err(Self::e600("division by zero"));
+                }
+                Value::U64((x as u64) % y)
             }
             _ => return Err(VmError::TypeMismatch("remainder")),
         };
@@ -1191,8 +1374,8 @@ mod tests {
 
     #[test]
     fn vm_index_out_of_bounds() {
-        let v = run_cell("= [10, 20, 30][10]").expect("vm");
-        assert_eq!(v, Value::Null);
+        let err = run_cell("= [10, 20, 30][10]").expect_err("oob must trap E600");
+        assert!(matches!(err, VmError::Diagnostic(d) if d.code == DiagCode::E600));
     }
 
     #[test]
@@ -1339,7 +1522,7 @@ mod tests {
         // 1. Destructuring LetPat + Match on Some/None/Ok/Err/List/Record/Enum + Try unwrap
         let src = r#"
 enum Color { Red, Rgb(i64, i64, i64) }
-fn inspect_all(opt: i64, res: i64, tag: i64) -> i64 {
+fn inspect_all(opt: Option<i64>, res: i64, tag: i64) -> i64 {
     let [a, b] = [10, 20];
     let { x, y } = { x: 3, y: 4 };
     let mut v_opt = 0;
@@ -1353,11 +1536,11 @@ fn inspect_all(opt: i64, res: i64, tag: i64) -> i64 {
         Ok(k) => { v_res = k; }
         Err(_e) => { v_res = -1; }
     }
-    let c = if tag == 1 { Color.Rgb(1, 2, 3) } else { Color.Red() };
+    let c = if tag == 1 { Color.Rgb(1, 2, 3) } else { Color.Red };
     let mut v_col = 0;
     match c {
         Color.Rgb(r, g, bl) => { v_col = r + g + bl; }
-        Color.Red() => { v_col = 9; }
+        Color.Red => { v_col = 9; }
         _ => { v_col = 0; }
     }
     let unwrapped = Ok(5)?;
@@ -1369,8 +1552,8 @@ fn inspect_all(opt: i64, res: i64, tag: i64) -> i64 {
         let idx = chunk.find_function("inspect_all").expect("fn");
 
         for (opt, res, tag) in [
-            (Value::I64(7), Value::I64(4), Value::I64(1)),
-            (Value::Null, Value::I64(-1), Value::I64(0)),
+            (Value::option_some(Value::I64(7)), Value::I64(4), Value::I64(1)),
+            (Value::option_none(), Value::I64(-1), Value::I64(0)),
         ] {
             let mut h1 = LocalHost::default();
             let mut vm = Vm::new(&chunk, &mut h1, Budget::default());
@@ -1388,15 +1571,21 @@ fn inspect_all(opt: i64, res: i64, tag: i64) -> i64 {
             assert_eq!(vm_out, ast_out);
         }
 
-        // 2. Try (?) on Err propagates E600
-        let err_try = parse_program(r#"fn fail_try() -> i64 { return Err("boom")?; }"#).unwrap();
+        // 2. Try (?) inside a function early-returns Err/None; at top-level propagates E600
+        let err_try =
+            parse_program(r#"fn fail_try() -> Result<i64, string> { let x = Err("boom")? + 1; return Ok(x); }"#)
+                .unwrap();
         let err_chunk = compile(&err_try).unwrap();
         let mut h = LocalHost::default();
         let mut vm = Vm::new(&err_chunk, &mut h, Budget::default());
         vm.run().unwrap();
         let f_idx = err_chunk.find_function("fail_try").unwrap();
+        assert_eq!(
+            vm.call_function(f_idx, &[]).unwrap(),
+            Value::Err(Box::new(Value::String("boom".into())))
+        );
         assert!(matches!(
-            vm.call_function(f_idx, &[]),
+            run_cell(r#"= Err("boom")?"#),
             Err(VmError::Diagnostic(d)) if d.code == DiagCode::E600
         ));
 

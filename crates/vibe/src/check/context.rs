@@ -147,7 +147,19 @@ pub(super) fn collect_enum_calls(program: &Program, env: &mut CheckEnv) {
 pub(super) fn builtin_call(path: &str) -> bool {
     matches!(
         path,
-        "len" | "contains" | "Ok" | "Err" | "vec2" | "vec3" | "vec4" | "mat3" | "mat4" | "oklch"
+        "len"
+            | "contains"
+            | "Ok"
+            | "Err"
+            | "Some"
+            | "Option.Some"
+            | "Option.None"
+            | "vec2"
+            | "vec3"
+            | "vec4"
+            | "mat3"
+            | "mat4"
+            | "oklch"
     )
 }
 

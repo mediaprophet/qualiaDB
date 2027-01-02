@@ -59,7 +59,7 @@ fn genuine_signed_allow_and_explicit_developer_match_all_numerical_buffers() {
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow(),
@@ -161,7 +161,7 @@ fn real_denial_restores_all_buffers_and_never_writes_output_or_lineage() {
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow(),
@@ -216,7 +216,7 @@ fn accepted_prefix_survives_controller_loss_but_no_later_token_commits() {
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow(),
@@ -278,7 +278,7 @@ fn partial_drain_and_unwind_terminally_discard_the_committed_job() {
             .admit(
                 &mut host,
                 &key,
-                Arc::clone(&owner),
+                Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
                 bind(&owner, &handle),
                 &mut storage,
                 buffers.borrow(),
@@ -350,7 +350,7 @@ fn actual_policy_host_loss_during_prefill_refuses_before_any_proposal() {
                 instrumentation: Default::default(),
             },
             g::POLICY_COLD_BUDGET_BYTES,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
         )
@@ -401,7 +401,7 @@ fn eos_and_last_context_position_are_accepted_before_stop_and_overflow_refuses()
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow(),
@@ -462,7 +462,7 @@ fn aggregate_minus_one_and_any_request_policy_do_not_start_execution() {
         .admit(
             &mut host,
             &key,
-            Arc::clone(&owner),
+            Arc::clone(&owner) as Arc<dyn crate::inference::inference_agent::governed::InferenceAuthorityOwner>,
             bind(&owner, &handle),
             &mut storage,
             buffers.borrow()

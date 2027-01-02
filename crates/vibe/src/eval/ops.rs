@@ -341,7 +341,7 @@ pub(super) fn match_pat(p: &Pattern, v: &Value, env: &mut Env) -> bool {
             true
         }
         Pattern::Literal(l) => lit(l) == *v,
-        Pattern::None => matches!(v, Value::Null),
+        Pattern::None => v.is_option_none(),
         Pattern::Ok(inner) => match v {
             Value::Ok(x) => match_pat(inner, x, env),
             _ => false,
@@ -350,7 +350,7 @@ pub(super) fn match_pat(p: &Pattern, v: &Value, env: &mut Env) -> bool {
             Value::Err(x) => match_pat(inner, x, env),
             _ => false,
         },
-        Pattern::Some(inner) => !matches!(v, Value::Null) && match_pat(inner, v, env),
+        Pattern::Some(inner) => v.as_option_some().is_some_and(|x| match_pat(inner, x, env)),
         Pattern::Record(fields) => match v {
             Value::Record(rec) => {
                 for (name, pat) in fields {

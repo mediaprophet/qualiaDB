@@ -17,6 +17,8 @@ mod const_intern;
 pub mod op;
 mod task_admission;
 #[cfg(test)]
+mod parity_tests;
+#[cfg(test)]
 mod task_admission_tests;
 pub mod vm;
 #[cfg(test)]

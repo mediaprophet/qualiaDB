@@ -187,6 +187,10 @@ pub struct Engine<'a, H: Host> {
     call_depth_limit: u32,
     expression_depth: u32,
     expression_depth_limit: u32,
+    /// Nesting depth of active user function / hook bodies for `?` early-return propagation.
+    pub(crate) fn_depth: u32,
+    /// Pending early-return value produced by `?` (`ExprKind::Try`) inside a function or hook.
+    pub(crate) try_return: Option<Value>,
     /// Budget expressions may use operators/builtins, never user functions.
     evaluating_budget: bool,
     /// The program being evaluated, if any.
@@ -234,6 +238,8 @@ impl<'a, H: Host> Engine<'a, H> {
             call_depth_limit: 64,
             expression_depth: 0,
             expression_depth_limit: u32::MAX,
+            fn_depth: 0,
+            try_return: None,
             evaluating_budget: false,
             program: None,
             phase_leaser: None,

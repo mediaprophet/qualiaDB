@@ -27,7 +27,7 @@ impl<'a, H: Host> Engine<'a, H> {
             }
             ExprKind::Ident(n) => {
                 if n == "None" {
-                    return Ok(Value::Null);
+                    return Ok(Value::option_none());
                 }
                 // Check vars, then fields, then materials, then laws.
                 if let Some(v) = env.vars.get(n) {
@@ -118,6 +118,10 @@ impl<'a, H: Host> Engine<'a, H> {
                 // BEFORE evaluating the receiver (which would fail as undefined
                 // ident). `EnumName.Variant` (no call) â†’ unit enum value.
                 if let ExprKind::Ident(enum_name) = &recv.kind {
+                    if enum_name == "Option" && name == "None" && !env.vars.contains_key(enum_name)
+                    {
+                        return Ok(Value::option_none());
+                    }
                     if let Some(enum_decl) = env.enums.get(enum_name) {
                         if enum_decl
                             .variants
@@ -154,13 +158,33 @@ impl<'a, H: Host> Engine<'a, H> {
             }
             ExprKind::Call { callee, args } => self.eval_call(callee, args, expr.span, env),
             ExprKind::Try(inner) => match self.eval_expr(inner, env)? {
-                Value::Err(e) => Err(Diagnostic::new(
-                    DiagCode::E600,
-                    expr.span,
-                    format!("? on Err: {e:?}"),
-                )),
                 Value::Ok(v) => Ok(*v),
-                other => Ok(other),
+                Value::Err(e) => {
+                    if self.fn_depth > 0 {
+                        self.try_return = Some(Value::Err(e));
+                        Err(Diagnostic::new(DiagCode::E600, expr.span, "? early return"))
+                    } else {
+                        Err(Diagnostic::new(
+                            DiagCode::E600,
+                            expr.span,
+                            format!("? on Err: {e:?}"),
+                        ))
+                    }
+                }
+                other => {
+                    if let Some(v) = other.as_option_some() {
+                        Ok(v.clone())
+                    } else if other.is_option_none() {
+                        if self.fn_depth > 0 {
+                            self.try_return = Some(Value::option_none());
+                            Err(Diagnostic::new(DiagCode::E600, expr.span, "? early return"))
+                        } else {
+                            Err(Diagnostic::new(DiagCode::E600, expr.span, "? on None"))
+                        }
+                    } else {
+                        Ok(other)
+                    }
+                }
             },
             ExprKind::List(xs) => {
                 let mut out = Vec::new();
@@ -543,6 +567,9 @@ fn collect_free_idents(expr: &Expr, params: &[String], env: &Env, out: &mut Vec<
                             | "null"
                             | "Ok"
                             | "Err"
+                            | "Some"
+                            | "None"
+                            | "Option"
                             | "vec2"
                             | "vec3"
                             | "vec4"
@@ -551,8 +578,8 @@ fn collect_free_idents(expr: &Expr, params: &[String], env: &Env, out: &mut Vec<
                 return;
             }
             const ALLOWED: &[&str] = &[
-                "math", "rdf", "quin", "graph", "Ok", "Err", "vec2", "vec3", "vec4", "mat3",
-                "mat4", "oklch",
+                "math", "rdf", "quin", "graph", "Ok", "Err", "Some", "None", "Option", "vec2",
+                "vec3", "vec4", "mat3", "mat4", "oklch",
             ];
             if ALLOWED.contains(&n.as_str()) || is_extension_namespace(n) {
                 return;

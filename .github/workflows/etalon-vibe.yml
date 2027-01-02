@@ -160,8 +160,21 @@ jobs:
           RUST_MIN_STACK: "33554432"
         run: |
           Remove-Item -Recurse -Force target/etalon-vibe-harness/target -ErrorAction SilentlyContinue
-          cargo +1.99.1 test -p qualia-core-db --lib -- q42:: audio:: sensing:: medical::dicom bundle::stream::formats
-          if ($LASTEXITCODE -ne 0) { throw 'qualia-core-db native EMF/QAC/Sensing/DICOM/Stream tests failed' }
+          $testLog = [System.IO.Path]::GetTempFileName()
+          try {
+            cargo +1.99.1 test -p qualia-core-db --lib -- q42:: audio:: sensing:: medical::dicom bundle::stream::formats | Tee-Object -FilePath $testLog
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0) { throw "qualia-core-db native EMF/QAC/Sensing/DICOM/Stream tests failed (exit $exitCode)" }
+            $testText = [string](Get-Content -Path $testLog -Raw)
+            if (-not $testText -or $testText -notmatch '\b[1-9]\d* passed;') {
+              if ($testText -match 'running 0 tests') {
+                throw 'qualia-core-db native EMF/QAC/Sensing/DICOM/Stream tests ran 0 tests'
+              }
+              throw 'qualia-core-db native EMF/QAC/Sensing/DICOM/Stream tests produced no positive passing test count'
+            }
+          } finally {
+            Remove-Item -Force $testLog -ErrorAction SilentlyContinue
+          }
 
       - name: Retain bounded qualification receipt and execution logs
         if: always()

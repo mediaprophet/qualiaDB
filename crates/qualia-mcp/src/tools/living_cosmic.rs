@@ -25,7 +25,7 @@ use vibe::cosmic::{
 };
 use vibe::extension_registry::{ExtensionRegistry, BUILTIN_EXTENSION_ALIASES};
 
-/// `etalon_vibe_sdk` — Inspect the 11 Etalon-Vibe SDK providers, 37 extension descriptors, and 5-field `NQuin48` parity.
+/// `etalon_vibe_sdk` — Inspect the 11 Etalon-Vibe SDK providers, 46 extension descriptors, and 5-field `NQuin48` parity.
 pub fn etalon_vibe_sdk(raw_args: &[u8]) -> Result<String, McpSystemError> {
     let v = parse_tool_args(raw_args)?;
     let filter_alias = v.get("provider").and_then(Value::as_str);

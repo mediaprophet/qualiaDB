@@ -387,7 +387,7 @@ pub fn nquin_audit_digest(records: &[NQuin]) -> [u8; 32] {
         h.update(&rec.object_id.to_le_bytes()); h.update(&rec.graph_context_id.to_le_bytes());
         h.update(&rec.temporal_epoch.to_le_bytes()); h.update(&rec.flags_and_tier.to_le_bytes());
     }
-    *h.finalize().as_bytes()
+    *blake3::Hasher::finalize(&h).as_bytes()
 }
 
 #[cfg(test)]

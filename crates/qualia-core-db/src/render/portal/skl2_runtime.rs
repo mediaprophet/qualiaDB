@@ -94,7 +94,11 @@ impl Skl2RuntimeActor {
             rest_world[idx] = Motor::from_translation(rw[0], rw[1], rw[2]);
             inv_bind[idx] = rest_world[idx].conjugate().normalize();
             if idx < es::MAX_DCA_BODIES {
-                let p = pathway_for_joint(&payload, idx, j);
+                let is_dca = matches!(
+                    j.solver_regime().ok(),
+                    Some(KinematicSolverRegime::ArticulatedRigidBodyDca)
+                );
+                let p = if is_dca { pathway_for_joint(&payload, idx, j) } else { None };
                 let tau = p.map_or(0.0, |pw| (f64::from(pw.max_force_n.max(1.0)) * f64::from(pw.moment_arm_m.max(0.01)) * 0.15).clamp(-250.0, 250.0));
                 let lc = payload.loop_closures.iter().find(|c| usize::from(c.joint_a) == idx || usize::from(c.joint_b) == idx);
                 let mut node = es::DcaBodyNode::default();
@@ -106,17 +110,18 @@ impl Skl2RuntimeActor {
                 node.synovial_damping = lc.map_or(0.35, |c| f64::from(c.damping_n_s_m.max(0.1)));
                 dca_nodes.push(node);
             }
-            match j.solver_regime().unwrap_or(KinematicSolverRegime::ArticulatedRigidBodyDca) {
-                KinematicSolverRegime::CosseratRodContinuum | KinematicSolverRegime::TurgorAuxinGrowth => {
+            match j.solver_regime().ok() {
+                Some(KinematicSolverRegime::CosseratRodContinuum)
+                | Some(KinematicSolverRegime::TurgorAuxinGrowth) => {
                     if rod_joints.len() + 1 < es::MAX_COSSERAT_NODES { rod_joints.push(idx); }
                 }
-                KinematicSolverRegime::ExoskeletalCuticleShell => {
+                Some(KinematicSolverRegime::ExoskeletalCuticleShell) => {
                     if exo_joints.len() < es::MAX_EXO_SCLERITES { exo_joints.push(idx); }
                 }
-                KinematicSolverRegime::HydrostaticMuscularContinuum => {
+                Some(KinematicSolverRegime::HydrostaticMuscularContinuum) => {
                     if vbd_joints.len() < es::MAX_VBD_TETS && (vbd_joints.len() + 1) * 4 <= es::MAX_VBD_VERTICES { vbd_joints.push(idx); }
                 }
-                KinematicSolverRegime::ArticulatedRigidBodyDca => {}
+                Some(KinematicSolverRegime::ArticulatedRigidBodyDca) | None => {}
             }
         }
         let (rod_nodes, rod_elems) = build_rod_state(&payload, &rod_joints);
@@ -166,10 +171,25 @@ impl Skl2RuntimeActor {
         if step_dt > 0.0 {
             self.elapsed_s += step_dt;
             let dca_n = self.dca_nodes.len();
-            if dca_n > 0 {
+            let has_dca = self.payload.joints.iter().take(dca_n).any(|j| {
+                matches!(
+                    j.solver_regime().ok(),
+                    Some(KinematicSolverRegime::ArticulatedRigidBodyDca)
+                )
+            });
+            if has_dca {
                 let mut qdd = vec![0.0f64; dca_n];
                 for (i, node) in self.dca_nodes.iter_mut().enumerate() {
                     let j = &self.payload.joints[i];
+                    if !matches!(
+                        j.solver_regime().ok(),
+                        Some(KinematicSolverRegime::ArticulatedRigidBodyDca)
+                    ) {
+                        node.tau = 0.0;
+                        node.qd = 0.0;
+                        node.q = 0.0;
+                        continue;
+                    }
                     let mass_kg = f64::from(j.segment_mass_kg.max(0.05));
                     let len_m = f64::from(j.bone_length_m.max(0.05));
                     let d_posture = (mass_kg * len_m * 4.5).clamp(0.5, 40.0);
@@ -193,6 +213,14 @@ impl Skl2RuntimeActor {
                     es::solve_aba_zero_heap(&self.dca_nodes, [0.0, -9.80665, 0.0], &mut qdd)?;
                 }
                 for (i, node) in self.dca_nodes.iter_mut().enumerate() {
+                    if !matches!(
+                        self.payload.joints[i].solver_regime().ok(),
+                        Some(KinematicSolverRegime::ArticulatedRigidBodyDca)
+                    ) {
+                        node.qd = 0.0;
+                        node.q = 0.0;
+                        continue;
+                    }
                     let lim = f64::from(self.payload.joints[i].swing_twist.swing_z_rad.max(0.15));
                     node.qd = (node.qd + qdd[i].clamp(-25.0, 25.0) * step_dt) * 0.96;
                     node.q = (node.q + node.qd * step_dt).clamp(-lim, lim);
@@ -213,22 +241,23 @@ impl Skl2RuntimeActor {
             let off = self.rest_local_offsets[idx];
             let pivot_t = Motor::from_translation(off[0], off[1], off[2]);
             let len_m = f64::from(j.bone_length_m.max(0.05));
-            let local = match j.solver_regime().unwrap_or(KinematicSolverRegime::ArticulatedRigidBodyDca) {
-                KinematicSolverRegime::ArticulatedRigidBodyDca => {
+            let local = match j.solver_regime().ok() {
+                Some(KinematicSolverRegime::ArticulatedRigidBodyDca) => {
                     let (s, c) = (0.5 * self.dca_nodes.get(idx).map_or(0.0, |nd| nd.q)).sin_cos();
                     pivot_t.mul(&Motor::from_rotation_translation([c, 0.0, 0.0, s], [0.0, 0.0, 0.0])).normalize()
                 }
-                KinematicSolverRegime::CosseratRodContinuum | KinematicSolverRegime::TurgorAuxinGrowth => {
+                Some(KinematicSolverRegime::CosseratRodContinuum)
+                | Some(KinematicSolverRegime::TurgorAuxinGrowth) => {
                     let q = self.rod_elems.get(rod_c).map_or([1.0, 0.0, 0.0, 0.0], |e| e.q);
                     rod_c += 1;
                     pivot_t.mul(&Motor::from_rotation_translation(q, [0.0, 0.0, 0.0])).normalize()
                 }
-                KinematicSolverRegime::ExoskeletalCuticleShell => {
+                Some(KinematicSolverRegime::ExoskeletalCuticleShell) => {
                     let (s, c) = (0.5 * self.exo_hinges.get(exo_c).map_or(0.0, |h| h.theta_rad)).sin_cos();
                     exo_c += 1;
                     pivot_t.mul(&Motor::from_rotation_translation([c, s, 0.0, 0.0], [0.0, 0.0, 0.0])).normalize()
                 }
-                KinematicSolverRegime::HydrostaticMuscularContinuum => {
+                Some(KinematicSolverRegime::HydrostaticMuscularContinuum) => {
                     let (base_v, rest_s) = (vbd_c * 4, f64::from(j.bone_length_m.clamp(0.05, 1.5)));
                     vbd_c += 1;
                     let d = self.vbd_verts.get(base_v + 1).map_or([0.0; 3], |v| [
@@ -238,6 +267,7 @@ impl Skl2RuntimeActor {
                     ]);
                     Motor::from_translation(off[0] + d[0], off[1] + d[1], off[2] + d[2])
                 }
+                None => pivot_t,
             };
             self.world_motors[idx] = if j.parent_index != SKL2_NONE_INDEX && usize::from(j.parent_index) < idx {
                 self.world_motors[usize::from(j.parent_index)].mul(&local).normalize()
@@ -370,3 +400,79 @@ pub fn evaluate_skl2_rig_palette(skl2: &SkeletalSectionPayload, dt_s: f64) -> Re
 #[cfg(test)]
 #[path = "skl2_runtime_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod regime_gate_tests {
+    use super::*;
+    use crate::container_10d::skeletal_section::SwingTwistConeLimits;
+
+    #[test]
+    fn unspecified_solver_regime_stays_upright_under_step() {
+        let limits = SwingTwistConeLimits::default();
+        let mut root = Skl2JointDescriptorV2::new(
+            1,
+            SKL2_NONE_INDEX,
+            limits,
+            KinematicSolverRegime::ArticulatedRigidBodyDca,
+            0.0,
+            0.0,
+            1.2,
+            850.0,
+            0,
+            1,
+            255,
+        );
+        root.solver_regime = u8::MAX;
+        root.seal_crc();
+        let mut child = Skl2JointDescriptorV2::new(
+            2,
+            0,
+            limits,
+            KinematicSolverRegime::ArticulatedRigidBodyDca,
+            0.0,
+            0.0,
+            0.8,
+            120.0,
+            0,
+            1,
+            255,
+        );
+        child.solver_regime = u8::MAX;
+        child.seal_crc();
+
+        assert!(root.solver_regime().is_err());
+        assert!(child.solver_regime().is_err());
+
+        let payload = SkeletalSectionPayload::new(vec![root, child]);
+        let mut actor = Skl2RuntimeActor::new(payload, 42, 0, 0, 0).expect("actor");
+        let rest_world = actor.world_motors().to_vec();
+        let rest_offsets = actor.rest_local_offsets().to_vec();
+
+        for _ in 0..30 {
+            actor.step(1.0 / 60.0).expect("step");
+        }
+
+        assert_eq!(actor.rest_local_offsets(), rest_offsets.as_slice());
+        for (idx, (got, exp)) in actor.world_motors().iter().zip(rest_world.iter()).enumerate() {
+            let (rot, tr) = got.to_rotation_translation();
+            let (_, exp_tr) = exp.to_rotation_translation();
+            assert!((rot[0] - 1.0).abs() < 1e-12, "joint {idx} rotated: {rot:?}");
+            for a in 1..4 {
+                assert!(rot[a].abs() < 1e-12, "joint {idx} rotor axis {a}: {rot:?}");
+            }
+            for a in 0..3 {
+                assert!((tr[a] - exp_tr[a]).abs() < 1e-12, "joint {idx} drifted on axis {a}");
+            }
+        }
+        for sm in actor.skin_motors() {
+            let (rot, tr) = sm.to_rotation_translation();
+            assert!((rot[0] - 1.0).abs() < 1e-12);
+            for a in 1..4 {
+                assert!(rot[a].abs() < 1e-12);
+            }
+            for a in 0..3 {
+                assert!(tr[a].abs() < 1e-12);
+            }
+        }
+    }
+}
